@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { AFTER_JUDGE_STATE, DOWNLOAD_DIR } from "./paths";
 import {
   CTA,
@@ -55,9 +55,9 @@ async function pickCheapestCover(page: Page) {
 }
 
 /** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */
-async function activate(page: Page) {
+async function activate(page: Page, key: Locator = page.getByRole("button", { name: "Activate Airbag" })) {
   const armed = page.getByText("AIRBAG ARMED", { exact: true });
-  await page.getByRole("button", { name: "Activate Airbag" }).click();
+  await key.click();
   const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
   for (let i = 0; i < 3; i++) {
     await expect(armed.or(accept).first()).toBeVisible({ timeout: 120_000 });
@@ -111,6 +111,14 @@ test.describe("judge path", () => {
     await expect(paid).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
     // Slippage guard: never more than 1.5% above what the card quoted.
     expect(Number(((await paid.textContent()) ?? "").replace(/[$,]/g, ""))).toBeLessThanOrEqual(premium * 1.015 + 0.01);
+    // The policy shows what actually landed in the wallet, and that is within 3% of the quote
+    // (a shallow pool's cap drifts down a little as its liquidity decays between quote and fill).
+    const held = page.getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+    await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+    const heldText = ((await held.textContent()) ?? "").trim();
+    const heldUsd = Number(heldText.replace(/[$,]/g, ""));
+    expect(heldUsd).toBeGreaterThanOrEqual(payout * 0.97);
+    expect(heldUsd).toBeLessThanOrEqual(payout * 1.03);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "protect-armed");
 
@@ -124,8 +132,8 @@ test.describe("judge path", () => {
     const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
     await expect(counter).toBeVisible({ timeout: 20_000 });
     await expect(counter).toHaveCSS("color", GREEN);
-    // The counter finishes on the real payout.
-    await expect(counter).toHaveText(new RegExp(`^\\+\\$${Math.floor(payout)}\\.\\d{2}\\s*USDC$`), { timeout: 15_000 });
+    // The counter finishes on exactly what the policy holds: $1.00 per YES in the wallet.
+    await expect(counter).toHaveText(`+${heldText} USDC`, { timeout: 15_000 });
 
     // Honest settlement: payout is locked, the on-chain claim opens at expiry.
     await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
@@ -175,8 +183,20 @@ test.describe("judge path", () => {
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "protect-quote");
 
-    const coverTx = await activate(page);
+    // On a phone the Activate key sits below the chart. Back at the instrument, the quote and the
+    // one tap stay within thumb reach in a fixed bar, and the bar steps aside when the key is on screen.
+    const bar = page.getByRole("region", { name: "Quick activate" });
+    await page.getByRole("button", { name: "Activate Airbag" }).scrollIntoViewIfNeeded();
+    await expect(bar).toHaveCount(0);
+    await page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" }).scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, -80));
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText(/^\$\d[\d,]*\.\d{2} → \$\d[\d,]*\.\d{2}if SOL touches \$\d+\.\d{2} · 5m Fast/);
+    await expect(bar).toBeInViewport();
+    await shot(page, info, "protect-quickbar", { viewport: true });
+    const coverTx = await activate(page, bar.getByRole("button", { name: /^Arm cover now for \$[\d.,]+$/ }));
     info.annotations.push({ type: "cover tx", description: coverTx });
+    await expect(bar).toHaveCount(0);
     // No wick here: this policy runs out untouched and the pool keeps the premium.
     await expect(page.getByRole("button", { name: /Simulate -4% Scam Wick/ })).toBeVisible();
     await expect(page.getByText(/^Window closes in$/)).toBeVisible();

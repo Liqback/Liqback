@@ -53,8 +53,17 @@ export function HowItWorks() {
           <h3 className="font-display mt-2 text-[22px] font-bold leading-tight">
             A stop-loss sells your position. Airbag pays you for it.
           </h3>
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[520px] border-collapse text-left text-[13.5px]">
+          {/* Phone: each alternative stacks over its verdict, so nothing hides behind a sideways scroll. */}
+          <dl className="mt-5 border-t-[1.5px] border-ink sm:hidden">
+            {ROWS.map((r) => (
+              <div key={r.alt} className="border-b border-ink/15 py-3 last:border-0">
+                <dt className={`font-display text-[15px] font-bold ${r.win ? "text-orange" : "text-ink"}`}>{r.alt}</dt>
+                <dd className={`mt-1 text-[13.5px] leading-relaxed ${r.win ? "text-ink" : "text-ink-2"}`}>{r.why}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-5 hidden sm:block">
+            <table className="w-full border-collapse text-left text-[13.5px]">
               <thead>
                 <tr className="border-b-[1.5px] border-ink">
                   <th scope="col" className="label w-[190px] py-2 pr-4 font-semibold">Alternative</th>
