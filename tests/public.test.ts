@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import { STATE_MARKETS, computeTraction, isAddress, listMarkets, lookupMarket, parseWalletList, toPublic } from "../keeper/public";
+import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
+
+const KEEPER = "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn";
+const TEST_WALLET = "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1";
+const TRADER_A = "1imt7zeK3mE17dvdfztuEDhfoCUwnK8RVcjRzxnXLba";
+const TRADER_B = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
+const POOL = "CZfatAuEmzvw4WChHZvQVyBhNcrcbToVw15bPLTiK9AX";
+const NOW = 1_796_333_000;
+
+/** A base58 address that differs per index (valid alphabet, 44 chars). */
+const addr = (i: number): string => {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const a = alphabet[i % 58];
+  const b = alphabet[Math.floor(i / 58) % 58];
+  return `Poo1${b}${a}`.padEnd(44, "x");
+};
+
+const market = (i: number, over: Partial<KeeperMarket> = {}): KeeperMarket => ({
+  pda: addr(i),
+  marketId: 1000 + i,
+  name: `ABG:SOL:DN:${6500 + i}:5m:D`,
+  symbol: "SOL",
+  dir: "DN",
+  strike: 65 + i / 100,
+  endTs: NOW - i * 300,
+  demo: true,
+  createdAt: NOW - i * 300 - 300,
+  createSig: `create-${i}`,
+  minPx: 66,
+  maxPx: 70,
+  samples: 150,
+  touch: null,
+  resolved: { side: "no", sig: `resolve-${i}`, ts: NOW - i * 300 + 4 },
+  residualsClaimed: true,
+  ...over,
+});
+
+const store = (n: number): Record<string, KeeperMarket> => Object.fromEntries(Array.from({ length: n }, (_, i) => [addr(i), market(i)]));
+
+const ev = (kind: PolicyEvent["kind"], wallet: string, yes: number, usdc: number, n = 0): PolicyEvent => ({
+  sig: `${kind}-${wallet.slice(0, 4)}-${n}`,
+  market: POOL,
+  wallet,
+  ts: NOW - n,
+  kind,
+  yes,
+  usdc,
+});
+
+describe("the pool list in /state", () => {
+  it("carries the newest pools only, open ones first", () => {
+    const all = store(STATE_MARKETS + 25);
+    const open = market(900, { endTs: NOW + 240, resolved: null });
+    all[open.pda] = open;
+    const list = listMarkets(all);
+    expect(list).toHaveLength(STATE_MARKETS);
+    expect(list[0].pda).toBe(open.pda);
+    expect(list.map((m) => m.endTs)).toEqual([...list.map((m) => m.endTs)].sort((a, b) => b - a));
+    // The oldest pools are the ones left out.
+    expect(list.some((m) => m.pda === addr(STATE_MARKETS + 24))).toBe(false);
+  });
+
+  it("never leaks keeper bookkeeping", () => {
+    const stored = {
+      ...market(1),
+      lastIndexMs: 123,
+      indexedSig: "cursor",
+      resolveSigAttempts: 3,
+      lastResolveSigAttemptMs: 456,
+    } as KeeperMarket;
+    const pub = toPublic(stored) as unknown as Record<string, unknown>;
+    expect(Object.keys(pub).sort()).toEqual(
+      ["createSig", "createdAt", "demo", "dir", "endTs", "marketId", "maxPx", "minPx", "name", "pda", "residualsClaimed", "resolved", "samples", "strike", "symbol", "touch"].sort(),
+    );
+  });
+});
+
+describe("looking up one pool by address", () => {
+  it("finds a pool that has aged out of the /state list, proof and resolution intact", () => {
+    const all = store(STATE_MARKETS + 25);
+    const oldest = addr(STATE_MARKETS + 24);
+    const touch = { ts: NOW - 31_000, px: 64.9, source: "phoenix-mark" } as unknown as KeeperMarket["touch"];
+    all[oldest] = { ...all[oldest], touch, resolved: { side: "yes", sig: "resolve-old", ts: NOW - 30_000 } };
+    expect(listMarkets(all).some((m) => m.pda === oldest)).toBe(false);
+
+    const found = lookupMarket(all, oldest);
+    expect(found?.pda).toBe(oldest);
+    expect(found?.touch).toEqual(touch);
+    expect(found?.resolved).toEqual({ side: "yes", sig: "resolve-old", ts: NOW - 30_000 });
+  });
+
+  it("returns nothing for a pool the keeper does not know", () => {
+    expect(lookupMarket(store(3), POOL)).toBeNull();
+  });
+
+  it("returns nothing for anything that is not an address, including object internals", () => {
+    const all = store(3);
+    for (const bad of ["", "abc", "__proto__", "constructor", "toString", "hasOwnProperty", "0OIl".repeat(10), `${addr(0)}/../x`, null, undefined, 42, {}]) {
+      expect(lookupMarket(all, bad)).toBeNull();
+    }
+  });
+});
+
+describe("wallet list from the environment", () => {
+  it("reads commas, spaces and new lines, drops junk and repeats", () => {
+    expect(parseWalletList(` ${TEST_WALLET}, ${TRADER_A}\n${TEST_WALLET} not-an-address ,, `)).toEqual([TEST_WALLET, TRADER_A]);
+  });
+
+  it("is empty when unset", () => {
+    expect(parseWalletList(undefined)).toEqual([]);
+    expect(parseWalletList("")).toEqual([]);
+  });
+
+  it("knows an address from a lookalike", () => {
+    expect(isAddress(KEEPER)).toBe(true);
+    expect(isAddress(KEEPER.replace("D", "0"))).toBe(false);
+    expect(isAddress(KEEPER.slice(0, 20))).toBe(false);
+  });
+});
+
+describe("traction", () => {
+  const events: PolicyEvent[] = [
+    ev("lp-deposit", KEEPER, 0, 5000, 1),
+    ev("buy", TRADER_A, 100, 4.2, 2),
+    ev("buy", TRADER_A, 50, 2.1, 3),
+    ev("sell", TRADER_A, 50, 1.9, 4),
+    ev("buy", TRADER_B, 200, 9, 5),
+    ev("claim", TRADER_B, 200, 200, 6),
+    ev("buy", TEST_WALLET, 125, 4.45, 7),
+    ev("sell", TEST_WALLET, 125, 3.3, 8),
+    ev("lp-deposit", TEST_WALLET, 0, 50, 9),
+    ev("lp-withdraw", TEST_WALLET, 50, 50, 10),
+    ev("claim", KEEPER, 3970, 4220, 11),
+  ];
+
+  it("is zero when nothing has happened", () => {
+    expect(computeTraction([], 0, [KEEPER])).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 });
+  });
+
+  it("counts cover bought and traded, not liquidity moves or claims, and never the keeper", () => {
+    const t = computeTraction(events, 12, [KEEPER]);
+    expect(t.wallets).toBe(3);
+    expect(t.policies).toBe(4);
+    expect(t.coverUsd).toBeCloseTo(100 + 50 + 200 + 125, 6);
+    expect(t.volumeUsd).toBeCloseTo(4.2 + 2.1 + 1.9 + 9 + 4.45 + 3.3, 6);
+    expect(t.pools).toBe(12);
+  });
+
+  it("leaves listed test wallets out, so a test run does not read as adoption", () => {
+    const t = computeTraction(events, 12, [KEEPER, TEST_WALLET]);
+    expect(t.wallets).toBe(2);
+    expect(t.policies).toBe(3);
+    expect(t.coverUsd).toBeCloseTo(350, 6);
+    expect(t.volumeUsd).toBeCloseTo(4.2 + 2.1 + 1.9 + 9, 6);
+    // Pools are on-chain facts whoever traded in them.
+    expect(t.pools).toBe(12);
+  });
+
+  it("with every buyer excluded it says zero, not a leftover", () => {
+    const t = computeTraction(events, 12, [KEEPER, TEST_WALLET, TRADER_A, TRADER_B, undefined, null]);
+    expect(t).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 12 });
+  });
+});

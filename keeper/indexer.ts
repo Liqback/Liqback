@@ -8,6 +8,7 @@ import type { PolicyEvent, Traction } from "../src/lib/types";
 import { chain, keeperPubkey, withRpc } from "./chain";
 import { classify } from "./classify";
 import { keeperEnv } from "./env";
+import { computeTraction } from "./public";
 import { addEvents, loadStore, markDirty, type StoredMarket } from "./store";
 
 const INDEX_EVERY_MS = 12_000;
@@ -51,14 +52,8 @@ export async function indexMarket(m: StoredMarket): Promise<number> {
 
 export function traction(): Traction {
   const d = loadStore();
-  const keeper = keeperPubkey()?.toBase58();
-  const buys = d.events.filter((e) => e.kind === "buy" && e.wallet !== keeper);
-  const trades = d.events.filter((e) => (e.kind === "buy" || e.kind === "sell") && e.wallet !== keeper);
-  return {
-    wallets: new Set(buys.map((e) => e.wallet)).size,
-    policies: buys.length,
-    coverUsd: buys.reduce((t, e) => t + e.yes, 0),
-    volumeUsd: trades.reduce((t, e) => t + e.usdc, 0),
-    pools: Object.keys(d.markets).length,
-  };
+  return computeTraction(d.events, Object.keys(d.markets).length, [
+    keeperPubkey()?.toBase58(),
+    ...keeperEnv().tractionExclude,
+  ]);
 }

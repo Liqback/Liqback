@@ -36,6 +36,7 @@ import {
 import { keeperEnv } from "./env";
 import { gasRefusal, pruneGasLog } from "./gas";
 import { indexMarket, traction } from "./indexer";
+import { listMarkets, lookupMarket, toPublic } from "./public";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -257,33 +258,11 @@ export function tick(): Promise<TickResult> {
   return rt.ticking;
 }
 
-const toPublic = (m: StoredMarket): KeeperMarket => ({
-  pda: m.pda,
-  marketId: m.marketId,
-  name: m.name,
-  symbol: m.symbol,
-  dir: m.dir,
-  strike: m.strike,
-  endTs: m.endTs,
-  demo: m.demo,
-  createdAt: m.createdAt,
-  createSig: m.createSig,
-  minPx: m.minPx,
-  maxPx: m.maxPx,
-  samples: m.samples,
-  touch: m.touch,
-  resolved: m.resolved,
-  residualsClaimed: m.residualsClaimed,
-});
-
 export async function getState(): Promise<KeeperState> {
   const env = keeperEnv();
   const d = loadStore();
   const now = nowSecs();
-  const markets = Object.values(d.markets)
-    .sort((a, b) => b.endTs - a.endTs)
-    .slice(0, 80)
-    .map(toPublic);
+  const markets = listMarkets(d.markets);
   const b = env.keypair ? await balances() : null;
   return {
     ok: Boolean(env.keypair),
@@ -300,6 +279,16 @@ export async function getState(): Promise<KeeperState> {
     keeperSol: b?.sol,
     error: rt.lastError ?? undefined,
   };
+}
+
+/**
+ * One pool by address. `/state` lists only the newest pools; a policy page or a
+ * shared payout link for an older one asks here, so its touch proof and
+ * resolution stay on show for as long as the keeper remembers the pool.
+ */
+export function getMarket(pda: unknown): { market: KeeperMarket; now: number; maxPayoutUsdc: number } | null {
+  const market = lookupMarket(loadStore().markets, pda);
+  return market ? { market, now: nowSecs(), maxPayoutUsdc: keeperEnv().maxPayoutUsdc } : null;
 }
 
 // ---- find-or-create a cover pool -------------------------------------------

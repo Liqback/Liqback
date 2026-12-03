@@ -1,53 +1,54 @@
-tsc-exit=0
-
-✔ No ESLint warnings or errors
-
-[2m Test Files [22m [1m[32m11 passed[39m[22m[90m (11)[39m
-[2m      Tests [22m [1m[32m173 passed[39m[22m[90m (173)[39m
-[2m   Start at [22m 15:13:46
-[2m   Duration [22m 1.93s[2m (transform 980ms, setup 0ms, collect 4.14s, tests 569ms, environment 2ms, prepare 3.37s)[22m
-
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+[WebServer] bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 
 Running 35 tests using 1 worker
 
-    test wallet fee SOL: holds 0.0692 SOL
-  ok  1 [setup] › e2e\burner.setup.ts:49:1 › a funded devnet burner wallet exists (1.7s)
+    test wallet fee SOL: holds 0.0676 SOL
+  ok  1 [setup] › e2e\burner.setup.ts:49:1 › a funded devnet burner wallet exists (6.7s)
   ok  2 [desktop] › e2e\judge-path.spec.ts:99:3 › judge path › zero-wallet demo: activate, wick, share card, on-chain claim @desktop-only (5.6m)
-  ok  3 [desktop] › e2e\judge-path.spec.ts:169:3 › judge path › the claimed policy survives a reload @desktop-only (2.4s)
-  ok  4 [desktop] › e2e\phoenix-lookup.spec.ts:8:3 › live Phoenix wallet lookup › garbage and wrong-length addresses are refused in the browser (2.4s)
-  ok  5 [desktop] › e2e\phoenix-lookup.spec.ts:40:3 › live Phoenix wallet lookup › a real mainnet trader: honest rows, mainnet-read badge, reachable quote (24.0s)
-  ok  6 [desktop] › e2e\resilience.spec.ts:23:3 › resilience › Phoenix stops answering: the price is marked delayed, nothing is quoted or armed, and it recovers (10.4s)
-  ok  7 [desktop] › e2e\resilience.spec.ts:57:3 › resilience › no price at all on a cold load: says so, does not crash, then recovers (6.9s)
-  ok  8 [desktop] › e2e\resilience.spec.ts:75:3 › resilience › rapid pill scrubbing settles on the last selection with a sane quote (47.1s)
-  ok  9 [desktop] › e2e\resilience.spec.ts:126:3 › resilience › a hidden tab stops polling the API and the RPC, and resumes when shown @desktop-only (19.8s)
-  ok 10 [desktop] › e2e\resilience.spec.ts:155:3 › resilience › RPC rate limit during Activate: retryable error, never a false ARMED; then a double-click sends exactly one swap @desktop-only (18.6s)
-  ok 11 [desktop] › e2e\resilience.spec.ts:213:3 › resilience › faucet rate limit: a funded wallet keeps working; an unfunded one gets calm copy and a retry @desktop-only (11.5s)
-  ok 12 [desktop] › e2e\resilience.spec.ts:248:3 › resilience › three keeper ticks at once: all answer, none resolves a pool twice @desktop-only (769ms)
-  ok 13 [desktop] › e2e\resilience.spec.ts:272:3 › resilience › the keeper drops out mid-session: the page keeps its last state, says it is retrying, and recovers (14.4s)
-  ok 14 [desktop] › e2e\resilience.spec.ts:308:3 › resilience › the keeper is unreachable on a cold load: the page renders, then fills in when it answers (8.6s)
-  ok 15 [desktop] › e2e\underwrite.spec.ts:7:3 › Underwrite tab › estimated-yield copy, deposit chips, and a real deposit when a pool is open (8.8s)
-  ok 16 [desktop] › e2e\visual-audit.spec.ts:18:3 › Option D visual audit › hero: locked copy, Logo #4, palette, type, no overflow (3.7s)
-  ok 17 [desktop] › e2e\visual-audit.spec.ts:75:3 › Option D visual audit › a dark-mode system setting changes nothing (1.9s)
-  ok 18 [desktop] › e2e\visual-audit.spec.ts:83:3 › Option D visual audit › keyboard: the demo CTA is reachable by Tab, with an orange focus ring @desktop-only (2.6s)
-  ok 19 [desktop] › e2e\visual-audit.spec.ts:99:3 › Option D visual audit › reduced motion: the page still renders and the instrument is complete (2.0s)
-  ok 20 [desktop] › e2e\visual-audit.spec.ts:106:3 › Option D visual audit › policy page for an unknown market fails soft (2.8s)
-  ok 21 [mobile] › e2e\judge-path.spec.ts:179:3 › judge path › burner cover on a phone: quote, one tap, armed, early exit @mobile-only (12.6s)
-  ok 22 [mobile] › e2e\judge-path.spec.ts:239:3 › judge path › the paid-out receipt and share card on a phone @mobile-only (11.6s)
-  ok 23 [mobile] › e2e\phoenix-lookup.spec.ts:8:3 › live Phoenix wallet lookup › garbage and wrong-length addresses are refused in the browser (3.7s)
+  ok  3 [desktop] › e2e\judge-path.spec.ts:169:3 › judge path › the claimed policy survives a reload @desktop-only (3.0s)
+  ok  4 [desktop] › e2e\phoenix-lookup.spec.ts:8:3 › live Phoenix wallet lookup › garbage and wrong-length addresses are refused in the browser (3.3s)
+  ok  5 [desktop] › e2e\phoenix-lookup.spec.ts:40:3 › live Phoenix wallet lookup › a real mainnet trader: honest rows, mainnet-read badge, reachable quote (24.1s)
+  ok  6 [desktop] › e2e\resilience.spec.ts:23:3 › resilience › Phoenix stops answering: the price is marked delayed, nothing is quoted or armed, and it recovers (12.7s)
+  ok  7 [desktop] › e2e\resilience.spec.ts:57:3 › resilience › no price at all on a cold load: says so, does not crash, then recovers (4.5s)
+  ok  8 [desktop] › e2e\resilience.spec.ts:75:3 › resilience › rapid pill scrubbing settles on the last selection with a sane quote (9.8s)
+  ok  9 [desktop] › e2e\resilience.spec.ts:126:3 › resilience › a hidden tab stops polling the API and the RPC, and resumes when shown @desktop-only (18.5s)
+  ok 10 [desktop] › e2e\resilience.spec.ts:155:3 › resilience › RPC rate limit during Activate: retryable error, never a false ARMED; then a double-click sends exactly one swap @desktop-only (17.5s)
+  ok 11 [desktop] › e2e\resilience.spec.ts:213:3 › resilience › faucet rate limit: a funded wallet keeps working; an unfunded one gets calm copy and a retry @desktop-only (12.2s)
+  ok 12 [desktop] › e2e\resilience.spec.ts:248:3 › resilience › three keeper ticks at once: all answer, none resolves a pool twice @desktop-only (571ms)
+  ok 13 [desktop] › e2e\resilience.spec.ts:272:3 › resilience › the keeper drops out mid-session: the page keeps its last state, says it is retrying, and recovers (13.9s)
+  ok 14 [desktop] › e2e\resilience.spec.ts:308:3 › resilience › the keeper is unreachable on a cold load: the page renders, then fills in when it answers (8.3s)
+  ok 15 [desktop] › e2e\underwrite.spec.ts:7:3 › Underwrite tab › estimated-yield copy, deposit chips, and a real deposit when a pool is open (8.3s)
+  ok 16 [desktop] › e2e\visual-audit.spec.ts:18:3 › Option D visual audit › hero: locked copy, Logo #4, palette, type, no overflow (4.3s)
+  ok 17 [desktop] › e2e\visual-audit.spec.ts:75:3 › Option D visual audit › a dark-mode system setting changes nothing (1.6s)
+  ok 18 [desktop] › e2e\visual-audit.spec.ts:83:3 › Option D visual audit › keyboard: the demo CTA is reachable by Tab, with an orange focus ring @desktop-only (1.7s)
+  ok 19 [desktop] › e2e\visual-audit.spec.ts:99:3 › Option D visual audit › reduced motion: the page still renders and the instrument is complete (1.3s)
+  ok 20 [desktop] › e2e\visual-audit.spec.ts:106:3 › Option D visual audit › policy page for an unknown market fails soft (2.1s)
+  ok 21 [mobile] › e2e\judge-path.spec.ts:179:3 › judge path › burner cover on a phone: quote, one tap, armed, early exit @mobile-only (12.8s)
+  ok 22 [mobile] › e2e\judge-path.spec.ts:239:3 › judge path › the paid-out receipt and share card on a phone @mobile-only (6.6s)
+  ok 23 [mobile] › e2e\phoenix-lookup.spec.ts:8:3 › live Phoenix wallet lookup › garbage and wrong-length addresses are refused in the browser (3.4s)
   ok 24 [mobile] › e2e\phoenix-lookup.spec.ts:40:3 › live Phoenix wallet lookup › a real mainnet trader: honest rows, mainnet-read badge, reachable quote (4.1s)
-  ok 25 [mobile] › e2e\resilience.spec.ts:23:3 › resilience › Phoenix stops answering: the price is marked delayed, nothing is quoted or armed, and it recovers (6.0s)
-  ok 26 [mobile] › e2e\resilience.spec.ts:57:3 › resilience › no price at all on a cold load: says so, does not crash, then recovers (4.8s)
-  ok 27 [mobile] › e2e\resilience.spec.ts:75:3 › resilience › rapid pill scrubbing settles on the last selection with a sane quote (10.5s)
-  ok 28 [mobile] › e2e\resilience.spec.ts:272:3 › resilience › the keeper drops out mid-session: the page keeps its last state, says it is retrying, and recovers (14.3s)
-  ok 29 [mobile] › e2e\resilience.spec.ts:308:3 › resilience › the keeper is unreachable on a cold load: the page renders, then fills in when it answers (8.2s)
-  ok 30 [mobile] › e2e\underwrite.spec.ts:7:3 › Underwrite tab › estimated-yield copy, deposit chips, and a real deposit when a pool is open (8.1s)
-  ok 31 [mobile] › e2e\visual-audit.spec.ts:18:3 › Option D visual audit › hero: locked copy, Logo #4, palette, type, no overflow (5.5s)
-  ok 32 [mobile] › e2e\visual-audit.spec.ts:75:3 › Option D visual audit › a dark-mode system setting changes nothing (2.8s)
-  ok 33 [mobile] › e2e\visual-audit.spec.ts:99:3 › Option D visual audit › reduced motion: the page still renders and the instrument is complete (2.2s)
-  ok 34 [mobile] › e2e\visual-audit.spec.ts:106:3 › Option D visual audit › policy page for an unknown market fails soft (2.7s)
-    returned 213.78 mUSDC to the keeper (returned to the keeper)  5hUZSGmrRndabMtaTSR2Us7sgZ633HnNvRVkBivW2GABw5bgkFWjfJXEMDHX5rJ6FjfNB7PT5mzXLkpYg5DBopGv
-  ok 35 [refund] › e2e\refund.teardown.ts:19:1 › test winnings go back to the keeper (2.4s)
+  ok 25 [mobile] › e2e\resilience.spec.ts:23:3 › resilience › Phoenix stops answering: the price is marked delayed, nothing is quoted or armed, and it recovers (8.0s)
+  ok 26 [mobile] › e2e\resilience.spec.ts:57:3 › resilience › no price at all on a cold load: says so, does not crash, then recovers (6.6s)
+  ok 27 [mobile] › e2e\resilience.spec.ts:75:3 › resilience › rapid pill scrubbing settles on the last selection with a sane quote (8.4s)
+  ok 28 [mobile] › e2e\resilience.spec.ts:272:3 › resilience › the keeper drops out mid-session: the page keeps its last state, says it is retrying, and recovers (11.8s)
+  ok 29 [mobile] › e2e\resilience.spec.ts:308:3 › resilience › the keeper is unreachable on a cold load: the page renders, then fills in when it answers (8.0s)
+  ok 30 [mobile] › e2e\underwrite.spec.ts:7:3 › Underwrite tab › estimated-yield copy, deposit chips, and a real deposit when a pool is open (9.8s)
+  ok 31 [mobile] › e2e\visual-audit.spec.ts:18:3 › Option D visual audit › hero: locked copy, Logo #4, palette, type, no overflow (7.6s)
+  ok 32 [mobile] › e2e\visual-audit.spec.ts:75:3 › Option D visual audit › a dark-mode system setting changes nothing (1.8s)
+  ok 33 [mobile] › e2e\visual-audit.spec.ts:99:3 › Option D visual audit › reduced motion: the page still renders and the instrument is complete (1.5s)
+  ok 34 [mobile] › e2e\visual-audit.spec.ts:106:3 › Option D visual audit › policy page for an unknown market fails soft (2.1s)
+    returned 232.62 mUSDC to the keeper (returned to the keeper)  63Fr9H2YpezwArMyJDNEQQP6DiK2E2hhPYtNAa1mLFictiVEqcFysKYsvLUuNovaknsDiiNsDuQ8Njy4DHWeDwmg
+  ok 35 [refund] › e2e\refund.teardown.ts:19:1 › test winnings go back to the keeper (2.1s)
 
-  Slow test file: [desktop] › e2e\judge-path.spec.ts (5.6m)
+  Slow test file: [desktop] › e2e\judge-path.spec.ts (5.7m)
   Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
-  35 passed (11.4m)
+  35 passed (16.9m)
+EXIT 0

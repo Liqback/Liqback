@@ -4,6 +4,7 @@
 import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import { assertDevnet, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT } from "../src/lib/config";
+import { parseWalletList } from "./public";
 
 const num = (v: string | undefined, fallback: number): number => {
   const n = Number(v);
@@ -33,6 +34,8 @@ export interface KeeperEnv {
   seedUsdc: number;
   autoFaucet: boolean;
   maxOpenMarkets: number;
+  /** Test wallets left out of the traction counts (TRACTION_EXCLUDE_WALLETS). */
+  tractionExclude: string[];
   storePath: string;
 }
 
@@ -79,6 +82,7 @@ export function keeperEnv(): KeeperEnv {
     seedUsdc: num(process.env.COVER_SEED_USDC, 5000),
     autoFaucet: bool(process.env.KEEPER_AUTO_FAUCET, true),
     maxOpenMarkets: num(process.env.KEEPER_MAX_OPEN_MARKETS, 16),
+    tractionExclude: parseWalletList(process.env.TRACTION_EXCLUDE_WALLETS),
     storePath:
       process.env.KEEPER_STORE_PATH ||
       (process.env.VERCEL ? "/tmp/airbag-keeper-store.json" : ".data/keeper-store.json"),

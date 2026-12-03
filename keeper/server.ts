@@ -3,12 +3,14 @@
  *   GET  /health     liveness + last tick age
  *   GET  /state      touches / min-max / resolutions / traction
  *   POST /tick       run one idempotent pass now
+ *   GET  /market     one pool by address (?pda=), including pools too old for /state
  *   POST /market     find-or-create a cover pool
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
  */
 import http from "node:http";
 import { coverMarketSchema, gasSchema, simWickSchema } from "../src/lib/server/schemas";
-import { findOrCreateMarket, getState, simulateWick, sponsorGas, tick } from "./core";
+import { findOrCreateMarket, getMarket, getState, simulateWick, sponsorGas, tick } from "./core";
+import { isAddress } from "./public";
 import { loadStore } from "./store";
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
@@ -39,6 +41,12 @@ export function startServer(port: number): http.Server {
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
       if (req.method === "POST" && url.pathname === "/tick") return send(res, 200, await tick());
+      if (req.method === "GET" && url.pathname === "/market") {
+        const pda = url.searchParams.get("pda");
+        if (!isAddress(pda)) return send(res, 400, { ok: false, error: "Invalid pool address." });
+        const found = getMarket(pda);
+        return found ? send(res, 200, { ok: true, ...found }) : send(res, 404, { ok: false, error: "Unknown pool." });
+      }
       if (req.method === "POST" && url.pathname === "/market") {
         const parsed = coverMarketSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, code: "error", error: "Invalid request." });
