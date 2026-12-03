@@ -11,6 +11,8 @@ prices. If the market wicks through your liquidation price, the pool pays you.
 
 `Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)`
 
+**Live demo: https://airbag-seven.vercel.app** · keeper: https://airbag-keeper.fly.dev/health
+
 Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark pm-AMM bounty.
 
 ---
@@ -90,6 +92,16 @@ proof memo, the resolution and the claim are all on Solscan, linked from every p
 | Keeper resolves YES after expiry | [2EwCT9…](https://solscan.io/tx/2EwCT9CB9SnPigWMcsiTnov2KctoJxPKmw6LndRYXYQ9LiZJhFcmLDDdAP7UEEawv7eEoccFA1JMxvdeuYr39L3a?cluster=devnet) |
 | Buyer claims $251.30 | [2gXUEk…](https://solscan.io/tx/2gXUEktveHVsv6vjk2NTzUwKDtsPT7NBWRFyqnWnqrdEZ6omm4ZVm6cnbFipLUfxCaRpSZke9XMcU8Ph8zHQ2ZPq?cluster=devnet) |
 
+The same loop on the deployed site (https://airbag-seven.vercel.app, keeper on Fly), 3 Dec 2026, with a fresh
+browser wallet:
+
+| Step | Transaction |
+|---|---|
+| Buyer arms cover in the browser: $10.93 → 250.21 YES | [3ej9mG…](https://solscan.io/tx/3ej9mG3JzNvZoeYFGgNabxbmty4Pm9kztgjop3JZ91GpMvBauPDUGgmr9dC6eMDtWEmTgmXiHvN1PyaRn4Kw65Hj?cluster=devnet) |
+| Touch proof memo (demo wick, `sim=1`) | [3AJ6Ed…](https://solscan.io/tx/3AJ6Ed1hqV4s1iJxG8o4ExNbTzu95mP1fxzjA2eAJ427VpAqYxqXE8WLjDLxqYqdZZPyvv72jZuSFuuVJz97NL9Y?cluster=devnet) |
+| Hosted keeper resolves YES after expiry | [2x2kkz…](https://solscan.io/tx/2x2kkzTCP7gLr4YNJ46LSXFZTep37zAC3QTAD92kguZJvsAbRD43Gg51RZ8SwhqSjgcFiLDZQfU4QqgZ2J5ZQ356?cluster=devnet) |
+| Buyer claims $250.21 | [4Q6yrA…](https://solscan.io/tx/4Q6yrAFyesDysDAHeGVmzdQEuDavu7fdtjRkZSNgNAFbuDevk844i2wn6qswDUJiH1eeS9bFiuukWBxQVeLpc22V?cluster=devnet) |
+
 These pools, and the handful of policies in the traction bar at the time of writing, are our own test runs — not
 user traction.
 
@@ -161,6 +173,14 @@ Get-Content .env.local | Select-String '^(KEEPER_SECRET_KEY|SOLANA_RPC_URL|KEEPE
 fly deploy --ha=false                        # one machine: never run two keepers on one key
 curl https://<your-app>.fly.dev/health       # {"ok":true,"lastTickAgeSecs":…}
 ```
+
+Two things that bit the first deploy:
+
+- If the deploy prints `Failed to provision IP addresses`, allocate them by hand (both are free):
+  `fly ips allocate-v4 --shared` and `fly ips allocate-v6`.
+- A Fly account with no card on file is a trial: **every machine is stopped after 5 minutes** and only wakes
+  on the next request. The keeper keeps its state on the volume and recovers, but it samples nothing while
+  asleep. Add a card at https://fly.io/trial to keep it always on.
 
 `SOLANA_RPC_URL` should be a **devnet** Helius or OrbitFlare URL; the public endpoint throttles the keeper. Any
 other host works the same way: build the `Dockerfile`, run a single instance, mount a disk at `/data`, and set the
