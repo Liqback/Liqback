@@ -19,3 +19,8 @@ keeper-keypair.json
 .vercel
 .DS_Store
 npm-debug.log*
+
+# test output
+test-results/
+artifacts/playwright-report/
+artifacts/downloads/

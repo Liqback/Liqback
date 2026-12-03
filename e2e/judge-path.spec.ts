@@ -1,0 +1,218 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { AFTER_JUDGE_STATE, DOWNLOAD_DIR } from "./paths";
+import {
+  CTA,
+  GREEN,
+  HEADLINE,
+  HONEST_LINE,
+  expectChrome,
+  expectNoHorizontalOverflow,
+  expectOptionD,
+  pills,
+  pngPixels,
+  pngSize,
+  shot,
+  trackPageErrors,
+  waitForFundedWallet,
+} from "./helpers";
+
+const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}\?cluster=devnet$/;
+
+/** Hero → demo CTA → the pre-loaded 25x Long SOL instrument with a live pm-AMM quote. */
+async function openDemoInstrument(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
+  await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
+  await page.getByRole("button", { name: CTA }).click();
+
+  const instrument = page.locator("#instrument");
+  await expect(instrument).toBeInViewport();
+  await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
+  await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+  await expect(page.getByText(HONEST_LINE)).toBeVisible();
+  await waitForFundedWallet(page);
+}
+
+/** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */
+async function pickCheapestCover(page: Page) {
+  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+  await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
+  await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
+  await expect(pills(page, "Cover size").getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");
+  // A real quoteSwap quote: a dollar premium and a dollar payout, never NaN.
+  const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
+  const receive = page.getByText("You receive if touched").locator("xpath=following-sibling::div[1]");
+  await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 });
+  await expect(receive).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+  await expect(receive).toHaveCSS("color", GREEN);
+  const premium = Number(((await pay.textContent()) ?? "").replace(/[$,]/g, ""));
+  const payout = Number(((await receive.textContent()) ?? "").replace(/[$,]/g, ""));
+  expect(premium).toBeGreaterThan(0);
+  expect(payout).toBeGreaterThan(premium);
+  return { premium, payout };
+}
+
+/** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */
+async function activate(page: Page) {
+  const armed = page.getByText("AIRBAG ARMED", { exact: true });
+  await page.getByRole("button", { name: "Activate Airbag" }).click();
+  const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
+  for (let i = 0; i < 3; i++) {
+    await expect(armed.or(accept).first()).toBeVisible({ timeout: 120_000 });
+    if (await armed.isVisible()) break;
+    await accept.click();
+  }
+  await expect(armed).toBeVisible({ timeout: 120_000 });
+  const tx = page.getByRole("link", { name: /^cover tx / });
+  await expect(tx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+  return (await tx.getAttribute("href")) as string;
+}
+
+/** Download the share card and check the file itself: a real 1200×675 PNG on bone paper. */
+async function downloadShareCard(page: Page, info: TestInfo) {
+  const card = page.getByRole("region", { name: "Payout share card" });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("img", { name: /^Airbag payout card: plus \d+\.\d{2} USDC/ })).toBeVisible();
+  const button = card.getByRole("button", { name: "Download PNG" });
+  await expect(button).toBeEnabled({ timeout: 30_000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  expect(download.suggestedFilename()).toMatch(/^airbag-sol-25x-payout\.png$/);
+  fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+  const file = path.join(DOWNLOAD_DIR, `${info.project.name}-${download.suggestedFilename()}`);
+  await download.saveAs(file);
+  const bytes = fs.readFileSync(file);
+  expect(bytes.length).toBeGreaterThan(20_000);
+  expect(pngSize(bytes)).toEqual({ width: 1200, height: 675 });
+  const px = await pngPixels(page, bytes);
+  expect(px.corner, "share card background is bone paper").toEqual([244, 241, 234]);
+  expect(px.brightness, "never a dark canvas").toBeGreaterThan(0.7);
+  expect(px.darkShare).toBeLessThan(0.2);
+  expect(px.orangeShare, "rescue-orange stamp and logo are drawn").toBeGreaterThan(0.005);
+  expect(px.greenShare, "emerald payout is drawn").toBeGreaterThan(0.001);
+  return file;
+}
+
+test.describe("judge path", () => {
+  test("zero-wallet demo: activate, wick, share card, on-chain claim @desktop-only", async ({ page }, info) => {
+    test.setTimeout(12 * 60_000);
+    const errors = trackPageErrors(page);
+
+    await openDemoInstrument(page);
+    await expectChrome(page);
+    const { premium, payout } = await pickCheapestCover(page);
+    await shot(page, info, "protect-quote");
+
+    const coverTx = await activate(page);
+    info.annotations.push({ type: "cover tx", description: coverTx });
+    await expect(page.getByText(/^Armed\. The keeper is watching Phoenix mark and oracle/)).toBeVisible();
+    const paid = page.getByText("Premium paid").locator("xpath=following-sibling::dd[1]");
+    await expect(paid).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+    // Slippage guard: never more than 1.5% above what the card quoted.
+    expect(Number(((await paid.textContent()) ?? "").replace(/[$,]/g, ""))).toBeLessThanOrEqual(premium * 1.015 + 0.01);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "protect-armed");
+
+    // Demo tool: clearly badged, demo pools only.
+    await expect(page.getByText("Demo tool", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Simulate -4% Scam Wick/ }).click();
+    const instrument = page.locator("#instrument");
+    await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 60_000 });
+    await expect(instrument.getByText("Demo trigger", { exact: true })).toBeVisible();
+    await expect(instrument.getByText(/simulated wick/i)).toBeVisible();
+    const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
+    await expect(counter).toBeVisible({ timeout: 20_000 });
+    await expect(counter).toHaveCSS("color", GREEN);
+    // The counter finishes on the real payout.
+    await expect(counter).toHaveText(new RegExp(`^\\+\\$${Math.floor(payout)}\\.\\d{2}\\s*USDC$`), { timeout: 15_000 });
+
+    // Honest settlement: payout is locked, the on-chain claim opens at expiry.
+    await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
+    await expect(page.getByText(/Demo settlement · the on-chain claim opens at expiry/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Claim at \d+:\d{2}$/ })).toBeDisabled();
+    await expect(page.getByRole("link", { name: /^cover tx / })).toHaveAttribute("href", coverTx);
+
+    await downloadShareCard(page, info);
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "protect-deployed");
+
+    // The keeper resolves the pool on-chain after endTs; then the claim is a real transaction.
+    const claim = page.locator("section.card").getByRole("button", { name: /^Claim \$[\d,.]+$/ }).first();
+    await expect(claim).toBeEnabled({ timeout: 9 * 60_000 });
+    await expect(page.getByRole("link", { name: /^keeper resolution / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    await claim.click();
+    await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible({ timeout: 120_000 });
+    const claimTx = page.getByRole("link", { name: /^claim tx / });
+    await expect(claimTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    info.annotations.push({ type: "claim tx", description: (await claimTx.getAttribute("href")) as string });
+
+    const mine = page.getByRole("region", { name: "My policies" });
+    await expect(mine.getByText("Claimed", { exact: true }).first()).toBeVisible();
+    await shot(page, info, "protect-claimed");
+
+    expect(errors, "uncaught page errors").toEqual([]);
+    fs.mkdirSync(path.dirname(AFTER_JUDGE_STATE), { recursive: true });
+    await page.context().storageState({ path: AFTER_JUDGE_STATE });
+  });
+
+  test("the claimed policy survives a reload @desktop-only", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ storageState: AFTER_JUDGE_STATE, baseURL, viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto("/");
+    const mine = page.getByRole("region", { name: "My policies" });
+    await expect(mine.getByText("Claimed", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+    await expect(mine.getByText(/^PAID OUT/i).first()).toBeVisible();
+    await context.close();
+  });
+
+  test("burner cover on a phone: quote, one tap, armed @mobile-only", async ({ page }, info) => {
+    test.setTimeout(6 * 60_000);
+    const errors = trackPageErrors(page);
+    await openDemoInstrument(page);
+    await pickCheapestCover(page);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "protect-quote");
+
+    const coverTx = await activate(page);
+    info.annotations.push({ type: "cover tx", description: coverTx });
+    // No wick here: this policy runs out untouched and the pool keeps the premium.
+    await expect(page.getByRole("button", { name: /Simulate -4% Scam Wick/ })).toBeVisible();
+    await expect(page.getByText(/^Window closes in$/)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "protect-armed");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("the paid-out receipt and share card on a phone @mobile-only", async ({ browser, baseURL }, info) => {
+    // Re-opens the policy the desktop run bought, wicked and claimed on-chain.
+    const context = await browser.newContext({
+      storageState: AFTER_JUDGE_STATE,
+      baseURL,
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      acceptDownloads: true,
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    const mine = page.getByRole("region", { name: "My policies" });
+    const row = mine.getByRole("listitem").filter({ hasText: "Claimed" }).first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+    const open = row.getByRole("button", { name: "Open" });
+    if (await open.isVisible()) await open.click();
+
+    const instrument = page.locator("#instrument");
+    await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 30_000 });
+    await expect(instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first()).toBeVisible();
+    await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible();
+    await downloadShareCard(page, info);
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "protect-deployed");
+    await context.close();
+  });
+});

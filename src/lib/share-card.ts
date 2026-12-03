@@ -33,7 +33,7 @@ const C = {
   card: "#FAF8F3",
   ink: "#111111",
   ink2: "#525252",
-  ink3: "#78716C",
+  ink3: "#6B645F",
   orange: "#FF4D00",
   green: "#059669",
   greenTint: "#ECFDF5",

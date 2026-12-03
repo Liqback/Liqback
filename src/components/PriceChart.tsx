@@ -148,7 +148,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} stroke="#E5E0D5" strokeWidth="1" />
             {/* an axis tick that would sit under the K / LIQ tag is dropped */}
             {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > 13) && (
-              <text x={labelX} y={y(v) + 3.5} className="mono" fontSize="10" fill="#78716C">
+              <text x={labelX} y={y(v) + 3.5} className="mono" fontSize="10" fill="#6B645F">
                 {fmtPrice(symbol, v)}
               </text>
             )}
@@ -185,7 +185,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <line x1={PAD.l} x2={right} y1={liqY} y2={liqY} stroke="#DC2626" strokeWidth="1.5" strokeDasharray="7 5" />
           )}
 
-          <path d={model.oraclePath} fill="none" stroke="#78716C" strokeWidth="1" strokeLinejoin="round" />
+          <path d={model.oraclePath} fill="none" stroke="#6B645F" strokeWidth="1" strokeLinejoin="round" />
           <path d={model.markPath} fill="none" stroke="#111111" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
           {/* demo wick: crimson candle through the dashed liq line */}
@@ -255,10 +255,10 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         )}
 
         {/* legend */}
-        <g transform={`translate(${PAD.l} ${height - 6})`} className="mono" fontSize="10" fill="#78716C">
+        <g transform={`translate(${PAD.l} ${height - 6})`} className="mono" fontSize="10" fill="#6B645F">
           <line x1="0" x2="16" y1="-3.5" y2="-3.5" stroke="#111111" strokeWidth="2" />
           <text x="21" y="0">MARK</text>
-          <line x1="62" x2="78" y1="-3.5" y2="-3.5" stroke="#78716C" strokeWidth="1" />
+          <line x1="62" x2="78" y1="-3.5" y2="-3.5" stroke="#6B645F" strokeWidth="1" />
           <text x="83" y="0">ORACLE</text>
           <line x1="136" x2="152" y1="-3.5" y2="-3.5" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4 3" />
           <text x="157" y="0">LIQ PRICE</text>
