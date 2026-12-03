@@ -1,16 +1,16 @@
 # Airbag — Dev Progress
 
 ## Current
-- Phase: 2
+- Phase: 3
 - Status: in-progress
-- Last update: 2026-12-03 11:20 CST
+- Last update: 2026-12-03 11:35 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 64/64
+- vitest: 93/93
 - playwright: not yet added
 - next build: pass
 - smoke-devnet: not yet re-run under this loop
@@ -32,3 +32,15 @@
 - `@solana/web3.js`: single copy, 1.98.4, pinned by `overrides`.
 - Tests run: tsc pass · lint pass · vitest 64/64 · build pass.
 - Remaining risks: 390px overflow is asserted in Phase 4, not yet by a test.
+
+### 2026-12-03 11:35 CST — Phase 2
+- Audited the existing 64 tests against the brief's Phase 2 list and added `tests/gates.test.ts` (29 tests) for every missing bullet:
+  - Phoenix parser: `ui` wins, `value === -1` → no boundary, missing field → NaN/null, zero collateral → leverage 0, omitted `positions`.
+  - Premium search: 15 bisection steps, output ≥ Y*, upper bound widens on an expensive pool, `minOutput` at 1%, no `estimateSwapOutput` by source **and** by behaviour (a premium sized from the fee-unaware estimate under-delivers).
+  - One-touch: exact touch, either-source rule for longs and shorts, wick-and-recover, restart keeps touch + min/max, strictly-safe path, Pyth conf > 2% skipped.
+  - Payout `Y* = α·M` ($250 / $400 / $500), LP copy says "estimate" and never "fee APR" / "you keep the premiums", locked copy strings.
+  - Edges: stale/missing price, zero or short balance, garbage addresses, expired market, cluster + mint guard.
+- New pure module `src/lib/engine/guards.ts` (`isSolanaAddress`, `fundsBlocker`, `isStale`), now used by the cover hook and the Phoenix route. A malformed pasted address is rejected in the browser with a specific message and never sent.
+- Bug found: `priceError` is computed in app context but no component shows it, so a dead price feed is silent. Queued for Phase 5.
+- Tests run: vitest 93/93 · tsc pass · lint pass.
+- README: recorded the price-move-cover deviation.

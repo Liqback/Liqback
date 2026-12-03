@@ -6,6 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
+import { fundsBlocker } from "./engine/guards";
 import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import type {
@@ -206,9 +207,9 @@ export function useCover(
         setError(null);
         return null;
       }
-      const balance = burner.balances?.usdc ?? 0;
-      if (balance < q.premiumUsdc) {
-        setError(`The wallet has ${balance.toFixed(2)} mUSDC; this cover costs ${q.premiumUsdc.toFixed(2)}.`);
+      const short = fundsBlocker(burner.balances?.usdc, q.premiumUsdc);
+      if (short) {
+        setError(short);
         return null;
       }
 

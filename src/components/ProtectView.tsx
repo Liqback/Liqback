@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
+import { isSolanaAddress } from "@/lib/engine/guards";
 import { demoPosition, distanceToLiqPct, type DemoAnchor } from "@/lib/engine/liq";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
@@ -106,11 +107,15 @@ export function ProtectView() {
 
   // ---- live Phoenix positions (read-only) ---------------------------------
   const { data: live, isLoading: liveLoading } = useSWR<LiveResponse>(
-    mode === "live" && authority ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
+    // A malformed address never leaves the browser.
+    mode === "live" && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
     (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveResponse>),
     { refreshInterval: 10_000, keepPreviousData: true },
   );
-  const livePositions = useMemo(() => (live?.ok ? (live.positions ?? []) : null), [live]);
+  const livePositions = useMemo(
+    () => (isSolanaAddress(authority) && live?.ok ? (live.positions ?? []) : null),
+    [live, authority],
+  );
   useEffect(() => {
     if (mode !== "live" || !livePositions) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
@@ -333,7 +338,13 @@ export function ProtectView() {
             authority={authority}
             onAuthority={setAuthority}
             livePositions={livePositions}
-            liveError={live && !live.ok ? (live.error ?? "Could not read Phoenix.") : null}
+            liveError={
+              authority && !isSolanaAddress(authority)
+                ? "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader."
+                : live && !live.ok
+                  ? (live.error ?? "Could not read Phoenix.")
+                  : null
+            }
             liveLoading={liveLoading}
             onSelect={setSelectedId}
           />

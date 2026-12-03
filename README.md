@@ -256,6 +256,10 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
   through the kit's `quoteSwap` and always with `minOutput`.
 - **Strike choice.** Among strikes that still trigger before liquidation, Airbag picks the one *closest* to the
   liquidation price — the cheapest cover that still pays in time — rather than the highest.
+- **Price-move cover for positions with no usable liquidation price.** The spec skips any Phoenix row whose
+  liquidation price is missing. Reading live mainnet accounts showed that is most of them (cross-margin, 0.1x–0.6x,
+  liquidation 100%+ away or absent). Those rows are still never offered *liquidation* cover; they can buy cover on a
+  1–8% price move instead, sized against the loss that move causes.
 - **Seed size.** Raised from the spec's figure to a $5,000 target (see *Depth bounds cover*), with an hourly keeper
   faucet top-up.
 - **Fee sponsorship (`POST /api/cover/gas`).** Predict's faucet supplies the mUSDC, but its devnet-SOL drip can

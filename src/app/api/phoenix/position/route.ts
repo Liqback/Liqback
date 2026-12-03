@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { PublicKey } from "@solana/web3.js";
 import { getTicks } from "@/lib/adapters/price";
 import {
   fetchMarketsMeta,
@@ -8,6 +7,7 @@ import {
   PhoenixHttpError,
   type PhoenixMarketMeta,
 } from "@/lib/adapters/phoenix";
+import { isSolanaAddress } from "@/lib/engine/guards";
 import { SYMBOLS, type PerpPosition } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -31,10 +31,7 @@ async function marketsMeta(): Promise<PhoenixMarketMeta[]> {
 /** GET /api/phoenix/position?authority=<mainnet pubkey> — public, read-only. */
 export async function GET(req: Request) {
   const authority = new URL(req.url).searchParams.get("authority")?.trim() ?? "";
-  try {
-    if (!authority) throw new Error("empty");
-    new PublicKey(authority);
-  } catch {
+  if (!isSolanaAddress(authority)) {
     return NextResponse.json({ ok: false, error: "Enter a valid Solana wallet address." }, { status: 400 });
   }
 
