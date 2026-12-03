@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { getState, tick } from "@keeper/core";
+import { loadStore } from "@keeper/store";
+import { keeperEnv } from "@keeper/env";
+import { forward, hasWorker } from "@/lib/server/keeper-proxy";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * GET touches / min-max / resolutions / traction.
+ *
+ * In-process mode doubles as the heartbeat: any open browser polling this
+ * route keeps the keeper ticking, so a sleeping worker host cannot strand a
+ * policy. The read never waits long on a slow pass.
+ */
+export async function GET() {
+  if (hasWorker()) {
+    const r = await forward("/state");
+    return NextResponse.json(r.json, { status: r.status, headers: { "cache-control": "no-store" } });
+  }
+  try {
+    const env = keeperEnv();
+    if (env.keypair) {
+      const last = loadStore().lastTickTs ?? 0;
+      if (Date.now() / 1000 - last >= env.pollMs / 1000) {
+        await Promise.race([tick(), sleep(1500)]);
+      }
+    }
+    return NextResponse.json(await getState(), { headers: { "cache-control": "no-store" } });
+  } catch (e) {
+    return NextResponse.json(
+      {
+        ok: false,
+        configured: false,
+        keeper: null,
+        now: Math.floor(Date.now() / 1000),
+        lastTickTs: null,
+        demoSimEnabled: false,
+        pythEnabled: false,
+        markets: [],
+        events: [],
+        traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 },
+        maxPayoutUsdc: 500,
+        error: (e as Error).message,
+      },
+      { status: 200 },
+    );
+  }
+}

@@ -1,0 +1,146 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import useSWR from "swr";
+import { PublicKey } from "@solana/web3.js";
+import { useApp } from "./app-context";
+import { policyStatus } from "./engine/policy";
+import { quoteExit } from "./engine/quote";
+import type { KeeperMarket, PolicyReceipt, PolicyStatus, TouchProof } from "./types";
+import { friendlyError } from "./use-cover";
+
+export type PolicyBusy = "claim" | "exit" | "sim" | null;
+
+export interface PolicyView {
+  status: PolicyStatus;
+  market: KeeperMarket | null;
+  touch: TouchProof | null;
+  /** Seconds until endTs (0 once passed). */
+  secondsLeft: number;
+  payoutUsdc: number;
+  premiumUsdc: number;
+  /** True when this browser's burner is the wallet that bought the policy. */
+  ownsWallet: boolean;
+  busy: PolicyBusy;
+  error: string | null;
+  claim: () => Promise<boolean>;
+  exit: () => Promise<boolean>;
+  simulateWick: () => Promise<TouchProof | null>;
+}
+
+export function usePolicy(policy: PolicyReceipt | null): PolicyView {
+  const { burner, keeper, now, updatePolicy, refreshKeeper } = useApp();
+  const [busy, setBusy] = useState<PolicyBusy>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const market = policy ? (keeper?.markets.find((m) => m.pda === policy.market) ?? null) : null;
+  const endTs = market?.endTs ?? policy?.endTs ?? 0;
+  const client = burner.client;
+
+  // Chain is the source of truth for resolution: if the keeper API is slow or
+  // has forgotten an old pool, read the market account directly.
+  const needChain = Boolean(policy && !policy.claimSig && !policy.exitSig && now > endTs + 6 && !market?.resolved);
+  const { data: onChain } = useSWR(
+    needChain && client && policy ? ["policy-chain", policy.market] : null,
+    async () => {
+      const m = await client!.fetchMarket(new PublicKey(policy!.market));
+      return m ? { resolved: m.resolved, winningSide: m.winningSide } : null;
+    },
+    { refreshInterval: 8000, dedupingInterval: 4000 },
+  );
+
+  const effective: Pick<KeeperMarket, "touch" | "resolved" | "endTs"> | null = policy
+    ? {
+        endTs,
+        touch: market?.touch ?? null,
+        resolved:
+          market?.resolved ??
+          (onChain?.resolved ? { side: onChain.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs } : null),
+      }
+    : null;
+  const status: PolicyStatus = policy ? policyStatus(policy, effective, now) : "active";
+
+  const pda = policy ? policy.market : null;
+  const ownsWallet = Boolean(policy && burner.publicKey && burner.publicKey.toBase58() === policy.wallet);
+
+  const claim = useCallback(async (): Promise<boolean> => {
+    if (!policy || !client || !pda) return false;
+    setBusy("claim");
+    setError(null);
+    try {
+      const sig = await client.send.claimWinnings(new PublicKey(pda));
+      updatePolicy(policy.id, { claimSig: sig, proceedsRaw: policy.yesRaw });
+      void burner.refresh();
+      refreshKeeper();
+      return true;
+    } catch (e) {
+      setError(friendlyError(e));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }, [policy, client, pda, updatePolicy, burner, refreshKeeper]);
+
+  const exit = useCallback(async (): Promise<boolean> => {
+    if (!policy || !client || !pda) return false;
+    setBusy("exit");
+    setError(null);
+    try {
+      const key = new PublicKey(pda);
+      const account = await client.fetchMarket(key);
+      if (!account) throw new Error("Cover pool not found.");
+      const q = quoteExit(account, policy.yesRaw);
+      const sig = await client.send.swap(key, "yesToUsdc", policy.yesRaw, q.minOutRaw);
+      updatePolicy(policy.id, { exitSig: sig, proceedsRaw: q.outRaw });
+      void burner.refresh();
+      refreshKeeper();
+      return true;
+    } catch (e) {
+      setError(friendlyError(e));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }, [policy, client, pda, updatePolicy, burner, refreshKeeper]);
+
+  const simulateWick = useCallback(async (): Promise<TouchProof | null> => {
+    if (!policy) return null;
+    setBusy("sim");
+    setError(null);
+    try {
+      const res = await fetch("/api/sim/wick", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ market: policy.market }),
+      });
+      const body = (await res.json()) as { ok: boolean; proof?: TouchProof; error?: string };
+      if (!body.ok || !body.proof) {
+        setError(body.error ?? "The demo simulator did not respond.");
+        return null;
+      }
+      updatePolicy(policy.id, { demoWickAt: Date.now() });
+      refreshKeeper();
+      return body.proof;
+    } catch (e) {
+      setError(friendlyError(e));
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  }, [policy, updatePolicy, refreshKeeper]);
+
+  return {
+    status,
+    market,
+    touch: market?.touch ?? null,
+    secondsLeft: Math.max(0, endTs - now),
+    payoutUsdc: policy ? policy.yesRaw / 1_000_000 : 0,
+    premiumUsdc: policy ? policy.premiumRaw / 1_000_000 : 0,
+    ownsWallet,
+    busy,
+    error,
+    claim,
+    exit,
+    simulateWick,
+  };
+}

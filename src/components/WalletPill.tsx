@@ -1,0 +1,173 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Copy, KeyRound, LogOut, PlugZap, RefreshCw, RotateCcw } from "lucide-react";
+import { useApp } from "@/lib/app-context";
+import { solscanAccount } from "@/lib/config";
+import { fmtNum, shortAddr } from "@/lib/format";
+
+/**
+ * The active wallet. Default: an auto-funded devnet burner (truncated address,
+ * mUSDC, SOL, export / reset). One tap switches to Solflare and back.
+ */
+export function WalletPill() {
+  const { burner, walletKind, solflare } = useApp();
+  const isSolflare = walletKind === "solflare";
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const addr = burner.publicKey?.toBase58() ?? null;
+  const dot =
+    burner.status === "ready" ? "bg-green" : burner.status === "error" ? "bg-red" : "bg-orange pulse-dot";
+  const label =
+    burner.status === "loading" ? "Creating wallet…" : burner.status === "funding" ? "Funding…" : burner.status === "error" ? "Not funded" : isSolflare ? "Solflare" : "Burner";
+
+  const copy = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNote(`${what} copied`);
+    } catch {
+      setNote("Copy failed");
+    }
+    setTimeout(() => setNote(null), 2200);
+  };
+
+  const retryFunding = () => {
+    if (isSolflare) return solflare.refund();
+    const k = burner.exportKey();
+    if (k) burner.importKey(k); // re-runs the faucet check for the same wallet
+  };
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className="mono flex items-center gap-2 rounded-full border-[1.5px] border-ink bg-card px-3 py-2 text-[11.5px] text-ink hover:bg-bone"
+      >
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
+        <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>
+        <span className="text-ink-2">
+          {burner.balances ? `${fmtNum(burner.balances.usdc, 2)} mUSDC` : label}
+        </span>
+        <ChevronDown size={13} aria-hidden />
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label={isSolflare ? "Solflare wallet" : "Burner wallet"}
+          className="absolute right-0 z-30 mt-2 w-[300px] rounded-xl border-[1.5px] border-ink bg-card p-4"
+        >
+          <div className="flex items-center justify-between">
+            <span className="label">{isSolflare ? "Solflare · devnet" : "Devnet burner wallet"}</span>
+            <span className="badge badge-muted">{label}</span>
+          </div>
+          <p className="mono mt-3 break-all text-[11.5px] leading-relaxed text-ink">{addr ?? "—"}</p>
+          <dl className="mono mt-3 grid grid-cols-2 gap-2 text-[12px]">
+            <div className="rounded-lg border border-ink/20 p-2">
+              <dt className="text-ink-3">mUSDC</dt>
+              <dd className="mt-0.5 font-medium">{burner.balances ? fmtNum(burner.balances.usdc, 2) : "—"}</dd>
+            </div>
+            <div className="rounded-lg border border-ink/20 p-2">
+              <dt className="text-ink-3">SOL</dt>
+              <dd className="mt-0.5 font-medium">{burner.balances ? fmtNum(burner.balances.sol, 4) : "—"}</dd>
+            </div>
+          </dl>
+          {burner.error && <p className="mt-3 text-[12px] leading-snug text-red">{burner.error}</p>}
+
+          <div className="mt-3 flex flex-col gap-1.5 text-[12.5px]">
+            {addr && (
+              <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={() => void copy(addr, "Address")}>
+                <Copy size={14} aria-hidden /> Copy address
+              </button>
+            )}
+            <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={() => void burner.refresh()}>
+              <RefreshCw size={14} aria-hidden /> Refresh balances
+            </button>
+            {burner.status === "error" && (
+              <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={retryFunding}>
+                <RefreshCw size={14} aria-hidden /> Retry funding
+              </button>
+            )}
+            {!isSolflare && (
+              <>
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone"
+              onClick={() => {
+                const k = burner.exportKey();
+                if (k) void copy(k, "Devnet key");
+              }}
+            >
+              <KeyRound size={14} aria-hidden /> Export key (devnet only)
+            </button>
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left text-red hover:bg-bone"
+              onClick={() => {
+                if (window.confirm("Drop this burner and create a fresh one? Open policies stay claimable only from the old wallet.")) {
+                  burner.reset();
+                  setOpen(false);
+                }
+              }}
+            >
+              <RotateCcw size={14} aria-hidden /> Reset wallet
+            </button>
+                <button
+                  type="button"
+                  className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone disabled:opacity-50"
+                  disabled={solflare.connecting}
+                  onClick={() => void solflare.connect().then((ok) => ok && setOpen(false))}
+                >
+                  <PlugZap size={14} aria-hidden /> {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
+                </button>
+              </>
+            )}
+            {isSolflare && (
+              <button
+                type="button"
+                className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone"
+                onClick={() => {
+                  void solflare.disconnect();
+                  setOpen(false);
+                }}
+              >
+                <LogOut size={14} aria-hidden /> Disconnect · back to burner
+              </button>
+            )}
+            {solflare.connectError && <p className="px-1 text-[12px] leading-snug text-red">{solflare.connectError}</p>}
+            {addr && (
+              <a className="mono mt-1 px-1 text-[11px] text-ink-3 underline underline-offset-2" href={solscanAccount(addr)} target="_blank" rel="noreferrer">
+                View on Solscan (devnet) ↗
+              </a>
+            )}
+          </div>
+          <p className="mt-3 text-[11px] leading-snug text-ink-3">
+            {isSolflare
+              ? "Airbag only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet. Switch Solflare's network to Devnet to see the balances there."
+              : "Created in this browser and funded by Predict's devnet faucet. Test funds only — never send real assets here."}
+          </p>
+          {note && <p className="mono mt-2 text-[11px] text-green">{note}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+/*
+ * AIRBAG — Option D: Swiss Safety Manual (LOCKED).
+ * Bone paper, jet-black ink, one rescue-orange accent. No dark theme.
+ */
+:root {
+  --bone: #F4F1EA;
+  --grid: #E5E0D5;
+  --card: #FAF8F3;
+  --ink: #111111;
+  --ink-2: #525252;
+  --ink-3: #78716C;
+  --orange: #FF4D00;
+  --orange-hover: #E04300;
+  --green: #059669;
+  --green-tint: #ECFDF5;
+  --red: #DC2626;
+  --hatch: rgba(255, 77, 0, 0.14);
+}
+
+@theme inline {
+  --color-bone: var(--bone);
+  --color-grid: var(--grid);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-orange: var(--orange);
+  --color-orange-hover: var(--orange-hover);
+  --color-green: var(--green);
+  --color-green-tint: var(--green-tint);
+  --color-red: var(--red);
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
+body {
+  background-color: var(--bone);
+  /* technical graph paper: 1px lines at 24px */
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--orange);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "zero" 0;
+}
+
+/* ---- instrument card: 1.5px ink border, 12px radius, no shadow ---------- */
+.card {
+  position: relative;
+  background: var(--card);
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+}
+
+/* corner "+" registration marks */
+.crosshair {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--ink), var(--ink)) center / 11px 1.5px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) center / 1.5px 11px no-repeat;
+}
+.crosshair.tl { top: 10px; left: 10px; }
+.crosshair.tr { top: 10px; right: 10px; }
+.crosshair.bl { bottom: 10px; left: 10px; }
+.crosshair.br { bottom: 10px; right: 10px; }
+
+.rule {
+  border: 0;
+  border-top: 1px solid var(--ink);
+  opacity: 0.14;
+}
+
+/* ---- hardware pill toggles ---------------------------------------------- */
+.pill-group {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pill {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms, transform 60ms;
+  white-space: nowrap;
+}
+.pill:hover { background: var(--bone); }
+.pill:active { transform: translateY(1px); }
+.pill[aria-pressed="true"],
+.pill[aria-selected="true"] {
+  background: var(--orange);
+  color: var(--ink);
+}
+.pill:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ---- keys (buttons that feel like physical keys) ------------------------- */
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1.5px solid var(--ink);
+  padding: 12px 18px;
+  cursor: pointer;
+  transition: background-color 120ms, transform 60ms;
+  text-decoration: none;
+}
+.key:active { transform: translateY(1px); }
+.key:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.key-primary { background: var(--orange); color: var(--ink); }
+.key-primary:hover:not(:disabled) { background: var(--orange-hover); }
+.key-outline { background: transparent; color: var(--ink); }
+.key-outline:hover:not(:disabled) { background: var(--card); }
+.key-ink { background: var(--ink); color: var(--bone); }
+.key-ink:hover:not(:disabled) { background: #2a2a2a; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.badge-muted { border-color: var(--ink-3); color: var(--ink-3); border-width: 1px; }
+.badge-orange { background: var(--orange); color: var(--ink); }
+.badge-green { background: var(--green-tint); color: var(--green); border-color: var(--green); }
+.badge-red { color: var(--red); border-color: var(--red); }
+
+.label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* ---- demo wick choreography ---------------------------------------------- */
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-4px, 1px); }
+  30% { transform: translate(4px, -1px); }
+  45% { transform: translate(-3px, 2px); }
+  60% { transform: translate(3px, -2px); }
+  75% { transform: translate(-2px, 1px); }
+}
+.shake { animation: shake 420ms ease-in-out 1; }
+
+@keyframes cushion {
+  0% { transform: scale(0.2); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.cushion { animation: cushion 620ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes flash {
+  0% { opacity: 0; transform: translateY(6px); }
+  20% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 1; }
+}
+.flash { animation: flash 380ms ease-out both; }
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.pulse-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
+
+@keyframes draw {
+  from { stroke-dashoffset: var(--len, 600); }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake, .cushion, .flash, .pulse-dot { animation: none !important; }
+  html { scroll-behavior: auto; }
+}

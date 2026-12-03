@@ -1,0 +1,309 @@
+"use client";
+
+import Link from "next/link";
+import { ArrowRight, Zap } from "lucide-react";
+import { useApp } from "@/lib/app-context";
+import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { STATUS_LABEL } from "@/lib/engine/policy";
+import { DURATIONS, DURATION_LABEL } from "@/lib/engine/strikes";
+import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt } from "@/lib/types";
+import type { CoverState } from "@/lib/use-cover";
+import type { PolicyView } from "@/lib/use-policy";
+import { AirbagLogo } from "./AirbagLogo";
+import { Card, Pills, TxLink } from "./ui";
+
+const COVER_OPTS: { value: CoverPct; label: string }[] = [
+  { value: 50, label: "50%" },
+  { value: 80, label: "80%" },
+  { value: 100, label: "100%" },
+];
+const DURATION_OPTS = DURATIONS.map((d) => ({ value: d, label: DURATION_LABEL[d] }));
+
+const STAGE_LABEL: Record<CoverState["stage"], string> = {
+  idle: "Activate Airbag",
+  opening: "Opening cover pool…",
+  quoting: "Pricing on pm-AMM…",
+  signing: "Arming…",
+  confirming: "Confirming…",
+};
+
+interface Props {
+  position: PerpPosition | null;
+  cover: CoverState;
+  duration: DurationPreset;
+  onDuration: (d: DurationPreset) => void;
+  coverPct: CoverPct;
+  onCoverPct: (c: CoverPct) => void;
+  policy: PolicyReceipt | null;
+  policyView: PolicyView;
+  onActivate: () => void;
+  onSimulate: () => void;
+  onReset: () => void;
+  wickPlaying: boolean;
+}
+
+export function CoverCard(p: Props) {
+  return (
+    <Card className="flex flex-col p-5 sm:p-7">
+      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} />}
+    </Card>
+  );
+}
+
+function QuotePanel({ position, cover, duration, onDuration, coverPct, onCoverPct, onActivate }: Props) {
+  const { burner, keeper } = useApp();
+  const q = cover.quote;
+  const busy = cover.stage !== "idle";
+  const funding = burner.status === "loading" || burner.status === "funding";
+  const keeperDown = keeper != null && !keeper.configured;
+  const endsAt = cover.pool
+    ? cover.pool.endTs
+    : Math.floor(Date.now() / 1000) + { "5m": 300, "15m": 900, "1h": 3600, "24h": 86_400 }[duration];
+
+  return (
+    <>
+      <header className="px-3">
+        <span className="label">Activate Airbag</span>
+        <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
+      </header>
+
+      <div className="mt-5 flex flex-col gap-4 px-3">
+        <div>
+          <div className="label mb-2">Window</div>
+          <Pills label="Cover window" options={DURATION_OPTS} value={duration} onChange={onDuration} disabled={busy} />
+        </div>
+        <div>
+          <div className="label mb-2">Cover — share of margin</div>
+          <Pills label="Cover size" options={COVER_OPTS} value={coverPct} onChange={onCoverPct} disabled={busy} />
+        </div>
+      </div>
+
+      <hr className="rule mx-3 mt-5" />
+
+      <div className="mt-5 min-h-[168px] px-3" aria-live="polite">
+        {!position ? (
+          <p className="text-[14px] text-ink-2">Cover is priced as soon as a position is loaded.</p>
+        ) : cover.blocker ? (
+          <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
+        ) : !q ? (
+          <p className="mono text-[12.5px] text-ink-3">{cover.loading ? "Finding a cover pool…" : "Pricing on pm-AMM…"}</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <div className="label">You pay</div>
+                <div className="mono mt-1 text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
+                <div className="mono mt-1.5 text-[12px] text-ink-2">{fmtPct(q.premiumPctOfMargin, 1)} of margin</div>
+              </div>
+              <div>
+                <div className="label">You receive if touched</div>
+                <div className="mono mt-1 text-[30px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
+                <div className="mono mt-1.5 text-[12px] text-ink-2">{q.payoutMultiple.toFixed(1)}x payout</div>
+              </div>
+            </div>
+            <p className="mt-4 text-[13.5px] leading-snug text-ink">
+              Pays if <span className="mono font-medium">{position.symbol}</span> touches{" "}
+              <span className="mono font-medium text-orange">{fmtPrice(position.symbol, cover.strike)}</span> before{" "}
+              <span className="mono font-medium">{fmtClock(endsAt)}</span>.
+            </p>
+            <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">
+              pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)} · eff. leverage{" "}
+              {q.effectiveLeverage.toFixed(1)}x
+              {cover.indicative ? " · indicative: pool opens when you activate" : ""}
+            </p>
+            {q.clamped && (
+              <p className="mt-2 rounded-lg border border-ink/25 px-3 py-2 text-[12px] leading-snug text-ink-2">
+                {q.depthLimited ? (
+                  <>
+                    You asked for {fmtUsd(q.requestedUsdc, 0)}. This pool is shallow, so Airbag sells{" "}
+                    <span className="mono font-medium text-ink">{fmtUsd(q.payoutUsdc, 0)}</span> at a fair price instead
+                    of the full amount at a poor one. More underwriter liquidity lifts the cap.
+                  </>
+                ) : (
+                  <>Cover is capped at {fmtUsd(q.payoutUsdc, 0)} per policy on this deployment.</>
+                )}
+              </p>
+            )}
+            {cover.requote && (
+              <p className="mt-2 rounded-lg border border-orange bg-bone px-3 py-2 text-[12.5px] leading-snug text-ink">
+                The live pool priced higher than the estimate. This is the real quote — tap again to accept it.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="mt-auto px-3 pt-4">
+        <p className="mb-3 text-[12.5px] font-medium text-ink-2">{SETTLEMENT_LINE}</p>
+        <button
+          type="button"
+          className="key key-primary w-full py-4 text-[16px]"
+          onClick={onActivate}
+          disabled={busy || funding || !cover.insurable || !q || keeperDown || burner.status === "error"}
+        >
+          <AirbagLogo size={22} title="" />
+          {funding ? "Funding wallet…" : cover.requote && !busy ? `Accept ${fmtUsd(q?.premiumUsdc)} and arm` : STAGE_LABEL[cover.stage]}
+        </button>
+        {cover.error && (
+          <p role="alert" className="mt-3 text-[13px] leading-snug text-red">
+            {cover.error}
+          </p>
+        )}
+        {keeperDown && (
+          <p className="mt-3 text-[12.5px] leading-snug text-ink-2">
+            The keeper wallet is not configured on this deployment, so cover pools cannot be opened yet.
+          </p>
+        )}
+        {burner.status === "error" && !keeperDown && (
+          <p className="mt-3 text-[12.5px] leading-snug text-red">
+            The wallet is not ready: {burner.error}. Open the wallet pill to retry.
+          </p>
+        )}
+        <p className="mt-4 text-[12px] leading-snug text-ink-3">
+          A stop-loss closes your perp on the wick. Airbag pays the margin instead, priced by a pm-AMM whose liquidity
+          decays to expiry so underwriters are not wiped at the bell.
+        </p>
+      </div>
+    </>
+  );
+}
+
+function PolicyPanel({ policy, policyView: v, onSimulate, onReset, wickPlaying, position }: Props & { policy: PolicyReceipt }) {
+  const { keeper } = useApp();
+  const tone =
+    v.status === "claimable" || v.status === "claimed"
+      ? "bg-green-tint text-green border-green"
+      : v.status === "expired" || v.status === "exited"
+        ? "bg-bone text-ink-2 border-ink/40"
+        : "bg-orange text-ink border-ink";
+  const simulated = Boolean(v.touch?.simulated);
+  const touched = Boolean(v.touch);
+  const canSimulate = policy.demo && v.status === "active" && Boolean(keeper?.demoSimEnabled);
+
+  return (
+    <>
+      <header className="flex items-start justify-between gap-3 px-3">
+        <div>
+          <span className="label">Your policy</span>
+          <div className={`font-display mt-2 inline-block rounded-lg border-[1.5px] px-3 py-1.5 text-[17px] font-bold leading-tight ${tone}`}>
+            {STATUS_LABEL[v.status]}
+          </div>
+        </div>
+        <Link href={`/cover/${policy.market}`} className="mono mt-1 inline-flex items-center gap-1 text-[11.5px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:decoration-orange">
+          Policy page <ArrowRight size={12} aria-hidden />
+        </Link>
+      </header>
+
+      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">
+        <div>
+          <dt className="label">Payout if touched</dt>
+          <dd className="mono mt-1 text-[24px] font-bold leading-none text-green">{fmtUsd(v.payoutUsdc)}</dd>
+        </div>
+        <div>
+          <dt className="label">Premium paid</dt>
+          <dd className="mono mt-1 text-[24px] font-bold leading-none text-ink">{fmtUsd(v.premiumUsdc)}</dd>
+        </div>
+        <div>
+          <dt className="label">Strike</dt>
+          <dd className="mono mt-1 text-[15px] font-medium text-orange">{fmtPrice(policy.symbol, policy.strike)}</dd>
+        </div>
+        <div>
+          <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+          <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+        </div>
+      </dl>
+
+      <div className="mt-4 flex flex-col gap-1.5 px-3">
+        <TxLink href={solscanTx(policy.buySig)}>cover tx {shortAddr(policy.buySig, 6)} ↗</TxLink>
+        {v.touch?.memoSig && <TxLink href={solscanTx(v.touch.memoSig)}>proof receipt {shortAddr(v.touch.memoSig, 6)} ↗</TxLink>}
+        {v.market?.resolved?.sig && <TxLink href={solscanTx(v.market.resolved.sig)}>keeper resolution {shortAddr(v.market.resolved.sig, 6)} ↗</TxLink>}
+        {policy.claimSig && <TxLink href={solscanTx(policy.claimSig)}>claim tx {shortAddr(policy.claimSig, 6)} ↗</TxLink>}
+      </div>
+
+      <hr className="rule mx-3 mt-5" />
+
+      <div className="mt-5 px-3" aria-live="polite">
+        {v.status === "active" && (
+          <p className="text-[13.5px] leading-snug text-ink-2">
+            Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
+            {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
+          </p>
+        )}
+        {touched && (v.status === "triggered" || v.status === "settling") && (
+          <>
+            <p className="text-[13.5px] leading-snug text-ink">
+              Touched at <span className="mono">{fmtPrice(policy.symbol, v.touch!.price)}</span> ·{" "}
+              <span className="mono">{simulated ? "demo trigger" : v.touch!.source}</span> ·{" "}
+              <span className="mono">{fmtClock(v.touch!.ts)}</span>. Your payout is locked.
+            </p>
+            <button type="button" className="key key-outline mt-3 w-full py-3.5 text-[15px]" disabled>
+              <span className="mono">{v.secondsLeft > 0 ? `Claim at ${fmtCountdown(v.secondsLeft)}` : "Keeper is resolving on-chain…"}</span>
+            </button>
+            {simulated && <p className="mono mt-2 text-[10.5px] uppercase tracking-wider text-ink-3">Demo settlement · the on-chain claim opens at expiry</p>}
+          </>
+        )}
+        {!touched && v.status === "settling" && (
+          <p className="text-[13.5px] leading-snug text-ink-2">Window closed. The keeper is resolving this pool on-chain…</p>
+        )}
+        {v.status === "claimable" && (
+          <>
+            <button type="button" className="key key-primary w-full py-4 text-[16px]" onClick={() => void v.claim()} disabled={v.busy !== null || !v.ownsWallet}>
+              {v.busy === "claim" ? "Claiming…" : `Claim ${fmtUsd(v.payoutUsdc)}`}
+            </button>
+            <p className="mono mt-2 text-[11px] text-ink-3">$1.00 per YES · resolved YES by the keeper</p>
+            {!v.ownsWallet && <p className="mt-2 text-[12.5px] text-ink-2">This policy belongs to a different wallet ({shortAddr(policy.wallet)}).</p>}
+          </>
+        )}
+        {v.status === "claimed" && (
+          <p className="text-[13.5px] leading-snug text-ink">
+            <span className="mono font-bold text-green">+{fmtUsd(v.payoutUsdc)}</span> claimed to your wallet for a{" "}
+            <span className="mono">{fmtUsd(v.premiumUsdc)}</span> premium.
+          </p>
+        )}
+        {v.status === "expired" && (
+          <p className="text-[13.5px] leading-snug text-ink-2">
+            The window closed without a touch, so the pool resolved NO. Your position survived; underwriters keep the premium.
+          </p>
+        )}
+        {v.status === "exited" && <p className="text-[13.5px] leading-snug text-ink-2">You sold this cover back to the pool.</p>}
+
+        {v.error && (
+          <p role="alert" className="mt-3 text-[13px] leading-snug text-red">
+            {v.error}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-auto px-3 pt-5">
+        {canSimulate && (
+          <div className="rounded-xl border-[1.5px] border-dashed border-ink/50 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="badge">Demo tool</span>
+              <span className="mono text-[10.5px] text-ink-3">demo pools only · cannot resolve early</span>
+            </div>
+            <button
+              type="button"
+              className="key key-ink w-full py-3.5 text-[15px]"
+              onClick={onSimulate}
+              disabled={v.busy !== null || wickPlaying}
+              title="Records a simulated touch on this demo pool. Real pools resolve from recorded Phoenix prices only."
+            >
+              <Zap size={16} aria-hidden /> {v.busy === "sim" ? "Sending wick…" : "Simulate -4% Scam Wick"}
+            </button>
+          </div>
+        )}
+        {(v.status === "expired" || v.status === "exited" || v.status === "claimed") && (
+          <button type="button" className="key key-outline w-full py-3.5 text-[15px]" onClick={onReset}>
+            Insure another position
+          </button>
+        )}
+        {v.status === "active" && !policy.demo && position && (
+          <p className="text-[12px] leading-snug text-ink-3">
+            This is a real pool: it resolves from recorded Phoenix prices only. There is no simulator on it.
+          </p>
+        )}
+      </div>
+    </>
+  );
+}

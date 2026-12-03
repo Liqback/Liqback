@@ -1,0 +1,43 @@
+{
+  "_note": "SYNTHETIC fixture. Field shapes are copied from a live Phoenix response (see phoenix-trader-empty.json, recorded 2026-12-03); the position values are made up for the test. It is not a real trader.",
+  "authority": "DemoAuthority1111111111111111111111111111111",
+  "traderPdaIndex": 0,
+  "snapshot": {
+    "version": 1,
+    "subaccounts": [
+      {
+        "subaccountIndex": 0,
+        "collateral": "800000000",
+        "positions": [
+          { "symbol": "SOL", "basePositionLots": "+14000", "entryPriceUsd": "72.50" },
+          { "symbol": "BTC", "basePositionLots": "-250", "entryPriceUsd": "91000.00" },
+          { "symbol": "TLT", "basePositionLots": "+500", "entryPriceUsd": "88.10" }
+        ],
+        "margin": {
+          "effectiveCollateral": { "value": 812345678, "decimals": 6, "ui": "812.345678" },
+          "unrealizedPnl": { "value": 12345678, "decimals": 6, "ui": "12.345678" },
+          "portfolioValue": { "value": 812345678, "decimals": 6, "ui": "812.345678" },
+          "riskState": "healthy",
+          "riskTier": "safe",
+          "positions": {
+            "SOL": {
+              "liquidationPrice": { "value": 668100, "decimals": 4, "ui": "66.8100" },
+              "unrealizedPnl": { "value": -196000000, "decimals": 6, "ui": "-196.000000" }
+            },
+            "BTC": {
+              "liquidationPrice": { "value": -1, "decimals": 0, "ui": "-1" }
+            }
+          }
+        }
+      },
+      {
+        "subaccountIndex": 1,
+        "collateral": "150000000",
+        "margin": {
+          "effectiveCollateral": { "value": 150000000, "decimals": 6 },
+          "positions": {}
+        }
+      }
+    ]
+  }
+}

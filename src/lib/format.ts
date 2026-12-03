@@ -1,0 +1,77 @@
+import type { Side, Sym } from "./types";
+
+const PRICE_DECIMALS: Record<Sym, number> = { SOL: 2, BTC: 0, ETH: 1 };
+
+export function fmtPrice(symbol: Sym, px: number | null | undefined, extra = 0): string {
+  if (px == null || !Number.isFinite(px)) return "—";
+  const d = PRICE_DECIMALS[symbol] + extra;
+  return `$${px.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+}
+
+export function fmtUsd(v: number | null | undefined, decimals = 2): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  const sign = v < 0 ? "−" : "";
+  return `${sign}$${Math.abs(v).toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
+
+export function fmtNum(v: number | null | undefined, decimals = 2): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  return v.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+export function fmtPct(v: number | null | undefined, decimals = 1): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  return `${v.toFixed(decimals)}%`;
+}
+
+export const fmtLeverage = (lev: number): string =>
+  Number.isFinite(lev) ? `${lev >= 10 ? Math.round(lev) : Math.round(lev * 10) / 10}x` : "—";
+
+export const rawToUsdc = (raw: number): number => raw / 1_000_000;
+export const usdcToRaw = (usdc: number): number => Math.round(usdc * 1_000_000);
+
+export function shortAddr(addr: string | null | undefined, n = 4): string {
+  if (!addr) return "—";
+  return addr.length <= n * 2 + 1 ? addr : `${addr.slice(0, n)}…${addr.slice(-n)}`;
+}
+
+/** mm:ss (or h:mm:ss) countdown. */
+export function fmtCountdown(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
+}
+
+export function fmtClock(tsSecs: number): string {
+  return new Date(tsSecs * 1000).toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+export function fmtAgo(tsSecs: number, nowSecs = Date.now() / 1000): string {
+  const d = Math.max(0, Math.floor(nowSecs - tsSecs));
+  if (d < 10) return "Just now";
+  if (d < 60) return `${d}s ago`;
+  if (d < 3600) return `${Math.floor(d / 60)}m ago`;
+  if (d < 86_400) return `${Math.floor(d / 3600)}h ago`;
+  return `${Math.floor(d / 86_400)}d ago`;
+}
+
+/** Serial pill, e.g. S/N: AB-SOL-25X. */
+export function serial(symbol: Sym, leverage: number): string {
+  const lev = Number.isFinite(leverage) ? Math.max(1, Math.round(leverage)) : 0;
+  return `S/N: AB-${symbol}-${lev}X`;
+}
+
+export const sideLabel = (side: Side): string => (side === "long" ? "Long" : "Short");

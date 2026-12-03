@@ -1,0 +1,103 @@
+"use client";
+
+import Link from "next/link";
+import { useApp, type Tab } from "@/lib/app-context";
+import { CLUSTER_LABEL } from "@/lib/config";
+import { fmtNum, fmtUsd } from "@/lib/format";
+import { AirbagLockup } from "./AirbagLogo";
+import { WalletPill } from "./WalletPill";
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: "protect", label: "Protect" },
+  { value: "underwrite", label: "Underwrite" },
+];
+
+export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
+  const { tab, setTab, keeper, walletKind, solflare } = useApp();
+  const t = keeper?.traction;
+
+  return (
+    <header className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone">
+      <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-2.5 px-4 py-3 sm:flex-nowrap sm:px-6">
+        <Link href="/" aria-label="Airbag home" className="shrink-0">
+          <AirbagLockup size={36} />
+        </Link>
+
+        {showTabs && (
+          <nav aria-label="Mode" className="pill-group order-3 w-full justify-center sm:order-none sm:w-auto">
+            {TABS.map((x) => (
+              <button
+                key={x.value}
+                type="button"
+                className="pill"
+                aria-pressed={tab === x.value}
+                onClick={() => {
+                  setTab(x.value);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                {x.label}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        <div className="flex items-center gap-2">
+          {walletKind === "burner" && (
+            <button
+              type="button"
+              className="key key-outline hidden px-3 py-2 text-[12px] lg:inline-flex"
+              disabled={solflare.connecting}
+              onClick={() => void solflare.connect()}
+              aria-label="Connect Solflare"
+            >
+              {solflare.connecting ? "Connecting…" : "Connect Solflare"}
+            </button>
+          )}
+          <WalletPill />
+        </div>
+      </div>
+
+      {solflare.connectError && (
+        <p role="alert" className="mx-auto max-w-[1240px] px-4 pb-2 text-right text-[12px] text-red sm:px-6">
+          {solflare.connectError}
+        </p>
+      )}
+
+      {/* cluster honesty + live on-chain traction (zero is shown as zero) */}
+      <div className="border-t border-ink/15">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-1.5 sm:px-6">
+          <span className="mono text-[10.5px] text-ink-3">{CLUSTER_LABEL}</span>
+          <dl className="mono flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-ink-3" aria-label="On-chain traction">
+            <div className="flex gap-1.5">
+              <dt>WALLETS</dt>
+              <dd className="font-bold text-ink">{t ? fmtNum(t.wallets, 0) : "—"}</dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt>POLICIES</dt>
+              <dd className="font-bold text-ink">{t ? fmtNum(t.policies, 0) : "—"}</dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt>COVERED</dt>
+              <dd className="font-bold text-ink">{t ? fmtUsd(t.coverUsd, 0) : "—"}</dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt>VOLUME</dt>
+              <dd className="font-bold text-ink">{t ? fmtUsd(t.volumeUsd, 0) : "—"}</dd>
+            </div>
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${keeper?.configured && keeper.lastTickTs && keeper.now - keeper.lastTickTs < 30 ? "bg-green pulse-dot" : "bg-ink-3"}`}
+                aria-hidden
+              />
+              <dt>KEEPER</dt>
+              <dd className="font-bold text-ink">
+                {!keeper ? "—" : !keeper.configured ? "OFFLINE" : keeper.lastTickTs && keeper.now - keeper.lastTickTs < 30 ? "LIVE" : "IDLE"}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { marketState, quoteSwap } from "@/lib/pmamm-kit/pm-amm-helpers";
+import { quoteCover, SEARCH_STEPS, solvePremium, syntheticMarket } from "@/lib/engine/quote";
+
+const NOW = 2_000_000_000;
+/** A fresh pool: $1,000 seed at 3% (the floor), 5-minute window. */
+const pool = (seedUsdc = 1000, priceBps = 300, durationSecs = 300) =>
+  syntheticMarket({ seedUsdc, priceBps, durationSecs, now: NOW });
+
+describe("synthetic pool mirrors the program's first deposit", () => {
+  it("max(reserveYes, reserveNo) equals the seed and the price equals the seed price", () => {
+    const s = marketState(pool(1000, 300), NOW);
+    expect(Math.max(s.x, s.y) / 1e6).toBeCloseTo(1000, 3);
+    expect(s.price).toBeCloseTo(0.03, 3);
+    expect(s.x).toBeGreaterThan(s.y); // cheap YES ⇒ the pool is long YES
+    const even = marketState(pool(500, 5000), NOW);
+    expect(even.x / 1e6).toBeCloseTo(500, 3);
+    expect(even.y / 1e6).toBeCloseTo(500, 3);
+    expect(even.price).toBeCloseTo(0.5, 6);
+  });
+
+  it("liquidity decays as √(T−t)", () => {
+    const m = pool(1000, 300, 400);
+    const start = marketState(m, NOW);
+    const later = marketState(m, NOW + 300); // 100 of 400 s left → √(1/4)
+    expect(later.x / start.x).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe("solvePremium (quoteSwap search)", () => {
+  it("returns the smallest input that still delivers the target YES", () => {
+    const m = pool();
+    const target = 200_000_000; // $200 payout
+    const sol = solvePremium(m, target, NOW)!;
+    expect(sol.outRaw).toBeGreaterThanOrEqual(target);
+    // tight: shaving a few cents off the input must miss the target
+    const lessIn = sol.premiumRaw - Math.ceil(sol.premiumRaw / 2 ** (SEARCH_STEPS - 2)) - 10;
+    expect(quoteSwap(m, "usdcToYes", lessIn, NOW).out).toBeLessThan(target);
+    // overshoot is negligible
+    expect(sol.outRaw - target).toBeLessThan(target * 0.002);
+  });
+
+  it("a premium is a fraction of the payout, never a multiple of it", () => {
+    const sol = solvePremium(pool(), 200_000_000, NOW)!;
+    expect(sol.premiumRaw).toBeLessThan(200_000_000 * 0.2);
+    expect(sol.premiumRaw).toBeGreaterThan(200_000_000 * 0.03); // above spot: fee + impact
+  });
+
+  it("includes the 2% fee and a 1% slippage floor", () => {
+    const sol = solvePremium(pool(), 100_000_000, NOW)!;
+    expect(sol.feeRaw).toBe(Math.floor((sol.premiumRaw * 200) / 10_000));
+    expect(sol.minOutRaw).toBe(Math.floor((sol.outRaw * 9900) / 10_000));
+  });
+
+  it("is monotonic: more cover costs more, and costs more per dollar (price impact)", () => {
+    const m = pool();
+    const a = solvePremium(m, 100_000_000, NOW)!;
+    const b = solvePremium(m, 400_000_000, NOW)!;
+    expect(b.premiumRaw).toBeGreaterThan(a.premiumRaw * 4);
+  });
+
+  it("returns null for a pool that cannot fill the order", () => {
+    // $5 of depth cannot sell $500 of cover at any price below $1.03
+    expect(solvePremium(pool(5), 500_000_000, NOW)).toBeNull();
+    expect(solvePremium(pool(), 0, NOW)).toBeNull();
+  });
+});
+
+describe("quoteCover", () => {
+  const input = { marginUsdc: 500, notionalUsd: 12_500, now: NOW };
+
+  it("sizes shares as α·M — never multiplied by spot", () => {
+    const q = quoteCover({ ...input, market: pool(5000), alpha: 0.8 })!;
+    expect(q.payoutUsdc).toBe(400);
+    expect(q.outRaw).toBeGreaterThanOrEqual(400_000_000);
+    expect(q.clamped).toBe(false);
+  });
+
+  it("derives the headline metrics from the solved premium", () => {
+    const q = quoteCover({ ...input, market: pool(5000), alpha: 1 })!;
+    expect(q.premiumUsdc).toBeCloseTo(q.premiumRaw / 1e6, 9);
+    expect(q.premiumPctOfMargin).toBeCloseTo((q.premiumUsdc / 500) * 100, 9);
+    expect(q.payoutMultiple).toBeCloseTo(500 / q.premiumUsdc, 9);
+    expect(q.effectiveLeverage).toBeCloseTo(12_500 / (500 + q.premiumUsdc), 9);
+    expect(q.avgPrice).toBeGreaterThan(q.poolPrice); // you always pay above spot
+    expect(q.poolPrice).toBeCloseTo(0.03, 3);
+  });
+
+  it("a deep pool quotes near the 3% floor; a thin one is honest about impact", () => {
+    const deep = quoteCover({ ...input, market: pool(20_000), alpha: 1 })!;
+    const thin = quoteCover({ ...input, market: pool(600), alpha: 1, maxImpact: Infinity })!;
+    expect(deep.premiumPctOfMargin).toBeLessThan(4.5);
+    expect(thin.premiumPctOfMargin).toBeGreaterThan(deep.premiumPctOfMargin * 2);
+  });
+
+  it("respects the server payout cap", () => {
+    const q = quoteCover({ ...input, market: pool(5000), alpha: 1, maxPayoutUsdc: 250 })!;
+    expect(q.payoutUsdc).toBe(250);
+    expect(q.clamped).toBe(true);
+  });
+
+  it("fair-fill guard: a thin pool sells less cover instead of bad cover", () => {
+    const unguarded = quoteCover({ ...input, market: pool(400), alpha: 1, maxImpact: Infinity })!;
+    const guarded = quoteCover({ ...input, market: pool(400), alpha: 1 })!;
+    expect(unguarded.payoutMultiple).toBeLessThan(6); // $500 from a $400 pool is a terrible fill
+    expect(guarded.depthLimited).toBe(true);
+    expect(guarded.clamped).toBe(true);
+    expect(guarded.requestedUsdc).toBe(500);
+    expect(guarded.payoutUsdc).toBeLessThan(500);
+    expect(guarded.payoutUsdc % 1).toBe(0); // whole dollars
+    expect(guarded.avgPrice).toBeLessThanOrEqual(guarded.poolPrice * 2.5 + 1e-9);
+    expect(guarded.payoutMultiple).toBeGreaterThan(12);
+    expect(guarded.outRaw).toBeGreaterThanOrEqual(guarded.payoutUsdc * 1e6);
+  });
+
+  it("fair-fill guard leaves a deep pool alone", () => {
+    const q = quoteCover({ ...input, market: pool(5000), alpha: 1 })!;
+    expect(q.depthLimited).toBe(false);
+    expect(q.payoutUsdc).toBe(500);
+  });
+
+  it("refuses an expired or resolved pool", () => {
+    expect(quoteCover({ ...input, market: pool(), alpha: 1, now: NOW + 301 })).toBeNull();
+  });
+});

@@ -1,0 +1,170 @@
+export type Sym = "SOL" | "BTC" | "ETH";
+export const SYMBOLS: Sym[] = ["SOL", "BTC", "ETH"];
+
+export type Side = "long" | "short";
+/** Barrier direction of a cover pool: DN = pays if price falls to K (protects longs). */
+export type Dir = "DN" | "UP";
+export type DurationPreset = "5m" | "15m" | "1h" | "24h";
+export type CoverPct = 50 | 80 | 100;
+
+export const dirForSide = (side: Side): Dir => (side === "long" ? "DN" : "UP");
+export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
+
+export interface PerpPosition {
+  id: string;
+  source: "phoenix-live" | "simulated";
+  /** Mainnet pubkey, or "demo" for the simulated preset. */
+  authority: string;
+  symbol: Sym;
+  side: Side;
+  sizeBase: number;
+  notionalUsd: number;
+  entryPrice: number;
+  markPrice: number;
+  oraclePrice: number;
+  /** notional / collateral (Phoenix has no leverage field). */
+  leverage: number;
+  /** M — the margin that cover % applies to. */
+  collateralUsd: number;
+  /** null when Phoenix reports -1 / missing: no boundary, cannot insure. */
+  liqPrice: number | null;
+  distanceToLiqPct: number | null;
+  unrealizedPnlUsd: number;
+}
+
+export interface PriceTick {
+  symbol: Sym;
+  mark: number;
+  oracle: number;
+  /** Only present when PYTH_HERMES_API_KEY is configured server-side. */
+  pyth?: number;
+  ts: number;
+}
+
+export type PriceSource = "phoenix-mark" | "phoenix-oracle" | "pyth" | "demo-sim";
+
+/** Proof receipt stamped by the keeper the first time a path touches K. */
+export interface TouchProof {
+  price: number;
+  source: PriceSource;
+  ts: number;
+  mark: number;
+  oracle: number;
+  pyth?: number;
+  min: number;
+  max: number;
+  /** True when produced by the badged demo simulator, never by a real tick. */
+  simulated: boolean;
+  /** Devnet memo transaction that publishes this receipt on-chain. */
+  memoSig?: string;
+}
+
+export interface KeeperMarket {
+  pda: string;
+  marketId: number;
+  name: string;
+  symbol: Sym;
+  dir: Dir;
+  strike: number;
+  /** On-chain endTs (unix seconds). */
+  endTs: number;
+  /** Simulator-eligible demo pool (":D" suffix). */
+  demo: boolean;
+  createdAt: number;
+  createSig?: string;
+  minPx: number | null;
+  maxPx: number | null;
+  samples: number;
+  touch: TouchProof | null;
+  resolved: { side: "yes" | "no"; sig: string | null; ts: number } | null;
+  residualsClaimed?: boolean;
+}
+
+export interface PolicyEvent {
+  sig: string;
+  market: string;
+  wallet: string;
+  ts: number;
+  kind: "buy" | "sell" | "lp-deposit" | "lp-withdraw" | "claim";
+  /** YES tokens moved, human units. */
+  yes: number;
+  /** mUSDC moved, human units. */
+  usdc: number;
+}
+
+export interface Traction {
+  wallets: number;
+  policies: number;
+  coverUsd: number;
+  volumeUsd: number;
+  pools: number;
+}
+
+export interface KeeperState {
+  ok: boolean;
+  configured: boolean;
+  keeper: string | null;
+  now: number;
+  lastTickTs: number | null;
+  demoSimEnabled: boolean;
+  pythEnabled: boolean;
+  markets: KeeperMarket[];
+  events: PolicyEvent[];
+  traction: Traction;
+  /** Server cap on a single policy's payout (COVER_MAX_PAYOUT_USDC). */
+  maxPayoutUsdc: number;
+  keeperSol?: number;
+  error?: string;
+}
+
+export type CoverMarketResponse =
+  | { ok: true; created: boolean; market: KeeperMarket; spot: number }
+  | {
+      ok: false;
+      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "error";
+      error: string;
+      /** The strike a new pool would use (set when the position is insurable). */
+      strike?: number;
+      spot?: number;
+      /** Seed price / depth a new pool would open with: drives the indicative quote. */
+      seedBps?: number;
+      seedUsdc?: number;
+    };
+
+export type PolicyStatus =
+  | "active"
+  | "triggered"
+  | "settling"
+  | "claimable"
+  | "claimed"
+  | "expired"
+  | "exited";
+
+/** Local receipt for a policy this browser bought (identity is the on-chain YES balance). */
+export interface PolicyReceipt {
+  id: string;
+  market: string;
+  marketId: number;
+  wallet: string;
+  symbol: Sym;
+  side: Side;
+  strike: number;
+  endTs: number;
+  demo: boolean;
+  positionSource: "phoenix-live" | "simulated";
+  leverage: number;
+  collateralUsd: number;
+  coverPct: CoverPct;
+  /** YES received, raw 6dp. */
+  yesRaw: number;
+  /** mUSDC paid, raw 6dp. */
+  premiumRaw: number;
+  buySig: string;
+  createdAt: number;
+  claimSig?: string;
+  exitSig?: string;
+  /** mUSDC received on claim / early exit, raw 6dp. */
+  proceedsRaw?: number;
+  /** Set when this browser played the demo wick animation. */
+  demoWickAt?: number;
+}

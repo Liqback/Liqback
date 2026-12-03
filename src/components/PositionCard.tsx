@@ -1,0 +1,225 @@
+"use client";
+
+import { useState } from "react";
+import { Search } from "lucide-react";
+import { useApp } from "@/lib/app-context";
+import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
+import type { PerpPosition } from "@/lib/types";
+import { PriceChart, type WickView } from "./PriceChart";
+import { Card, Stat } from "./ui";
+
+export interface WickOverlay {
+  phase: 1 | 2 | 3;
+  lowPx: number;
+  lossUsd: number;
+  payoutUsd: number;
+  /** Counter value for phase 3 (animates up to payoutUsd). */
+  counterUsd: number;
+  simulated: boolean;
+  settled: boolean;
+  /** Draw the crimson candle (only right after a demo wick, not for an old touch). */
+  showCandle: boolean;
+}
+
+interface Props {
+  position: PerpPosition | null;
+  strike: number | null;
+  armed: boolean;
+  wick: WickOverlay | null;
+  mode: "demo" | "live";
+  onMode: (m: "demo" | "live") => void;
+  authority: string;
+  onAuthority: (a: string) => void;
+  livePositions: PerpPosition[] | null;
+  liveError: string | null;
+  liveLoading: boolean;
+  onSelect: (id: string) => void;
+}
+
+export function PositionCard(p: Props) {
+  const { history } = useApp();
+  const [draft, setDraft] = useState(p.authority);
+  const pos = p.position;
+  const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx } : null;
+
+  return (
+    <Card id="instrument" className="p-5 sm:p-7">
+      <header className="flex flex-wrap items-start justify-between gap-3 pl-3 pr-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="label">Position</span>
+            {pos?.source === "simulated" ? (
+              <span className="badge">Simulated · Demo</span>
+            ) : pos ? (
+              <span className="badge badge-green">On-chain · Mainnet read</span>
+            ) : null}
+          </div>
+          <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight text-ink">
+            {pos ? `${fmtLeverage(pos.leverage)} ${sideLabel(pos.side)} ${pos.symbol}` : p.mode === "demo" ? "25x Long SOL" : "No position selected"}
+          </h2>
+        </div>
+        {pos && <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>}
+      </header>
+
+      {pos && (
+        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3 sm:grid-cols-4">
+          <Stat label="Mark" value={fmtPrice(pos.symbol, pos.markPrice)} sub={`oracle ${fmtPrice(pos.symbol, pos.oraclePrice)}`} />
+          <Stat label="Entry" value={fmtPrice(pos.symbol, pos.entryPrice)} sub={`${fmtNum(pos.sizeBase, pos.sizeBase < 1 ? 4 : 2)} ${pos.symbol}`} />
+          <Stat
+            label="Liq price"
+            tone="red"
+            value={pos.liqPrice == null ? "none" : fmtPrice(pos.symbol, pos.liqPrice)}
+            sub={pos.distanceToLiqPct == null ? "no boundary" : `${fmtPct(pos.distanceToLiqPct, 2)} away`}
+          />
+          <Stat
+            label="Margin"
+            value={fmtUsd(pos.collateralUsd)}
+            sub={
+              <span className={pos.unrealizedPnlUsd >= 0 ? "text-green" : "text-red"}>
+                uPnL {pos.unrealizedPnlUsd >= 0 ? "+" : ""}
+                {fmtUsd(pos.unrealizedPnlUsd)}
+              </span>
+            }
+          />
+        </div>
+      )}
+
+      <div className="relative mt-5">
+        {pos ? (
+          <PriceChart
+            symbol={pos.symbol}
+            side={pos.side}
+            history={history}
+            liqPrice={pos.liqPrice}
+            strike={p.strike}
+            armed={p.armed}
+            wick={wickView}
+          />
+        ) : (
+          <div className="flex h-[300px] items-center justify-center">
+            <span className="mono text-[12px] text-ink-3">{p.mode === "demo" ? "Waiting for the Phoenix price…" : "Paste a Phoenix wallet, or switch back to the demo position."}</span>
+          </div>
+        )}
+
+        {/* 3-second choreographed wick overlay (demo tool) */}
+        {p.wick && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-start gap-2 p-4">
+            {p.wick.simulated && <span className="badge badge-red flash">Simulated wick</span>}
+            {p.wick.phase === 1 && (
+              <div className="flash font-display mt-1 text-[22px] font-bold leading-tight text-red sm:text-[28px]">
+                POSITION LIQUIDATED <span className="mono">−{fmtUsd(p.wick.lossUsd, 0).replace("−", "")}</span>
+              </div>
+            )}
+            {p.wick.phase >= 2 && (
+              <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2">
+                <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">
+                  AIRBAG DEPLOYED — PAYOUT LOCKED
+                </div>
+                <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
+                  {p.wick.simulated ? "Demo trigger" : "Phoenix price trigger verified"}
+                </div>
+              </div>
+            )}
+            {p.wick.phase >= 3 && (
+              <div className="flash rounded-lg border-[1.5px] border-green bg-green-tint px-3 py-2">
+                <div className="mono text-[26px] font-bold leading-none text-green sm:text-[34px]">
+                  +{fmtUsd(p.wick.counterUsd)} <span className="text-[15px]">USDC</span>
+                </div>
+                {!p.wick.settled && (
+                  <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-green">
+                    {p.wick.simulated ? "Demo settlement · " : ""}claimable on-chain at expiry
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <hr className="rule mx-3 mt-5" />
+
+      {/* position source */}
+      <div className="mt-4 flex flex-col gap-3 px-3">
+        <div className="pill-group" role="group" aria-label="Position source">
+          <button type="button" className="pill" aria-pressed={p.mode === "demo"} onClick={() => p.onMode("demo")}>
+            Demo position
+          </button>
+          <button type="button" className="pill" aria-pressed={p.mode === "live"} onClick={() => p.onMode("live")}>
+            Paste Phoenix wallet
+          </button>
+        </div>
+
+        {p.mode === "live" && (
+          <div>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                p.onAuthority(draft.trim());
+              }}
+            >
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Phoenix trader wallet (mainnet pubkey)"
+                aria-label="Phoenix trader wallet address"
+                spellCheck={false}
+                autoComplete="off"
+                className="mono min-w-0 flex-1 rounded-[10px] border-[1.5px] border-ink bg-bone px-3 py-2.5 text-[12.5px] text-ink placeholder:text-ink-3"
+              />
+              <button type="submit" className="key key-ink px-4 py-2.5 text-[13px]" disabled={!draft.trim()}>
+                <Search size={15} aria-hidden /> Read
+              </button>
+            </form>
+            <p className="mt-2 text-[12px] leading-snug text-ink-3">
+              Read-only. Airbag never asks you to connect the wallet that holds your perp, and never touches the position.
+            </p>
+
+            {p.liveLoading && <p className="mono mt-3 text-[12px] text-ink-3">Reading Phoenix…</p>}
+            {p.liveError && <p className="mt-3 text-[13px] text-red">{p.liveError}</p>}
+            {p.livePositions && !p.liveLoading && !p.liveError && p.livePositions.length === 0 && p.authority && (
+              <p className="mt-3 text-[13px] text-ink-2">
+                No open SOL, BTC or ETH perps on {shortAddr(p.authority)}.
+              </p>
+            )}
+            {p.livePositions && p.livePositions.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-2">
+                {p.livePositions.map((lp) => {
+                  const selected = pos?.id === lp.id;
+                  const insurable = lp.liqPrice != null;
+                  return (
+                    <li key={lp.id}>
+                      <button
+                        type="button"
+                        disabled={!insurable}
+                        onClick={() => p.onSelect(lp.id)}
+                        aria-pressed={selected}
+                        className={`flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[10px] border-[1.5px] px-3 py-2.5 text-left ${
+                          selected ? "border-ink bg-bone" : "border-ink/25 bg-card hover:border-ink"
+                        } disabled:cursor-not-allowed disabled:opacity-50`}
+                      >
+                        <span className="font-display text-[15px] font-bold">
+                          {fmtLeverage(lp.leverage)} {sideLabel(lp.side)} {lp.symbol}
+                        </span>
+                        <span className="mono text-[11.5px] text-ink-2">
+                          margin {fmtUsd(lp.collateralUsd)} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
+                          {insurable ? (
+                            <span className="text-red">
+                              liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(lp.distanceToLiqPct, 1)})
+                            </span>
+                          ) : (
+                            "no liq price — cannot insure"
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}

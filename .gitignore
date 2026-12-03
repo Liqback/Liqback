@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets — never commit
+.env
+.env.local
+.env.*.local
+*-wallet.json
+keeper-keypair.json
+
+# keeper runtime state
+.data/
+
+.vercel
+.DS_Store
+npm-debug.log*

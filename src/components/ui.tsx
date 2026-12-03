@@ -1,0 +1,95 @@
+import type { ReactNode } from "react";
+
+/** Instrument card with the four corner "+" registration marks. */
+export function Card({
+  children,
+  className = "",
+  crosshairs = true,
+  id,
+}: {
+  children: ReactNode;
+  className?: string;
+  crosshairs?: boolean;
+  id?: string;
+}) {
+  return (
+    <section id={id} className={`card ${className}`}>
+      {crosshairs && (
+        <>
+          <span className="crosshair tl" aria-hidden />
+          <span className="crosshair tr" aria-hidden />
+          <span className="crosshair bl" aria-hidden />
+          <span className="crosshair br" aria-hidden />
+        </>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** Hardware-style pill toggle group. */
+export function Pills<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="pill-group" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          className="pill"
+          aria-pressed={o.value === value}
+          disabled={disabled}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Stat({
+  label,
+  value,
+  tone,
+  sub,
+}: {
+  label: string;
+  value: ReactNode;
+  tone?: "green" | "red" | "orange";
+  sub?: ReactNode;
+}) {
+  const color =
+    tone === "green" ? "text-green" : tone === "red" ? "text-red" : tone === "orange" ? "text-orange" : "text-ink";
+  return (
+    <div className="min-w-0">
+      <div className="label">{label}</div>
+      <div className={`mono mt-1 text-[15px] font-medium ${color}`}>{value}</div>
+      {sub && <div className="mono mt-0.5 text-[11px] text-ink-3">{sub}</div>}
+    </div>
+  );
+}
+
+export function TxLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="mono text-[12px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
+    >
+      {children}
+    </a>
+  );
+}

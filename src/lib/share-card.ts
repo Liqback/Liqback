@@ -1,0 +1,340 @@
+/**
+ * Payout share card — 1200×675 PNG drawn on an HTML canvas (Option D receipt:
+ * bone paper, ink frame, corner crosshairs, rescue-orange stamp, emerald payout).
+ */
+import { TAGLINE } from "./config";
+import type { Side, Sym } from "./types";
+
+export const CARD_W = 1200;
+export const CARD_H = 675;
+
+export interface ShareCardData {
+  symbol: Sym;
+  side: Side;
+  leverage: number;
+  payoutUsdc: number;
+  costUsdc: number;
+  strike: number;
+  liqPrice: number | null;
+  /** Mandatory honesty badge. */
+  mode: "SIMULATED · DEMO" | "ON-CHAIN · DEVNET";
+  serial: string;
+  host: string;
+  /** Recent mark path for the sparkline (oldest → newest). */
+  path: number[];
+  /** Where the wick bottomed. */
+  wickLow: number;
+  fonts: { display: string; sans: string; mono: string };
+}
+
+const C = {
+  bone: "#F4F1EA",
+  grid: "#E5E0D5",
+  card: "#FAF8F3",
+  ink: "#111111",
+  ink2: "#525252",
+  ink3: "#78716C",
+  orange: "#FF4D00",
+  green: "#059669",
+  greenTint: "#ECFDF5",
+  red: "#DC2626",
+};
+
+function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number, s = 9) {
+  ctx.beginPath();
+  ctx.moveTo(x - s, y);
+  ctx.lineTo(x + s, y);
+  ctx.moveTo(x, y - s);
+  ctx.lineTo(x, y + s);
+  ctx.stroke();
+}
+
+/** Logo #4, same geometry as <AirbagLogo/> (128-unit box). */
+function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const k = size / 128;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = C.orange;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, 128, 128, 20);
+  ctx.fill();
+  ctx.fillStyle = "#FFFFFF";
+  const poly = (pts: number[][]) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fill();
+  };
+  poly([[64, 16], [20, 110], [40, 110], [64, 48]]);
+  poly([[64, 16], [108, 110], [88, 110], [64, 48]]);
+  poly([[48, 58], [80, 58], [82, 70], [46, 70]]);
+  ctx.beginPath();
+  ctx.arc(64, 88, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = C.orange;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(64, 88, 10, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function pill(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, opts: { fill?: string; stroke?: string; color: string; alignRight?: boolean }) {
+  ctx.font = font;
+  const w = ctx.measureText(text).width + 28;
+  const h = 34;
+  const left = opts.alignRight ? x - w : x;
+  ctx.beginPath();
+  ctx.roundRect(left, y, w, h, h / 2);
+  if (opts.fill) {
+    ctx.fillStyle = opts.fill;
+    ctx.fill();
+  }
+  if (opts.stroke) {
+    ctx.strokeStyle = opts.stroke;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.fillStyle = opts.color;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(text, left + 14, y + h / 2 + 1);
+  ctx.textBaseline = "alphabetic";
+  return w;
+}
+
+function sparkline(ctx: CanvasRenderingContext2D, d: ShareCardData, x: number, y: number, w: number, h: number) {
+  const long = d.side === "long";
+  const edge = d.strike;
+  const vals = [...d.path, d.wickLow, edge, ...(d.liqPrice != null ? [d.liqPrice] : [])];
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  const span = Math.max(hi - lo, hi * 0.004);
+  lo -= span * (long ? 0.16 : 0.06);
+  hi += span * (long ? 0.06 : 0.16);
+  const py = (v: number) => y + (1 - (v - lo) / (hi - lo)) * h;
+  const n = Math.max(d.path.length, 2);
+  const pathW = w * 0.8;
+  const px = (i: number) => x + (i / (n - 1)) * pathW;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = C.card;
+  ctx.fillRect(x, y, w, h);
+
+  // hatched payout zone on the danger side of K
+  const zy = py(edge);
+  const zTop = long ? zy : y;
+  const zH = long ? y + h - zy : zy - y;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, zTop, w, zH);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255, 77, 0, 0.07)";
+  ctx.fillRect(x, zTop, w, zH);
+  ctx.strokeStyle = "rgba(255, 77, 0, 0.34)";
+  ctx.lineWidth = 4;
+  for (let i = -h; i < w + h; i += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x + i, zTop + zH + 4);
+    ctx.lineTo(x + i + zH + 8, zTop - 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = C.orange;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, zy);
+  ctx.lineTo(x + w, zy);
+  ctx.stroke();
+
+  if (d.liqPrice != null) {
+    ctx.strokeStyle = C.red;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 7]);
+    ctx.beginPath();
+    ctx.moveTo(x, py(d.liqPrice));
+    ctx.lineTo(x + w, py(d.liqPrice));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  d.path.forEach((v, i) => (i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))));
+  ctx.stroke();
+
+  // the wick
+  const lastX = px(d.path.length - 1);
+  const lastY = py(d.path[d.path.length - 1] ?? edge);
+  const wx = lastX + w * 0.07;
+  const wy = py(d.wickLow);
+  ctx.strokeStyle = C.red;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(lastX, lastY);
+  ctx.lineTo(wx, wy);
+  ctx.stroke();
+  ctx.fillStyle = C.red;
+  ctx.fillRect(wx - 7, Math.min(lastY, wy), 14, Math.abs(wy - lastY));
+
+  // cushion deployed on K
+  ctx.fillStyle = C.orange;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(wx + 6, zy, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.arc(wx + 6, zy, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = C.orange;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(wx + 6, zy, 9, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+}
+
+const money = (v: number) =>
+  v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void {
+  canvas.width = CARD_W;
+  canvas.height = CARD_H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const { display, sans, mono } = d.fonts;
+
+  // paper + faint grid
+  ctx.fillStyle = C.bone;
+  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.strokeStyle = C.grid;
+  ctx.lineWidth = 1;
+  for (let gx = 24; gx < CARD_W; gx += 24) {
+    ctx.beginPath();
+    ctx.moveTo(gx + 0.5, 0);
+    ctx.lineTo(gx + 0.5, CARD_H);
+    ctx.stroke();
+  }
+  for (let gy = 24; gy < CARD_H; gy += 24) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy + 0.5);
+    ctx.lineTo(CARD_W, gy + 0.5);
+    ctx.stroke();
+  }
+
+  // ink frame, inset 24px, with corner crosshairs
+  const F = 24;
+  ctx.fillStyle = C.card;
+  ctx.beginPath();
+  ctx.roundRect(F, F, CARD_W - F * 2, CARD_H - F * 2, 18);
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  const ci = F + 26;
+  crosshair(ctx, ci, ci);
+  crosshair(ctx, CARD_W - ci, ci);
+  crosshair(ctx, ci, CARD_H - ci);
+  crosshair(ctx, CARD_W - ci, CARD_H - ci);
+
+  const L = 88;
+  const R = CARD_W - 88;
+
+  // lockup
+  drawLogo(ctx, L, 76, 68);
+  ctx.fillStyle = C.ink;
+  ctx.font = `700 40px ${display}`;
+  ctx.textAlign = "left";
+  const word = "AIRBAG";
+  let wx = L + 68 + 20;
+  for (const ch of word) {
+    ctx.fillText(ch, wx, 124);
+    wx += ctx.measureText(ch).width + 40 * 0.08;
+  }
+
+  // mode badge + serial (top right)
+  pill(ctx, d.mode, R, 76, `500 17px ${mono}`, { stroke: C.ink, color: C.ink, alignRight: true });
+  ctx.fillStyle = C.ink3;
+  ctx.font = `500 16px ${mono}`;
+  ctx.textAlign = "right";
+  ctx.fillText(d.serial, R, 140);
+  ctx.textAlign = "left";
+
+  // stamp (straight, not a crooked rubber stamp)
+  ctx.fillStyle = C.orange;
+  ctx.font = `700 34px ${display}`;
+  ctx.fillText("AIRBAG DEPLOYED", L, 214);
+
+  // headline
+  ctx.fillStyle = C.ink;
+  const lev = Math.max(1, Math.round(d.leverage));
+  const headline = `My ${lev}x ${d.symbol} ${d.side} got wicked.`;
+  // Fit the headline into the column left of the sparkline panel (x = 716).
+  let headPx = 50;
+  ctx.font = `700 ${headPx}px ${display}`;
+  while (headPx > 30 && ctx.measureText(headline).width > 716 - 28 - L) {
+    headPx -= 2;
+    ctx.font = `700 ${headPx}px ${display}`;
+  }
+  ctx.fillText(headline, L, 276);
+
+  // hero readout
+  ctx.fillStyle = C.green;
+  ctx.font = `700 104px ${mono}`;
+  const hero = `+$${money(d.payoutUsdc)}`;
+  ctx.fillText(hero, L - 4, 404);
+  const heroW = ctx.measureText(hero).width;
+  ctx.font = `700 38px ${mono}`;
+  ctx.fillText("USDC", L + heroW + 14, 404);
+
+  // subline
+  ctx.fillStyle = C.ink2;
+  ctx.font = `500 24px ${mono}`;
+  const mult = d.costUsdc > 0 ? d.payoutUsdc / d.costUsdc : 0;
+  ctx.fillText(`Cost $${money(d.costUsdc)} · ${mult.toFixed(1)}x save`, L, 452);
+
+  // sparkline panel
+  const sx = 716;
+  const sw = R - sx;
+  sparkline(ctx, d, sx, 196, sw, 268);
+  ctx.fillStyle = C.red;
+  ctx.font = `700 14px ${mono}`;
+  ctx.textAlign = "right";
+  if (d.liqPrice != null) ctx.fillText(`LIQ $${d.liqPrice.toFixed(2)}`, R, 488);
+  ctx.fillStyle = C.orange;
+  ctx.textAlign = "left";
+  ctx.fillText(`AIRBAG STRIKE $${d.strike.toFixed(2)}`, sx, 488);
+
+  // footer
+  ctx.strokeStyle = C.ink;
+  ctx.globalAlpha = 0.16;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(L, 548);
+  ctx.lineTo(R, 548);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = C.ink3;
+  ctx.font = `500 20px ${sans}`;
+  ctx.textAlign = "left";
+  ctx.fillText(`${d.host} · ${TAGLINE}`, L, 592);
+  ctx.font = `500 15px ${mono}`;
+  ctx.textAlign = "right";
+  ctx.fillText("AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM", R, 592);
+  ctx.textAlign = "left";
+}

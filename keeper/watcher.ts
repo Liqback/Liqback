@@ -1,0 +1,128 @@
+/**
+ * Watcher: folds live Phoenix (and optional Pyth) prices into each open
+ * market's running min/max and stamps a proof receipt on first touch.
+ *
+ * If the keeper missed ticks (host slept, restart), the gap is back-filled
+ * from Phoenix 1-minute MARK candles, using only candles that lie entirely
+ * inside the policy window so a move before the pool existed can never count.
+ */
+import { checkTouch, updateExtremes } from "../src/lib/engine/barrier";
+import { getTicks, type ServerTick } from "../src/lib/adapters/price";
+import { fetchCandles as phoenixCandles, type PhoenixCandle } from "../src/lib/adapters/phoenix";
+import type { Sym, TouchProof } from "../src/lib/types";
+import { keeperEnv } from "./env";
+import { markDirty, type StoredMarket } from "./store";
+
+export type Candle = Pick<PhoenixCandle, "time" | "markLow" | "markHigh">;
+
+export const fetchCandles = (symbol: Sym, limit: number): Promise<Candle[]> =>
+  phoenixCandles(keeperEnv().phoenixUrl, symbol, limit);
+
+/** Apply one live sample to a market. Returns the proof if this sample is the first touch. */
+export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number): TouchProof | null {
+  if (m.resolved || nowSecs >= m.endTs) return null;
+  const check = checkTouch(m.dir, m.strike, {
+    mark: tick.mark,
+    oracle: tick.oracle,
+    pyth: tick.pyth,
+    pythConf: tick.pythConf,
+  });
+  if (!check) return null;
+  const ext = updateExtremes(m, check.sampleMin, check.sampleMax);
+  const changed = ext.minPx !== m.minPx || ext.maxPx !== m.maxPx;
+  m.minPx = ext.minPx;
+  m.maxPx = ext.maxPx;
+  m.samples = (m.samples ?? 0) + 1;
+  m.lastSampleMs = Date.now();
+  if (changed) markDirty();
+  if (check.touched && !m.touch) {
+    const proof: TouchProof = {
+      price: check.price,
+      source: check.source,
+      ts: nowSecs,
+      mark: tick.mark,
+      oracle: tick.oracle,
+      pyth: tick.pyth,
+      min: ext.minPx,
+      max: ext.maxPx,
+      simulated: false,
+    };
+    m.touch = proof;
+    markDirty();
+    return proof;
+  }
+  return null;
+}
+
+/**
+ * Fold whole 1-minute mark candles inside [createdAt, min(now, endTs)] into the
+ * market's min/max. Returns a proof if the candles reveal a touch we missed.
+ */
+export function applyCandles(m: StoredMarket, candles: Candle[], nowSecs: number): TouchProof | null {
+  const from = m.createdAt;
+  const to = Math.min(nowSecs, m.endTs);
+  let proof: TouchProof | null = null;
+  for (const c of candles) {
+    const start = Math.floor(c.time / 1000);
+    const end = start + 60;
+    if (start < from || end > to) continue;
+    if (m.backfilledTo != null && end <= m.backfilledTo) continue;
+    const lo = Number(c.markLow);
+    const hi = Number(c.markHigh);
+    if (!(lo > 0) || !(hi > 0)) continue;
+    const ext = updateExtremes(m, lo, hi);
+    m.minPx = ext.minPx;
+    m.maxPx = ext.maxPx;
+    m.backfilledTo = end;
+    const touched = m.dir === "DN" ? lo <= m.strike : hi >= m.strike;
+    if (touched && !m.touch && !proof) {
+      const px = m.dir === "DN" ? lo : hi;
+      proof = {
+        price: px,
+        source: "phoenix-mark",
+        ts: end,
+        mark: px,
+        oracle: px,
+        min: ext.minPx,
+        max: ext.maxPx,
+        simulated: false,
+      };
+      m.touch = proof;
+    }
+    markDirty();
+  }
+  return proof;
+}
+
+/** Latest ticks for the symbols that have at least one open market. */
+export async function sampleOpenMarkets(
+  markets: StoredMarket[],
+  nowSecs: number,
+): Promise<{ market: StoredMarket; proof: TouchProof }[]> {
+  const open = markets.filter((m) => !m.resolved && nowSecs < m.endTs);
+  if (open.length === 0) return [];
+  const symbols = [...new Set(open.map((m) => m.symbol))];
+  const ticks = await getTicks(symbols);
+  const touches: { market: StoredMarket; proof: TouchProof }[] = [];
+
+  for (const m of open) {
+    const tick = ticks[m.symbol];
+    if (!tick) continue;
+    // A stale tick must not be recorded as "now".
+    if (Date.now() - tick.ts > 15_000) continue;
+    const gapMs = m.lastSampleMs ? Date.now() - m.lastSampleMs : 0;
+    const proof = applySample(m, tick, nowSecs);
+    if (proof) touches.push({ market: m, proof });
+    // We were away for more than a minute and a half: rebuild the gap from candles.
+    if (!m.touch && gapMs > 90_000) {
+      try {
+        const candles = await fetchCandles(m.symbol, gapMs / 60_000 + 3);
+        const p = applyCandles(m, candles, nowSecs);
+        if (p) touches.push({ market: m, proof: p });
+      } catch {
+        // candles are a safety net; the live path already ran
+      }
+    }
+  }
+  return touches;
+}

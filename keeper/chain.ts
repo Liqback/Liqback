@@ -1,0 +1,144 @@
+/**
+ * Keeper chain access: a signing pm-AMM client for the keeper wallet (the
+ * authority of every ABG: market), with RPC failover.
+ */
+import {
+  ComputeBudgetProgram,
+  Connection,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  SystemProgram,
+  TransactionInstruction,
+} from "@solana/web3.js";
+import { AnchorProvider } from "@anchor-lang/core";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { PmAmmClient, type MarketAccount } from "@pm-amm/sdk";
+import { keypairWallet } from "../src/lib/pmamm-kit/burner";
+import { keeperEnv } from "./env";
+
+export const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+/** Size of the current Market account layout. */
+export const MARKET_ACCOUNT_SIZE = 443;
+
+interface Chain {
+  connection: Connection;
+  client: PmAmmClient;
+  rpcUrl: string;
+  rpcIndex: number;
+}
+
+const g = globalThis as unknown as { __airbagChain?: Chain };
+
+function build(rpcIndex: number): Chain {
+  const env = keeperEnv();
+  const urls = [env.rpcUrl, ...env.rpcFallbacks];
+  const rpcUrl = urls[rpcIndex % urls.length];
+  const connection = new Connection(rpcUrl, "confirmed");
+  const programId = new PublicKey(env.programId);
+  const mint = new PublicKey(env.usdcMint);
+  const client = env.keypair
+    ? PmAmmClient.fromProvider(
+        new AnchorProvider(connection, keypairWallet(env.keypair), { commitment: "confirmed" }),
+        programId,
+        mint,
+      )
+    : PmAmmClient.readOnly(connection, programId, mint);
+  return { connection, client, rpcUrl, rpcIndex };
+}
+
+export function chain(): Chain {
+  return (g.__airbagChain ??= build(0));
+}
+
+/** Move to the next configured RPC (Helius → OrbitFlare → public). */
+export function rotateRpc(): void {
+  const env = keeperEnv();
+  const n = 1 + env.rpcFallbacks.length;
+  if (n <= 1) return;
+  g.__airbagChain = build((chain().rpcIndex + 1) % n);
+}
+
+export const keeperPubkey = (): PublicKey | null => keeperEnv().keypair?.publicKey ?? null;
+
+const isRateLimit = (e: unknown): boolean =>
+  /429|Too Many Requests|rate limit|fetch failed|ECONNRESET|ETIMEDOUT|timed out/i.test(
+    e instanceof Error ? e.message : String(e),
+  );
+
+/** Run an RPC read; on a rate-limit/network error rotate RPC and retry once. */
+export async function withRpc<T>(fn: (c: Chain) => Promise<T>): Promise<T> {
+  try {
+    return await fn(chain());
+  } catch (e) {
+    if (!isRateLimit(e)) throw e;
+    rotateRpc();
+    await new Promise((r) => setTimeout(r, 400));
+    return fn(chain());
+  }
+}
+
+export async function keeperBalances(): Promise<{ sol: number; usdc: number }> {
+  const pk = keeperPubkey();
+  if (!pk) return { sol: 0, usdc: 0 };
+  return withRpc(async ({ connection }) => {
+    const ata = getAssociatedTokenAddressSync(new PublicKey(keeperEnv().usdcMint), pk);
+    const [lamports, usdc] = await Promise.all([
+      connection.getBalance(pk),
+      connection
+        .getTokenAccountBalance(ata)
+        .then((b) => Number(b.value.uiAmount ?? 0))
+        .catch(() => 0),
+    ]);
+    return { sol: lamports / LAMPORTS_PER_SOL, usdc };
+  });
+}
+
+type MarketNs = {
+  market: {
+    all(filters: unknown[]): Promise<{ publicKey: PublicKey; account: MarketAccount }[]>;
+    fetchMultiple(a: PublicKey[]): Promise<(MarketAccount | null)[]>;
+  };
+};
+const marketNs = (c: PmAmmClient): MarketNs["market"] =>
+  (c.program.account as unknown as MarketNs).market;
+
+/** Every market whose authority is the keeper (one getProgramAccounts with memcmp). */
+export async function fetchKeeperMarkets(): Promise<{ publicKey: PublicKey; account: MarketAccount }[]> {
+  const pk = keeperPubkey();
+  if (!pk) return [];
+  return withRpc(({ client }) =>
+    marketNs(client).all([
+      { dataSize: MARKET_ACCOUNT_SIZE },
+      { memcmp: { offset: 8, bytes: pk.toBase58() } }, // authority follows the 8-byte discriminator
+    ]),
+  );
+}
+
+export async function fetchMarketsBatch(pdas: string[]): Promise<(MarketAccount | null)[]> {
+  if (pdas.length === 0) return [];
+  return withRpc(({ client }) => marketNs(client).fetchMultiple(pdas.map((p) => new PublicKey(p))));
+}
+
+export function memoIx(text: string, signer: PublicKey): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: MEMO_PROGRAM_ID,
+    keys: [{ pubkey: signer, isSigner: true, isWritable: false }],
+    data: Buffer.from(text, "utf8"),
+  });
+}
+
+/**
+ * A no-op that makes a transaction show up in `account`'s signature history:
+ * a 0-lamport self-transfer carrying `account` as an extra read-only key (the
+ * System program ignores extra keys). Costs ~150 CU and cannot fail on the
+ * state of `account`, unlike calling into the pm-AMM program.
+ */
+export function referenceIx(signer: PublicKey, account: PublicKey): TransactionInstruction {
+  const ix = SystemProgram.transfer({ fromPubkey: signer, toPubkey: signer, lamports: 0 });
+  ix.keys.push({ pubkey: account, isSigner: false, isWritable: false });
+  return ix;
+}
+
+export const cuIx = (units: number) => ComputeBudgetProgram.setComputeUnitLimit({ units });
+
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
