@@ -33,6 +33,8 @@ export default function PolicyPage() {
     [policies, pda],
   );
   const v = usePolicy(policy);
+  /** The payout is real money only once the barrier has been touched. */
+  const paidOut = ["triggered", "claimable", "claimed"].includes(v.status) || (v.status === "settling" && Boolean(v.touch));
 
   const symbol = market?.symbol ?? policy?.symbol ?? "SOL";
   const strike = market?.strike ?? policy?.strike ?? null;
@@ -210,7 +212,12 @@ export default function PolicyPage() {
                     {STATUS_LABEL[v.status]}
                   </div>
                   <div className="mt-5 grid grid-cols-2 gap-4">
-                    <Stat label="Payout" tone="green" value={<span className="text-[22px] font-bold">{fmtUsd(v.payoutUsdc)}</span>} sub="$1.00 per YES" />
+                    <Stat
+                      label={paidOut ? "Payout" : "Payout if touched"}
+                      tone={paidOut ? "green" : undefined}
+                      value={<span className="text-[22px] font-bold">{fmtUsd(v.payoutUsdc)}</span>}
+                      sub={v.status === "expired" ? "not touched · nothing to claim" : "$1.00 per YES"}
+                    />
                     <Stat label="Premium" value={<span className="text-[22px] font-bold">{fmtUsd(v.premiumUsdc)}</span>} sub={`${(v.payoutUsdc / Math.max(v.premiumUsdc, 0.000001)).toFixed(1)}x`} />
                   </div>
                   <div className="mt-4 flex flex-col gap-1.5">

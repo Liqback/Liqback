@@ -1,0 +1,46 @@
+# Airbag keeper worker on Fly.io. One machine, always on, with a small volume
+# for the keeper's store (touch proofs, traction, fee-sponsorship ledger).
+#
+# The app name must be unique on Fly: change it if `fly launch` says it is
+# taken, and use the resulting https://<app>.fly.dev as NEXT_PUBLIC_KEEPER_URL.
+app = "airbag-keeper"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  KEEPER_STORE_PATH = "/data/keeper-store.json"
+  NEXT_PUBLIC_SOLANA_CLUSTER = "devnet"
+  DEMO_SIM_ENABLED = "true"
+  # Secrets are set with `fly secrets`, never here:
+  #   KEEPER_SECRET_KEY, SOLANA_RPC_URL, and optionally KEEPER_ADMIN_TOKEN, PYTH_HERMES_API_KEY
+
+[mounts]
+  source = "keeper_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # The keeper must keep sampling prices with nobody on the site.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+# Reported by `fly checks list`. Deliberately not a service check: a keeper
+# that is slow because devnet RPC is throttling should stay reachable.
+[checks]
+  [checks.keeper]
+    type = "http"
+    port = 8080
+    method = "get"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "45s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

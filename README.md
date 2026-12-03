@@ -137,8 +137,60 @@ https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hou
 | `npm test` | Unit tests (strikes, quotes, barrier rule, proof codec, Phoenix parsing) |
 | `npm run typecheck` / `npm run build` | Type-check / production build |
 
-For a hosted demo set `NEXT_PUBLIC_KEEPER_URL` to a long-running keeper worker; on serverless alone the keeper only
-ticks while someone has the app open (touches are still recovered from candles and chain memos at resolve time).
+## Deploy it
+
+Two pieces: the **web app on Vercel** and **one keeper worker** on any Docker host (`Dockerfile` + `fly.toml` are
+set up for Fly.io). The web app forwards every keeper request to the worker, so there is exactly one writer of
+keeper state and one process signing with the keeper key.
+
+**1. Keeper worker (Fly.io)**
+
+```bash
+fly auth login
+fly launch --no-deploy --copy-config        # keeps fly.toml; pick another app name if airbag-keeper is taken
+fly volumes create keeper_data --size 1 --region iad
+```
+
+Send the secrets from `.env.local` straight to Fly without printing them (PowerShell):
+
+```powershell
+Get-Content .env.local | Select-String '^(KEEPER_SECRET_KEY|SOLANA_RPC_URL|KEEPER_ADMIN_TOKEN|PYTH_HERMES_API_KEY)=.+' | ForEach-Object { $_.Line } | fly secrets import
+```
+
+```bash
+fly deploy --ha=false                        # one machine: never run two keepers on one key
+curl https://<your-app>.fly.dev/health       # {"ok":true,"lastTickAgeSecs":…}
+```
+
+`SOLANA_RPC_URL` should be a **devnet** Helius or OrbitFlare URL; the public endpoint throttles the keeper. Any
+other host works the same way: build the `Dockerfile`, run a single instance, mount a disk at `/data`, and set the
+same variables.
+
+**2. Web app (Vercel)**
+
+Import the GitHub repo (framework: Next.js, no build settings to change) and set:
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_KEEPER_URL` | `https://<your-app>.fly.dev` |
+| `NEXT_PUBLIC_RPC_URL` | a devnet Helius / OrbitFlare URL (it is shipped to the browser, so restrict it to your domain) |
+| `NEXT_PUBLIC_SOLANA_CLUSTER` | `devnet` |
+| `NEXT_PUBLIC_APP_URL` | only for a custom domain; on Vercel the production URL is picked up automatically |
+
+Do **not** put `KEEPER_SECRET_KEY` on Vercel when a worker is running. Without a worker (leave
+`NEXT_PUBLIC_KEEPER_URL` empty and set `KEEPER_SECRET_KEY` + `SOLANA_RPC_URL` on Vercel instead) the keeper runs
+inside the API routes and only ticks while someone has the app open; touches are still recovered from candles and
+chain memos at resolve time, but pools resolve late.
+
+**3. Check it**
+
+- `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE**.
+- Run the 60-second demo on the live URL, through to **Claim**.
+- Keep the keeper at ≥ 1 devnet SOL. Its mUSDC balance is the depth of every new pool.
+- Once the worker is live, add the same `NEXT_PUBLIC_KEEPER_URL` to your local `.env.local`, so `npm run dev` on
+  your laptop does not act as a second keeper on the same key.
+
+`.github/workflows/ci.yml` runs the type-check, the unit tests and a production build on every push.
 
 ## Architecture
 

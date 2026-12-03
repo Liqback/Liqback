@@ -7,8 +7,13 @@ import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
 const description =
   "One-click liquidation insurance for Phoenix perp traders — priced by Predict's pm-AMM and automatically settled by a keeper watching Phoenix oracle and mark.";
 
+// Link previews need absolute image URLs. On Vercel the production domain is known without configuration.
+const siteUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   title: { default: `Airbag — ${TAGLINE}`, template: "%s · Airbag" },
   description,
   applicationName: "Airbag",

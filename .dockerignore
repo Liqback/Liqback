@@ -1,0 +1,22 @@
+node_modules
+.next
+out
+dist
+coverage
+.git
+.github
+.claude
+.data
+.vercel
+
+# secrets never enter the image; the host injects them as environment variables
+.env
+.env.*
+!.env.example
+*-wallet.json
+keeper-keypair.json
+
+tests
+scripts
+*.md
+*.tsbuildinfo
