@@ -22,13 +22,24 @@ export const ORANGE = "rgb(255, 77, 0)";
 export const GREEN = "rgb(5, 150, 105)";
 
 /** Full-page screenshot into artifacts/screenshots/{project}-{name}.png. */
-export async function shot(page: Page, info: TestInfo, name: string): Promise<string> {
+export async function shot(page: Page, info: TestInfo, name: string, opts: { viewport?: boolean } = {}): Promise<string> {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const file = path.join(SCREENSHOT_DIR, `${info.project.name}-${name}.png`);
-  // The header is sticky: capture from the top so it is drawn once, where it belongs.
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  if (opts.viewport) {
+    // What is on screen right now, where the page is scrolled (fixed bars included).
+    await page.screenshot({ path: file, animations: "disabled" });
+    return file;
+  }
+  // The header is sticky: capture from the top so it is drawn once, where it belongs,
+  // then put the page back where the test left it.
+  const y = await page.evaluate(() => {
+    const at = window.scrollY;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return at;
+  });
   await page.waitForTimeout(150);
   await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
+  await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
   return file;
 }
 

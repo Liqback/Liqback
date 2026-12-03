@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   bucketStrikes,
   chooseStrike,
+  CREATE_PAD_SECS,
   defaultTrigger,
+  DURATION_SECS,
   liqDistance,
+  maxJoinableLeft,
   moveOptions,
   roundStrike,
   strikeBounds,
@@ -203,5 +206,33 @@ describe("price-move cover (trigger decoupled from the liquidation line)", () =>
     expect(defaultTrigger("long", 100, 50)).toBe(3);
     expect(defaultTrigger("short", 68.75, 9744.09)).toBe(3);
     expect(defaultTrigger("long", 100, null)).toBe(3);
+  });
+});
+
+describe("a pool is joinable from the second it is created", () => {
+  // Regression: a new pool lives for window + CREATE_PAD_SECS, but the join rule capped
+  // remaining life at window * 1.05. For its first seconds a 5m pool (325 s left > 315 s) was
+  // invisible, so a quick retry or a second trader opened a duplicate and split the seed.
+  for (const duration of ["5m", "15m", "1h", "24h"] as const) {
+    it(`${duration}: liquidation cover joins a pool created one second ago`, () => {
+      const fresh = pool({ pda: "fresh", strike: 97, endTs: NOW + DURATION_SECS[duration] + CREATE_PAD_SECS - 1 });
+      const c = chooseStrike({ ...base, duration, side: "long", liqPrice: 96, pools: [fresh] });
+      expect(c).toEqual({ kind: "existing", pool: fresh, strike: 97 });
+    });
+  }
+
+  it("price-move cover joins a pool created one second ago", () => {
+    const fresh = pool({ pda: "fresh", strike: 98, endTs: NOW + 300 + CREATE_PAD_SECS - 1 });
+    const c = chooseStrike({ ...base, side: "long", liqPrice: null, movePct: 2, pools: [fresh] });
+    expect(c).toMatchObject({ kind: "existing", strike: 98 });
+  });
+
+  it("still refuses a much longer pool for a short window", () => {
+    expect(maxJoinableLeft(300)).toBe(330);
+    const long = pool({ pda: "1h", strike: 97, endTs: NOW + 3600 });
+    const c = chooseStrike({ ...base, side: "long", liqPrice: 96, pools: [long] });
+    expect(c.kind).toBe("bucket");
+    const justOver = pool({ pda: "over", strike: 97, endTs: NOW + 331 });
+    expect(chooseStrike({ ...base, side: "long", liqPrice: 96, pools: [justOver] }).kind).toBe("bucket");
   });
 });

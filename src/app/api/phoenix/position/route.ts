@@ -17,6 +17,7 @@ const PHOENIX_URL = process.env.NEXT_PUBLIC_PHOENIX_API_URL || "https://perp-api
 
 let metaCache: { at: number; data: PhoenixMarketMeta[] } | null = null;
 const stateCache = new Map<string, { at: number; positions: PerpPosition[] }>();
+const STALE_OK_MS = 120_000;
 
 async function marketsMeta(): Promise<PhoenixMarketMeta[]> {
   if (metaCache && Date.now() - metaCache.at < 10 * 60_000) return metaCache.data;
@@ -51,6 +52,11 @@ export async function GET(req: Request) {
     if (stateCache.size > 200) stateCache.delete(stateCache.keys().next().value as string);
     return NextResponse.json({ ok: true, authority, positions });
   } catch (e) {
+    // A transient upstream failure must not blank a list the trader is looking at:
+    // serve the last good read (at most two minutes old), marked stale.
+    if (hit && Date.now() - hit.at < STALE_OK_MS && !(e instanceof PhoenixHttpError && e.status === 404)) {
+      return NextResponse.json({ ok: true, authority, positions: hit.positions, cached: true, stale: true });
+    }
     if (e instanceof PhoenixHttpError) {
       if (e.status === 404) {
         return NextResponse.json({ ok: true, authority, positions: [], note: "No Phoenix trader account for this wallet." });

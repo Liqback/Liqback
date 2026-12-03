@@ -44,9 +44,18 @@ test.describe("Underwrite tab", () => {
     await expect(page.getByText(/^on \$50 · (next 24h|this window)$/).first()).toBeVisible({ timeout: 30_000 });
 
     // Deposit $50, see it on the card, take it back out. Two real devnet transactions.
-    const card = page.locator("section.card").filter({ has: deposit }).first();
-    const title = (await card.getByRole("heading", { level: 3 }).textContent()) ?? "";
+    const open = page.locator("section.card").filter({ has: deposit }).first();
+    const title = (await open.getByRole("heading", { level: 3 }).textContent()) ?? "";
     expect(title).toMatch(/^(SOL|BTC|ETH) (crash|squeeze) cover$/);
+    // From here on the card is found by what it is (asset + strike), not by its Deposit key being
+    // enabled: that key is rightly disabled while a transaction is in flight or the wallet tops up.
+    const strike = ((await open.textContent()) ?? "").match(/touches \$[\d,]+(?:\.\d+)?/)?.[0] ?? "";
+    expect(strike, "the pool card names its strike").not.toBe("");
+    const card = page
+      .locator("section.card")
+      .filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) })
+      .filter({ hasText: strike })
+      .first();
     await card.getByRole("button", { name: "Deposit $50 USDC" }).click();
     await expect(card.getByText("Deposit confirmed")).toBeVisible({ timeout: 150_000 });
     const depositTx = card.getByRole("link", { name: "tx ↗" });

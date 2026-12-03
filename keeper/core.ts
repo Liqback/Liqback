@@ -12,9 +12,10 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { DEFAULT_VOL, seedPriceBps } from "../src/lib/engine/barrier";
-import { chooseStrike, DURATION_SECS, type PoolCandidate } from "../src/lib/engine/strikes";
+import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
 import { getTick, pythEnabled } from "../src/lib/adapters/price";
+import { feedBlocker, feedHealth } from "../src/lib/engine/guards";
 import type {
   CoverMarketResponse,
   DurationPreset,
@@ -33,6 +34,7 @@ import {
   keeperPubkey,
 } from "./chain";
 import { keeperEnv } from "./env";
+import { gasRefusal, pruneGasLog } from "./gas";
 import { indexMarket, traction } from "./indexer";
 import { ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -42,7 +44,6 @@ const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
 const BALANCE_TTL_MS = 30_000;
 /** createMarket needs endTs >= chain clock + 300; pad for clock skew and landing time. */
-const CREATE_PAD_SECS = 25;
 const MIN_SEED_USDC = 5;
 const MIN_KEEPER_SOL = 0.08;
 
@@ -380,7 +381,10 @@ async function createPool(
 export async function findOrCreateMarket(req: CoverMarketRequest): Promise<CoverMarketResponse> {
   const env = keeperEnv();
   const tick = await getTick(req.symbol);
-  if (!tick) return { ok: false, code: "error", error: "No live price from Phoenix right now." };
+  // A pool is never opened or matched against a missing or stale price.
+  const feed = feedHealth(tick?.ts, Date.now());
+  const blocked = feedBlocker(req.symbol, feed);
+  if (!tick || blocked) return { ok: false, code: "error", error: blocked ?? "No live price from Phoenix right now." };
   const spot = tick.mark;
   const demo = req.demo && env.demoSimEnabled;
   const now = nowSecs();
@@ -487,8 +491,6 @@ export async function simulateWick(pda: string, adminToken?: string): Promise<Si
 
 const GAS_GRANT_SOL = 0.012; // ~4 first trades (each opens a token account)
 const GAS_LOW_SOL = 0.003;
-const GAS_COOLDOWN_SECS = 3600;
-const GAS_MAX_PER_HOUR = 60;
 const GAS_KEEPER_FLOOR_SOL = 0.3; // never spend the SOL the keeper needs to open pools
 const GAS_MIN_MUSDC = 1;
 
@@ -499,8 +501,9 @@ export type GasResponse =
 /**
  * Predict's faucet funds a burner with mUSDC, but its devnet-SOL drip is not
  * always enabled, and a wallet with no SOL cannot sign its own swap. The
- * keeper covers that: a one-off fee grant to a wallet that already holds
- * faucet mUSDC and has no SOL. Devnet SOL only; rate-limited per wallet and
+ * keeper covers that: a small fee grant to a wallet that already holds faucet
+ * mUSDC and is out of SOL, repeatable a few times an hour for a wallet that
+ * keeps trading (budget in ./gas). Devnet SOL only; capped per wallet and
  * globally; never below the keeper's own floor.
  */
 export async function sponsorGas(wallet: string): Promise<GasResponse> {
@@ -531,15 +534,12 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
   }
 
   const store = loadStore();
-  store.gas ??= {};
   const now = nowSecs();
-  for (const [k, ts] of Object.entries(store.gas)) if (now - ts > GAS_COOLDOWN_SECS) delete store.gas[k];
-  if (store.gas[to.toBase58()]) {
-    return { ok: false, status: 429, error: "This wallet already received fee SOL in the last hour." };
-  }
-  if (Object.keys(store.gas).length >= GAS_MAX_PER_HOUR) {
-    return { ok: false, status: 429, error: "Fee sponsorship is busy. Try again in a few minutes." };
-  }
+  const key = to.toBase58();
+  const log = pruneGasLog(store.gas, now);
+  store.gas = log;
+  const refusal = gasRefusal(log, key, now);
+  if (refusal) return { ok: false, status: 429, error: refusal };
   // Read the keeper balance directly: a failed read must not look like "0 SOL".
   let keeperSol: number;
   try {
@@ -552,7 +552,7 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
   }
 
   // Reserve the slot before sending so parallel requests cannot double-grant.
-  store.gas[to.toBase58()] = now;
+  (log[key] ??= []).push(now);
   markDirty();
   try {
     const tx = new Transaction().add(
@@ -567,7 +567,10 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
     flushStore(true);
     return { ok: true, sent: true, sol: sol + GAS_GRANT_SOL, sig };
   } catch (e) {
-    delete store.gas[to.toBase58()];
+    // The grant never landed: hand the slot back.
+    const mine = (log[key] ?? []).filter((ts) => ts !== now);
+    if (mine.length) log[key] = mine;
+    else delete log[key];
     markDirty();
     return { ok: false, status: 502, error: `Fee grant failed: ${(e as Error).message.slice(0, 140)}` };
   }

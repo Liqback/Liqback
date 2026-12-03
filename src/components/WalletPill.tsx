@@ -5,6 +5,7 @@ import { ChevronDown, Copy, KeyRound, LogOut, PlugZap, RefreshCw, RotateCcw } fr
 import { useApp } from "@/lib/app-context";
 import { solscanAccount } from "@/lib/config";
 import { fmtNum, shortAddr } from "@/lib/format";
+import { useTxBusy } from "@/lib/in-flight";
 
 /**
  * The active wallet. Default: an auto-funded devnet burner (truncated address,
@@ -16,6 +17,8 @@ export function WalletPill() {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // While a transaction is in flight the wallet cannot be swapped out from under it.
+  const txBusy = useTxBusy();
 
   useEffect(() => {
     if (!open) return;
@@ -35,7 +38,7 @@ export function WalletPill() {
   const dot =
     burner.status === "ready" ? "bg-green" : burner.status === "error" ? "bg-red" : "bg-orange pulse-dot";
   const label =
-    burner.status === "loading" ? "Creating wallet…" : burner.status === "funding" ? "Funding…" : burner.status === "error" ? "Not funded" : isSolflare ? "Solflare" : "Burner";
+    burner.status === "loading" ? "Creating wallet…" : burner.status === "funding" ? "Funding…" : burner.status === "error" ? ((burner.balances?.usdc ?? 0) > 0 ? "Needs fee SOL" : "Not funded") : isSolflare ? "Solflare" : "Burner";
 
   const copy = async (text: string, what: string) => {
     try {
@@ -121,7 +124,8 @@ export function WalletPill() {
             </button>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left text-red hover:bg-bone"
+              className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left text-red hover:bg-bone disabled:opacity-50"
+              disabled={txBusy}
               onClick={() => {
                 if (window.confirm("Drop this burner and create a fresh one? Open policies stay claimable only from the old wallet.")) {
                   burner.reset();
@@ -134,7 +138,7 @@ export function WalletPill() {
                 <button
                   type="button"
                   className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone disabled:opacity-50"
-                  disabled={solflare.connecting}
+                  disabled={solflare.connecting || txBusy}
                   onClick={() => void solflare.connect().then((ok) => ok && setOpen(false))}
                 >
                   <PlugZap size={14} aria-hidden /> {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
@@ -144,7 +148,8 @@ export function WalletPill() {
             {isSolflare && (
               <button
                 type="button"
-                className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone"
+                className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone disabled:opacity-50"
+                disabled={txBusy}
                 onClick={() => {
                   void solflare.disconnect();
                   setOpen(false);
@@ -153,6 +158,7 @@ export function WalletPill() {
                 <LogOut size={14} aria-hidden /> Disconnect · back to burner
               </button>
             )}
+            {txBusy && <p className="px-1 text-[12px] leading-snug text-ink-2">A transaction is in flight. Wallet changes unlock when it lands.</p>}
             {solflare.connectError && <p className="px-1 text-[12px] leading-snug text-red">{solflare.connectError}</p>}
             {addr && (
               <a className="mono mt-1 px-1 text-[11px] text-ink-3 underline underline-offset-2" href={solscanAccount(addr)} target="_blank" rel="noreferrer">

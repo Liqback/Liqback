@@ -7,6 +7,7 @@ import { useApp } from "./app-context";
 import { policyStatus } from "./engine/policy";
 import { quoteExit } from "./engine/quote";
 import type { KeeperMarket, PolicyReceipt, PolicyStatus, TouchProof } from "./types";
+import { singleFlight } from "./in-flight";
 import { friendlyError } from "./use-cover";
 
 export type PolicyBusy = "claim" | "exit" | "sim" | null;
@@ -65,11 +66,15 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
 
   const claim = useCallback(async (): Promise<boolean> => {
     if (!policy || !client || !pda) return false;
+    if (policy.claimSig) return true; // already claimed: never a second transaction
     setBusy("claim");
     setError(null);
     try {
-      const sig = await client.send.claimWinnings(new PublicKey(pda));
-      updatePolicy(policy.id, { claimSig: sig, proceedsRaw: policy.yesRaw });
+      // One claim per policy, however many Claim buttons are tapped (the card and the list both have one).
+      await singleFlight(`tx:claim:${policy.id}`, async () => {
+        const sig = await client.send.claimWinnings(new PublicKey(pda));
+        updatePolicy(policy.id, { claimSig: sig, proceedsRaw: policy.yesRaw });
+      });
       void burner.refresh();
       refreshKeeper();
       return true;
@@ -83,15 +88,18 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
 
   const exit = useCallback(async (): Promise<boolean> => {
     if (!policy || !client || !pda) return false;
+    if (policy.exitSig) return true;
     setBusy("exit");
     setError(null);
     try {
-      const key = new PublicKey(pda);
-      const account = await client.fetchMarket(key);
-      if (!account) throw new Error("Cover pool not found.");
-      const q = quoteExit(account, policy.yesRaw);
-      const sig = await client.send.swap(key, "yesToUsdc", policy.yesRaw, q.minOutRaw);
-      updatePolicy(policy.id, { exitSig: sig, proceedsRaw: q.outRaw });
+      await singleFlight(`tx:exit:${policy.id}`, async () => {
+        const key = new PublicKey(pda);
+        const account = await client.fetchMarket(key);
+        if (!account) throw new Error("Cover pool not found.");
+        const q = quoteExit(account, policy.yesRaw);
+        const sig = await client.send.swap(key, "yesToUsdc", policy.yesRaw, q.minOutRaw);
+        updatePolicy(policy.id, { exitSig: sig, proceedsRaw: q.outRaw });
+      });
       void burner.refresh();
       refreshKeeper();
       return true;
@@ -108,12 +116,14 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
     setBusy("sim");
     setError(null);
     try {
-      const res = await fetch("/api/sim/wick", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ market: policy.market }),
+      const body = await singleFlight(`sim:${policy.market}`, async () => {
+        const res = await fetch("/api/sim/wick", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ market: policy.market }),
+        });
+        return (await res.json()) as { ok: boolean; proof?: TouchProof; error?: string };
       });
-      const body = (await res.json()) as { ok: boolean; proof?: TouchProof; error?: string };
       if (!body.ok || !body.proof) {
         setError(body.error ?? "The demo simulator did not respond.");
         return null;

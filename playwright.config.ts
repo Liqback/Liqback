@@ -45,7 +45,9 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "setup", testMatch: /burner\.setup\.ts/ },
+    { name: "setup", testMatch: /burner\.setup\.ts/, teardown: "refund" },
+    // After everything: the burner hands its demo winnings back to the keeper.
+    { name: "refund", testMatch: /refund\.teardown\.ts/ },
     {
       name: "desktop",
       testMatch: /\.spec\.ts/,

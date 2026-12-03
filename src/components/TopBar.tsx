@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useApp, type Tab } from "@/lib/app-context";
 import { CLUSTER_LABEL } from "@/lib/config";
 import { fmtNum, fmtUsd } from "@/lib/format";
+import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
 import { WalletPill } from "./WalletPill";
 
@@ -14,6 +15,7 @@ const TABS: { value: Tab; label: string }[] = [
 
 export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
   const { tab, setTab, keeper, walletKind, solflare } = useApp();
+  const txBusy = useTxBusy();
   const t = keeper?.traction;
 
   return (
@@ -47,7 +49,7 @@ export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
             <button
               type="button"
               className="key key-outline hidden px-3 py-2 text-[12px] lg:inline-flex"
-              disabled={solflare.connecting}
+              disabled={solflare.connecting || txBusy}
               onClick={() => void solflare.connect()}
               aria-label="Connect Solflare"
             >

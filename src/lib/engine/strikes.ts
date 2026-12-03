@@ -38,6 +38,15 @@ export const MAX_STRIKE_GAP = 0.015;
 export const MIN_REMAINING_FRACTION = 0.5;
 /** ...and never with less than this many seconds left. */
 export const MIN_REMAINING_SECS = 120;
+/**
+ * A new pool's on-chain life is its window plus this pad (the create
+ * transaction has to land before the window can start). The join rule must
+ * allow for it, or a pool is unjoinable for its first seconds and a second
+ * request opens a duplicate that splits the seed.
+ */
+export const CREATE_PAD_SECS = 25;
+/** Longest remaining life a pool may have and still serve a request for `window` seconds. */
+export const maxJoinableLeft = (window: number): number => Math.max(window * 1.05, window + CREATE_PAD_SECS + 5);
 
 /**
  * Price-move cover ("drawdown cover"): the barrier sits a chosen % from the
@@ -167,7 +176,7 @@ export function chooseStrike(req: StrikeRequest): StrikeChoice {
     !p.resolved &&
     !p.touched &&
     p.endTs - now >= minLeft &&
-    p.endTs - now <= window * 1.05 &&
+    p.endTs - now <= maxJoinableLeft(window) &&
     (side === "long" ? p.strike < spot : p.strike > spot);
 
   const hasLiq = liqPrice != null && liqPrice > 0;

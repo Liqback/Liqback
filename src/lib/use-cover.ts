@@ -6,7 +6,8 @@ import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
-import { fundsBlocker } from "./engine/guards";
+import { feedBlocker, fundsBlocker, neverSent, recoverLandedSwap } from "./engine/guards";
+import { singleFlight } from "./in-flight";
 import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import type {
@@ -27,6 +28,8 @@ export interface CoverState {
   quote: CoverQuote | null;
   /** True when no pool exists yet and the quote is modelled from the seed. */
   indicative: boolean;
+  /** Unix seconds when the live pool's reserves were last read from chain (null for an indicative quote). */
+  poolReadAt: number | null;
   insurable: boolean;
   /** Why cover cannot be quoted (no liq price, price through the buffer, …). */
   blocker: string | null;
@@ -72,11 +75,12 @@ export function useCover(
   coverPct: CoverPct,
   trigger: Trigger = "liq",
 ): CoverState {
-  const { burner, keeper, addPolicy, refreshKeeper, now } = useApp();
+  const { burner, keeper, addPolicy, refreshKeeper, now, feed } = useApp();
   const [stage, setStage] = useState<ActivateStage>("idle");
   const [error, setError] = useState<string | null>(null);
   const [requote, setRequote] = useState<CoverQuote | null>(null);
   const busy = useRef(false);
+  const [poolRead, setPoolRead] = useState<{ pda: string; at: number } | null>(null);
 
   const demo = position?.source === "simulated";
   const liq = position?.liqPrice ?? null;
@@ -98,8 +102,11 @@ export function useCover(
   // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes.
   const coverBaseUsd = !position ? null : movePct != null ? position.notionalUsd * (movePct / 100) : position.collateralUsd;
 
+  // A missing or stale Phoenix price blocks quoting and arming outright.
+  const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
+
   const { data: lookup, mutate: refreshLookup, isLoading } = useSWR<CoverMarketResponse>(
-    lookupBody ? ["cover-lookup", JSON.stringify(lookupBody)] : null,
+    lookupBody && !stale ? ["cover-lookup", JSON.stringify(lookupBody)] : null,
     () => postJson<CoverMarketResponse>("/api/cover/market", { ...lookupBody, findOnly: true }),
     { refreshInterval: 10_000, dedupingInterval: 3000, keepPreviousData: true },
   );
@@ -111,7 +118,13 @@ export function useCover(
   const { data: account } = useSWR<MarketAccount | null>(
     pool && client ? ["market-account", pool.pda] : null,
     () => client!.fetchMarket(new PublicKey(pool!.pda)),
-    { refreshInterval: 15_000, dedupingInterval: 5000 },
+    {
+      refreshInterval: 15_000,
+      dedupingInterval: 5000,
+      onSuccess: (data) => {
+        if (data && pool) setPoolRead({ pda: pool.pda, at: Math.floor(Date.now() / 1000) });
+      },
+    },
   );
 
   const maxPayoutUsdc = keeper?.maxPayoutUsdc ?? 500;
@@ -154,7 +167,9 @@ export function useCover(
   const blocker =
     !position
       ? null
-      : liq == null && movePct == null
+      : stale
+        ? stale
+        : liq == null && movePct == null
         ? "This position has no liquidation price. Pick a price-move trigger instead."
         : lookup && !lookup.ok && lookup.code === "uninsurable"
           ? lookup.error
@@ -168,8 +183,15 @@ export function useCover(
       setError("The wallet is still loading.");
       return null;
     }
+    if (stale) {
+      setError(stale);
+      return null;
+    }
+    const owner = burner.publicKey;
     busy.current = true;
     setError(null);
+    // "tx:" flights lock the wallet controls: the wallet cannot be swapped under a transaction.
+    return singleFlight("tx:activate", async () => {
     try {
       // 1. find-or-create the shared pool (keeper signs; it is the market authority)
       setStage("opening");
@@ -215,26 +237,43 @@ export function useCover(
 
       // 3. one swap, signed silently by the burner
       setStage("signing");
-      const yesAta = getAssociatedTokenAddressSync(fresh.yesMint, burner.publicKey);
+      const yesAta = getAssociatedTokenAddressSync(fresh.yesMint, owner);
       const readYes = () =>
         burner.connection
           .getTokenAccountBalance(yesAta, "confirmed")
           .then((b) => Number(b.value.amount))
           .catch(() => 0); // no YES account yet
       const yesBefore = await readYes();
-      const sig = await client.send.swap(pda, "usdcToYes", q.premiumRaw, q.minOutRaw);
+      let sig: string | null;
+      let recovered: number | null = null;
+      try {
+        sig = await client.send.swap(pda, "usdcToYes", q.premiumRaw, q.minOutRaw);
+      } catch (e) {
+        // A send can throw after the swap landed (lost confirmation on a rate-limited RPC).
+        // Check the wallet before the user is ever asked to pay twice.
+        if (neverSent(e instanceof Error ? e.message : String(e))) throw e;
+        setStage("confirming");
+        const landed = await recoverLandedSwap({
+          before: yesBefore,
+          readBalance: () => burner.connection.getTokenAccountBalance(yesAta, "confirmed").then((b) => Number(b.value.amount)),
+          latestSignature: () => burner.connection.getSignaturesForAddress(yesAta, { limit: 1 }).then((r) => r[0]?.signature ?? null),
+        });
+        if (!landed) throw e;
+        sig = landed.sig;
+        recovered = landed.filled;
+      }
 
       // The receipt records what actually landed in the wallet, not the quote:
       // the claim pays $1.00 per YES held.
       setStage("confirming");
-      const filled = (await readYes()) - yesBefore;
+      const filled = recovered ?? (await readYes()) - yesBefore;
       const yesRaw = filled > 0 ? filled : q.outRaw;
 
       const receipt: PolicyReceipt = {
-        id: sig,
+        id: sig ?? `recovered:${market.pda}:${Date.now()}`,
         market: market.pda,
         marketId: market.marketId,
-        wallet: burner.publicKey.toBase58(),
+        wallet: owner.toBase58(),
         symbol: position.symbol,
         side: position.side,
         strike: market.strike,
@@ -248,7 +287,7 @@ export function useCover(
         coverBaseUsd: coverBaseUsd ?? position.collateralUsd,
         yesRaw,
         premiumRaw: q.premiumRaw,
-        buySig: sig,
+        buySig: sig ?? "",
         createdAt: Math.floor(Date.now() / 1000),
       };
       addPolicy(receipt);
@@ -264,13 +303,15 @@ export function useCover(
       busy.current = false;
       setStage("idle");
     }
-  }, [position, lookupBody, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper]);
+    });
+  }, [position, lookupBody, stale, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper]);
 
   return {
     pool,
     strike,
     quote: requote ?? quote,
     indicative: requote ? false : indicative,
+    poolReadAt: pool && account && poolRead?.pda === pool.pda ? poolRead.at : null,
     insurable: Boolean(position && lookupBody && !blocker),
     blocker,
     coverBaseUsd,

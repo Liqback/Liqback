@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
@@ -69,8 +70,10 @@ export function CoverCard(p: Props) {
 
 function QuotePanel(p: Props) {
   const { position, cover, duration, onDuration, coverPct, onCoverPct, onActivate, trigger, onTrigger } = p;
-  const { burner, keeper } = useApp();
+  const { burner, keeper, now } = useApp();
   const q = cover.quote;
+  // How old the on-chain pool read behind this quote is. The price itself re-computes every second.
+  const readAge = cover.poolReadAt != null ? Math.max(0, now - cover.poolReadAt) : null;
   const move = trigger === "liq" ? null : trigger;
   const sign = position?.side === "short" ? "+" : "−";
   const triggerOpts: { value: Trigger; label: string; disabled?: boolean; title?: string }[] = [
@@ -90,6 +93,8 @@ function QuotePanel(p: Props) {
   const busy = cover.stage !== "idle";
   const funding = burner.status === "loading" || burner.status === "funding";
   const keeperDown = keeper != null && !keeper.configured;
+  const blocked = busy || funding || !cover.insurable || !q || keeperDown || burner.status === "error";
+  const quickBar = useQuickBar();
   const endsAt = cover.pool
     ? cover.pool.endTs
     : Math.floor(Date.now() / 1000) + { "5m": 300, "15m": 900, "1h": 3600, "24h": 86_400 }[duration];
@@ -181,6 +186,7 @@ function QuotePanel(p: Props) {
               pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
               {move == null ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
               {cover.indicative ? " · indicative: pool opens when you activate" : ""}
+              {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
             </p>
             {q.clamped && (
               <p className="mt-2 rounded-lg border border-ink/25 px-3 py-2 text-[12px] leading-snug text-ink-2">
@@ -209,8 +215,9 @@ function QuotePanel(p: Props) {
         <button
           type="button"
           className="key key-primary w-full py-4 text-[16px]"
+          id="activate-key"
           onClick={onActivate}
-          disabled={busy || funding || !cover.insurable || !q || keeperDown || burner.status === "error"}
+          disabled={blocked}
         >
           <AirbagLogo size={22} title="" />
           {funding ? "Funding wallet…" : cover.requote && !busy ? `Accept ${fmtUsd(q?.premiumUsdc)} and arm` : STAGE_LABEL[cover.stage]}
@@ -227,7 +234,7 @@ function QuotePanel(p: Props) {
         )}
         {burner.status === "error" && !keeperDown && (
           <p className="mt-3 text-[12.5px] leading-snug text-red">
-            The wallet is not ready: {burner.error}. Open the wallet pill to retry.
+            The wallet is not ready: {(burner.error ?? "funding did not complete").replace(/\.$/, "")}. Open the wallet pill to retry.
           </p>
         )}
         <p className="mt-4 text-[12px] leading-snug text-ink-3">
@@ -237,8 +244,66 @@ function QuotePanel(p: Props) {
           priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.
         </p>
       </div>
+
+      {/* Phone: the key above sits a screen and a half below the chart. Keep the one tap within thumb reach. */}
+      {quickBar && position && q && !cover.blocker && (
+        <div role="region" aria-label="Quick activate" className="fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-ink bg-bone px-4 py-3 lg:hidden">
+          <div className="mx-auto flex max-w-[640px] items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="mono text-[15px] font-bold leading-none text-ink">
+                {fmtUsd(q.premiumUsdc)} <span className="font-medium text-ink-2">→</span>{" "}
+                <span className="text-green">{fmtUsd(q.payoutUsdc)}</span>
+              </div>
+              <div className="mono mt-1 truncate text-[10.5px] text-ink-2">
+                if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="key key-primary shrink-0 px-4 py-3 text-[14px]"
+              onClick={onActivate}
+              disabled={blocked}
+              aria-label={`Arm cover now for ${fmtUsd(q.premiumUsdc)}`}
+            >
+              {funding ? "Funding…" : busy ? STAGE_LABEL[cover.stage] : cover.requote ? `Accept ${fmtUsd(q.premiumUsdc)}` : "Arm now"}
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
+}
+
+/**
+ * True on a phone once the reader has reached the instrument while the main
+ * Activate key is off screen: that is when the fixed bar earns its space.
+ */
+function useQuickBar(): boolean {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      const key = document.getElementById("activate-key");
+      const instrument = document.getElementById("instrument");
+      if (!key || !instrument) return setShow(false);
+      const k = key.getBoundingClientRect();
+      const keyVisible = k.top < window.innerHeight - 8 && k.bottom > 72;
+      const reached = instrument.getBoundingClientRect().top < window.innerHeight * 0.6;
+      // Never sit on top of the footer's protocol line.
+      const footer = document.querySelector("footer");
+      const atFooter = footer ? footer.getBoundingClientRect().top < window.innerHeight : false;
+      setShow(reached && !keyVisible && !atFooter);
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    const id = setInterval(check, 1000); // layout also moves when quotes and rows arrive
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+      clearInterval(id);
+    };
+  }, []);
+  return show;
 }
 
 function PolicyPanel({
@@ -296,7 +361,11 @@ function PolicyPanel({
       </dl>
 
       <div className="mt-4 flex flex-col gap-1.5 px-3">
-        <TxLink href={solscanTx(policy.buySig)}>cover tx {shortAddr(policy.buySig, 6)} ↗</TxLink>
+        {policy.buySig ? (
+          <TxLink href={solscanTx(policy.buySig)}>cover tx {shortAddr(policy.buySig, 6)} ↗</TxLink>
+        ) : (
+          <span className="mono text-[12px] text-ink-2">cover tx landed · signature not returned by the RPC</span>
+        )}
         {v.touch?.memoSig && <TxLink href={solscanTx(v.touch.memoSig)}>proof receipt {shortAddr(v.touch.memoSig, 6)} ↗</TxLink>}
         {v.market?.resolved?.sig && <TxLink href={solscanTx(v.market.resolved.sig)}>keeper resolution {shortAddr(v.market.resolved.sig, 6)} ↗</TxLink>}
         {policy.claimSig && <TxLink href={solscanTx(policy.claimSig)}>claim tx {shortAddr(policy.claimSig, 6)} ↗</TxLink>}

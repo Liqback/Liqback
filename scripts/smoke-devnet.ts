@@ -23,6 +23,7 @@ import "../keeper/load-env";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/core";
+import { returnTestFunds } from "./lib/return-funds";
 import { keeperEnv } from "../keeper/env";
 import { keeperBalances } from "../keeper/chain";
 import { loadStore } from "../keeper/store";
@@ -220,6 +221,16 @@ async function main() {
   if (proofMissing) console.log("    NOTE: the touch proof memo did not land on-chain");
   const ok = paid && onTarget && !proofMissing;
 
+  step(9, "Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)");
+  let returned = "(not returned)";
+  try {
+    const r = await returnTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint), keepUsdc: 0 });
+    returned = `${r.sentUsdc.toFixed(2)} mUSDC${r.sig ? `  ${r.sig}` : `  (${r.note})`}`;
+    console.log(`    ${returned}`);
+  } catch (e) {
+    console.log(`    NOTE: ${(e as Error).message}`);
+  }
+
   const final = loadStore().markets[m.pda];
   console.log("\nRECAP");
   console.log(`    faucet        funded ${b0.usdc} mUSDC to ${buyer.publicKey.toBase58()}`);
@@ -229,6 +240,7 @@ async function main() {
   console.log(`    proof sig     ${final.touch?.memoSig ?? "(none)"}`);
   console.log(`    resolve sig   ${final.resolved?.sig ?? "(resolved by an earlier pass)"}  → ${final.resolved?.side.toUpperCase()}`);
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
+  console.log(`    returned      ${returned}`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);
 }

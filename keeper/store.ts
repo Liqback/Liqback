@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 import { keeperEnv } from "./env";
+import type { GasLog } from "./gas";
 
 export interface StoredMarket extends KeeperMarket {
   /** Last time a live price sample was folded into min/max (ms). */
@@ -32,8 +33,8 @@ export interface StoreData {
   lastTickTs: number | null;
   lastDiscoverMs: number;
   lastFaucetMs: number;
-  /** Fee sponsorship: burner address → unix-second of its last SOL grant. */
-  gas: Record<string, number>;
+  /** Fee sponsorship: burner address → unix seconds of its SOL grants in the last hour (see ./gas). */
+  gas: GasLog;
 }
 
 const empty = (): StoreData => ({

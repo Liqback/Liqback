@@ -30,3 +30,81 @@ export const PRICE_STALE_MS = 20_000;
 export function isStale(tsMs: number | null | undefined, nowMs = Date.now(), maxAgeMs = PRICE_STALE_MS): boolean {
   return tsMs == null || !Number.isFinite(tsMs) || nowMs - tsMs > maxAgeMs;
 }
+
+/** How the price feed for one symbol is doing. `loading` only before the first answer. */
+export type FeedState = "loading" | "live" | "stale" | "down";
+
+export interface FeedHealth {
+  state: FeedState;
+  /** Seconds since Phoenix last gave a fresh price, or null if it never has. */
+  ageSecs: number | null;
+}
+
+/**
+ * `tickTsMs` is when the server last got a fresh price; `serverNowMs` is the
+ * server's clock (so a wrong clock in the browser cannot fake freshness).
+ * `answered` is false until the feed has replied or failed at least once.
+ */
+export function feedHealth(tickTsMs: number | null | undefined, serverNowMs: number, answered = true): FeedHealth {
+  if (tickTsMs == null || !Number.isFinite(tickTsMs)) return { state: answered ? "down" : "loading", ageSecs: null };
+  const ageSecs = Math.max(0, Math.round((serverNowMs - tickTsMs) / 1000));
+  return { state: isStale(tickTsMs, serverNowMs) ? "stale" : "live", ageSecs };
+}
+
+/** Why nothing can be priced or armed against this feed right now, or null when it is live. */
+export function feedBlocker(symbol: string, health: FeedHealth): string | null {
+  if (health.state === "live" || health.state === "loading") return null;
+  if (health.state === "down") {
+    return `Phoenix is not answering with a ${symbol} price. Nothing is priced or armed without one; this retries by itself every few seconds.`;
+  }
+  return `The ${symbol} price is ${health.ageSecs}s old: Phoenix has stopped answering. Nothing is priced or armed against a stale price; this resumes by itself.`;
+}
+
+/** Errors that mean the transaction was never sent: no point looking for it on-chain. */
+export function neverSent(message: string): boolean {
+  return /user rejected|rejected the request|denied|cancell?ed|simulation failed|custom program error/i.test(message);
+}
+
+/**
+ * A send can throw after the transaction has landed (a lost confirmation on a
+ * rate-limited RPC). Before the user is asked to pay again, look at the wallet:
+ * if the balance moved, the swap landed, and this returns what it bought.
+ */
+export async function recoverLandedSwap(opts: {
+  before: number;
+  readBalance: () => Promise<number>;
+  latestSignature: () => Promise<string | null>;
+  tries?: number;
+  waitMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<{ filled: number; sig: string | null } | null> {
+  const tries = opts.tries ?? 4;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let i = 0; i < tries; i++) {
+    if (i > 0) await sleep(opts.waitMs ?? 1500);
+    let after: number;
+    try {
+      after = await opts.readBalance();
+    } catch {
+      continue;
+    }
+    if (after > opts.before) {
+      const sig = await opts.latestSignature().catch(() => null);
+      return { filled: after - opts.before, sig };
+    }
+  }
+  return null;
+}
+
+/** The faucet's raw refusal, as a calm sentence fragment (no trailing full stop). */
+export function faucetErrorCopy(reason: string | null | undefined): string {
+  const r = (reason ?? "").trim();
+  if (/429|rate.?limit|too many|already (claimed|funded)|once per|per hour|cooldown|try again/i.test(r)) {
+    return "Predict's devnet faucet is rate-limiting this wallet (one claim per wallet per hour); it works again later, and a wallet that already holds mUSDC keeps working";
+  }
+  if (/unreachable|failed to fetch|network|load failed|timeout|timed out/i.test(r)) {
+    return "Predict's devnet faucet is unreachable right now";
+  }
+  if (/^faucet 5\d\d$/i.test(r)) return "Predict's devnet faucet is having trouble right now";
+  return r ? r.replace(/[.\s]+$/, "") : "the devnet faucet did not fund it";
+}

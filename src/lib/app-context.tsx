@@ -13,7 +13,8 @@ import {
 import useSWR from "swr";
 import { config } from "./config";
 import { useBurnerWallet } from "./pmamm-kit/useBurnerWallet";
-import type { KeeperState, PolicyReceipt, PriceTick, Sym } from "./types";
+import { faucetErrorCopy, feedHealth, type FeedHealth } from "./engine/guards";
+import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
 import { useSolflare } from "./use-solflare";
 
 export interface HistoryPoint {
@@ -29,6 +30,8 @@ interface PriceResponse {
   ticks: Partial<Record<Sym, PriceTick>>;
   pyth: boolean;
   history?: HistoryPoint[];
+  /** Server clock, ms. Price age is measured against it, not the browser's clock. */
+  now?: number;
 }
 
 export type WalletKind = "burner" | "solflare";
@@ -51,6 +54,8 @@ interface AppCtx {
   historySymbol: Sym;
   setHistorySymbol: (s: Sym) => void;
   priceError: boolean;
+  /** Per-symbol health of the Phoenix feed: live, stale (with its age), or down. */
+  feed: Record<Sym, FeedHealth>;
   keeper: KeeperState | undefined;
   refreshKeeper: () => void;
   policies: PolicyReceipt[];
@@ -132,6 +137,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const prices = useMemo(() => priceData?.ticks ?? {}, [priceData]);
 
+  // Feed health. The server keeps answering with its last good tick when Phoenix
+  // stops, so the tick's own timestamp (against the server's clock) is the truth.
+  const [clockSkewMs, setClockSkewMs] = useState(0);
+  useEffect(() => {
+    if (priceData?.now) setClockSkewMs(priceData.now - Date.now());
+  }, [priceData]);
+  const feedAnswered = priceData !== undefined || priceErr !== undefined;
+  const feed = useMemo(() => {
+    const serverNow = now * 1000 + clockSkewMs;
+    const out = {} as Record<Sym, FeedHealth>;
+    for (const s of SYMBOLS) out[s] = feedHealth(prices[s]?.ts, serverNow, feedAnswered);
+    return out;
+  }, [prices, now, clockSkewMs, feedAnswered]);
+
   useEffect(() => {
     const t = prices[historySymbol];
     if (!t) return;
@@ -203,7 +222,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(id);
   }, [settled, funded, rawRefresh]);
 
-  let burner: typeof rawBurner = rawBurner;
+  // The faucet's raw refusal ("faucet 429") becomes a sentence a person can act on.
+  let burner: typeof rawBurner = rawBurner.status === "error" ? { ...rawBurner, error: faucetErrorCopy(rawBurner.error) } : rawBurner;
   if (settled && funded) {
     burner = { ...rawBurner, status: "ready", error: null };
   } else if (settled && hasUsdc && needsGas) {
@@ -255,6 +275,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     historySymbol,
     setHistorySymbol,
     priceError: Boolean(priceErr) || priceData?.ok === false,
+    feed,
     keeper,
     refreshKeeper,
     policies,

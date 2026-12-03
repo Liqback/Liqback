@@ -1,0 +1,269 @@
+import { expect, test, type Page, type Request } from "@playwright/test";
+import { expectNoHorizontalOverflow, pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+
+/**
+ * Resilience: this is the only suite that injects faults. It breaks one
+ * dependency at a time at the browser's network edge (price feed, Solana RPC,
+ * faucet) and checks the app stays honest and recovers. Everything that is not
+ * deliberately broken is still the real thing.
+ */
+
+const isRpc = (r: Request) => r.method() === "POST" && (r.postData() ?? "").includes('"jsonrpc"');
+const rpcMethod = (r: Request, method: string) => isRpc(r) && (r.postData() ?? "").includes(`"method":"${method}"`);
+
+async function openQuote(page: Page) {
+  await page.goto("/");
+  await waitForFundedWallet(page);
+  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+  await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
+  await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+}
+
+test.describe("resilience", () => {
+  test("Phoenix stops answering: the price is marked delayed, nothing is quoted or armed, and it recovers", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    let stalledAt = 0;
+    let last: { now: number; ticks: unknown; ok: boolean } | null = null;
+    await page.route("**/api/price?symbols=SOL,BTC,ETH", async (route) => {
+      if (!stalledAt || !last) {
+        const res = await route.fetch();
+        last = await res.json();
+        return route.fulfill({ response: res, json: last });
+      }
+      // Exactly what the server does when Phoenix stops: its last good tick, original timestamp, a clock that moves on.
+      return route.fulfill({ json: { ...last, now: last.now + 45_000 + (Date.now() - stalledAt) } });
+    });
+
+    await openQuote(page);
+    const activate = page.getByRole("button", { name: "Activate Airbag" });
+    await expect(activate).toBeEnabled();
+
+    stalledAt = Date.now();
+    const notice = page.locator("#instrument").getByRole("status");
+    await expect(notice).toHaveText(/^Price delayed · Phoenix last answered \d+s ago\. Nothing is priced or armed until it is live again\.$/, { timeout: 15_000 });
+    await expect(page.getByText(/^The SOL price is \d+s old: Phoenix has stopped answering\./)).toBeVisible();
+    await expect(page.getByText("You pay")).toHaveCount(0);
+    await expect(activate).toBeDisabled();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "resilience-price-delayed");
+
+    stalledAt = 0;
+    await expect(notice).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 30_000 });
+    await expect(activate).toBeEnabled();
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("no price at all on a cold load: says so, does not crash, then recovers", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    let down = true;
+    await page.route("**/api/price?**", async (route) => {
+      if (!down) return route.continue();
+      return route.fulfill({ status: 502, json: { ok: false, ticks: {}, pyth: false, source: "phoenix", now: Date.now() } });
+    });
+    await page.goto("/");
+    await expect(page.locator("#instrument").getByText(/^Phoenix is not answering\. Retrying every 2 seconds/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: /Activate Airbag|Funding wallet…/ })).toBeDisabled();
+    await expect(page.getByText("You pay")).toHaveCount(0);
+
+    down = false;
+    await expect(page.locator("#instrument").getByText("Mark", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("rapid pill scrubbing settles on the last selection with a sane quote", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await openQuote(page);
+    const win = pills(page, "Cover window");
+    const size = pills(page, "Cover size");
+    const trig = pills(page, "Cover trigger");
+    // Hammer every control without waiting for any quote to land.
+    for (let i = 0; i < 4; i++) {
+      for (const w of ["15m", "1h", "24h", "5m Fast"]) await win.getByRole("button", { name: w, exact: true }).click({ noWaitAfter: true });
+      for (const c of ["80%", "100%", "50%"]) await size.getByRole("button", { name: c }).click({ noWaitAfter: true });
+      for (const t of ["−1%", "−2%", "Liquidation"]) {
+        const pill = trig.getByRole("button", { name: t, exact: true });
+        if (await pill.isEnabled()) await pill.click({ noWaitAfter: true });
+      }
+    }
+    await win.getByRole("button", { name: "1h", exact: true }).click();
+    await trig.getByRole("button", { name: "Liquidation" }).click();
+    await size.getByRole("button", { name: "100%" }).click();
+
+    for (const [group, label] of [
+      [win, "1h"],
+      [trig, "Liquidation"],
+      [size, "100%"],
+    ] as const) {
+      await expect(group.getByRole("button", { pressed: true })).toHaveCount(1);
+      await expect(group.getByRole("button", { pressed: true })).toHaveText(label);
+    }
+
+    const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
+    const receive = page.getByText("You receive if touched").locator("xpath=following-sibling::div[1]");
+    await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 });
+    const margin = Number(((await page.locator("#instrument").getByText("Margin", { exact: true }).locator("xpath=following-sibling::div[1]").textContent()) ?? "").replace(/[$,]/g, ""));
+    expect(margin).toBeGreaterThan(0);
+
+    // 100% of the margin, unless the card says in words why it sells less.
+    await expect
+      .poll(
+        async () => {
+          const payout = Number(((await receive.textContent()) ?? "").replace(/[$,]/g, ""));
+          const capped = (await page.getByText(/This pool is shallow|Cover is capped at/).count()) > 0;
+          return capped ? payout > 0 && payout < margin : Math.abs(payout - margin) < 1.5;
+        },
+        { timeout: 60_000, message: "the quote must match the final selection (100% of margin) or explain its cap" },
+      )
+      .toBe(true);
+    const card = page.locator("section.card").filter({ hasText: "Crash cover" });
+    await expect(card).not.toContainText(/NaN|Infinity|undefined|null/);
+    await expect(card.getByText(/before \d{1,2}:\d{2}/)).toBeVisible();
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("a hidden tab stops polling the API and the RPC, and resumes when shown @desktop-only", async ({ page }) => {
+    const api: string[] = [];
+    let rpc = 0;
+    page.on("request", (r) => {
+      if (/\/api\/(price|keeper\/state|cover\/market|phoenix)/.test(r.url())) api.push(r.url());
+      if (isRpc(r)) rpc++;
+    });
+    await openQuote(page);
+
+    const setHidden = (hidden: boolean) =>
+      page.evaluate((h) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+
+    await setHidden(true);
+    await page.waitForTimeout(2500); // let requests that were already in flight finish
+    const apiBefore = api.length;
+    const rpcBefore = rpc;
+    await page.waitForTimeout(12_000); // six price intervals, four keeper intervals, one lookup interval
+    expect(api.length - apiBefore, `API calls from a hidden tab: ${api.slice(apiBefore).join(", ")}`).toBe(0);
+    expect(rpc - rpcBefore, "Solana RPC calls from a hidden tab").toBe(0);
+
+    await setHidden(false);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => api.length - apiBefore, { timeout: 10_000 }).toBeGreaterThan(0);
+  });
+
+  test("RPC rate limit during Activate: retryable error, never a false ARMED; then a double-click sends exactly one swap @desktop-only", async ({ page }, info) => {
+    test.setTimeout(6 * 60_000);
+    const errors = trackPageErrors(page);
+    await openQuote(page);
+    const mine = page.getByRole("region", { name: "My policies" });
+    const rowsBefore = await mine.getByRole("listitem").count();
+
+    // 1. Solana RPC answers 429 to everything.
+    let limited = true;
+    await page.route(
+      (url) => !url.pathname.startsWith("/api/") && url.origin !== new URL(page.url()).origin,
+      async (route) => {
+        if (limited && isRpc(route.request())) {
+          return route.fulfill({ status: 429, headers: { "retry-after": "1" }, json: { jsonrpc: "2.0", error: { code: 429, message: "Too many requests" } } });
+        }
+        return route.continue();
+      },
+    );
+    const activate = page.getByRole("button", { name: "Activate Airbag" });
+    await activate.click();
+    const alert = page.locator("section.card").filter({ hasText: "Crash cover" }).getByRole("alert");
+    await expect(alert).toHaveText(/Devnet RPC is rate-limiting\. Wait a few seconds and tap again\.|not visible on devnet yet|Devnet was slow to confirm/, { timeout: 120_000 });
+    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+    await expect(activate).toBeEnabled(); // not stuck on "Arming…"
+    expect(await mine.getByRole("listitem").count()).toBe(rowsBefore);
+    await shot(page, info, "resilience-rpc-limited");
+
+    // 2. RPC is back. A double-click must send one transaction, and the wallet cannot be swapped under it.
+    limited = false;
+    const swaps: string[] = [];
+    page.on("request", (r) => {
+      if (rpcMethod(r, "sendTransaction")) swaps.push(r.url());
+    });
+    await activate.dblclick();
+    await page.locator("header button[aria-haspopup='dialog']").click();
+    const wallet = page.getByRole("dialog", { name: "Burner wallet" });
+    await expect(wallet.getByText("A transaction is in flight. Wallet changes unlock when it lands.")).toBeVisible({ timeout: 20_000 });
+    await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeDisabled();
+    await expect(wallet.getByRole("button", { name: "Connect Solflare" })).toBeDisabled();
+
+    const armed = page.getByText("AIRBAG ARMED", { exact: true });
+    const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
+    await expect(armed.or(accept).first()).toBeVisible({ timeout: 150_000 });
+    if (await accept.isVisible()) {
+      await page.keyboard.press("Escape");
+      await accept.dblclick();
+    }
+    await expect(armed).toBeVisible({ timeout: 150_000 });
+    expect(swaps.length, "sendTransaction calls for one double-clicked Activate").toBe(1);
+    await expect.poll(() => mine.getByRole("listitem").count()).toBe(Math.min(4, rowsBefore + 1));
+    await expect(alert).toHaveCount(0);
+
+    // The lock releases once the transaction has landed.
+    if (!(await wallet.isVisible())) await page.locator("header button[aria-haspopup='dialog']").click();
+    await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeEnabled();
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("faucet rate limit: a funded wallet keeps working; an unfunded one gets calm copy and a retry @desktop-only", async ({ page, browser, baseURL }, info) => {
+    const refuse = (p: Page) =>
+      p.route(/\/api\/faucet/, (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 429, headers: { "retry-after": "2400", "access-control-allow-origin": "*" }, json: { error: "Rate limit exceeded" } })
+          : route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } }),
+      );
+
+    // Funded wallet: the faucet being closed changes nothing.
+    await refuse(page);
+    await openQuote(page);
+    await expect(page.getByRole("button", { name: "Activate Airbag" })).toBeEnabled();
+
+    // Brand-new wallet in a clean browser: the faucet refuses, the app says why and how to carry on.
+    const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, storageState: { cookies: [], origins: [] } });
+    const fresh = await context.newPage();
+    const errors = trackPageErrors(fresh);
+    await refuse(fresh);
+    await fresh.goto("/");
+    await expect(
+      fresh.getByText("The wallet is not ready: Predict's devnet faucet is rate-limiting this wallet (one claim per wallet per hour); it works again later, and a wallet that already holds mUSDC keeps working. Open the wallet pill to retry."),
+    ).toBeVisible({ timeout: 90_000 });
+    await expect(fresh.getByRole("button", { name: "Activate Airbag" })).toBeDisabled();
+    // The rest of the page is alive: live price, chart, quote.
+    await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
+    await expect(fresh.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    await fresh.locator("header button[aria-haspopup='dialog']").click();
+    const wallet = fresh.getByRole("dialog", { name: "Burner wallet" });
+    await expect(wallet.getByText("Not funded")).toBeVisible();
+    await expect(wallet.getByRole("button", { name: "Retry funding" })).toBeVisible();
+    await shot(fresh, info, "resilience-faucet-limited");
+    expect(errors, "uncaught page errors").toEqual([]);
+    await context.close();
+  });
+
+  test("three keeper ticks at once: all answer, none resolves a pool twice @desktop-only", async ({ request }) => {
+    const hit = async () => {
+      const r = await request.post("/api/keeper/tick", { timeout: 60_000 });
+      return { status: r.status(), body: (await r.json()) as { ok: boolean; resolved?: string[] } };
+    };
+    const first = await Promise.all([hit(), hit(), hit()]);
+    for (const r of first) {
+      expect(r.status).toBe(200);
+      expect(r.body.ok).toBe(true);
+    }
+    const resolvedOnce = new Set(first.flatMap((r) => r.body.resolved ?? []));
+    const again = await hit();
+    expect(again.status).toBe(200);
+    for (const name of again.body.resolved ?? []) expect(resolvedOnce.has(name), `${name} resolved twice`).toBe(false);
+
+    const state = await request.get("/api/keeper/state");
+    expect(state.status()).toBe(200);
+    const price = await request.get("/api/price?symbols=SOL");
+    expect(price.status()).toBe(200);
+    expect(((await price.json()) as { ok: boolean }).ok).toBe(true);
+  });
+});

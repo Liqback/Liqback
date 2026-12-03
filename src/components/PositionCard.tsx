@@ -41,7 +41,15 @@ interface Props {
 }
 
 export function PositionCard(p: Props) {
-  const { history, walletKind, burner } = useApp();
+  const { history, walletKind, burner, feed } = useApp();
+  // Health of the feed this card is drawn from: the selected position's symbol, or SOL for the demo.
+  const health = feed[p.position?.symbol ?? "SOL"];
+  const feedNote =
+    health.state === "stale"
+      ? `Price delayed · Phoenix last answered ${health.ageSecs}s ago. Nothing is priced or armed until it is live again.`
+      : health.state === "down"
+        ? "Phoenix is not answering. Retrying every 2 seconds; nothing is priced or armed until it does."
+        : null;
   // A connected Solflare wallet is a real mainnet address: its Phoenix perps can be read directly.
   const connected = walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null;
   const [draft, setDraft] = useState(p.authority);
@@ -95,6 +103,21 @@ export function PositionCard(p: Props) {
         </div>
       )}
 
+      {!pos && p.mode === "demo" && (
+        // Same four cells the live position fills in: the card keeps its height while the first price loads.
+        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3 sm:grid-cols-4" aria-hidden>
+          {["Mark", "Entry", "Liq price", "Margin"].map((label) => (
+            <Stat key={label} label={label} value="—" sub={" "} />
+          ))}
+        </div>
+      )}
+
+      {pos && feedNote && (
+        <p role="status" className="mono mx-3 mt-4 rounded-lg border-[1.5px] border-red px-3 py-2 text-[11.5px] leading-snug text-red">
+          {feedNote}
+        </p>
+      )}
+
       <div className="relative mt-5">
         {pos ? (
           <PriceChart
@@ -109,7 +132,11 @@ export function PositionCard(p: Props) {
           />
         ) : (
           <div className="flex h-[300px] items-center justify-center">
-            <span className="mono text-[12px] text-ink-3">{p.mode === "demo" ? "Waiting for the Phoenix price…" : "Paste a Phoenix wallet, or switch back to the demo position."}</span>
+            <span className="mono max-w-[44ch] px-4 text-center text-[12px] text-ink-3">
+              {p.mode !== "demo"
+                ? "Paste a Phoenix wallet, or switch back to the demo position."
+                : (feedNote ?? "Waiting for the Phoenix price…")}
+            </span>
           </div>
         )}
 

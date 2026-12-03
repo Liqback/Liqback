@@ -221,7 +221,7 @@ export default function PolicyPage() {
                     <Stat label="Premium" value={<span className="text-[22px] font-bold">{fmtUsd(v.premiumUsdc)}</span>} sub={`${(v.payoutUsdc / Math.max(v.premiumUsdc, 0.000001)).toFixed(1)}x`} />
                   </div>
                   <div className="mt-4 flex flex-col gap-1.5">
-                    <TxLink href={solscanTx(policy.buySig)}>cover tx {shortAddr(policy.buySig, 6)} ↗</TxLink>
+                    {policy.buySig ? <TxLink href={solscanTx(policy.buySig)}>cover tx {shortAddr(policy.buySig, 6)} ↗</TxLink> : null}
                     {policy.claimSig && <TxLink href={solscanTx(policy.claimSig)}>claim tx {shortAddr(policy.claimSig, 6)} ↗</TxLink>}
                     {policy.exitSig && <TxLink href={solscanTx(policy.exitSig)}>exit tx {shortAddr(policy.exitSig, 6)} ↗</TxLink>}
                   </div>

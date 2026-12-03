@@ -1,0 +1,346 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap } from "@/lib/engine/guards";
+import traderFixture from "./fixtures/phoenix-trader-position.json";
+import { inFlightCount, isInFlight, singleFlight, subscribeInFlight } from "@/lib/in-flight";
+
+const deferred = <T,>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+describe("singleFlight: one transaction per action", () => {
+  it("a double-click joins the running request instead of sending twice", async () => {
+    const d = deferred<string>();
+    const send = vi.fn(() => d.promise);
+    const a = singleFlight("tx:claim:p1", send);
+    const b = singleFlight("tx:claim:p1", send); // second Claim button, same policy
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(b).toBe(a);
+    expect(isInFlight("tx:claim:p1")).toBe(true);
+    d.resolve("sig");
+    await expect(a).resolves.toBe("sig");
+    await expect(b).resolves.toBe("sig");
+    expect(isInFlight("tx:claim:p1")).toBe(false);
+  });
+
+  it("different policies do not block each other", async () => {
+    const send = vi.fn(async (x: string) => x);
+    const [a, b] = await Promise.all([singleFlight("tx:claim:a", () => send("a")), singleFlight("tx:claim:b", () => send("b"))]);
+    expect([a, b]).toEqual(["a", "b"]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failure releases the lock so the next tap can retry", async () => {
+    await expect(singleFlight("tx:activate", async () => Promise.reject(new Error("429")))).rejects.toThrow("429");
+    expect(isInFlight("tx:activate")).toBe(false);
+    await expect(singleFlight("tx:activate", async () => "ok")).resolves.toBe("ok");
+  });
+
+  it("a synchronous throw is a rejection, never a stuck lock", async () => {
+    await expect(
+      singleFlight("tx:exit:p", () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    expect(inFlightCount("tx:")).toBe(0);
+  });
+
+  it("counts only wallet transactions under the tx: prefix and notifies listeners", async () => {
+    const seen: number[] = [];
+    const off = subscribeInFlight(() => seen.push(inFlightCount("tx:")));
+    const d = deferred<void>();
+    const sim = singleFlight("sim:market", () => d.promise);
+    expect(inFlightCount("tx:")).toBe(0); // a demo wick is not a wallet transaction
+    const tx = singleFlight("tx:activate", () => d.promise);
+    expect(inFlightCount("tx:")).toBe(1);
+    d.resolve();
+    await Promise.all([sim, tx]);
+    off();
+    expect(seen[seen.length - 1]).toBe(0);
+    expect(Math.max(...seen)).toBe(1);
+  });
+});
+
+describe("feed health: nothing is priced against a stale price", () => {
+  const now = 1_800_000_000_000;
+
+  it("a fresh tick is live", () => {
+    expect(feedHealth(now - 1500, now)).toEqual({ state: "live", ageSecs: 2 });
+    expect(feedBlocker("SOL", feedHealth(now - 1500, now))).toBeNull();
+  });
+
+  it("a tick older than the limit is stale, with its age in the copy", () => {
+    const h = feedHealth(now - PRICE_STALE_MS - 14_000, now);
+    expect(h).toEqual({ state: "stale", ageSecs: 34 });
+    expect(feedBlocker("BTC", h)).toContain("The BTC price is 34s old");
+    expect(feedBlocker("BTC", h)).toContain("stale price");
+  });
+
+  it("exactly at the limit is still live; one millisecond later is not", () => {
+    expect(feedHealth(now - PRICE_STALE_MS, now).state).toBe("live");
+    expect(feedHealth(now - PRICE_STALE_MS - 1, now).state).toBe("stale");
+  });
+
+  it("no tick is `loading` before the first answer and `down` after it", () => {
+    expect(feedHealth(undefined, now, false)).toEqual({ state: "loading", ageSecs: null });
+    expect(feedBlocker("SOL", feedHealth(undefined, now, false))).toBeNull();
+    expect(feedHealth(null, now, true)).toEqual({ state: "down", ageSecs: null });
+    expect(feedBlocker("SOL", feedHealth(null, now, true))).toContain("Phoenix is not answering");
+    expect(feedHealth(Number.NaN, now).state).toBe("down");
+  });
+
+  it("a browser clock that runs ahead cannot make a price look fresh or negative", () => {
+    expect(feedHealth(now + 5000, now)).toEqual({ state: "live", ageSecs: 0 });
+  });
+});
+
+describe("recoverLandedSwap: a lost confirmation never becomes a second payment", () => {
+  const noSleep = async () => undefined;
+
+  it("finds the fill when the swap landed but the send threw", async () => {
+    const balances = [100, 100, 350];
+    const r = await recoverLandedSwap({
+      before: 100,
+      readBalance: async () => balances.shift() ?? 350,
+      latestSignature: async () => "5sig",
+      sleep: noSleep,
+    });
+    expect(r).toEqual({ filled: 250, sig: "5sig" });
+  });
+
+  it("returns null when nothing landed, so the original error is shown", async () => {
+    const read = vi.fn(async () => 100);
+    const r = await recoverLandedSwap({ before: 100, readBalance: read, latestSignature: async () => "x", sleep: noSleep, tries: 3 });
+    expect(r).toBeNull();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps looking through RPC errors, and still recovers without a signature", async () => {
+    let n = 0;
+    const r = await recoverLandedSwap({
+      before: 0,
+      readBalance: async () => {
+        if (n++ < 2) throw new Error("429 Too Many Requests");
+        return 42;
+      },
+      latestSignature: async () => {
+        throw new Error("429");
+      },
+      sleep: noSleep,
+    });
+    expect(r).toEqual({ filled: 42, sig: null });
+  });
+
+  it("does not look on-chain for errors that mean nothing was sent", () => {
+    expect(neverSent("User rejected the request.")).toBe(true);
+    expect(neverSent("Transaction simulation failed: custom program error: 0x1777")).toBe(true);
+    expect(neverSent("429 Too Many Requests")).toBe(false);
+    expect(neverSent("Transaction was not confirmed in 30.00 seconds")).toBe(false);
+    expect(neverSent("block height exceeded")).toBe(false);
+  });
+});
+
+describe("price adapter under Phoenix failures", () => {
+  const realFetch = globalThis.fetch;
+  const stats = (mark: number) =>
+    new Response(JSON.stringify({ mark_price: mark, oracle_price: mark + 0.01 }), { status: 200, headers: { "content-type": "application/json" } });
+
+  beforeEach(() => {
+    vi.resetModules();
+    delete (globalThis as { __airbagFeed?: unknown }).__airbagFeed;
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    globalThis.fetch = realFetch;
+  });
+
+  it("a 429 with Retry-After backs off: the last tick is served with its own (old) timestamp, and Phoenix is left alone", async () => {
+    const calls: string[] = [];
+    let mode: "ok" | "429" = "ok";
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      calls.push(String(url));
+      return mode === "ok" ? stats(70) : new Response("slow down", { status: 429, headers: { "retry-after": "7" } });
+    }) as typeof fetch;
+    const { getTick } = await import("@/lib/adapters/price");
+
+    const first = await getTick("SOL");
+    expect(first?.mark).toBe(70);
+    const firstTs = first!.ts;
+
+    mode = "429";
+    vi.setSystemTime(Date.now() + 3000);
+    const second = await getTick("SOL");
+    expect(second?.mark).toBe(70);
+    expect(second?.ts).toBe(firstTs); // stale, and honestly so
+    const afterLimit = calls.length;
+
+    // Inside the 7 s Retry-After window nothing is sent to Phoenix.
+    vi.setSystemTime(Date.now() + 5000);
+    await getTick("SOL");
+    await getTick("SOL");
+    expect(calls.length).toBe(afterLimit);
+
+    // After it, the feed asks again and recovers.
+    mode = "ok";
+    vi.setSystemTime(Date.now() + 3000);
+    const back = await getTick("SOL");
+    expect(calls.length).toBe(afterLimit + 1);
+    expect(back!.ts).toBeGreaterThan(firstTs);
+
+    // The client-side rule then reads the stale answer correctly.
+    expect(feedHealth(second!.ts, firstTs + 30_000).state).toBe("stale");
+  });
+
+  it("a timeout or 5xx on a cold start yields no tick at all, never a made-up price", async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }) as typeof fetch;
+    const { getTick, getTicks } = await import("@/lib/adapters/price");
+    expect(await getTick("SOL")).toBeNull();
+    globalThis.fetch = vi.fn(async () => new Response("bad gateway", { status: 502 })) as typeof fetch;
+    vi.setSystemTime(Date.now() + 2000);
+    expect(await getTicks(["SOL", "BTC"])).toEqual({});
+  });
+
+  it("garbage numbers from Phoenix are refused", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ mark_price: "NaN", oracle_price: 0 }), { status: 200 })) as typeof fetch;
+    const { getTick } = await import("@/lib/adapters/price");
+    expect(await getTick("ETH")).toBeNull();
+  });
+
+  it("many simultaneous askers share one upstream request", async () => {
+    let hits = 0;
+    globalThis.fetch = vi.fn(async () => {
+      hits++;
+      await new Promise((r) => setTimeout(r, 5));
+      return stats(71);
+    }) as typeof fetch;
+    const { getTick } = await import("@/lib/adapters/price");
+    const ticks = await Promise.all(Array.from({ length: 12 }, () => getTick("SOL")));
+    expect(hits).toBe(1);
+    expect(new Set(ticks.map((t) => t?.mark))).toEqual(new Set([71]));
+  });
+});
+
+describe("faucet refusals read like a person wrote them", () => {
+  it("rate limits and already-claimed answers explain the one-claim-per-hour rule", () => {
+    for (const raw of ["faucet 429", "Rate limit exceeded", "Too many requests", "Wallet already claimed. Try again in 43 minutes."]) {
+      expect(faucetErrorCopy(raw)).toContain("rate-limiting this wallet (one claim per wallet per hour)");
+    }
+  });
+  it("network failures and 5xx are named for what they are", () => {
+    expect(faucetErrorCopy("faucet unreachable (Failed to fetch)")).toBe("Predict's devnet faucet is unreachable right now");
+    expect(faucetErrorCopy("faucet 503")).toBe("Predict's devnet faucet is having trouble right now");
+  });
+  it("anything else passes through without a dangling full stop, and never renders empty", () => {
+    expect(faucetErrorCopy("Wallet is not eligible.")).toBe("Wallet is not eligible");
+    expect(faucetErrorCopy(null)).toBe("the devnet faucet did not fund it");
+  });
+});
+
+describe("GET /api/phoenix/position under Phoenix failures", () => {
+  const realFetch = globalThis.fetch;
+  const AUTH = "1imt7zeK3mE17dvdfztuEDhfoCUwnK8RVcjRzxnXLba";
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  let traderMode: "ok" | "429" | "timeout" | "404" = "ok";
+  let traderCalls = 0;
+
+  const call = async (authority: string) => {
+    const { GET } = await import("@/app/api/phoenix/position/route");
+    const res = await GET(new Request(`http://localhost/api/phoenix/position?authority=${encodeURIComponent(authority)}`));
+    return { status: res.status, retryAfter: res.headers.get("retry-after"), body: (await res.json()) as Record<string, unknown> };
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+    delete (globalThis as { __airbagFeed?: unknown }).__airbagFeed;
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    traderMode = "ok";
+    traderCalls = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/trader/state/")) {
+        traderCalls++;
+        if (traderMode === "429") return new Response("slow down", { status: 429, headers: { "retry-after": "9" } });
+        if (traderMode === "404") return new Response("not found", { status: 404 });
+        if (traderMode === "timeout") throw new DOMException("The operation was aborted.", "AbortError");
+        return json(traderFixture);
+      }
+      if (url.includes("/v1/view/exchange/markets")) {
+        return json([
+          { symbol: "SOL", baseLotsDecimals: 2 },
+          { symbol: "BTC", baseLotsDecimals: 4 },
+          { symbol: "ETH", baseLotsDecimals: 3 },
+        ]);
+      }
+      if (url.includes("/stats/latest")) return json({ mark_price: 71.1, oracle_price: 71.14 });
+      return new Response("unexpected", { status: 500 });
+    }) as typeof fetch;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    globalThis.fetch = realFetch;
+  });
+
+  it("a malformed address is a 400 and never reaches Phoenix", async () => {
+    for (const bad of ["", "abc", "0x52908400098527886E0F7030069857D2E4169EE7", `${AUTH}zz`, "<script>"]) {
+      const r = await call(bad);
+      expect(r.status).toBe(400);
+      expect(r.body.ok).toBe(false);
+    }
+    expect(traderCalls).toBe(0);
+  });
+
+  it("429 with no earlier read: a 429 with Retry-After and a plain sentence", async () => {
+    traderMode = "429";
+    const r = await call(AUTH);
+    expect(r.status).toBe(429);
+    expect(r.retryAfter).toBe("9");
+    expect(r.body).toEqual({ ok: false, error: "Phoenix is rate-limiting reads. Try again shortly." });
+  });
+
+  it("a timeout with no earlier read is a 502 with a plain sentence, not a thrown render", async () => {
+    traderMode = "timeout";
+    const r = await call(AUTH);
+    expect(r.status).toBe(502);
+    expect(r.body).toEqual({ ok: false, error: "Could not read Phoenix right now." });
+  });
+
+  it("429 or timeout after a good read keeps the rows on screen, marked stale", async () => {
+    const good = await call(AUTH);
+    expect(good.body.ok).toBe(true);
+    const rows = good.body.positions as unknown[];
+    expect(rows.length).toBeGreaterThan(0);
+
+    for (const mode of ["429", "timeout"] as const) {
+      traderMode = mode;
+      vi.setSystemTime(Date.now() + 20_000);
+      const r = await call(AUTH);
+      expect(r.status).toBe(200);
+      expect(r.body.stale).toBe(true);
+      expect(r.body.positions).toEqual(rows);
+    }
+
+    // Past two minutes the old read is no longer offered as current.
+    traderMode = "429";
+    vi.setSystemTime(Date.now() + 121_000);
+    const late = await call(AUTH);
+    expect(late.status).toBe(429);
+  });
+
+  it("an account that no longer exists clears the rows instead of serving the old ones", async () => {
+    await call(AUTH);
+    traderMode = "404";
+    vi.setSystemTime(Date.now() + 20_000);
+    const r = await call(AUTH);
+    expect(r.body).toMatchObject({ ok: true, positions: [] });
+    expect(r.body.stale).toBeUndefined();
+  });
+});
