@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   bucketStrikes,
   chooseStrike,
+  defaultTrigger,
+  liqDistance,
+  moveOptions,
   roundStrike,
   strikeBounds,
   type PoolCandidate,
@@ -118,5 +121,87 @@ describe("chooseStrike", () => {
     // price already inside the buffer above liq
     expect(chooseStrike({ ...base, side: "long", liqPrice: 99.8 }).kind).toBe("uninsurable");
     expect(chooseStrike({ ...base, side: "short", liqPrice: 100.2 }).kind).toBe("uninsurable");
+  });
+});
+
+describe("price-move cover (trigger decoupled from the liquidation line)", () => {
+  const noLiq = { ...base, duration: "1h" as const, liqPrice: null };
+
+  it("places the barrier the chosen % from the live price, on the safe-side grid", () => {
+    expect(chooseStrike({ ...noLiq, side: "long", movePct: 3 })).toEqual({ kind: "custom", strike: 97 });
+    expect(chooseStrike({ ...noLiq, side: "short", movePct: 5 })).toEqual({ kind: "custom", strike: 105 });
+    expect(chooseStrike({ ...noLiq, symbol: "BTC", spot: 54_321, side: "long", movePct: 2 })).toEqual({
+      kind: "custom",
+      strike: 53_235, // 53,234.58 rounded up toward the price
+    });
+  });
+
+  it("covers an account whose liquidation price is missing or absurdly far", () => {
+    // A cross-margin Phoenix account: SOL short with liq at 9,744 against a 68.75 mark.
+    const far = { ...base, duration: "1h" as const, spot: 68.75, side: "short" as const, liqPrice: 9744.09 };
+    const liqCover = chooseStrike(far);
+    expect(liqCover.kind).toBe("uninsurable");
+    if (liqCover.kind === "uninsurable") expect(liqCover.reason).toMatch(/price-move trigger/);
+    expect(chooseStrike({ ...far, movePct: 3 })).toEqual({ kind: "custom", strike: 70.81 });
+    expect(chooseStrike({ ...noLiq, side: "long" }).kind).toBe("uninsurable");
+  });
+
+  it("joins a shared pool within 15% of the requested move, closest first", () => {
+    const pools = [
+      pool({ pda: "wide", strike: 96.6, endTs: NOW + 3000 }), // 3.4% away: within 15% of a 3% move
+      pool({ pda: "tight", strike: 97.1, endTs: NOW + 3000 }),
+      pool({ pda: "other", strike: 95, endTs: NOW + 3000 }), // a 5% pool is a different product
+    ];
+    const c = chooseStrike({ ...noLiq, side: "long", movePct: 3, pools });
+    expect(c.kind === "existing" && c.pool.pda).toBe("tight");
+    const five = chooseStrike({ ...noLiq, side: "long", movePct: 5, pools });
+    expect(five.kind === "existing" && five.pool.pda).toBe("other");
+    expect(chooseStrike({ ...noLiq, side: "long", movePct: 1, pools }).kind).toBe("custom");
+  });
+
+  it("never joins a touched, resolved, expiring, wrong-side or wrong-mode pool", () => {
+    const rejects = [
+      pool({ touched: true, endTs: NOW + 3000 }),
+      pool({ resolved: true, endTs: NOW + 3000 }),
+      pool({ endTs: NOW + 600 }), // under half of a 1h window left
+      pool({ dir: "UP", endTs: NOW + 3000 }),
+      pool({ demo: false, endTs: NOW + 3000 }),
+      pool({ symbol: "ETH", endTs: NOW + 3000 }),
+    ];
+    for (const p of rejects) {
+      expect(chooseStrike({ ...noLiq, side: "long", movePct: 3, pools: [p] }).kind).toBe("custom");
+    }
+  });
+
+  it("a trigger past the liquidation line falls back to liquidation cover", () => {
+    // 25x long: liq at 96. A -5% trigger (95) would pay after the position is gone.
+    const c = chooseStrike({ ...base, side: "long", liqPrice: 96, movePct: 5 });
+    expect(c).toEqual({ kind: "bucket", strike: 97, offset: 0.03 });
+    // ...and a pool beyond the buffer is never joined for a nearer trigger.
+    const near = chooseStrike({ ...base, side: "long", liqPrice: 96, movePct: 3.5, pools: [pool({ strike: 96.2 })] });
+    expect(near).toEqual({ kind: "custom", strike: 96.5 });
+  });
+
+  it("rejects trigger distances outside the supported range", () => {
+    expect(chooseStrike({ ...noLiq, side: "long", movePct: 0.1 }).kind).toBe("uninsurable");
+    expect(chooseStrike({ ...noLiq, side: "long", movePct: 40 }).kind).toBe("uninsurable");
+  });
+
+  it("offers only the triggers that sit before the liquidation line", () => {
+    expect(liqDistance("long", 100, 96)).toBeCloseTo(0.04, 9);
+    expect(liqDistance("short", 100, 104)).toBeCloseTo(0.04, 9);
+    expect(liqDistance("long", 100, null)).toBeNull();
+    expect(moveOptions("long", 100, 96)).toEqual([1, 2, 3]);
+    expect(moveOptions("short", 100, 104)).toEqual([1, 2, 3]);
+    expect(moveOptions("long", 100, null)).toEqual([1, 2, 3, 5, 8]);
+    expect(moveOptions("long", 100, 99)).toEqual([]);
+  });
+
+  it("starts a leveraged position on liquidation cover and a far one on a 3% move", () => {
+    expect(defaultTrigger("long", 100, 96)).toBe("liq");
+    expect(defaultTrigger("long", 100, 88)).toBe("liq");
+    expect(defaultTrigger("long", 100, 50)).toBe(3);
+    expect(defaultTrigger("short", 68.75, 9744.09)).toBe(3);
+    expect(defaultTrigger("long", 100, null)).toBe(3);
   });
 });

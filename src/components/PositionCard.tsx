@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
-import type { PerpPosition } from "@/lib/types";
+import type { PerpPosition, Side, Sym } from "@/lib/types";
 import { PriceChart, type WickView } from "./PriceChart";
 import { Card, Stat } from "./ui";
 
@@ -12,6 +12,10 @@ export interface WickOverlay {
   phase: 1 | 2 | 3;
   lowPx: number;
   lossUsd: number;
+  symbol: Sym;
+  side: Side;
+  /** Set for price-move cover: the position is not liquidated, it took this move. */
+  movePct: number | null;
   payoutUsd: number;
   /** Counter value for phase 3 (animates up to payoutUsd). */
   counterUsd: number;
@@ -37,7 +41,9 @@ interface Props {
 }
 
 export function PositionCard(p: Props) {
-  const { history } = useApp();
+  const { history, walletKind, burner } = useApp();
+  // A connected Solflare wallet is a real mainnet address: its Phoenix perps can be read directly.
+  const connected = walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null;
   const [draft, setDraft] = useState(p.authority);
   const pos = p.position;
   const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx } : null;
@@ -65,12 +71,17 @@ export function PositionCard(p: Props) {
         <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3 sm:grid-cols-4">
           <Stat label="Mark" value={fmtPrice(pos.symbol, pos.markPrice)} sub={`oracle ${fmtPrice(pos.symbol, pos.oraclePrice)}`} />
           <Stat label="Entry" value={fmtPrice(pos.symbol, pos.entryPrice)} sub={`${fmtNum(pos.sizeBase, pos.sizeBase < 1 ? 4 : 2)} ${pos.symbol}`} />
-          <Stat
-            label="Liq price"
-            tone="red"
-            value={pos.liqPrice == null ? "none" : fmtPrice(pos.symbol, pos.liqPrice)}
-            sub={pos.distanceToLiqPct == null ? "no boundary" : `${fmtPct(pos.distanceToLiqPct, 2)} away`}
-          />
+          {pos.distanceToLiqPct != null && pos.distanceToLiqPct > 100 ? (
+            // Cross-margin accounts report liquidation prices many multiples away: not a number worth reading.
+            <Stat label="Liq price" value="out of range" sub="more than 100% away" />
+          ) : (
+            <Stat
+              label="Liq price"
+              tone="red"
+              value={pos.liqPrice == null ? "none" : fmtPrice(pos.symbol, pos.liqPrice)}
+              sub={pos.distanceToLiqPct == null ? "no boundary" : `${fmtPct(pos.distanceToLiqPct, 2)} away`}
+            />
+          )}
           <Stat
             label="Margin"
             value={fmtUsd(pos.collateralUsd)}
@@ -90,7 +101,8 @@ export function PositionCard(p: Props) {
             symbol={pos.symbol}
             side={pos.side}
             history={history}
-            liqPrice={pos.liqPrice}
+            // A cross-margin liquidation price can be 100x away: keep it off the scale.
+            liqPrice={pos.liqPrice != null && Math.abs(pos.liqPrice - pos.markPrice) / pos.markPrice <= 0.25 ? pos.liqPrice : null}
             strike={p.strike}
             armed={p.armed}
             wick={wickView}
@@ -107,7 +119,10 @@ export function PositionCard(p: Props) {
             {p.wick.simulated && <span className="badge badge-red flash">Simulated wick</span>}
             {p.wick.phase === 1 && (
               <div className="flash font-display mt-1 text-[22px] font-bold leading-tight text-red sm:text-[28px]">
-                POSITION LIQUIDATED <span className="mono">−{fmtUsd(p.wick.lossUsd, 0).replace("−", "")}</span>
+                {p.wick.movePct == null
+                  ? "POSITION LIQUIDATED"
+                  : `${p.wick.symbol} ${p.wick.side === "short" ? "+" : "−"}${p.wick.movePct}% WICK`}{" "}
+                <span className="mono">−{fmtUsd(p.wick.lossUsd, 0).replace("−", "")}</span>
               </div>
             )}
             {p.wick.phase >= 2 && (
@@ -171,6 +186,18 @@ export function PositionCard(p: Props) {
                 <Search size={15} aria-hidden /> Read
               </button>
             </form>
+            {connected && connected !== p.authority && (
+              <button
+                type="button"
+                className="mono mt-2 text-[12px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
+                onClick={() => {
+                  setDraft(connected);
+                  p.onAuthority(connected);
+                }}
+              >
+                Read my connected Solflare wallet ({shortAddr(connected)})
+              </button>
+            )}
             <p className="mt-2 text-[12px] leading-snug text-ink-3">
               Read-only. Airbag never asks you to connect the wallet that holds your perp, and never touches the position.
             </p>
@@ -186,12 +213,11 @@ export function PositionCard(p: Props) {
               <ul className="mt-3 flex flex-col gap-2">
                 {p.livePositions.map((lp) => {
                   const selected = pos?.id === lp.id;
-                  const insurable = lp.liqPrice != null;
+                  const hasLiq = lp.liqPrice != null;
                   return (
                     <li key={lp.id}>
                       <button
                         type="button"
-                        disabled={!insurable}
                         onClick={() => p.onSelect(lp.id)}
                         aria-pressed={selected}
                         className={`flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[10px] border-[1.5px] px-3 py-2.5 text-left ${
@@ -203,12 +229,14 @@ export function PositionCard(p: Props) {
                         </span>
                         <span className="mono text-[11.5px] text-ink-2">
                           margin {fmtUsd(lp.collateralUsd)} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
-                          {insurable ? (
+                          {hasLiq && (lp.distanceToLiqPct ?? 0) <= 15 ? (
                             <span className="text-red">
                               liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(lp.distanceToLiqPct, 1)})
                             </span>
+                          ) : hasLiq ? (
+                            `liq ${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 0)} away · price-move cover`
                           ) : (
-                            "no liq price — cannot insure"
+                            "no liq price · price-move cover"
                           )}
                         </span>
                       </button>

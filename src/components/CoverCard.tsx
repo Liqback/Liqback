@@ -5,7 +5,7 @@ import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
 import { STATUS_LABEL } from "@/lib/engine/policy";
-import { DURATIONS, DURATION_LABEL } from "@/lib/engine/strikes";
+import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt } from "@/lib/types";
 import type { CoverState } from "@/lib/use-cover";
@@ -19,6 +19,11 @@ const COVER_OPTS: { value: CoverPct; label: string }[] = [
   { value: 100, label: "100%" },
 ];
 const DURATION_OPTS = DURATIONS.map((d) => ({ value: d, label: DURATION_LABEL[d] }));
+const RENEW_OPTS = [
+  { value: 0, label: "Off" },
+  { value: 3, label: "3 windows" },
+  { value: 10, label: "10 windows" },
+];
 
 const STAGE_LABEL: Record<CoverState["stage"], string> = {
   idle: "Activate Airbag",
@@ -35,6 +40,17 @@ interface Props {
   onDuration: (d: DurationPreset) => void;
   coverPct: CoverPct;
   onCoverPct: (c: CoverPct) => void;
+  trigger: Trigger;
+  onTrigger: (t: Trigger) => void;
+  /** Price-move triggers that sit safely before this position's liquidation line. */
+  moveChoices: MovePct[];
+  /** False when the liquidation line is missing or too far to price. */
+  liqAvailable: boolean;
+  /** Renewals left on the auto-renew plan (0 = off). */
+  renewLeft: number;
+  onRenew: (left: number) => void;
+  /** Why auto-renew stopped by itself, if it did. */
+  renewNote: string | null;
   policy: PolicyReceipt | null;
   policyView: PolicyView;
   onActivate: () => void;
@@ -51,9 +67,26 @@ export function CoverCard(p: Props) {
   );
 }
 
-function QuotePanel({ position, cover, duration, onDuration, coverPct, onCoverPct, onActivate }: Props) {
+function QuotePanel(p: Props) {
+  const { position, cover, duration, onDuration, coverPct, onCoverPct, onActivate, trigger, onTrigger } = p;
   const { burner, keeper } = useApp();
   const q = cover.quote;
+  const move = trigger === "liq" ? null : trigger;
+  const sign = position?.side === "short" ? "+" : "−";
+  const triggerOpts: { value: Trigger; label: string; disabled?: boolean; title?: string }[] = [
+    {
+      value: "liq",
+      label: "Liquidation",
+      disabled: Boolean(position) && !p.liqAvailable,
+      title: position && !p.liqAvailable ? "This position's liquidation price is missing or too far away to price." : undefined,
+    },
+    ...MOVE_OPTIONS.map((m) => ({
+      value: m as Trigger,
+      label: `${sign}${m}%`,
+      disabled: Boolean(position) && !p.moveChoices.includes(m),
+      title: position && !p.moveChoices.includes(m) ? "Past your liquidation line: use Liquidation instead." : undefined,
+    })),
+  ];
   const busy = cover.stage !== "idle";
   const funding = burner.status === "loading" || burner.status === "funding";
   const keeperDown = keeper != null && !keeper.configured;
@@ -74,8 +107,33 @@ function QuotePanel({ position, cover, duration, onDuration, coverPct, onCoverPc
           <Pills label="Cover window" options={DURATION_OPTS} value={duration} onChange={onDuration} disabled={busy} />
         </div>
         <div>
-          <div className="label mb-2">Cover — share of margin</div>
+          <div className="label mb-2">Pays when price hits</div>
+          <Pills label="Cover trigger" options={triggerOpts} value={trigger} onChange={onTrigger} disabled={busy} />
+        </div>
+        <div>
+          <div className="label mb-2">{move == null ? "Cover — share of margin" : `Cover — share of the loss at ${sign}${move}%`}</div>
           <Pills label="Cover size" options={COVER_OPTS} value={coverPct} onChange={onCoverPct} disabled={busy} />
+        </div>
+        <div>
+          <div className="label mb-2">Stay covered — auto-renew</div>
+          <Pills
+            label="Auto-renew"
+            options={
+              RENEW_OPTS.some((o) => o.value === p.renewLeft)
+                ? RENEW_OPTS
+                : [...RENEW_OPTS, { value: p.renewLeft, label: `${p.renewLeft} left` }]
+            }
+            value={p.renewLeft}
+            onChange={p.onRenew}
+            disabled={busy}
+          />
+          {p.renewLeft > 0 && (
+            <p className="mt-2 text-[12px] leading-snug text-ink-3">
+              Rebuys this cover each time a window closes untouched, while this tab is open. Never pays more than 1.5x
+              the first premium.
+            </p>
+          )}
+          {p.renewNote && <p className="mt-2 text-[12.5px] leading-snug text-ink-2">{p.renewNote}</p>}
         </div>
       </div>
 
@@ -94,7 +152,11 @@ function QuotePanel({ position, cover, duration, onDuration, coverPct, onCoverPc
               <div>
                 <div className="label">You pay</div>
                 <div className="mono mt-1 text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
-                <div className="mono mt-1.5 text-[12px] text-ink-2">{fmtPct(q.premiumPctOfMargin, 1)} of margin</div>
+                <div className="mono mt-1.5 text-[12px] text-ink-2">
+                  {move == null
+                    ? `${fmtPct(q.premiumPctOfMargin, 1)} of margin`
+                    : `hedges a ${fmtUsd(q.coverBaseUsdc, q.coverBaseUsdc >= 1000 ? 0 : 2)} loss`}
+                </div>
               </div>
               <div>
                 <div className="label">You receive if touched</div>
@@ -104,12 +166,20 @@ function QuotePanel({ position, cover, duration, onDuration, coverPct, onCoverPc
             </div>
             <p className="mt-4 text-[13.5px] leading-snug text-ink">
               Pays if <span className="mono font-medium">{position.symbol}</span> touches{" "}
-              <span className="mono font-medium text-orange">{fmtPrice(position.symbol, cover.strike)}</span> before{" "}
-              <span className="mono font-medium">{fmtClock(endsAt)}</span>.
+              <span className="mono font-medium text-orange">{fmtPrice(position.symbol, cover.strike)}</span>
+              {cover.strike != null && position.markPrice > 0 && (
+                <span className="mono text-ink-2">
+                  {" "}
+                  ({sign}
+                  {fmtPct((Math.abs(cover.strike - position.markPrice) / position.markPrice) * 100, 2)} from here)
+                </span>
+              )}{" "}
+              before <span className="mono font-medium">{fmtClock(endsAt)}</span>.
+              {move != null && " Your position stays open."}
             </p>
             <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">
-              pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)} · eff. leverage{" "}
-              {q.effectiveLeverage.toFixed(1)}x
+              pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
+              {move == null ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
               {cover.indicative ? " · indicative: pool opens when you activate" : ""}
             </p>
             {q.clamped && (
@@ -161,15 +231,26 @@ function QuotePanel({ position, cover, duration, onDuration, coverPct, onCoverPc
           </p>
         )}
         <p className="mt-4 text-[12px] leading-snug text-ink-3">
-          A stop-loss closes your perp on the wick. Airbag pays the margin instead, priced by a pm-AMM whose liquidity
-          decays to expiry so underwriters are not wiped at the bell.
+          {move == null
+            ? "A stop-loss closes your perp on the wick. Airbag pays the margin instead, "
+            : "A stop-loss closes your perp on the wick. Airbag leaves it open and pays the loss instead, "}
+          priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.
         </p>
       </div>
     </>
   );
 }
 
-function PolicyPanel({ policy, policyView: v, onSimulate, onReset, wickPlaying, position }: Props & { policy: PolicyReceipt }) {
+function PolicyPanel({
+  policy,
+  policyView: v,
+  onSimulate,
+  onReset,
+  wickPlaying,
+  position,
+  renewLeft,
+  onRenew,
+}: Props & { policy: PolicyReceipt }) {
   const { keeper } = useApp();
   const tone =
     v.status === "claimable" || v.status === "claimed"
@@ -197,7 +278,7 @@ function PolicyPanel({ policy, policyView: v, onSimulate, onReset, wickPlaying, 
 
       <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">
         <div>
-          <dt className="label">Payout if touched</dt>
+          <dt className="label">{touched ? "Payout" : "Payout if touched"}</dt>
           <dd className="mono mt-1 text-[24px] font-bold leading-none text-green">{fmtUsd(v.payoutUsdc)}</dd>
         </div>
         <div>
@@ -228,6 +309,24 @@ function PolicyPanel({ policy, policyView: v, onSimulate, onReset, wickPlaying, 
           <p className="text-[13.5px] leading-snug text-ink-2">
             Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
             {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
+          </p>
+        )}
+        {v.status === "active" && (
+          <p className="mono mt-2 flex flex-wrap items-center gap-x-2 text-[11.5px] text-ink-2">
+            {renewLeft > 0 ? (
+              <>
+                <span>
+                  auto-renew on · {renewLeft} {renewLeft === 1 ? "window" : "windows"} left
+                </span>
+                <button type="button" className="underline underline-offset-2" onClick={() => onRenew(0)}>
+                  stop
+                </button>
+              </>
+            ) : (
+              <button type="button" className="underline underline-offset-2" onClick={() => onRenew(3)}>
+                stay covered: auto-renew 3 more windows
+              </button>
+            )}
           </p>
         )}
         {touched && (v.status === "triggered" || v.status === "settling") && (
@@ -289,7 +388,8 @@ function PolicyPanel({ policy, policyView: v, onSimulate, onReset, wickPlaying, 
               disabled={v.busy !== null || wickPlaying}
               title="Records a simulated touch on this demo pool. Real pools resolve from recorded Phoenix prices only."
             >
-              <Zap size={16} aria-hidden /> {v.busy === "sim" ? "Sending wick…" : "Simulate -4% Scam Wick"}
+              <Zap size={16} aria-hidden />{" "}
+              {v.busy === "sim" ? "Sending wick…" : `Simulate ${policy.side === "short" ? "+" : "-"}${Math.max(4, policy.movePct ?? 4)}% Scam Wick`}
             </button>
           </div>
         )}

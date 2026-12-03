@@ -35,7 +35,7 @@ export function Pills<T extends string | number>({
   label,
   disabled,
 }: {
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean; title?: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
@@ -49,7 +49,8 @@ export function Pills<T extends string | number>({
           type="button"
           className="pill"
           aria-pressed={o.value === value}
-          disabled={disabled}
+          disabled={disabled || o.disabled}
+          title={o.title}
           onClick={() => onChange(o.value)}
         >
           {o.label}

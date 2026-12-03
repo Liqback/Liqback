@@ -1,19 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
 import { demoPosition, distanceToLiqPct, type DemoAnchor } from "@/lib/engine/liq";
+import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { usePolicy } from "@/lib/use-policy";
 import { CoverCard } from "./CoverCard";
+import { MyPolicies } from "./MyPolicies";
 import { PositionCard, type WickOverlay } from "./PositionCard";
 import { ShareCard } from "./ShareCard";
 
 const ANCHOR_KEY = "airbag.demo.anchor.v1";
 const CURRENT_KEY = "airbag.current-policy.v1";
 const ANCHOR_MAX_AGE_SECS = 15 * 60;
+const RENEW_KEY = "airbag.renew.v1";
+/** A renewal never pays more than this multiple of the first premium. */
+const RENEW_MAX_PREMIUM_MULTIPLE = 1.5;
+/** A window that closed longer ago than this is not renewed (the tab was away). */
+const RENEW_MAX_GAP_SECS = 10 * 60;
+
+/** Auto-renew: rebuy the same cover when a window closes untouched. */
+interface RenewPlan {
+  left: number;
+  /** Set from the first premium paid under this plan. */
+  maxPremiumUsdc: number | null;
+}
 
 interface LiveResponse {
   ok: boolean;
@@ -31,22 +45,38 @@ const readJson = <T,>(key: string): T | null => {
 };
 
 export function ProtectView() {
-  const { prices, policies, setHistorySymbol, now } = useApp();
+  const { prices, policies, setHistorySymbol, now, burner } = useApp();
   const [mode, setMode] = useState<"demo" | "live">("demo");
   const [authority, setAuthority] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [duration, setDuration] = useState<DurationPreset>("5m");
   const [coverPct, setCoverPct] = useState<CoverPct>(100);
+  /** The trader's own trigger pick for one position; until they pick, the position's default applies. */
+  const [triggerPick, setTriggerPick] = useState<{ id: string; trigger: Trigger } | null>(null);
   const [anchor, setAnchor] = useState<DemoAnchor | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [wickStart, setWickStart] = useState<number | null>(null);
   /** When the "payout locked" phase begins: never before the keeper has recorded the touch. */
   const [lockAt, setLockAt] = useState<number | null>(null);
   const [clock, setClock] = useState(0);
+  const [renew, setRenewState] = useState<RenewPlan | null>(null);
+  const [renewNote, setRenewNote] = useState<string | null>(null);
+  const renewing = useRef<"idle" | "waiting" | "sending">("idle");
 
   useEffect(() => {
     setAnchor(readJson<DemoAnchor>(ANCHOR_KEY));
     setCurrentId(readJson<string>(CURRENT_KEY));
+    setRenewState(readJson<RenewPlan>(RENEW_KEY));
+  }, []);
+
+  const setRenew = useCallback((plan: RenewPlan | null) => {
+    setRenewState(plan);
+    try {
+      if (plan && plan.left > 0) localStorage.setItem(RENEW_KEY, JSON.stringify(plan));
+      else localStorage.removeItem(RENEW_KEY);
+    } catch {
+      // non-fatal
+    }
   }, []);
 
   const policy = useMemo(() => policies.find((x) => x.id === currentId) ?? null, [policies, currentId]);
@@ -84,7 +114,7 @@ export function ProtectView() {
   useEffect(() => {
     if (mode !== "live" || !livePositions) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
-      setSelectedId(livePositions.find((x) => x.liqPrice != null)?.id ?? null);
+      setSelectedId(livePositions[0]?.id ?? null);
     }
   }, [mode, livePositions, selectedId]);
 
@@ -100,7 +130,23 @@ export function ProtectView() {
     if (position) setHistorySymbol(position.symbol);
   }, [position?.symbol, setHistorySymbol]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cover = useCover(policy ? null : position, duration, coverPct);
+  // ---- trigger: the liquidation line, or a % move from the live price ------
+  const liqDist = position ? liqDistance(position.side, position.markPrice, position.liqPrice) : null;
+  const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE;
+  const moveChoices = useMemo(
+    () => (position ? moveOptions(position.side, position.markPrice, position.liqPrice) : []),
+    [position?.side, position?.markPrice, position?.liqPrice], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const trigger = useMemo<Trigger>(() => {
+    if (!position) return "liq";
+    const picked = triggerPick?.id === position.id ? triggerPick.trigger : null;
+    const usable = (t: Trigger) => (t === "liq" ? liqAvailable : moveChoices.includes(t));
+    if (picked != null && usable(picked)) return picked;
+    const d = defaultTrigger(position.side, position.markPrice, position.liqPrice);
+    return usable(d) ? d : (moveChoices[moveChoices.length - 1] ?? "liq");
+  }, [position?.id, position?.side, position?.markPrice, position?.liqPrice, triggerPick, liqAvailable, moveChoices]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cover = useCover(policy ? null : position, duration, coverPct, trigger);
 
   const setCurrent = useCallback((id: string | null) => {
     setCurrentId(id);
@@ -113,9 +159,67 @@ export function ProtectView() {
   }, []);
 
   const onActivate = useCallback(async () => {
+    setRenewNote(null);
     const receipt = await cover.activate();
-    if (receipt) setCurrent(receipt.id);
-  }, [cover, setCurrent]);
+    if (!receipt) return;
+    setCurrent(receipt.id);
+    // The first premium under a plan sets the most any renewal may cost.
+    if (renew && renew.left > 0 && renew.maxPremiumUsdc == null) {
+      setRenew({ ...renew, maxPremiumUsdc: (receipt.premiumRaw / 1_000_000) * RENEW_MAX_PREMIUM_MULTIPLE });
+    }
+  }, [cover, setCurrent, renew, setRenew]);
+
+  const onRenewCount = useCallback(
+    (left: number) => {
+      setRenewNote(null);
+      renewing.current = "idle";
+      setRenew(left > 0 ? { left, maxPremiumUsdc: policy ? (policy.premiumRaw / 1_000_000) * RENEW_MAX_PREMIUM_MULTIPLE : null } : null);
+    },
+    [setRenew, policy],
+  );
+
+  // ---- auto-renew ----------------------------------------------------------
+  // 1. The current window closed untouched: put the policy away and re-quote.
+  useEffect(() => {
+    if (!policy || !renew || renew.left <= 0 || policyView.status !== "expired" || renewing.current !== "idle") return;
+    if (now - policy.endTs > RENEW_MAX_GAP_SECS) {
+      setRenew(null);
+      return;
+    }
+    renewing.current = "waiting";
+    setWickStart(null);
+    setLockAt(null);
+    setCurrent(null);
+  }, [policy, renew, policyView.status, now, setCurrent, setRenew]);
+
+  // 2. As soon as the same cover is quoted again, buy it. The burner signs
+  //    silently; a connected Solflare wallet asks, as it does for any trade.
+  useEffect(() => {
+    if (renewing.current !== "waiting" || policy || !renew || !position) return;
+    const stop = (why: string) => {
+      renewing.current = "idle";
+      setRenew(null);
+      setRenewNote(why);
+    };
+    if (cover.blocker) return stop(`Auto-renew stopped: ${cover.blocker}`);
+    if (!cover.quote || cover.stage !== "idle" || burner.status !== "ready") return;
+    if (renew.maxPremiumUsdc != null && cover.quote.premiumUsdc > renew.maxPremiumUsdc) {
+      return stop(
+        `Auto-renew paused: this cover now costs $${cover.quote.premiumUsdc.toFixed(2)}, above your $${renew.maxPremiumUsdc.toFixed(2)} limit (1.5x the first premium).`,
+      );
+    }
+    renewing.current = "sending";
+    void cover.activate().then((receipt) => {
+      renewing.current = "idle";
+      if (!receipt) {
+        setRenew(null);
+        setRenewNote("Auto-renew stopped: the renewal did not go through.");
+        return;
+      }
+      setCurrent(receipt.id);
+      setRenew({ ...renew, left: renew.left - 1 });
+    });
+  }, [policy, renew, position, cover, burner.status, setCurrent, setRenew]);
 
   const onSimulate = useCallback(async () => {
     // The candle starts on the tap. "Payout locked" waits for the keeper's
@@ -130,6 +234,16 @@ export function ProtectView() {
     }
     setLockAt(Math.max(start + 1200, Date.now()));
   }, [policyView]);
+
+  const onOpenPolicy = useCallback(
+    (id: string) => {
+      setWickStart(null);
+      setLockAt(null);
+      setCurrent(id);
+      document.getElementById("instrument")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    [setCurrent],
+  );
 
   const onReset = useCallback(() => {
     setCurrent(null);
@@ -162,6 +276,13 @@ export function ProtectView() {
     const touch = policyView.touch;
     const payoutUsd = policy.yesRaw / 1_000_000;
     const long = policy.side === "long";
+    // What the touch costs the trader: the margin at liquidation, or the loss the chosen move causes.
+    const base = {
+      lossUsd: policy.coverBaseUsd ?? policy.collateralUsd,
+      symbol: policy.symbol,
+      side: policy.side,
+      movePct: policy.movePct ?? null,
+    };
     // Same wick the keeper's simulator records: 4% through spot, never short of the strike.
     const spot = position?.markPrice ?? policy.strike;
     const fallbackLow = long ? Math.min(spot * 0.96, policy.strike) : Math.max(spot * 1.04, policy.strike);
@@ -171,9 +292,9 @@ export function ProtectView() {
       const phase: 1 | 2 | 3 = el < 0 ? 1 : el < 800 ? 2 : 3;
       const k = Math.min(1, Math.max(0, (el - 800) / 800));
       return {
+        ...base,
         phase,
         lowPx: touch?.price ?? fallbackLow,
-        lossUsd: policy.collateralUsd,
         payoutUsd,
         counterUsd: payoutUsd * (1 - Math.pow(1 - k, 3)),
         simulated: true,
@@ -184,9 +305,9 @@ export function ProtectView() {
     const locked = ["triggered", "settling", "claimable", "claimed"].includes(policyView.status) && touch;
     if (!locked) return null;
     return {
+      ...base,
       phase: 3,
       lowPx: touch.price,
-      lossUsd: policy.collateralUsd,
       payoutUsd,
       counterUsd: payoutUsd,
       simulated: touch.simulated,
@@ -226,6 +347,13 @@ export function ProtectView() {
               onDuration={setDuration}
               coverPct={coverPct}
               onCoverPct={setCoverPct}
+              trigger={trigger}
+              onTrigger={(t) => position && setTriggerPick({ id: position.id, trigger: t })}
+              moveChoices={moveChoices}
+              liqAvailable={liqAvailable}
+              renewLeft={renew?.left ?? 0}
+              onRenew={onRenewCount}
+              renewNote={renewNote}
               policy={policy}
               policyView={policyView}
               onActivate={() => void onActivate()}
@@ -248,7 +376,7 @@ export function ProtectView() {
               <div className="lg:col-span-4">
                 <span className="label">Receipt</span>
                 <h3 className="font-display mt-2 text-[24px] font-bold leading-tight tracking-tight">
-                  Your liquidation just paid you.
+                  {policy.movePct != null ? "The wick just paid you." : "Your liquidation just paid you."}
                 </h3>
                 <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
                   {policyView.touch?.simulated
@@ -259,12 +387,23 @@ export function ProtectView() {
                 </p>
               </div>
               <div className="lg:col-span-8">
-                <ShareCard policy={policy} touch={policyView.touch} liqPrice={position?.liqPrice ?? null} onInsureAnother={onReset} />
+                <ShareCard
+                  policy={policy}
+                  touch={policyView.touch}
+                  liqPrice={
+                    position?.liqPrice != null && Math.abs(position.liqPrice - policy.strike) / policy.strike <= 0.2
+                      ? position.liqPrice
+                      : null
+                  }
+                  onInsureAnother={onReset}
+                />
               </div>
             </div>
           </div>
         </section>
       )}
+
+      <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />
     </div>
   );
 }

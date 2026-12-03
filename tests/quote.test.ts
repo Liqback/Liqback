@@ -93,6 +93,18 @@ describe("quoteCover", () => {
     expect(thin.premiumPctOfMargin).toBeGreaterThan(deep.premiumPctOfMargin * 2);
   });
 
+  it("price-move cover sizes against the loss at the trigger, not the margin", () => {
+    // $12,500 notional, -2% trigger: the move costs $250. 80% of that is $200.
+    const q = quoteCover({ ...input, market: pool(5000), alpha: 0.8, coverBaseUsdc: 250 })!;
+    expect(q.payoutUsdc).toBe(200);
+    expect(q.requestedUsdc).toBe(200);
+    expect(q.coverBaseUsdc).toBe(250);
+    expect(q.coverPct).toBeCloseTo(80, 9);
+    expect(q.premiumPctOfMargin).toBeCloseTo((q.premiumUsdc / 500) * 100, 9);
+    expect(quoteCover({ ...input, market: pool(5000), alpha: 1 })!.coverBaseUsdc).toBe(500);
+    expect(quoteCover({ ...input, market: pool(5000), alpha: 1, coverBaseUsdc: 0 })).toBeNull();
+  });
+
   it("respects the server payout cap", () => {
     const q = quoteCover({ ...input, market: pool(5000), alpha: 1, maxPayoutUsdc: 250 })!;
     expect(q.payoutUsdc).toBe(250);

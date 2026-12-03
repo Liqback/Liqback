@@ -34,6 +34,22 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 The simulator only ever acts on demo pools (names ending `:D`) and every result it produces is tagged
 **Demo Settlement**. Real pools resolve only from prices the keeper recorded.
 
+## What a trader can do with it
+
+- **Liquidation cover.** The barrier sits 0.5% on the safe side of the liquidation price, so the payout locks at or
+  just before Phoenix liquidates. Cover is sized as a share of the margin (50 / 80 / 100%).
+- **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead. Cover is sized as a share
+  of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
+  Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts at 0.1x-0.6x with liquidation
+  prices 100%+ away or missing, which liquidation cover cannot price. A trigger that would sit past the liquidation
+  line is never offered.
+- **Paste a Phoenix wallet** (or use the connected Solflare address) to read real mainnet positions, read-only.
+  Every open SOL / BTC / ETH perp can be covered; the app starts each one on the trigger that fits it.
+- **Stay covered.** Auto-renew rebuys the same cover each time a window closes untouched (3 or 10 windows), while
+  the tab is open, and never pays more than 1.5x the first premium.
+- **My policies.** Every policy bought in this browser with its live status, a one-tap claim, and premiums paid
+  versus payouts received. Optional system notifications when cover is touched or a claim opens.
+
 ## Why a prediction market, and why pm-AMM
 
 A liquidation is a *barrier event*: did the price touch K before T? That is exactly a binary market, and binary

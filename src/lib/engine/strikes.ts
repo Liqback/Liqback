@@ -39,6 +39,27 @@ export const MIN_REMAINING_FRACTION = 0.5;
 /** ...and never with less than this many seconds left. */
 export const MIN_REMAINING_SECS = 120;
 
+/**
+ * Price-move cover ("drawdown cover"): the barrier sits a chosen % from the
+ * live price instead of at the liquidation line. This is what a low-leverage
+ * or cross-margin account can actually use: its liquidation price is far away
+ * or missing, but a 3% drop still costs real money.
+ */
+export const MOVE_OPTIONS = [1, 2, 3, 5, 8] as const;
+export type MovePct = (typeof MOVE_OPTIONS)[number];
+/** Trigger of a policy: the liquidation line, or a % move from the live price. */
+export type Trigger = "liq" | MovePct;
+export const MOVE_MIN_PCT = 0.25;
+export const MOVE_MAX_PCT = 20;
+/** A shared pool is joinable if its barrier is within this share of the requested move. */
+export const MOVE_JOIN_TOLERANCE = 0.15;
+/**
+ * Beyond this distance a liquidation barrier is not worth pricing in a window
+ * of a day or less (the largest standard bucket is 12%): the trader would pay
+ * the 3% tail floor for cover that cannot realistically touch.
+ */
+export const MAX_LIQ_DISTANCE = 0.15;
+
 const TICK: Record<Sym, number> = { SOL: 0.01, BTC: 1, ETH: 0.1 };
 
 /** Round onto the strike grid, always toward the safe side (never past the buffer). */
@@ -94,6 +115,8 @@ export interface StrikeRequest {
   symbol: Sym;
   side: Side;
   liqPrice: number | null;
+  /** Set for price-move cover: barrier this many % from the live price. */
+  movePct?: number | null;
   spot: number;
   duration: DurationPreset;
   demo: boolean;
@@ -105,36 +128,87 @@ export interface StrikeRequest {
 const byCloseness = (side: Side) => (a: { strike: number }, b: { strike: number }) =>
   side === "long" ? a.strike - b.strike : b.strike - a.strike;
 
+/** Fraction of the live price between it and the liquidation line (null when there is none). */
+export function liqDistance(side: Side, spot: number, liqPrice: number | null): number | null {
+  if (liqPrice == null || !(liqPrice > 0) || !(spot > 0)) return null;
+  return side === "long" ? (spot - liqPrice) / spot : (liqPrice - spot) / spot;
+}
+
+/**
+ * Price-move triggers this position can use right now: every preset that sits
+ * safely before the liquidation line (a trigger past it could leave the trader
+ * liquidated but unpaid).
+ */
+export function moveOptions(side: Side, spot: number, liqPrice: number | null): MovePct[] {
+  const d = liqDistance(side, spot, liqPrice);
+  if (d == null) return [...MOVE_OPTIONS];
+  const limit = (d - LIQ_BUFFER) * 100;
+  return MOVE_OPTIONS.filter((m) => m < limit - 1e-9);
+}
+
+/** The trigger a freshly loaded position should start on. */
+export function defaultTrigger(side: Side, spot: number, liqPrice: number | null): Trigger {
+  const d = liqDistance(side, spot, liqPrice);
+  if (d != null && d > 0 && d <= MAX_LIQ_DISTANCE) return "liq";
+  return 3;
+}
+
 export function chooseStrike(req: StrikeRequest): StrikeChoice {
   const { symbol, side, liqPrice, spot, duration, demo, now, pools } = req;
-  if (liqPrice == null || !(liqPrice > 0)) {
-    return { kind: "uninsurable", reason: "This position has no liquidation price." };
-  }
   if (!(spot > 0)) return { kind: "uninsurable", reason: "No live price." };
+
+  const dir: Dir = side === "long" ? "DN" : "UP";
+  const window = DURATION_SECS[duration];
+  const minLeft = Math.max(MIN_REMAINING_SECS, window * MIN_REMAINING_FRACTION);
+  const open = (p: PoolCandidate) =>
+    p.symbol === symbol &&
+    p.dir === dir &&
+    p.demo === demo &&
+    !p.resolved &&
+    !p.touched &&
+    p.endTs - now >= minLeft &&
+    p.endTs - now <= window * 1.05 &&
+    (side === "long" ? p.strike < spot : p.strike > spot);
+
+  const hasLiq = liqPrice != null && liqPrice > 0;
+  if (req.movePct != null) {
+    const m = req.movePct / 100;
+    if (!(req.movePct >= MOVE_MIN_PCT && req.movePct <= MOVE_MAX_PCT)) {
+      return { kind: "uninsurable", reason: "That trigger distance is not supported." };
+    }
+    const target = side === "long" ? spot * (1 - m) : spot * (1 + m);
+    // A trigger beyond the liquidation line falls through to liquidation cover below.
+    const beforeLiq = !hasLiq || (side === "long" ? target >= strikeBounds(side, liqPrice).lo : target <= strikeBounds(side, liqPrice).hi);
+    if (beforeLiq) {
+      const moveOf = (strike: number) => Math.abs(strike - spot) / spot;
+      const joinable = pools
+        .filter((p) => open(p) && Math.abs(moveOf(p.strike) - m) <= m * MOVE_JOIN_TOLERANCE)
+        .filter((p) => !hasLiq || (side === "long" ? p.strike >= strikeBounds(side, liqPrice).lo : p.strike <= strikeBounds(side, liqPrice).hi))
+        .sort((a, b) => Math.abs(moveOf(a.strike) - m) - Math.abs(moveOf(b.strike) - m));
+      if (joinable.length > 0) return { kind: "existing", pool: joinable[0], strike: joinable[0].strike };
+      return { kind: "custom", strike: roundStrike(symbol, target, side) };
+    }
+  }
+
+  if (!hasLiq) {
+    return { kind: "uninsurable", reason: "This position has no liquidation price. Pick a price-move trigger instead." };
+  }
   const { lo, hi } = strikeBounds(side, liqPrice);
   // The barrier must still be ahead of the price, not already behind it.
   const alreadyThrough = side === "long" ? spot <= lo : spot >= hi;
   if (alreadyThrough) {
     return { kind: "uninsurable", reason: "Price is already at the liquidation buffer." };
   }
-
-  const dir: Dir = side === "long" ? "DN" : "UP";
-  const window = DURATION_SECS[duration];
-  const minLeft = Math.max(MIN_REMAINING_SECS, window * MIN_REMAINING_FRACTION);
+  const dist = liqDistance(side, spot, liqPrice) ?? 0;
+  if (dist > MAX_LIQ_DISTANCE) {
+    return {
+      kind: "uninsurable",
+      reason: `Liquidation is ${(dist * 100).toFixed(0)}% away, too far to touch inside a cover window. Pick a price-move trigger instead.`,
+    };
+  }
 
   const joinable = pools
-    .filter(
-      (p) =>
-        p.symbol === symbol &&
-        p.dir === dir &&
-        p.demo === demo &&
-        !p.resolved &&
-        !p.touched &&
-        p.endTs - now >= minLeft &&
-        p.endTs - now <= window * 1.05 &&
-        strikeQualifies(side, liqPrice, p.strike) &&
-        (side === "long" ? p.strike < spot : p.strike > spot),
-    )
+    .filter((p) => open(p) && strikeQualifies(side, liqPrice, p.strike))
     .sort(byCloseness(side));
   if (joinable.length > 0) {
     return { kind: "existing", pool: joinable[0], strike: joinable[0].strike };

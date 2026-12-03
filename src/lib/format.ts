@@ -31,7 +31,11 @@ export function fmtPct(v: number | null | undefined, decimals = 1): string {
 }
 
 export const fmtLeverage = (lev: number): string =>
-  Number.isFinite(lev) ? `${lev >= 10 ? Math.round(lev) : Math.round(lev * 10) / 10}x` : "—";
+  !Number.isFinite(lev)
+    ? "—"
+    : lev > 0 && lev < 0.05
+      ? "<0.1x" // a small perp on a large cross-margin account
+      : `${lev >= 10 ? Math.round(lev) : Math.round(lev * 10) / 10}x`;
 
 export const rawToUsdc = (raw: number): number => raw / 1_000_000;
 export const usdcToRaw = (usdc: number): number => Math.round(usdc * 1_000_000);

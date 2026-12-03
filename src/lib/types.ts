@@ -155,6 +155,10 @@ export interface PolicyReceipt {
   leverage: number;
   collateralUsd: number;
   coverPct: CoverPct;
+  /** Set for price-move cover: the trigger sat this many % from the price at purchase. */
+  movePct?: number;
+  /** What cover % applied to (margin, or the loss at the price-move trigger), mUSDC. */
+  coverBaseUsd?: number;
   /** YES received, raw 6dp. */
   yesRaw: number;
   /** mUSDC paid, raw 6dp. */

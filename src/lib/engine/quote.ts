@@ -74,6 +74,8 @@ export function solvePremium(
 
 export interface CoverQuote extends PremiumSolution {
   marginUsdc: number;
+  /** What cover % applies to: the margin, or the loss at a price-move trigger. */
+  coverBaseUsdc: number;
   coverPct: number;
   /** Fixed payout if the barrier is touched, human mUSDC ($1 per YES). */
   payoutUsdc: number;
@@ -101,6 +103,11 @@ export interface CoverQuote extends PremiumSolution {
 export interface CoverQuoteInput {
   market: MarketAccount;
   marginUsdc: number;
+  /**
+   * Price-move cover sizes against the loss at the trigger (notional x move)
+   * instead of the margin. Defaults to the margin.
+   */
+  coverBaseUsdc?: number;
   /** 0.5 | 0.8 | 1.0 */
   alpha: number;
   notionalUsd: number;
@@ -120,13 +127,15 @@ export interface CoverQuoteInput {
 export const MAX_FILL_IMPACT = 2.5;
 const GUARD_STEPS = 12;
 
-/** Y* = α · M. One YES pays $1, so shares ARE the payout in dollars. */
+/** Y* = α · M (or α · loss-at-trigger). One YES pays $1, so shares ARE the payout in dollars. */
 export function quoteCover(input: CoverQuoteInput): CoverQuote | null {
   const now = input.now ?? Math.floor(Date.now() / 1000);
   const state = marketState(input.market, now);
   if (state.resolved || state.expired) return null;
 
-  const requestedUsdc = input.alpha * input.marginUsdc;
+  const base = input.coverBaseUsdc ?? input.marginUsdc;
+  if (!(base > 0)) return null;
+  const requestedUsdc = input.alpha * base;
   let payout = requestedUsdc;
   let clamped = false;
   let depthLimited = false;
@@ -178,7 +187,8 @@ export function quoteCover(input: CoverQuoteInput): CoverQuote | null {
   return {
     ...sol,
     marginUsdc: input.marginUsdc,
-    coverPct: (payoutUsdc / input.marginUsdc) * 100,
+    coverBaseUsdc: base,
+    coverPct: (payoutUsdc / base) * 100,
     payoutUsdc,
     premiumUsdc,
     premiumPctOfMargin: (premiumUsdc / input.marginUsdc) * 100,

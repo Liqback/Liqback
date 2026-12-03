@@ -295,7 +295,10 @@ export async function getState(): Promise<KeeperState> {
 export interface CoverMarketRequest {
   symbol: Sym;
   side: Side;
-  liqPrice: number;
+  /** Missing for accounts with no liquidation price (price-move cover only). */
+  liqPrice?: number | null;
+  /** Price-move cover: barrier this many % from the live price. */
+  movePct?: number;
   duration: DurationPreset;
   demo: boolean;
   /** When true, only look for an existing pool; never spend keeper SOL. */
@@ -385,7 +388,8 @@ export async function findOrCreateMarket(req: CoverMarketRequest): Promise<Cover
   const choice = chooseStrike({
     symbol: req.symbol,
     side: req.side,
-    liqPrice: req.liqPrice,
+    liqPrice: req.liqPrice ?? null,
+    movePct: req.movePct ?? null,
     spot,
     duration: req.duration,
     demo,

@@ -7,7 +7,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
 import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
-import { DURATION_SECS } from "./engine/strikes";
+import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import type {
   CoverMarketResponse,
   CoverPct,
@@ -29,6 +29,8 @@ export interface CoverState {
   insurable: boolean;
   /** Why cover cannot be quoted (no liq price, price through the buffer, …). */
   blocker: string | null;
+  /** Dollars that cover % applies to: the margin, or the loss at the price-move trigger. */
+  coverBaseUsd: number | null;
   loading: boolean;
   stage: ActivateStage;
   error: string | null;
@@ -67,6 +69,7 @@ export function useCover(
   position: PerpPosition | null,
   duration: DurationPreset,
   coverPct: CoverPct,
+  trigger: Trigger = "liq",
 ): CoverState {
   const { burner, keeper, addPolicy, refreshKeeper, now } = useApp();
   const [stage, setStage] = useState<ActivateStage>("idle");
@@ -76,13 +79,23 @@ export function useCover(
 
   const demo = position?.source === "simulated";
   const liq = position?.liqPrice ?? null;
+  const movePct = trigger === "liq" ? null : trigger;
   const lookupBody = useMemo(
     () =>
-      position && liq != null
-        ? { symbol: position.symbol, side: position.side, liqPrice: Number(liq.toFixed(4)), duration, demo }
+      position && (liq != null || movePct != null)
+        ? {
+            symbol: position.symbol,
+            side: position.side,
+            ...(liq != null ? { liqPrice: Number(liq.toFixed(4)) } : {}),
+            ...(movePct != null ? { movePct } : {}),
+            duration,
+            demo,
+          }
         : null,
-    [position?.symbol, position?.side, liq, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
+    [position?.symbol, position?.side, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes.
+  const coverBaseUsd = !position ? null : movePct != null ? position.notionalUsd * (movePct / 100) : position.collateralUsd;
 
   const { data: lookup, mutate: refreshLookup, isLoading } = useSWR<CoverMarketResponse>(
     lookupBody ? ["cover-lookup", JSON.stringify(lookupBody)] : null,
@@ -118,8 +131,14 @@ export function useCover(
 
   const alpha = coverPct / 100;
   const quote = useMemo<CoverQuote | null>(() => {
-    if (!position) return null;
-    const base = { marginUsdc: position.collateralUsd, alpha, notionalUsd: position.notionalUsd, maxPayoutUsdc };
+    if (!position || coverBaseUsd == null) return null;
+    const base = {
+      marginUsdc: position.collateralUsd,
+      coverBaseUsdc: coverBaseUsd,
+      alpha,
+      notionalUsd: position.notionalUsd,
+      maxPayoutUsdc,
+    };
     try {
       if (pool && account) return quoteCover({ ...base, market: account, now });
       if (synthetic) return quoteCover({ ...base, market: synthetic.market, now: synthetic.at });
@@ -128,14 +147,14 @@ export function useCover(
     }
     return null;
     // `now` re-prices the live pool every second as L_eff decays.
-  }, [position?.collateralUsd, position?.notionalUsd, alpha, maxPayoutUsdc, pool, account, synthetic, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [position?.collateralUsd, coverBaseUsd, position?.notionalUsd, alpha, maxPayoutUsdc, pool, account, synthetic, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const indicative = !(pool && account) && Boolean(synthetic);
   const blocker =
     !position
       ? null
-      : liq == null
-        ? "This position has no liquidation price, so there is nothing to insure."
+      : liq == null && movePct == null
+        ? "This position has no liquidation price. Pick a price-move trigger instead."
         : lookup && !lookup.ok && lookup.code === "uninsurable"
           ? lookup.error
           : lookup && !lookup.ok && lookup.code !== "not-found"
@@ -171,6 +190,7 @@ export function useCover(
       const q = quoteCover({
         market: fresh,
         marginUsdc: position.collateralUsd,
+        coverBaseUsdc: coverBaseUsd ?? position.collateralUsd,
         alpha,
         notionalUsd: position.notionalUsd,
         maxPayoutUsdc,
@@ -223,6 +243,8 @@ export function useCover(
         leverage: position.leverage,
         collateralUsd: position.collateralUsd,
         coverPct,
+        ...(movePct != null ? { movePct } : {}),
+        coverBaseUsd: coverBaseUsd ?? position.collateralUsd,
         yesRaw,
         premiumRaw: q.premiumRaw,
         buySig: sig,
@@ -241,15 +263,16 @@ export function useCover(
       busy.current = false;
       setStage("idle");
     }
-  }, [position, lookupBody, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, addPolicy, refreshLookup, refreshKeeper]);
+  }, [position, lookupBody, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper]);
 
   return {
     pool,
     strike,
     quote: requote ?? quote,
     indicative: requote ? false : indicative,
-    insurable: Boolean(position && liq != null && !blocker),
+    insurable: Boolean(position && lookupBody && !blocker),
     blocker,
+    coverBaseUsd,
     loading: isLoading && !lookup,
     stage,
     error,
