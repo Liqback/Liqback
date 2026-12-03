@@ -110,7 +110,7 @@ export function ProtectView() {
     (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveResponse>),
     { refreshInterval: 10_000, keepPreviousData: true },
   );
-  const livePositions = live?.ok ? (live.positions ?? []) : null;
+  const livePositions = useMemo(() => (live?.ok ? (live.positions ?? []) : null), [live]);
   useEffect(() => {
     if (mode !== "live" || !livePositions) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
