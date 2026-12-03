@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 15:26 CST
+- Last update: 2026-12-03 15:36 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -154,3 +154,18 @@
 - Process note: one gate run was thrown away because I edited source while its build was starting, and the next because a stopped run was still alive underneath. Rule from here: nothing under `src/` or `e2e/` changes while a gate is running, and port 3100 is checked free before each run.
 - Tests run: tsc pass · lint pass · vitest 173/173 · playwright 35/35 (11.4 min) · build pass. Smoke not re-run this cycle (no keeper or devnet path changed).
 - Remaining risks: **the live site still has the keeper-outage crash until this is deployed.** That is the strongest reason so far to push and redeploy.
+
+### 2026-12-03 15:36 CST — Release: Phase 5–8 work is live (Nathan approved: "Yes, deploy")
+- Pushed `main` to GitHub: `65f15a5..3668c1c` (9 commits, Phases 5, 6, 7 and hardening cycles 1 and 2).
+- **Keeper redeployed first** (Fly, one machine, same free-tier size, nothing scaled). Fly printed its usual "not listening on the expected address" warning during start-up; the machine then reached a good state. Checked afterwards:
+  - `/health` → `ok`, last tick 2 seconds old.
+  - Feed repaired on load: 0 liquidity withdrawals misread as "sold cover". Traction volume dropped to the true figure, $440.63 (7 wallets, 36 policies, 38 pools).
+  - Resolution-signature recovery ran on its own: 4 resolved pools were missing their signature right after the restart; a few minutes later all 38 resolved pools carry one.
+  - Keeper fee wallet: 3.66 SOL.
+- **Site redeployed second** (Vercel, manual CLI) and aliased to https://airbag-seven.vercel.app. Checked afterwards:
+  - `/` 200, `/api/price?symbols=SOL` 200, `/api/keeper/state` 200 with a well-formed body.
+  - The shipped JavaScript contains the new code paths (`RETRYING` keeper indicator, early-exit copy, "Needs fee SOL", quick-activate bar).
+  - Opened in a real browser: headline, live SOL mark and oracle, chart, policies, feed and traction bar render; no console errors.
+- Not done: the Playwright suite was **not** run against the live URL. The saved test wallet belongs to the `localhost:3100` origin, so a run against production would create a new wallet, need the public faucet again and replace the saved one. The same commit passed 35/35 locally against the same hosted keeper before the push.
+- The earlier notes "until the keeper is redeployed" (cycle 1) and "until this is deployed" (cycle 2) are now closed: both fixes are live.
+- Remaining risks: mobile first load is still the weakest Lighthouse number (LCP about 4 s on simulated slow 4G, 306 kB first-load JS, keeper state about 34 kB every 3 s). Solflare connect path has no automated test. Next cycle starts there.
