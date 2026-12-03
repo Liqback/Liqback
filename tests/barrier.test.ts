@@ -9,7 +9,7 @@ import {
 } from "@/lib/engine/barrier";
 import { policyStatus } from "@/lib/engine/policy";
 import { decodeTouchMemo, encodeTouchMemo } from "@/lib/engine/proof";
-import { applyCandles, applySample } from "@keeper/watcher";
+import { applyCandles, applySample, applySimWick } from "@keeper/watcher";
 import type { StoredMarket } from "@keeper/store";
 
 describe("touch probability (reflection principle)", () => {
@@ -102,6 +102,38 @@ describe("watcher", () => {
     expect(applySample(m, tick(66), 2_000_000_030)).toBeNull(); // already locked
     expect(m.touch).toBe(proof);
     expect(m.minPx).toBe(66);
+  });
+
+  it("a demo wick is labelled simulated and lands in the stored path min/max", () => {
+    // Regression: the wick used to write the receipt but leave minPx/maxPx null,
+    // so a restart before the next sample lost the path and the policy page showed "—".
+    const m = market();
+    const proof = applySimWick(m, { mark: 70, oracle: 70.02 }, 2_000_000_010);
+    expect(proof.simulated).toBe(true);
+    expect(proof.source).toBe("demo-sim");
+    expect(proof.price).toBe(67.2); // 4% under spot, already through the 68 strike
+    expect(m.touch).toBe(proof);
+    expect(m.minPx).toBe(67.2);
+    expect(m.maxPx).toBe(70);
+    expect(proof.min).toBe(m.minPx);
+    expect(proof.max).toBe(m.maxPx);
+  });
+
+  it("a demo wick never stops short of the strike, in either direction", () => {
+    const dn = market({ strike: 60 });
+    expect(applySimWick(dn, { mark: 70, oracle: 70 }, 2_000_000_010).price).toBe(60);
+    const up = market({ dir: "UP", strike: 80, name: "ABG:SOL:UP:80.0000:2000000300:D" });
+    expect(applySimWick(up, { mark: 70, oracle: 70 }, 2_000_000_010).price).toBe(80);
+    expect(up.maxPx).toBe(80);
+    expect(up.minPx).toBe(70);
+  });
+
+  it("a demo wick keeps earlier real extremes", () => {
+    const m = market();
+    applySample(m, { symbol: "SOL", mark: 72, oracle: 72.1, ts: Date.now() }, 2_000_000_005);
+    applySimWick(m, { mark: 70, oracle: 70 }, 2_000_000_010);
+    expect(m.maxPx).toBe(72.1);
+    expect(m.minPx).toBe(67.2);
   });
 
   it("ignores samples after endTs", () => {

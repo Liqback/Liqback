@@ -36,7 +36,7 @@ import { keeperEnv } from "./env";
 import { indexMarket, traction } from "./indexer";
 import { ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
-import { sampleOpenMarkets } from "./watcher";
+import { applySimWick, sampleOpenMarkets } from "./watcher";
 
 const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
@@ -476,22 +476,7 @@ export async function simulateWick(pda: string, adminToken?: string): Promise<Si
   if (m.touch) return { ok: true, market: toPublic(m), proof: m.touch };
 
   const tick = await getTick(m.symbol);
-  const spot = tick?.mark ?? m.strike;
-  // A −4% (or +4%) wick from spot, and never short of the strike itself.
-  const wick = m.dir === "DN" ? Math.min(spot * 0.96, m.strike) : Math.max(spot * 1.04, m.strike);
-  const price = Number(wick.toFixed(4));
-  const proof: TouchProof = {
-    price,
-    source: "demo-sim",
-    ts: now,
-    mark: tick?.mark ?? spot,
-    oracle: tick?.oracle ?? spot,
-    min: m.minPx == null ? Math.min(price, spot) : Math.min(m.minPx, price),
-    max: m.maxPx == null ? Math.max(price, spot) : Math.max(m.maxPx, price),
-    simulated: true,
-  };
-  m.touch = proof;
-  markDirty();
+  const proof = applySimWick(m, tick, now);
   flushStore(true);
   // Publish the (clearly labelled sim=1) receipt without holding up the UI.
   void publishTouchProof(m, proof).then(() => flushStore());

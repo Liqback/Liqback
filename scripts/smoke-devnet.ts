@@ -6,6 +6,16 @@
  *   buys cover sized by quoteSwap → demo wick records a touch → keeper resolves
  *   YES after endTs → buyer claims $1.00 per YES.
  *
+ * Around that loop it also proves, against the live services (nothing here
+ * is stubbed):
+ *   - Phoenix `stats/latest` for SOL/BTC/ETH and `trader/state` for a real
+ *     mainnet authority return parseable bodies
+ *   - the touch and running min/max survive a keeper restart (store re-read
+ *     from disk)
+ *   - tick() is idempotent: concurrent and repeated ticks after resolution do
+ *     not resolve again
+ *   - the hosted keeper's HTTP /tick answers two concurrent calls
+ *
  * Takes ~6 minutes (the on-chain minimum market duration is 300 s).
  * Pass --no-wick to let the pool expire untouched (resolves NO).
  */
@@ -16,6 +26,7 @@ import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/co
 import { keeperEnv } from "../keeper/env";
 import { keeperBalances } from "../keeper/chain";
 import { loadStore } from "../keeper/store";
+import { fetchMarketsMeta, fetchStats, fetchTraderState, parseTraderState } from "../src/lib/adapters/phoenix";
 import { getTick } from "../src/lib/adapters/price";
 import { DEMO_PRESET, liqPriceIsolated } from "../src/lib/engine/liq";
 import { landingNow, quoteCover } from "../src/lib/engine/quote";
@@ -23,7 +34,21 @@ import { createBurnerClient, fundBurner, getBalances } from "../src/lib/pmamm-ki
 import { solscanTx } from "../src/lib/config";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const step = (n: number, msg: string) => console.log(`\n[${n}] ${msg}`);
+const step = (n: number | string, msg: string) => console.log(`\n[${n}] ${msg}`);
+
+const PHOENIX_URL = process.env.NEXT_PUBLIC_PHOENIX_API_URL || "https://perp-api.phoenix.trade";
+/** A public Phoenix mainnet trader, used only as a read fixture. Open positions are not required. */
+const PHOENIX_FIXTURE_AUTHORITY = "1imt7zeK3mE17dvdfztuEDhfoCUwnK8RVcjRzxnXLba";
+
+function check(ok: boolean, what: string): asserts ok {
+  if (!ok) throw new Error(`check failed: ${what}`);
+  console.log(`    ok  ${what}`);
+}
+
+/** Drop the in-memory store so the next loadStore() reads the file, as a restarted keeper would. */
+function simulateRestart() {
+  delete (globalThis as { __airbagStore?: unknown }).__airbagStore;
+}
 
 async function main() {
   const wick = !process.argv.includes("--no-wick");
@@ -40,6 +65,24 @@ async function main() {
   if (!t) throw new Error("no Phoenix price");
   const liq = liqPriceIsolated(DEMO_PRESET.side, t.mark, DEMO_PRESET.leverage);
   console.log(`    mark ${t.mark} · oracle ${t.oracle} · liq ${liq.toFixed(4)}`);
+
+  step("2b", "Live Phoenix HTTP: stats for SOL/BTC/ETH and a real trader state");
+  const ticks: Partial<Record<"SOL" | "BTC" | "ETH", { mark: number; oracle: number }>> = {};
+  for (const sym of ["SOL", "BTC", "ETH"] as const) {
+    const st = await fetchStats(PHOENIX_URL, sym);
+    const mark = Number(st.mark_price);
+    const oracle = Number(st.oracle_price);
+    check(mark > 0 && oracle > 0 && Math.abs(mark / oracle - 1) < 0.05, `${sym} stats/latest → mark ${mark} · oracle ${oracle}`);
+    ticks[sym] = { mark, oracle };
+  }
+  const traderState = await fetchTraderState(PHOENIX_URL, PHOENIX_FIXTURE_AUTHORITY);
+  const metas = (await fetchMarketsMeta(PHOENIX_URL)).filter((x) => ["SOL", "BTC", "ETH"].includes(x.symbol));
+  const livePositions = parseTraderState(PHOENIX_FIXTURE_AUTHORITY, traderState, metas, ticks);
+  check(typeof traderState === "object" && traderState !== null, `trader/state/${PHOENIX_FIXTURE_AUTHORITY.slice(0, 6)}… returned a JSON body`);
+  check(
+    livePositions.every((p) => p.sizeBase > 0 && Number.isFinite(p.leverage) && (p.liqPrice === null || p.liqPrice > 0)),
+    `parsed ${livePositions.length} open SOL/BTC/ETH position(s): ${livePositions.map((p) => `${p.side} ${p.symbol} ${p.leverage.toFixed(2)}x liq ${p.liqPrice ?? "none"}`).join(" · ") || "none open"}`,
+  );
 
   step(3, "Find-or-create the 5m demo cover pool (keeper signs)");
   const found = await findOrCreateMarket({ symbol: "SOL", side: "long", liqPrice: liq, duration: "5m", demo: true });
@@ -86,15 +129,32 @@ async function main() {
   console.log(`    filled ${yesHeld.toFixed(6)} YES (quoted ${(q.outRaw / 1e6).toFixed(6)}, target $${q.payoutUsdc.toFixed(2)})`);
 
   if (wick) {
+    step("5b", "One live keeper tick before the wick: a real sample goes into the path min/max");
+    await tick();
+    const sampled = loadStore().markets[m.pda];
+    check(sampled.minPx != null && sampled.maxPx != null && !sampled.touch, `live sample recorded, no touch yet (min ${sampled.minPx} · max ${sampled.maxPx})`);
+    const liveMax = sampled.maxPx as number;
+
     step(6, "DEMO TOOL: simulate the wick (records a touch; cannot resolve early)");
     const sim = await simulateWick(m.pda);
     if (!sim.ok) throw new Error(sim.error);
     console.log(`    touch @ ${sim.proof.price} (${sim.proof.source})  PAYOUT LOCKED`);
+
+    step("6b", "Keeper restart mid-window: the touch and min/max are read back from disk");
+    simulateRestart();
+    const reloaded = loadStore().markets[m.pda];
+    check(Boolean(reloaded), "the pool is in the store file");
+    check(reloaded.touch?.price === sim.proof.price && reloaded.touch.simulated === true, `touch survived the restart (@ ${reloaded.touch?.price})`);
+    check(
+      reloaded.minPx != null && reloaded.maxPx != null && reloaded.minPx <= sim.proof.price && reloaded.maxPx >= liveMax,
+      `running min/max survived the restart and include the wick (min ${reloaded.minPx} · max ${reloaded.maxPx})`,
+    );
   } else {
     step(6, "No wick: letting the pool expire untouched");
   }
 
   let proofMissing = false;
+  let claimSig: string | null = null;
   step(7, "Keeper ticks until it has resolved the pool on-chain");
   for (;;) {
     const r = await tick();
@@ -115,11 +175,35 @@ async function main() {
     await sleep(env.pollMs);
   }
 
+  step("7b", "tick() is idempotent after resolution");
+  const first = { ...loadStore().markets[m.pda].resolved! };
+  const [a, b] = await Promise.all([tick(), tick()]);
+  check(a === b, "two concurrent ticks share one pass (in-flight lock)");
+  const again = await tick();
+  check(again.ok && !again.resolved.includes(m.name) && !a.resolved.includes(m.name), "later ticks do not resolve the pool again");
+  const after = loadStore().markets[m.pda].resolved!;
+  check(after.side === first.side && after.sig === first.sig && after.ts === first.ts, "the stored resolution is unchanged");
+  simulateRestart();
+  const afterRestart = loadStore().markets[m.pda].resolved;
+  check(afterRestart?.side === first.side, "the resolution survives a keeper restart");
+  const onChain = await client.fetchMarket(pda);
+  check(Boolean(onChain?.resolved) && (onChain!.winningSide === 1) === (first.side === "yes"), `on-chain: resolved ${first.side.toUpperCase()}`);
+
+  const workerUrl = (process.env.NEXT_PUBLIC_KEEPER_URL || "").replace(/\/$/, "");
+  if (workerUrl) {
+    step("7c", `Hosted keeper HTTP /tick, twice at once (${workerUrl})`);
+    const hit = () => fetch(`${workerUrl}/tick`, { method: "POST", signal: AbortSignal.timeout(45_000) }).then(async (r) => ({ status: r.status, body: (await r.json()) as { ok: boolean; resolved?: string[] } }));
+    const [h1, h2] = await Promise.all([hit(), hit()]);
+    check(h1.status === 200 && h2.status === 200 && h1.body.ok && h2.body.ok, `both calls returned 200 ok (resolved: ${JSON.stringify(h1.body.resolved)} / ${JSON.stringify(h2.body.resolved)})`);
+    const h3 = await hit();
+    check(h3.status === 200 && h3.body.ok && (h3.body.resolved ?? []).every((n) => !(h1.body.resolved ?? []).includes(n)), "a third call resolves nothing a previous call already resolved");
+  }
+
   step(8, "Buyer claims");
   const resolved = loadStore().markets[m.pda].resolved!;
   if (resolved.side === "yes") {
-    const sig = await client.send.claimWinnings(pda);
-    console.log(`    claimed  ${solscanTx(sig)}`);
+    claimSig = await client.send.claimWinnings(pda);
+    console.log(`    claimed  ${solscanTx(claimSig)}`);
   } else {
     console.log("    resolved NO: cover expired worthless, underwriters keep the premium");
   }
@@ -135,6 +219,16 @@ async function main() {
   if (!onTarget) console.log(`    NOTE: fill ${yesHeld.toFixed(4)} YES is under the $${q.payoutUsdc.toFixed(2)} target`);
   if (proofMissing) console.log("    NOTE: the touch proof memo did not land on-chain");
   const ok = paid && onTarget && !proofMissing;
+
+  const final = loadStore().markets[m.pda];
+  console.log("\nRECAP");
+  console.log(`    faucet        funded ${b0.usdc} mUSDC to ${buyer.publicKey.toBase58()}`);
+  console.log(`    market        ${m.name}  ${m.pda}`);
+  console.log(`    create sig    ${m.createSig ?? "(joined an open pool)"}`);
+  console.log(`    swap sig      ${buySig}`);
+  console.log(`    proof sig     ${final.touch?.memoSig ?? "(none)"}`);
+  console.log(`    resolve sig   ${final.resolved?.sig ?? "(resolved by an earlier pass)"}  → ${final.resolved?.side.toUpperCase()}`);
+  console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);
 }

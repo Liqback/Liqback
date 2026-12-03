@@ -55,6 +55,33 @@ export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number):
 }
 
 /**
+ * DEMO TOOL. Stamp a simulated wick on a demo pool: a 4% move from spot, never
+ * short of the strike. The simulated price is folded into the running min/max
+ * so the stored path agrees with the receipt (and survives a restart with it).
+ */
+export function applySimWick(m: StoredMarket, tick: Pick<ServerTick, "mark" | "oracle"> | null, nowSecs: number): TouchProof {
+  const spot = tick?.mark ?? m.strike;
+  const wick = m.dir === "DN" ? Math.min(spot * 0.96, m.strike) : Math.max(spot * 1.04, m.strike);
+  const price = Number(wick.toFixed(4));
+  const ext = updateExtremes(m, Math.min(price, spot), Math.max(price, spot));
+  m.minPx = ext.minPx;
+  m.maxPx = ext.maxPx;
+  const proof: TouchProof = {
+    price,
+    source: "demo-sim",
+    ts: nowSecs,
+    mark: tick?.mark ?? spot,
+    oracle: tick?.oracle ?? spot,
+    min: ext.minPx,
+    max: ext.maxPx,
+    simulated: true,
+  };
+  m.touch = proof;
+  markDirty();
+  return proof;
+}
+
+/**
  * Fold whole 1-minute mark candles inside [createdAt, min(now, endTs)] into the
  * market's min/max. Returns a proof if the candles reveal a touch we missed.
  */
