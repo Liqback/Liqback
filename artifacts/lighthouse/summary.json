@@ -1,0 +1,62 @@
+{
+  "mobile": {
+    "fetchTime": "2026-12-03T18:25:19.691Z",
+    "lighthouse": "12.8.2",
+    "url": "http://localhost:3100/",
+    "scores": {
+      "performance": 84,
+      "accessibility": 96,
+      "best-practices": 100,
+      "seo": 100
+    },
+    "metrics": {
+      "FCP": "1.7 s",
+      "LCP": "4.0 s",
+      "TBT": "210 ms",
+      "CLS": "0",
+      "SpeedIndex": "1.7 s"
+    },
+    "failing": [
+      "largest-contentful-paint",
+      "total-blocking-time",
+      "legacy-javascript-insight",
+      "network-dependency-tree-insight",
+      "render-blocking-insight",
+      "interactive",
+      "max-potential-fid",
+      "render-blocking-resources",
+      "unused-javascript",
+      "uses-text-compression",
+      "legacy-javascript",
+      "largest-contentful-paint-element",
+      "color-contrast"
+    ]
+  },
+  "desktop": {
+    "fetchTime": "2026-12-03T18:25:38.920Z",
+    "lighthouse": "12.8.2",
+    "url": "http://localhost:3100/",
+    "scores": {
+      "performance": 99,
+      "accessibility": 96,
+      "best-practices": 100,
+      "seo": 100
+    },
+    "metrics": {
+      "FCP": "0.4 s",
+      "LCP": "0.9 s",
+      "TBT": "0 ms",
+      "CLS": "0.03",
+      "SpeedIndex": "0.6 s"
+    },
+    "failing": [
+      "legacy-javascript-insight",
+      "network-dependency-tree-insight",
+      "render-blocking-insight",
+      "unused-javascript",
+      "uses-text-compression",
+      "legacy-javascript",
+      "color-contrast"
+    ]
+  }
+}

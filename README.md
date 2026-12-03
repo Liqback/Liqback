@@ -23,7 +23,8 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
    keeper covers its transaction fees.
 2. The preset shows a simulated **25x Long SOL** position ($500 collateral, liquidation ≈ 4% below the mark),
    drawn against the live Phoenix price.
-3. Pick a window (5m / 1h / 24h) and a cover level (50% / 100%). The premium is a **live pm-AMM quote**.
+3. Pick a window (5m / 15m / 1h / 24h), what triggers the payout (the liquidation line, or a 1–8% price move) and a
+   cover level (50% / 80% / 100%). The premium is a **live pm-AMM quote**.
 4. Tap **Activate Airbag**. That is one real devnet swap: mUSDC → YES. The card flips to **AIRBAG ARMED**.
 5. Tap the badged **DEMO TOOL · Simulate -4% Scam Wick**. Position liquidated, airbag deployed, payout locked.
 6. At expiry the keeper resolves the pool on-chain and **Claim** redeems YES for $1.00 each.
@@ -33,6 +34,27 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 
 The simulator only ever acts on demo pools (names ending `:D`) and every result it produces is tagged
 **Demo Settlement**. Real pools resolve only from prices the keeper recorded.
+
+**How to demo it cleanly**
+
+- Use a fresh incognito window: no wallet extension is needed, and it proves the zero-wallet path.
+- Wait until the wallet pill (top right) shows a green dot and an mUSDC balance. That is the burner, funded.
+- Leave the preset on **25x Long SOL** and the window on **5m Fast**, so the on-chain claim opens within five minutes.
+- Activate → Simulate Wick → Download PNG. Then open **Underwrite** while the pool runs out, deposit $50, and come
+  back to **Claim** when the countdown ends.
+- On a phone the quote and the one tap follow you in a bar at the bottom of the screen.
+
+## The 2-minute judge walkthrough
+
+| Time | Beat | What to show |
+|---|---|---|
+| 0:00 | **Hook** | The headline: *One tap and your liquidation pays you.* A stop-loss sells your position on the wick; Airbag pays you for it and leaves the trade alone. |
+| 0:15 | **One-click cover** | `Try the demo — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium (about 2% of margin) is a live `quoteSwap` quote from a pm-AMM pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
+| 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
+| 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
+| 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
+| 1:45 | **The other side, and traction** | **Underwrite**: the same pool from the LP side, with yield labelled as an estimate. The bar under the header counts wallets, policies and volume straight from chain — if it says zero, it is zero. |
+| 1:55 | **Close** | No token, no custom program, 100% TypeScript on Predict's deployed pm-AMM. Download the share card. |
 
 ## What a trader can do with it
 
@@ -118,6 +140,11 @@ browser wallet:
 | Hosted keeper resolves YES after expiry | [2x2kkz…](https://solscan.io/tx/2x2kkzTCP7gLr4YNJ46LSXFZTep37zAC3QTAD92kguZJvsAbRD43Gg51RZ8SwhqSjgcFiLDZQfU4QqgZ2J5ZQ356?cluster=devnet) |
 | Buyer claims $250.21 | [4Q6yrA…](https://solscan.io/tx/4Q6yrAFyesDysDAHeGVmzdQEuDavu7fdtjRkZSNgNAFbuDevk844i2wn6qswDUJiH1eeS9bFiuukWBxQVeLpc22V?cluster=devnet) |
 
+A later smoke run (3 Dec 2026) added a keeper restart in the middle of the window and repeated, concurrent ticks
+after resolution: the touch and the min/max path came back from disk, and the pool was resolved exactly once.
+Its signatures are in [`PROGRESS.md`](PROGRESS.md) and the full output in
+[`artifacts/smoke-latest.log`](artifacts/smoke-latest.log).
+
 These pools, and the handful of policies in the traction bar at the time of writing, are our own test runs — not
 user traction.
 
@@ -162,8 +189,13 @@ https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hou
 | `npm run keeper` | Standalone keeper worker with an HTTP control port |
 | `npm run seed` | Pre-opens the demo pools |
 | `npm run smoke` | End-to-end devnet run: pool → faucet-funded buyer → quote → swap → wick → resolve → claim. `-- --no-wick` lets the pool expire untouched, which costs the keeper nothing |
-| `npm test` | Unit tests (strikes, quotes, barrier rule, proof codec, Phoenix parsing) |
-| `npm run typecheck` / `npm run build` | Type-check / production build |
+| `npm test` | Unit tests (strikes, quotes, barrier rule, proof codec, Phoenix parsing, failure handling) |
+| `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Underwrite, a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
+| `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
+
+Both `npm run smoke` and `npm run test:e2e` send their test winnings back to the keeper when they finish, so running
+them does not thin the public demo pools. Progress and gate results are logged in [`PROGRESS.md`](PROGRESS.md);
+screenshots from the last e2e run are in [`artifacts/screenshots/`](artifacts/screenshots).
 
 ## Deploy it
 
@@ -226,9 +258,42 @@ chain memos at resolve time, but pools resolve late.
 - Once the worker is live, add the same `NEXT_PUBLIC_KEEPER_URL` to your local `.env.local`, so `npm run dev` on
   your laptop does not act as a second keeper on the same key.
 
-`.github/workflows/ci.yml` runs the type-check, the unit tests and a production build on every push.
+`.github/workflows/ci.yml` runs the type-check, the linter, the unit tests and a production build on every push.
 
 ## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Mainnet["Phoenix · mainnet (read-only)"]
+    PX["Phoenix REST API<br/>positions · mark · oracle · 1m candles"]
+  end
+  subgraph App["Airbag web app · Next.js"]
+    UI["Protect / Underwrite UI<br/>burner wallet in the browser"]
+    ENG["Engine (pure TypeScript)<br/>strike choice · quoteSwap premium search · barrier rule"]
+  end
+  subgraph Keeper["Airbag keeper · worker"]
+    TICK["tick(): sample prices,<br/>running min / max, first touch"]
+    STORE[("JSON store<br/>survives restarts")]
+  end
+  subgraph Devnet["Solana devnet"]
+    AMM["Predict pm-AMM program<br/>pool ABG:SYM:DN|UP:K:endTs"]
+    MEMO["Touch proof memo"]
+  end
+  PX -->|"prices, positions"| ENG
+  PX -->|"prices"| TICK
+  UI --> ENG
+  ENG -->|"find or create pool"| TICK
+  TICK -->|"initializeMarket + seed"| AMM
+  UI -->|"swap mUSDC to YES = cover"| AMM
+  TICK <--> STORE
+  TICK -->|"on first touch"| MEMO
+  TICK -->|"resolveMarket after endTs"| AMM
+  AMM -->|"claimWinnings: $1.00 per YES"| UI
+```
+
+Read left to right: Phoenix prices and positions feed the engine, which picks a strike and prices the cover with the
+kit's `quoteSwap`; the trader's one tap is a swap into YES shares of a pm-AMM pool; the keeper records the price
+path, stamps a proof on the first touch, resolves the pool after `endTs`, and the trader claims.
 
 ```
 src/app            Next.js 15 App Router — Protect, Underwrite, /cover/[market] policy page, API routes
@@ -263,8 +328,9 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
 - **Seed size.** Raised from the spec's figure to a $5,000 target (see *Depth bounds cover*), with an hourly keeper
   faucet top-up.
 - **Fee sponsorship (`POST /api/cover/gas`).** Predict's faucet supplies the mUSDC, but its devnet-SOL drip can
-  be switched off, which leaves a burner unable to sign. The keeper then sends that burner a one-off 0.012 devnet SOL
-  — only to wallets that already hold faucet mUSDC, once per wallet per hour, capped globally, and never below the
+  be switched off, which leaves a burner unable to sign. The keeper then sends that burner 0.012 devnet SOL (about
+  four first trades, since each pool opens a token account) — only to wallets that already hold faucet mUSDC and
+  are out of SOL, at most four times per wallet per hour, at most 60 grants an hour in total, and never below the
   keeper's own 0.3 SOL floor. It is not an mUSDC faucet; that is still Predict's.
 - **Landing allowance.** A swap lands a few seconds after it is quoted and pm-AMM liquidity decays in between, so
   an order quoted at "now" fills a hair under target (measured −0.08% on a 5-minute pool). Executable quotes are
@@ -279,12 +345,25 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
 - **Pool creation** composes `initializeMarket` + `depositLiquidity` directly so the `endTs` in the pool name is
   exactly the `endTs` in the account. 5-minute pools get a 25s pad for clock skew.
 
+## Design
+
+The interface is **Option D, "Swiss Safety Manual"**: bone paper `#F4F1EA` with a 24px graph grid, jet-black ink, one
+rescue-orange accent `#FF4D00`, emerald only for money received, Space Grotesk / Inter / JetBrains Mono, and
+**Logo #4** (orange tile, white geometric A cradling a circular cushion). It is deliberately not a dark trading
+terminal. There is no dark theme, and a dark-mode system setting changes nothing; please do not substitute one. The
+e2e suite checks the palette, the fonts, the logo geometry and text contrast on every run.
+
 ## Credits
 
 - **[Predict / pm-AMM](https://predict-pm-amm.dev)** — the AMM, the SDK, the devnet faucet and the burner-wallet kit.
 - **[Phoenix](https://phoenix.trade)** — perp positions, mark and oracle prices, candles.
 - **[Pyth](https://pyth.network)** — optional third price source via Hermes.
-- **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — RPC.
+- **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. The app
+  marks one of them "live" only when its RPC URL actually points there; the public demo currently runs on the public
+  devnet endpoint.
 - **[Solana Spark](https://www.solanaspark.com)** — the PREDICT bounty.
+
+On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint
+`3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Airbag deploys no program of its own.
 
 `AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`

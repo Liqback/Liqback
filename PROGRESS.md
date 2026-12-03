@@ -1,9 +1,9 @@
 # Airbag — Dev Progress
 
 ## Current
-- Phase: 7
+- Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 12:25 CST
+- Last update: 2026-12-03 12:37 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -13,7 +13,8 @@
 - vitest: 134/134
 - playwright: 31/31 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
-- smoke-devnet: GREEN 2026-12-03 11:19 CST (full log: `artifacts/smoke-latest.log`)
+- smoke-devnet: GREEN 2026-12-03 12:27 CST (full log: `artifacts/smoke-latest.log`)
+- lighthouse (production build, `next start`): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
 ## Standing notes
@@ -100,4 +101,30 @@
 - Screenshots re-taken by the e2e run and checked by eye at both sizes: hero, quote, quick bar, armed, deployed, claimed, Phoenix lookup, Underwrite, resilience states.
 - Tests run: same gate as Phase 5 (one run covers both): tsc pass · lint pass · vitest 134/134 · playwright 31/31 · build pass.
 - Remaining risks: the wick choreography has no automated timing check beyond its three states appearing in order.
+
+### 2026-12-03 12:37 CST — Phase 7
+- **Smoke re-run GREEN on devnet** after the keeper changes (buyer net +237.18 mUSDC, expected +237.18), now ending with the buyer returning its mUSDC to the keeper:
+  - market `ABG:SOL:DN:64.6200:1796322284:D` · `4L1tk8ejfXjHxBqPFAsHxebknu1k3baH1ZeihdrSCvHa`
+  - create: `RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf`
+  - swap (cover buy): `2Gk8Y8HNmCqSzktq5ju5TzeiLU7GFqcTKjb47ZZASqi3soMrszBuJmN6asKxzarhofEvzvpp1TzXstXS9p8S1XEj`
+  - touch proof memo: `QcWteGFJQMoiGJQtCuPD7qdUqQQwBY53bXxEAh8tJFLrWEjkV3ANPXGC9eAKXsBdodFwbAZgyPaq16QRb9E3EaX`
+  - resolve: on-chain `resolved YES` verified by `fetchMarket` (resolved by an earlier pass; no signature recorded, see Phase 3 risk)
+  - claim: `cM4brTM5AbG6py8t6ZZhYUdY94VV1Uu6tQsLyHG5RTAT85RYbCHsV7Jp8cLkAWBMYTWUWJ9yGexUA5b8b5cmPFo`
+  - returned 1,237.18 mUSDC to the keeper: `BRCjU6VGZCQfj3pCFrHBReV8ZKZuYwxaTZZwUEprbuHCpP1px5nTqmyiC8zY8Y9hGmtZZdEWU2Ea7evv3zPyn5K`
+- **Production server smoke** (`npm run build` + `next start -p 3100`): `/` 200 (29 kB HTML), `/api/price?symbols=SOL` 200 with a live Phoenix tick, `/api/keeper/state` 200 with the keeper configured.
+- **Lighthouse 12.8.2 on the production build:**
+
+  | | Performance | Accessibility | Best Practices | SEO | LCP | TBT | CLS |
+  |---|---|---|---|---|---|---|---|
+  | Mobile (slow 4G, 4× CPU) | 84 | 96 | 100 | 100 | 4.0 s | 210 ms | 0 |
+  | Desktop | 99 | 96 | 100 | 100 | 0.9 s | 0 ms | 0.03 |
+
+  - **Bug found by Lighthouse and fixed:** mobile CLS was 0.2 (performance 76). The mono font's default fallback (Arial scaled 135%) wrapped the header's cluster line onto an extra row, so the whole page jumped 21px when JetBrains Mono arrived. The fallback is now a real monospace face with the same 0.6em advance; measured jump 1px, CLS 0.
+  - Accessibility is 96, not 100, for one reason: small text in the spec-locked rescue orange (`#FF4D00`, 2.95:1 on bone) and emerald fails the 4.5:1 rule. The spec fixes those colours, so this is left as is and recorded here.
+  - Mobile LCP (the headline) is 4.0 s under simulated slow 4G; first paint is 1.7 s. Backlog: trim first-load JS (306 kB) and the 25 kB keeper state payload polled every 3 s.
+- **Secret scan:** no private keys, key arrays or non-example env files in tracked files (only transaction signatures match a long-base58 pattern); `.env.local` and `.data/` are ignored; the built client bundle (52 files) contains no server-only env value or name.
+- **Pins:** `@solana/web3.js` 1.98.4 (one copy, enforced by `overrides`), `@pm-amm/sdk` 0.2.0. `.env.example` holds no values that are not public.
+- **README:** added the 2-minute judge walkthrough, "how to demo it cleanly" (incognito, wait for the green wallet dot, 25x preset, Activate, Simulate Wick, Underwrite), a mermaid architecture diagram (Phoenix reads → engine / `quoteSwap` → pm-AMM YES cover → keeper tick / proof → resolve after `endTs` → claim), the Option D + Logo #4 design statement, program and mint addresses, the e2e and lint commands, and the honest RPC-sponsor line.
+- Tests run: tsc pass · lint pass · vitest 134/134 · playwright 31/31 (8.6 min) · build pass · smoke GREEN.
+- Remaining risks: nothing in Phases 5–7 is pushed or deployed. The hosted keeper and site still run the 65f15a5 release until Nathan approves a push and redeploy (keeper first, then web).
 

@@ -4,52 +4,45 @@
 
 
 [1] Keeper wallet
-    DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn  4.6062 SOL · 1795.64 mUSDC
+    DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn  4.1711 SOL · 2043.57 mUSDC
 
 [2] Live Phoenix price → 25x Long SOL demo position
-    mark 68.22 · oracle 68.23 · liq 65.4912
+    mark 66.61 · oracle 66.64 · liq 63.9456
 
 [2b] Live Phoenix HTTP: stats for SOL/BTC/ETH and a real trader state
-    ok  SOL stats/latest → mark 68.23 · oracle 68.23
-    ok  BTC stats/latest → mark 53993 · oracle 54017
-    ok  ETH stats/latest → mark 1609.9 · oracle 1609.9
+    ok  SOL stats/latest → mark 66.61 · oracle 66.64
+    ok  BTC stats/latest → mark 51726 · oracle 51756
+    ok  ETH stats/latest → mark 1574 · oracle 1574.3
     ok  trader/state/1imt7z… returned a JSON body
-    ok  parsed 3 open SOL/BTC/ETH position(s): short BTC 0.00x liq 14508244 · long ETH 0.10x liq none · short SOL 0.00x liq 9674.15
+    ok  parsed 3 open SOL/BTC/ETH position(s): short BTC 0.00x liq 14239868 · long ETH 0.10x liq none · short SOL 0.00x liq 9482.86
 
 [3] Find-or-create the 5m demo cover pool (keeper signs)
-[keeper] created ABG:SOL:DN:66.1800:1796318324:D seed=897 mUSDC @ 300bps (29GK7qA3PCuiKbMutatgpymheFtoi8QiMywSKirFjvsqnDsEMih1h4kfHznm9TjhtDEHtjuy7gngVUBsTDLm6djC)
-    ABG:SOL:DN:66.1800:1796318324:D  created  9WHKwCagXwCxA27F9g6QAinL5bPBTK4GVQHrjoDTM1fz
-    https://solscan.io/tx/29GK7qA3PCuiKbMutatgpymheFtoi8QiMywSKirFjvsqnDsEMih1h4kfHznm9TjhtDEHtjuy7gngVUBsTDLm6djC?cluster=devnet
+[keeper] created ABG:SOL:DN:64.6200:1796322284:D seed=1021 mUSDC @ 300bps (RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf)
+    ABG:SOL:DN:64.6200:1796322284:D  created  4L1tk8ejfXjHxBqPFAsHxebknu1k3baH1ZeihdrSCvHa
+    https://solscan.io/tx/RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf?cluster=devnet
 
 [4] Fresh buyer wallet, funded by the Predict faucet
-    faucet sent no SOL → keeper sponsored fees  https://solscan.io/tx/5sSxvfFXWQkDVrwDrU7UTN5tEWD3gexiBxX4yyTQced53N8igj5xufowuzv7WqaZ8e1kAzrWCPkCDZ5CuzUxjuxg?cluster=devnet
-    3fixXVjkXZazNg2CuyWHQMueQiWhEQToV5th1Hwvg1q4  0.012 SOL · 1000 mUSDC
+    faucet sent no SOL → keeper sponsored fees  https://solscan.io/tx/3iQSpBnLiswKRnNcxVn2e4JRJK2SPanjugoQZpDRjQcGtqNv9weANUQjwcjy3EfqWLuE6JRnmbhVxWpUbkhiFNaU?cluster=devnet
+    E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j  0.012 SOL · 1000 mUSDC
 
 [5] Quote with quoteSwap (15-step search) and buy cover
-    pay $14.11 (2.82% of margin) → $250.00 if SOL touches $66.18  (17.7x, pool 3.00%)
-    AIRBAG ARMED  https://solscan.io/tx/629TRvbaTVHuhkTLBbpUcrD66Y5UfHADGkvzVYhnc6uCnfjbMaaA3mdcmdd8BjeFiQpaBUqDPqsMW7KFNDx1kumg?cluster=devnet
-    filled 250.445019 YES (quoted 250.002056, target $250.00)
+    pay $13.09 (2.62% of margin) → $250.00 if SOL touches $64.62  (19.1x, pool 3.00%)
+    AIRBAG ARMED  https://solscan.io/tx/2Gk8Y8HNmCqSzktq5ju5TzeiLU7GFqcTKjb47ZZASqi3soMrszBuJmN6asKxzarhofEvzvpp1TzXstXS9p8S1XEj?cluster=devnet
+    filled 250.274244 YES (quoted 250.002284, target $250.00)
 
 [5b] One live keeper tick before the wick: a real sample goes into the path min/max
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-    ok  live sample recorded, no touch yet (min 68.26 · max 68.26)
+    ok  live sample recorded, no touch yet (min 66.58 · max 66.58)
 
 [6] DEMO TOOL: simulate the wick (records a touch; cannot resolve early)
-    touch @ 65.5104 (demo-sim)  PAYOUT LOCKED
+    touch @ 63.9264 (demo-sim)  PAYOUT LOCKED
 
 [6b] Keeper restart mid-window: the touch and min/max are read back from disk
     ok  the pool is in the store file
-    ok  touch survived the restart (@ 65.5104)
-    ok  running min/max survived the restart and include the wick (min 65.5104 · max 68.26)
+    ok  touch survived the restart (@ 63.9264)
+    ok  running min/max survived the restart and include the wick (min 63.9264 · max 66.59)
 
 [7] Keeper ticks until it has resolved the pool on-chain
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
@@ -58,12 +51,31 @@ Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+    300s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+    287s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+    273s to endTs            270s to endTs            267s to endTs            265s to endTs            262s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-    306s to endTs            303s to endTs            301s to endTs            299s to endTs            297s to endTs            295s to endTs            293s to endTs            290s to endTs            288s to endTs            286s to endTs            284s to endTs            281s to endTs            279s to endTs            277s to endTs            275s to endTs            273s to endTs            271s to endTs            268s to endTs            266s to endTs            264s to endTs            262s to endTs            260s to endTs            258s to endTs            255s to endTs            253s to endTs            251s to endTs            249s to endTs            247s to endTs            245s to endTs            243s to endTs            240s to endTs            238s to endTs            236s to endTs            234s to endTs            232s to endTs            229s to endTs            227s to endTs            225s to endTs            221s to endTs            218s to endTs            216s to endTs            214s to endTs            212s to endTs            210s to endTs            207s to endTs            205s to endTs            203s to endTs            201s to endTs            199s to endTs            197s to endTs            194s to endTs            192s to endTs            190s to endTs            188s to endTs            186s to endTs            184s to endTs            181s to endTs            179s to endTs            177s to endTs            175s to endTs            173s to endTs            171s to endTs            168s to endTs            166s to endTs            164s to endTs            162s to endTs            160s to endTs            158s to endTs            155s to endTs            153s to endTs            151s to endTs            149s to endTs            147s to endTs            145s to endTs            142s to endTs            140s to endTs            138s to endTs            136s to endTs            134s to endTs            132s to endTs            129s to endTs            127s to endTs            125s to endTs            123s to endTs            121s to endTs            119s to endTs            116s to endTs            114s to endTs            112s to endTs            110s to endTs            108s to endTs            106s to endTs            103s to endTs            101s to endTs            99s to endTs            97s to endTs            95s to endTs            93s to endTs            90s to endTs            88s to endTs            86s to endTs            84s to endTs            82s to endTs            80s to endTs            77s to endTs            75s to endTs            73s to endTs            71s to endTs            69s to endTs            67s to endTs            64s to endTs            62s to endTs            60s to endTs            58s to endTs            56s to endTs            54s to endTs            51s to endTs            49s to endTs            47s to endTs            45s to endTs            42s to endTs            40s to endTs            38s to endTs            36s to endTs            34s to endTs            31s to endTs            29s to endTs            27s to endTs            25s to endTs            23s to endTs            20s to endTs            18s to endTs            16s to endTs            14s to endTs            12s to endTs            9s to endTs            7s to endTs            5s to endTs            3s to endTs            1s to endTs            resolving…        
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+    256s to endTs            253s to endTs            251s to endTs            249s to endTs            247s to endTs            244s to endTs            242s to endTs            240s to endTs            238s to endTs            236s to endTs            234s to endTs            231s to endTs            229s to endTs            227s to endTs            224s to endTs            222s to endTs            220s to endTs            217s to endTs            214s to endTs            212s to endTs            209s to endTs            206s to endTs            202s to endTs            200s to endTs            198s to endTs            194s to endTs            192s to endTs            190s to endTs            188s to endTs            186s to endTs            184s to endTs            182s to endTs            179s to endTs            177s to endTs            175s to endTs            173s to endTs            171s to endTs            169s to endTs            166s to endTs            164s to endTs            162s to endTs            160s to endTs            158s to endTs            156s to endTs            154s to endTs            151s to endTs            149s to endTs            147s to endTs            145s to endTs            143s to endTs            141s to endTs            139s to endTs            136s to endTs            134s to endTs            132s to endTs            130s to endTs            128s to endTs            125s to endTs            123s to endTs            121s to endTs            119s to endTs            117s to endTs            115s to endTs            113s to endTs            111s to endTs            108s to endTs            106s to endTs            104s to endTs            98s to endTs            96s to endTs            94s to endTs            91s to endTs            89s to endTs            87s to endTs            85s to endTs            83s to endTs            81s to endTs            78s to endTs            76s to endTs            74s to endTs            72s to endTs            70s to endTs            67s to endTs            65s to endTs            63s to endTs            61s to endTs            59s to endTs            56s to endTs            54s to endTs            52s to endTs            50s to endTs            48s to endTs            45s to endTs            43s to endTs            41s to endTs            39s to endTs            37s to endTs            35s to endTs            32s to endTs            30s to endTs            28s to endTs            26s to endTs            24s to endTs            21s to endTs            19s to endTs            16s to endTs            14s to endTs            12s to endTs            10s to endTs            8s to endTs            6s to endTs            3s to endTs            1s to endTs            resolving…        
     resolved YES
-    proof receipt  https://solscan.io/tx/41oBgXfpPY55miUT6hUQ8jcbRWhyPXgh1nMXAtuZaaiRBeYrzDceiX45uFzw8fBuNXQcqTwhi4qZUWtjrBDXM2VC?cluster=devnet
+    proof receipt  https://solscan.io/tx/QcWteGFJQMoiGJQtCuPD7qdUqQQwBY53bXxEAh8tJFLrWEjkV3ANPXGC9eAKXsBdodFwbAZgyPaq16QRb9E3EaX?cluster=devnet
 
 [7b] tick() is idempotent after resolution
     ok  two concurrent ticks share one pass (in-flight lock)
@@ -73,21 +85,25 @@ Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
     ok  on-chain: resolved YES
 
 [7c] Hosted keeper HTTP /tick, twice at once (https://airbag-keeper.fly.dev)
-    ok  both calls returned 200 ok (resolved: ["ABG:SOL:DN:66.1800:1796318324:D"] / ["ABG:SOL:DN:66.1800:1796318324:D"])
+    ok  both calls returned 200 ok (resolved: [] / [])
     ok  a third call resolves nothing a previous call already resolved
 
 [8] Buyer claims
-    claimed  https://solscan.io/tx/3qy7SGT7Y5Z61rYoRem8y42y4LebHqGrhpiLDNEqCeunGEMgEDYYAJKcM4AYGthbSrx64ZqRaLeJLRn1mptg5baM?cluster=devnet
-    buyer mUSDC 1000.00 → 1236.33  (+236.33)
+    claimed  https://solscan.io/tx/cM4brTM5AbG6py8t6ZZhYUdY94VV1Uu6tQsLyHG5RTAT85RYbCHsV7Jp8cLkAWBMYTWUWJ9yGexUA5b8b5cmPFo?cluster=devnet
+    buyer mUSDC 1000.00 → 1237.18  (+237.18)
+
+[9] Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)
+    1237.18 mUSDC  BRCjU6VGZCQfj3pCFrHBReV8ZKZuYwxaTZZwUEprbuHCpP1px5nTqmyiC8zY8Y9hGmtZZdEWU2Ea7evv3zPyn5K
 
 RECAP
-    faucet        funded 1000 mUSDC to 3fixXVjkXZazNg2CuyWHQMueQiWhEQToV5th1Hwvg1q4
-    market        ABG:SOL:DN:66.1800:1796318324:D  9WHKwCagXwCxA27F9g6QAinL5bPBTK4GVQHrjoDTM1fz
-    create sig    29GK7qA3PCuiKbMutatgpymheFtoi8QiMywSKirFjvsqnDsEMih1h4kfHznm9TjhtDEHtjuy7gngVUBsTDLm6djC
-    swap sig      629TRvbaTVHuhkTLBbpUcrD66Y5UfHADGkvzVYhnc6uCnfjbMaaA3mdcmdd8BjeFiQpaBUqDPqsMW7KFNDx1kumg
-    proof sig     41oBgXfpPY55miUT6hUQ8jcbRWhyPXgh1nMXAtuZaaiRBeYrzDceiX45uFzw8fBuNXQcqTwhi4qZUWtjrBDXM2VC
+    faucet        funded 1000 mUSDC to E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j
+    market        ABG:SOL:DN:64.6200:1796322284:D  4L1tk8ejfXjHxBqPFAsHxebknu1k3baH1ZeihdrSCvHa
+    create sig    RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf
+    swap sig      2Gk8Y8HNmCqSzktq5ju5TzeiLU7GFqcTKjb47ZZASqi3soMrszBuJmN6asKxzarhofEvzvpp1TzXstXS9p8S1XEj
+    proof sig     QcWteGFJQMoiGJQtCuPD7qdUqQQwBY53bXxEAh8tJFLrWEjkV3ANPXGC9eAKXsBdodFwbAZgyPaq16QRb9E3EaX
     resolve sig   (resolved by an earlier pass)  → YES
-    claim sig     3qy7SGT7Y5Z61rYoRem8y42y4LebHqGrhpiLDNEqCeunGEMgEDYYAJKcM4AYGthbSrx64ZqRaLeJLRn1mptg5baM
+    claim sig     cM4brTM5AbG6py8t6ZZhYUdY94VV1Uu6tQsLyHG5RTAT85RYbCHsV7Jp8cLkAWBMYTWUWJ9yGexUA5b8b5cmPFo
+    returned      1237.18 mUSDC  BRCjU6VGZCQfj3pCFrHBReV8ZKZuYwxaTZZwUEprbuHCpP1px5nTqmyiC8zY8Y9hGmtZZdEWU2Ea7evv3zPyn5K
 
-SMOKE GREEN: expected net 236.33, got 236.33
-exit=0
+SMOKE GREEN: expected net 237.18, got 237.18
+smoke-exit=0
