@@ -14,7 +14,8 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
-  const { tab, setTab, keeper, walletKind, solflare } = useApp();
+  const { tab, setTab, keeper, keeperUnreachable, walletKind, solflare } = useApp();
+  const keeperLive = Boolean(!keeperUnreachable && keeper?.configured && keeper.lastTickTs && keeper.now - keeper.lastTickTs < 30);
   const txBusy = useTxBusy();
   const t = keeper?.traction;
 
@@ -89,12 +90,12 @@ export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
             </div>
             <div className="hidden items-center gap-1.5 sm:flex">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${keeper?.configured && keeper.lastTickTs && keeper.now - keeper.lastTickTs < 30 ? "bg-green pulse-dot" : "bg-ink-3"}`}
+                className={`h-1.5 w-1.5 rounded-full ${keeperLive ? "bg-green pulse-dot" : "bg-ink-3"}`}
                 aria-hidden
               />
               <dt>KEEPER</dt>
               <dd className="font-bold text-ink">
-                {!keeper ? "—" : !keeper.configured ? "OFFLINE" : keeper.lastTickTs && keeper.now - keeper.lastTickTs < 30 ? "LIVE" : "IDLE"}
+                {keeperUnreachable ? "RETRYING" : !keeper ? "—" : !keeper.configured ? "OFFLINE" : keeperLive ? "LIVE" : "IDLE"}
               </dd>
             </div>
           </dl>

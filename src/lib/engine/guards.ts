@@ -130,3 +130,20 @@ export function transportErrorCopy(message: string): string | null {
   return null;
 }
 
+/**
+ * A keeper state response, or null when the body is anything else.
+ *
+ * When the keeper worker is briefly unreachable the route answers 502 with
+ * `{ ok: false, error }`. That body has no `markets`, and treating it as state
+ * crashed the whole page on the next render (`keeper.markets.find`). Callers
+ * keep their last good state instead of accepting a body this rejects.
+ */
+export function asKeeperState<T extends { markets: unknown[]; events: unknown[]; traction: object }>(body: unknown): T | null {
+  if (typeof body !== "object" || body === null) return null;
+  const b = body as Record<string, unknown>;
+  if (!Array.isArray(b.markets) || !Array.isArray(b.events)) return null;
+  if (typeof b.traction !== "object" || b.traction === null) return null;
+  if (typeof b.now !== "number" || !Number.isFinite(b.now)) return null;
+  return body as T;
+}
+

@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 12:53 CST
+- Last update: 2026-12-03 15:26 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 164/164
-- playwright: 31/31 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 173/173
+- playwright: 35/35 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 12:43 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) — `artifacts/lighthouse/summary.json`
@@ -130,7 +130,7 @@
 
 ### 2026-12-03 12:53 CST — Phase 8, cycle 1 (keeper durability, traction correctness, error copy)
 - **Audit → backlog picked:** #2 keeper durability (`resolved.sig = null`), #9 traction bar correctness, #3 error copy.
-- **Fixed: a resolution could be on record with no signature.** When the resolve landed but its confirmation was lost, or another keeper process with the same key resolved first, the store kept `sig: null` and the policy page had no "keeper resolution" link. The keeper now finds the transaction in the market account's own history (a successful, keeper-signed pm-AMM `ResolveMarket` at or after `endTs`, read from program logs: `keeper/resolve-log.ts`) and fills it in, at most 5 tries per pool, one pool per tick. On its first run it recovered the signatures of 7 older pools in the local store. Smoke gained step 7a: the signature must be on record and must be that pool's `ResolveMarket` on-chain.
+- **Fixed: a resolution could be on record with no signature.** When the resolve landed but its confirmation was lost, or another keeper process with the same key resolved first, the store kept `sig: null` and the policy page had no "keeper resolution" link. The keeper now finds the transaction in the market account's own history (a successful, keeper-signed pm-AMM `ResolveMarket` at or after `endTs`, read from program logs: `keeper/resolve-log.ts`) and fills it in, at most 5 tries per pool, one pool per tick. On its first run it recovered the signatures of 22 older pools in the local store. Smoke gained step 7a: the signature must be on record and must be that pool's `ResolveMarket` on-chain.
 - **Fixed: underwriter withdrawals were counted as cover sales.** Found while checking the traction bar against chain: taking liquidity out is `withdrawLiquidity` + `redeemPair`, and the pair redemption (YES and NO burned, USDC in) was classified as "sell". The live feed said "sold cover $50.00", trading volume was inflated by every withdrawal, and a pool card showed "-$50 sold". The classifier now reads the NO balance too (`keeper/classify.ts`); events stored by the old keeper are relabelled on load; the pool card can no longer show a negative figure. Tested on the real transactions of one devnet pool (`tests/fixtures/pmamm-pool-txs.json`).
 - **Error copy:** wallet / RPC / network failures go through one pure mapper (`transportErrorCopy`): offline, 5xx, out of fee SOL (including "no record of a prior credit"), not enough mUSDC, rate limit, slow confirmation. Unknown errors are still shown as they are.
 - New tests: `tests/resolve-log.test.ts` (7), `tests/classify.test.ts` (11), 12 more in `tests/hardening.test.ts`.
@@ -143,3 +143,14 @@
 - Tests run: tsc pass · lint pass · vitest 164/164 · playwright 31/31 (8.0 min) · build pass · smoke GREEN.
 - Remaining risks: the traction bar on the live site still includes the misread withdrawals until the keeper is redeployed. Early exit (selling cover back) has no browser test yet: next cycle.
 
+### 2026-12-03 15:26 CST — Phase 8, cycle 2 (demo-killers first: keeper outage crash, auto-renew, early exit)
+- **Audit → backlog picked:** #1 anything that can fail the demo, #11 test gaps, #3 recovery.
+- **Fixed: a few seconds of keeper downtime crashed the whole page.** Found by a real gate run, not by fault injection: the hosted keeper was unreachable for a moment, the state route answered 502 `{ ok: false, error }`, the browser used that body as keeper state, and the next render threw (`keeper.markets.find`) → Next's bare "Application error" line, mid-demo, while waiting for the claim. This bug is in the release that is live today. Now a failed or malformed read is rejected (`asKeeperState`), the last good state stays on screen, the header's keeper indicator says `RETRYING`, and reads resume on their own.
+- **Fixed: slow recovery after any keeper error.** With the read now failing properly, SWR's default behaviour showed up: it stops interval polling after an error and backs off 5s, 10s, 20s… so touches and resolutions would have lagged a minute or more after the keeper returned. Keeper reads now retry every 3 seconds (not while the tab is hidden).
+- **Added: an error screen.** `src/app/error.tsx` and `global-error.tsx`: if any screen ever throws again, the trader gets an Option D card ("Your cover is not affected", Try again / Reload) instead of the framework's error line.
+- **Fixed: auto-renew ended on the first hiccup.** If the price feed was stale or the keeper was restarting at the moment a window closed, auto-renew stopped for good and the trader was silently uncovered. A blocker now gets a 90-second grace period, and the whole wait is capped at 10 minutes with a note that says "You are not covered" (`src/lib/engine/renew.ts`).
+- **Added: early exit is tested end to end.** The phone judge path now sells the cover back from the policy page (a real `yesToUsdc` swap): the cost is stated before the tap, "Keep it" backs out, the policy shows `EXITED EARLY`, the exit transaction and what it returned ("Sold back to the pool for about $13.09"), and the wallet balance goes up. The exited card used to show only the unreachable payout; it now shows the proceeds. Also fixed the "Your policy" label colliding with the status chip on phones.
+- New tests: `tests/renew.test.ts` (6), 3 more in `tests/hardening.test.ts`; e2e: keeper drops out mid-session, keeper unreachable on a cold load (both sizes), early exit (phone). Screenshots: `*-resilience-keeper-unreachable.png`, `mobile-policy-exited.png`.
+- Process note: one gate run was thrown away because I edited source while its build was starting, and the next because a stopped run was still alive underneath. Rule from here: nothing under `src/` or `e2e/` changes while a gate is running, and port 3100 is checked free before each run.
+- Tests run: tsc pass · lint pass · vitest 173/173 · playwright 35/35 (11.4 min) · build pass. Smoke not re-run this cycle (no keeper or devnet path changed).
+- Remaining risks: **the live site still has the keeper-outage crash until this is deployed.** That is the strongest reason so far to push and redeploy.

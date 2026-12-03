@@ -434,7 +434,11 @@ function PolicyPanel({
             The window closed without a touch, so the pool resolved NO. Your position survived; underwriters keep the premium.
           </p>
         )}
-        {v.status === "exited" && <p className="text-[13.5px] leading-snug text-ink-2">You sold this cover back to the pool.</p>}
+        {v.status === "exited" && (
+          <p className="text-[13.5px] leading-snug text-ink-2">
+            You sold this cover back to the pool{policy.proceedsRaw != null ? ` for about ${fmtUsd(policy.proceedsRaw / 1_000_000)}` : ""}. It no longer pays out.
+          </p>
+        )}
 
         {v.error && (
           <p role="alert" className="mt-3 text-[13px] leading-snug text-red">

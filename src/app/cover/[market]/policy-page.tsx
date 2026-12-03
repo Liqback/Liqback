@@ -197,7 +197,7 @@ export default function PolicyPage() {
 
           <Card className="p-5 sm:p-7 lg:col-span-5">
             <div className="px-3">
-              <span className="label">Your policy</span>
+              <span className="label block">Your policy</span>
               {!policy ? (
                 <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
                   This browser holds no policy in this pool.{" "}
@@ -260,6 +260,11 @@ export default function PolicyPage() {
                           </div>
                         )}
                       </div>
+                    )}
+                    {v.status === "exited" && (
+                      <p className="text-[13.5px] leading-snug text-ink-2">
+                        Sold back to the pool{policy.proceedsRaw != null ? <> for about <span className="mono font-medium text-ink">{fmtUsd(policy.proceedsRaw / 1_000_000)}</span></> : null}. This cover no longer pays out.
+                      </p>
                     )}
                     {!v.ownsWallet && <p className="mt-3 text-[12.5px] text-ink-2">Bought by {shortAddr(policy.wallet)}, which is not the wallet connected here now.</p>}
                     {v.error && (

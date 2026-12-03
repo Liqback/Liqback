@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { demoPosition, distanceToLiqPct, type DemoAnchor } from "@/lib/engine/liq";
+import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
@@ -63,6 +64,7 @@ export function ProtectView() {
   const [renew, setRenewState] = useState<RenewPlan | null>(null);
   const [renewNote, setRenewNote] = useState<string | null>(null);
   const renewing = useRef<"idle" | "waiting" | "sending">("idle");
+  const renewWaitSince = useRef(0);
 
   useEffect(() => {
     setAnchor(readJson<DemoAnchor>(ANCHOR_KEY));
@@ -192,6 +194,7 @@ export function ProtectView() {
       return;
     }
     renewing.current = "waiting";
+    renewWaitSince.current = Date.now();
     setWickStart(null);
     setLockAt(null);
     setCurrent(null);
@@ -206,13 +209,16 @@ export function ProtectView() {
       setRenew(null);
       setRenewNote(why);
     };
-    if (cover.blocker) return stop(`Auto-renew stopped: ${cover.blocker}`);
-    if (!cover.quote || cover.stage !== "idle" || burner.status !== "ready") return;
-    if (renew.maxPremiumUsdc != null && cover.quote.premiumUsdc > renew.maxPremiumUsdc) {
-      return stop(
-        `Auto-renew paused: this cover now costs $${cover.quote.premiumUsdc.toFixed(2)}, above your $${renew.maxPremiumUsdc.toFixed(2)} limit (1.5x the first premium).`,
-      );
-    }
+    // A blocker here is usually temporary (a slow price feed, a keeper restart): wait it out, bounded.
+    const decision = renewDecision({
+      blocker: cover.blocker,
+      waitedSecs: (Date.now() - renewWaitSince.current) / 1000,
+      premiumUsdc: cover.quote?.premiumUsdc ?? null,
+      ready: cover.stage === "idle" && burner.status === "ready",
+      maxPremiumUsdc: renew.maxPremiumUsdc,
+    });
+    if (decision.action === "stop") return stop(decision.note);
+    if (decision.action === "wait") return;
     renewing.current = "sending";
     void cover.activate().then((receipt) => {
       renewing.current = "idle";

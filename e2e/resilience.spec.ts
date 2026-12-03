@@ -266,4 +266,62 @@ test.describe("resilience", () => {
     expect(price.status()).toBe(200);
     expect(((await price.json()) as { ok: boolean }).ok).toBe(true);
   });
+
+  // Found by a real run: the hosted keeper was unreachable for a few seconds, the state route answered
+  // 502 `{ ok: false, error }`, and the page used that body as state and crashed to "Application error".
+  test("the keeper drops out mid-session: the page keeps its last state, says it is retrying, and recovers", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    let down = false;
+    let refused = 0;
+    await page.route("**/api/keeper/state", (route) => {
+      if (!down) return route.continue();
+      refused++;
+      // Exactly what the route returns when the keeper worker cannot be reached.
+      return route.fulfill({ status: 502, json: { ok: false, error: "keeper worker unreachable (fetch failed)" } });
+    });
+
+    await openQuote(page);
+    const policies = page.locator("header").getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
+    await expect(policies).toHaveText(/^\d+$/);
+    const before = await policies.textContent();
+    const wide = (page.viewportSize()?.width ?? 0) >= 640;
+    const keeperStatus = page.locator("header").getByText("KEEPER", { exact: true }).locator("xpath=following-sibling::dd[1]");
+    if (wide) await expect(keeperStatus).toHaveText("LIVE", { timeout: 30_000 });
+
+    down = true;
+    await expect.poll(() => refused, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+    // Still the app, still the last numbers, still a quote: not the framework's error line.
+    await expect(page.getByText(/Application error/)).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(policies).toHaveText(before as string);
+    await expect(page.getByText("You pay")).toBeVisible();
+    if (wide) await expect(keeperStatus).toHaveText("RETRYING");
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "resilience-keeper-unreachable");
+
+    down = false;
+    if (wide) await expect(keeperStatus).toHaveText("LIVE", { timeout: 30_000 });
+    await expect(page.getByText("You pay")).toBeVisible();
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("the keeper is unreachable on a cold load: the page renders, then fills in when it answers", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    let down = true;
+    await page.route("**/api/keeper/state", (route) =>
+      down ? route.fulfill({ status: 502, json: { ok: false, error: "keeper worker unreachable (fetch failed)" } }) : route.continue(),
+    );
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const policies = page.locator("header").getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
+    // Nothing is known yet, and nothing is invented: a dash, not a zero.
+    await expect(policies).toHaveText("—");
+    await page.waitForTimeout(4000);
+    await expect(page.getByText(/Application error/)).toHaveCount(0);
+    await expect(policies).toHaveText("—");
+
+    down = false;
+    await expect(policies).toHaveText(/^\d+$/, { timeout: 30_000 });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
 });

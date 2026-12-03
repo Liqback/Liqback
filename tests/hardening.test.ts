@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap, transportErrorCopy } from "@/lib/engine/guards";
+import { asKeeperState, faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap, transportErrorCopy } from "@/lib/engine/guards";
 import traderFixture from "./fixtures/phoenix-trader-position.json";
 import { inFlightCount, isInFlight, singleFlight, subscribeInFlight } from "@/lib/in-flight";
 
@@ -373,6 +373,35 @@ describe("wallet, RPC and network failures read as sentences", () => {
   it("anything unrecognised is left for the caller to show as it is", () => {
     expect(transportErrorCopy("Something new happened")).toBeNull();
     expect(transportErrorCopy("")).toBeNull();
+  });
+});
+
+describe("only a real keeper state is accepted as state", () => {
+  const good = {
+    ok: true,
+    configured: true,
+    keeper: "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+    now: 1_796_324_000,
+    lastTickTs: 1_796_323_998,
+    markets: [],
+    events: [],
+    traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 },
+    maxPayoutUsdc: 500,
+  };
+
+  it("a normal state passes through untouched", () => {
+    expect(asKeeperState(good)).toBe(good);
+  });
+
+  it("the 502 body of an unreachable keeper is not state (regression: it crashed the page)", () => {
+    expect(asKeeperState({ ok: false, error: "keeper worker unreachable (fetch failed)" })).toBeNull();
+    expect(asKeeperState({ ok: false, error: "keeper worker 503" })).toBeNull();
+  });
+
+  it("nothing else slips through either", () => {
+    for (const body of [null, undefined, "", "Bad Gateway", 502, [], {}, { ...good, markets: undefined }, { ...good, events: "x" }, { ...good, traction: null }, { ...good, now: "soon" }]) {
+      expect(asKeeperState(body)).toBeNull();
+    }
   });
 });
 

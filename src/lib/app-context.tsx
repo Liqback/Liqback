@@ -13,7 +13,7 @@ import {
 import useSWR from "swr";
 import { config } from "./config";
 import { useBurnerWallet } from "./pmamm-kit/useBurnerWallet";
-import { faucetErrorCopy, feedHealth, type FeedHealth } from "./engine/guards";
+import { asKeeperState, faucetErrorCopy, feedHealth, type FeedHealth } from "./engine/guards";
 import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
 import { useSolflare } from "./use-solflare";
 
@@ -57,6 +57,8 @@ interface AppCtx {
   /** Per-symbol health of the Phoenix feed: live, stale (with its age), or down. */
   feed: Record<Sym, FeedHealth>;
   keeper: KeeperState | undefined;
+  /** The last keeper read failed: `keeper` is the last good state, not the current one. */
+  keeperUnreachable: boolean;
   refreshKeeper: () => void;
   policies: PolicyReceipt[];
   addPolicy: (p: PolicyReceipt) => void;
@@ -72,6 +74,17 @@ const Ctx = createContext<AppCtx | null>(null);
 const fetcher = async <T,>(url: string): Promise<T> => {
   const res = await fetch(url, { cache: "no-store" });
   return (await res.json()) as T;
+};
+
+const keeperFetcher = async (url: string): Promise<KeeperState> => {
+  const res = await fetch(url, { cache: "no-store" });
+  const body: unknown = await res.json().catch(() => null);
+  const state = asKeeperState<KeeperState>(body);
+  if (!res.ok || !state) {
+    const why = typeof body === "object" && body !== null && typeof (body as { error?: unknown }).error === "string" ? (body as { error: string }).error : `keeper state ${res.status}`;
+    throw new Error(why);
+  }
+  return state;
 };
 
 const POLICY_KEY = "airbag.policies.v1";
@@ -162,9 +175,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [prices, historySymbol]);
 
-  const { data: keeper, mutate } = useSWR<KeeperState>("/api/keeper/state", fetcher, {
+  // A failed or malformed read throws, so SWR keeps the last good state on screen
+  // (a 502 body used as state crashed the page) and `keeperErr` says it is not current.
+  const { data: keeper, error: keeperErr, mutate } = useSWR<KeeperState>("/api/keeper/state", keeperFetcher, {
     refreshInterval: 3000,
     dedupingInterval: 1500,
+    // After an error SWR stops its interval polling and backs off (5s, 10s, 20s, …), which would leave
+    // touches and resolutions a minute or more behind once the keeper is back. Keep the normal cadence.
+    // A hidden tab does not retry; coming back to it revalidates.
+    onErrorRetry: (_err, _key, _config, revalidate, { retryCount }) => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      setTimeout(() => void revalidate({ retryCount }), 3000);
+    },
   });
   const refreshKeeper = useCallback(() => void mutate(), [mutate]);
 
@@ -277,6 +299,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     priceError: Boolean(priceErr) || priceData?.ok === false,
     feed,
     keeper,
+    keeperUnreachable: Boolean(keeperErr),
     refreshKeeper,
     policies,
     addPolicy,

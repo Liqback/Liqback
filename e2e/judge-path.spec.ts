@@ -16,6 +16,7 @@ import {
   shot,
   trackPageErrors,
   waitForFundedWallet,
+  walletBalance,
 } from "./helpers";
 
 const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}\?cluster=devnet$/;
@@ -175,7 +176,7 @@ test.describe("judge path", () => {
     await context.close();
   });
 
-  test("burner cover on a phone: quote, one tap, armed @mobile-only", async ({ page }, info) => {
+  test("burner cover on a phone: quote, one tap, armed, early exit @mobile-only", async ({ page }, info) => {
     test.setTimeout(6 * 60_000);
     const errors = trackPageErrors(page);
     await openDemoInstrument(page);
@@ -194,15 +195,44 @@ test.describe("judge path", () => {
     await expect(bar).toContainText(/^\$\d[\d,]*\.\d{2} → \$\d[\d,]*\.\d{2}if SOL touches \$\d+\.\d{2} · 5m Fast/);
     await expect(bar).toBeInViewport();
     await shot(page, info, "protect-quickbar", { viewport: true });
+    const funded = (await walletBalance(page)) ?? 0;
     const coverTx = await activate(page, bar.getByRole("button", { name: /^Arm cover now for \$[\d.,]+$/ }));
     info.annotations.push({ type: "cover tx", description: coverTx });
     await expect(bar).toHaveCount(0);
-    // No wick here: this policy runs out untouched and the pool keeps the premium.
+    // No wick here: this policy is sold back to the pool below.
     await expect(page.getByRole("button", { name: /Simulate -4% Scam Wick/ })).toBeVisible();
     await expect(page.getByText(/^Window closes in$/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await expectOptionD(page);
     await shot(page, info, "protect-armed");
+
+    // Early exit from the policy page: sell the cover back to the pool. One more real devnet swap,
+    // and the only path that sells YES before expiry.
+    // The premium has left the wallet before the exit is measured.
+    await expect.poll(async () => (await walletBalance(page)) ?? funded, { timeout: 60_000 }).toBeLessThan(funded);
+    const before = (await walletBalance(page)) ?? 0;
+    await page.getByRole("link", { name: /Policy page/ }).click();
+    await expect(page).toHaveURL(/\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Early exit: sell this cover back to the pool" }).click();
+    // The cost is said before the tap, not after.
+    await expect(page.getByText(/Selling now pays the pool.s current price for YES, minus the 2% fee\. This cannot be undone\./)).toBeVisible();
+    await page.getByRole("button", { name: "Keep it" }).click();
+    await expect(page.getByRole("button", { name: "Sell cover now" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Early exit: sell this cover back to the pool" }).click();
+    await page.getByRole("button", { name: "Sell cover now" }).click();
+    await expect(page.getByText("EXITED EARLY", { exact: true })).toBeVisible({ timeout: 150_000 });
+    await expect(page.getByText(/^Sold back to the pool for about \$\d[\d,]*\.\d{2}\. This cover no longer pays out\.$/)).toBeVisible();
+    const exitTx = page.getByRole("link", { name: /^exit tx / });
+    await expect(exitTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    info.annotations.push({ type: "exit tx", description: (await exitTx.getAttribute("href")) as string });
+    // Part of the premium comes back; nothing else is offered on an exited policy.
+    await expect.poll(async () => (await walletBalance(page)) ?? 0, { timeout: 60_000 }).toBeGreaterThan(before);
+    await expect(page.getByRole("button", { name: /^Claim/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Early exit/ })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "policy-exited");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
