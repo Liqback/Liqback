@@ -170,6 +170,8 @@ export function UnderwriteView() {
       } else if (e.kind === "sell") cur.outstanding -= e.yes;
       map.set(e.market, cur);
     }
+    // The feed is the newest events only, so a sale can appear without its purchase: never below zero.
+    for (const v of map.values()) v.outstanding = Math.max(0, v.outstanding);
     return map;
   }, [keeper?.events, keeper?.keeper]);
 

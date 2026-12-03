@@ -4,64 +4,70 @@
 
 
 [1] Keeper wallet
-    DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn  4.1711 SOL · 2043.57 mUSDC
+    DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn  3.9796 SOL · 2546.44 mUSDC
 
 [2] Live Phoenix price → 25x Long SOL demo position
-    mark 66.61 · oracle 66.64 · liq 63.9456
+    mark 67.48 · oracle 67.46 · liq 64.7808
 
 [2b] Live Phoenix HTTP: stats for SOL/BTC/ETH and a real trader state
-    ok  SOL stats/latest → mark 66.61 · oracle 66.64
-    ok  BTC stats/latest → mark 51726 · oracle 51756
-    ok  ETH stats/latest → mark 1574 · oracle 1574.3
+    ok  SOL stats/latest → mark 67.48 · oracle 67.46
+    ok  BTC stats/latest → mark 52181 · oracle 52206
+    ok  ETH stats/latest → mark 1586.3 · oracle 1587
     ok  trader/state/1imt7z… returned a JSON body
-    ok  parsed 3 open SOL/BTC/ETH position(s): short BTC 0.00x liq 14239868 · long ETH 0.10x liq none · short SOL 0.00x liq 9482.86
+    ok  parsed 3 open SOL/BTC/ETH position(s): short BTC 0.00x liq 8975220 · long ETH 0.10x liq none · short SOL 0.01x liq 9466.5
 
 [3] Find-or-create the 5m demo cover pool (keeper signs)
-[keeper] created ABG:SOL:DN:64.6200:1796322284:D seed=1021 mUSDC @ 300bps (RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf)
-    ABG:SOL:DN:64.6200:1796322284:D  created  4L1tk8ejfXjHxBqPFAsHxebknu1k3baH1ZeihdrSCvHa
-    https://solscan.io/tx/RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf?cluster=devnet
+[keeper] created ABG:SOL:DN:65.4600:1796323426:D seed=1273 mUSDC @ 300bps (Hz9yaeBjZm2p2RNVGkVBXpWtAn2AQNy1YJH997ob8pceAgpknGDiJ5GQuFn3NyVLuX8Jbdjcvt4RxDF65Mi1ehq)
+    ABG:SOL:DN:65.4600:1796323426:D  created  6y9vuhJ5VHcnbXxo19smQDVFk8B2QXrn3ZoQ8gmdfQ2y
+    https://solscan.io/tx/Hz9yaeBjZm2p2RNVGkVBXpWtAn2AQNy1YJH997ob8pceAgpknGDiJ5GQuFn3NyVLuX8Jbdjcvt4RxDF65Mi1ehq?cluster=devnet
 
 [4] Fresh buyer wallet, funded by the Predict faucet
-    faucet sent no SOL → keeper sponsored fees  https://solscan.io/tx/3iQSpBnLiswKRnNcxVn2e4JRJK2SPanjugoQZpDRjQcGtqNv9weANUQjwcjy3EfqWLuE6JRnmbhVxWpUbkhiFNaU?cluster=devnet
-    E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j  0.012 SOL · 1000 mUSDC
+    faucet sent no SOL → keeper sponsored fees  https://solscan.io/tx/4SPn75eyG96kZw6jnx2EPuNGPAxWE1xvos66thTMP89552atnYpCHf2Zsgy5Qovguv2uzUtjh8G8jcShm88qRXgS?cluster=devnet
+    9Ht48FTxcjy6KmQ7nJ43ZpXxRvWxoPuYuUQEehtfAAJt  0.012 SOL · 1000 mUSDC
 
 [5] Quote with quoteSwap (15-step search) and buy cover
-    pay $13.09 (2.62% of margin) → $250.00 if SOL touches $64.62  (19.1x, pool 3.00%)
-    AIRBAG ARMED  https://solscan.io/tx/2Gk8Y8HNmCqSzktq5ju5TzeiLU7GFqcTKjb47ZZASqi3soMrszBuJmN6asKxzarhofEvzvpp1TzXstXS9p8S1XEj?cluster=devnet
-    filled 250.274244 YES (quoted 250.002284, target $250.00)
+    pay $11.78 (2.36% of margin) → $250.00 if SOL touches $65.46  (21.2x, pool 3.00%)
+    AIRBAG ARMED  https://solscan.io/tx/yGZCDdFvCFsSdfu6aJPF3ijfJJ6UQFvFdrsPBcSQhQTfpE44oAmdHN1jiQTYRPo6NiyALW9iBDaRMLijBtNGN1K?cluster=devnet
+    filled 250.356001 YES (quoted 250.002234, target $250.00)
 
 [5b] One live keeper tick before the wick: a real sample goes into the path min/max
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
-    ok  live sample recorded, no touch yet (min 66.58 · max 66.58)
+[keeper] recovered resolution signature for ABG:SOL:DN:65.4700:1796313006:D (2x2kkzTCP7gLr4YNJ46LSXFZTep37zAC3QTAD92kguZJvsAbRD43Gg51RZ8SwhqSjgcFiLDZQfU4QqgZ2J5ZQ356)
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+    ok  live sample recorded, no touch yet (min 67.48 · max 67.5)
 
 [6] DEMO TOOL: simulate the wick (records a touch; cannot resolve early)
-    touch @ 63.9264 (demo-sim)  PAYOUT LOCKED
+    touch @ 64.8192 (demo-sim)  PAYOUT LOCKED
 
 [6b] Keeper restart mid-window: the touch and min/max are read back from disk
     ok  the pool is in the store file
-    ok  touch survived the restart (@ 63.9264)
-    ok  running min/max survived the restart and include the wick (min 63.9264 · max 66.59)
+    ok  touch survived the restart (@ 64.8192)
+    ok  running min/max survived the restart and include the wick (min 64.8192 · max 67.52)
 
 [7] Keeper ticks until it has resolved the pool on-chain
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
-Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
-    300s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
-    287s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:64.2500:1796310307:D (4rm3R2xX63ViYgLDjXiXw4Vi3oA5NuPDkSBxBdkJU3bj2gWgfr9Xgo8zq9PbSobJiK8V1GSC1dVWojTSok6X5v6B)
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
@@ -69,13 +75,103 @@ Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
-    273s to endTs            270s to endTs            267s to endTs            265s to endTs            262s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+    275s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:67.3200:1796315352:D (3sNQfCEgsALcmx5yb1NZfXKKmRH61twHoPPWM9JCmezvrgJiY3Nn4d5t6eCFgCaxD9sWubkZxUeJjtNgipzphNgs)
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
 Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
-    256s to endTs            253s to endTs            251s to endTs            249s to endTs            247s to endTs            244s to endTs            242s to endTs            240s to endTs            238s to endTs            236s to endTs            234s to endTs            231s to endTs            229s to endTs            227s to endTs            224s to endTs            222s to endTs            220s to endTs            217s to endTs            214s to endTs            212s to endTs            209s to endTs            206s to endTs            202s to endTs            200s to endTs            198s to endTs            194s to endTs            192s to endTs            190s to endTs            188s to endTs            186s to endTs            184s to endTs            182s to endTs            179s to endTs            177s to endTs            175s to endTs            173s to endTs            171s to endTs            169s to endTs            166s to endTs            164s to endTs            162s to endTs            160s to endTs            158s to endTs            156s to endTs            154s to endTs            151s to endTs            149s to endTs            147s to endTs            145s to endTs            143s to endTs            141s to endTs            139s to endTs            136s to endTs            134s to endTs            132s to endTs            130s to endTs            128s to endTs            125s to endTs            123s to endTs            121s to endTs            119s to endTs            117s to endTs            115s to endTs            113s to endTs            111s to endTs            108s to endTs            106s to endTs            104s to endTs            98s to endTs            96s to endTs            94s to endTs            91s to endTs            89s to endTs            87s to endTs            85s to endTs            83s to endTs            81s to endTs            78s to endTs            76s to endTs            74s to endTs            72s to endTs            70s to endTs            67s to endTs            65s to endTs            63s to endTs            61s to endTs            59s to endTs            56s to endTs            54s to endTs            52s to endTs            50s to endTs            48s to endTs            45s to endTs            43s to endTs            41s to endTs            39s to endTs            37s to endTs            35s to endTs            32s to endTs            30s to endTs            28s to endTs            26s to endTs            24s to endTs            21s to endTs            19s to endTs            16s to endTs            14s to endTs            12s to endTs            10s to endTs            8s to endTs            6s to endTs            3s to endTs            1s to endTs            resolving…        
-    resolved YES
-    proof receipt  https://solscan.io/tx/QcWteGFJQMoiGJQtCuPD7qdUqQQwBY53bXxEAh8tJFLrWEjkV3ANPXGC9eAKXsBdodFwbAZgyPaq16QRb9E3EaX?cluster=devnet
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+    216s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+[keeper] resolve signature recovery failed for ABG:BTC:UP:56055.0000:1796315759: 429 Too Many Requests:  {"jsonrpc":"2.0","error":{"code": 429, "message":"Too many requests for a specific RPC call"}, "id": "dce7cc35-6fa7-42d5-b226-d9c4e4f29de0" } 
+
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+    187s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+[keeper] recovered resolution signature for ABG:BTC:UP:55847.0000:1796316091 (4y2y76YsKVaD9eHUjY5SEJowSLm5Xt6iNhn1HMDZ9WkSn3FzsPg57uhJwwNAYBz7G8XNR4yoKwTb7t4KDCjKcYPR)
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+    175s to endTs        [keeper] recovered resolution signature for ABG:BTC:UP:56055.0000:1796315759 (2S2bzLJEprm8ZQ81skjnET2NLAzvXAmosm1r1Pwcg6iuLrDDSYgmBtJXVqdan5kZ7EpCDMj71ckV4kUs9c9mN7wq)
+    173s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:66.4300:1796318098:D (4HsxAwGC35mnrjFdGrFfuaNCrHneGRMqhWibU2DcexqYH3gCTWaUrPVb6SPTdJkRHDodPhg3GmLGU4yFhoHocWPf)
+    170s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:66.1800:1796318324:D (63kwuNVHDXoM58oaUdU5LeHgDjTQLVDvw7TXmMj4yTRuuH9Z6iGZaaKU1aQJD7rScvZoVVAJ7HJFY8V6uGW9oE8N)
+    163s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:67.2100:1796317054:D (3vgK1y3H913EHDvJUYYD5z7irJAmiDgPYPkzzx9ia68CrHHfKE44xtoA1XCuyeemGLegraj9YexbfJYfGSLnAe9q)
+    156s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:64.6200:1796322284:D (LEgTKnXKqMnAPop3M9cYidFsy8GcsR8hsAz8PgwMVQ6g3TtShQdpvkU8H4ofwfxSehxEEX11EUYwDk9Sfco62Fr)
+    153s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:65.7100:1796321184:D (Lky3HmSQLUCZ2j9dGrWUVdx88cLkjwJpke8zRazLMMM6MvdAjUbYZAwHgkH5eZ9Z4DhgGnP1b5XhnATBHwy3RYS)
+    150s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:66.1700:1796320258:D (4zuG1aGW46bTg3KssUN2HXCkAB3buCos6DfoGN9mnUCQutTvmFK3L2SJpuQ7URNLTVamxdkUpdUqtR9WEh2mA4Qa)
+    139s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:65.0400:1796322180:D (JVjhBdTipahNSeAGCHrQoG6Yvo9rzbWG7k6cgrxqpekx7ZGLr5YSPU853LuUeen6MSkZ9zWv7aCgGNszYADWKV3)
+    136s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:65.9300:1796319797:D (5wss3ymp6o8jcyJgqANNsp3NMRB8oPoMVNYTZRUk73m2zm2VJZx4ba1ybQGNYnx7CCAohUcH55hhLpas4szrqSZD)
+    133s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:65.9900:1796319788:D (46FAE678KYxgSMUxCh4MSAbq65SJThbqmCNLHk7FxFwi3pwrNzr6fCJe3CQdAFonA67TsEC1TQ8QjvDbgmNRQHY8)
+    131s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:65.3700:1796321804:D (5KYHfdZTDobisVsmTxk9AZ99LuYhsnsfoStbp25QG8CsjUHysy9tHRghPWfnZp5ZakGW1ybF4rSVa2MiGNhahXWr)
+    120s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:66.2000:1796318904:D (32HMR1w14BnsPGBNpr8GGh3mchGuGTsHQojojxcJV6g6QrnM3zDzS2oZZ57qVTAEfpJyfcbzsa4D1ZjkpnCoRiTZ)
+    113s to endTs        Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+[keeper] recovered resolution signature for ABG:SOL:DN:66.0600:1796319568:D (3fSncQX8SucaytkT3E9VDzC4pNaGRcp23acb77NZKSptwtd9YKvyf77GTn1goJved6cqr6wKBrQrEumCw9zLK7M9)
+    106s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:66.0900:1796319577:D (4UZoXxQwHMPoe9HUcQuk6rKsE5GeYJYGazqMP6TuCsrmhoXcdYt71KdgnugQXRL242Uet4c6SgXrAnVSc2FCsEAb)
+    103s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:66.1900:1796319260:D (5BELF1HJcQbLGcXFjAQ9c5rhG1YihjHQwjYmn39NeYziA56Uh2q46tYkBdTZtjmvXoZruphjx5qP2iAXxCW7ccDq)
+    100s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:65.9900:1796320675:D (32938StTeSSzYxMZAdfy9UKQfWJkkfipJgSXwVzNE7M8GX9r4oUaTyG8HoS3y7bQQT2nwQmXSSNwVLnJQWaHPPAV)
+    94s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:64.8800:1796323153:D (wsevHvNEoaMYRvQbZAMfdrGs4CNo53BprT3PmXDjy2SVsKrwTjRpgu2ivt38LmieDgF2E8wx1cNE4uperGMq1Ew)
+    91s to endTs        [keeper] recovered resolution signature for ABG:SOL:DN:65.0200:1796322772:D (oWya58iAQC4FUmfbYazLm5TdDbvAt9KD6VTTUrq7ho7qpSM9WhXPmqaj2Ch9oCnGkQDGbQxYELTWVCPAike612N)
+    89s to endTs            87s to endTs            84s to endTs            82s to endTs            80s to endTs            78s to endTs            76s to endTs            74s to endTs            72s to endTs            70s to endTs            67s to endTs            65s to endTs            63s to endTs            61s to endTs            59s to endTs            57s to endTs            55s to endTs            52s to endTs            50s to endTs            48s to endTs            46s to endTs            44s to endTs            42s to endTs            39s to endTs            37s to endTs            35s to endTs            33s to endTs            30s to endTs            28s to endTs            26s to endTs            24s to endTs            22s to endTs            20s to endTs            18s to endTs            15s to endTs            13s to endTs            11s to endTs            9s to endTs            7s to endTs            5s to endTs            3s to endTs            resolving…        [keeper] resolved ABG:SOL:DN:65.4600:1796323426:D → YES (3miDc3gwtCEr9CtEqhFDSzVXyS2YcoNV9CYhPZwmgFLFA459XcGbg26WuErWNeBrpgrauFZHhWGdAXCP24WBVMSh)
+
+    resolved YES  https://solscan.io/tx/3miDc3gwtCEr9CtEqhFDSzVXyS2YcoNV9CYhPZwmgFLFA459XcGbg26WuErWNeBrpgrauFZHhWGdAXCP24WBVMSh?cluster=devnet
+    proof receipt  https://solscan.io/tx/3jroEzxurfhLRvDdM4k5S8i2uxdQv2Fof4j4bnwmT93d92cFZq4qpZMj8HwBQDZqjtVrqv3euWYYn4VwCDPbZnQa?cluster=devnet
+
+[7a] The resolution signature is on record
+    ok  resolve transaction  https://solscan.io/tx/3miDc3gwtCEr9CtEqhFDSzVXyS2YcoNV9CYhPZwmgFLFA459XcGbg26WuErWNeBrpgrauFZHhWGdAXCP24WBVMSh?cluster=devnet
+    ok  on-chain, that transaction is this pool's ResolveMarket → YES
 
 [7b] tick() is idempotent after resolution
     ok  two concurrent ticks share one pass (in-flight lock)
@@ -89,21 +185,21 @@ Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
     ok  a third call resolves nothing a previous call already resolved
 
 [8] Buyer claims
-    claimed  https://solscan.io/tx/cM4brTM5AbG6py8t6ZZhYUdY94VV1Uu6tQsLyHG5RTAT85RYbCHsV7Jp8cLkAWBMYTWUWJ9yGexUA5b8b5cmPFo?cluster=devnet
-    buyer mUSDC 1000.00 → 1237.18  (+237.18)
+    claimed  https://solscan.io/tx/2RWZnBZznrxCw4H9dta7tWq2eAJ6uDTvqQd96iPA8M9jqXvQBtWGLY9yhwSJaAsNHZbTUNbhrkUWLje4fdTJZ4B?cluster=devnet
+    buyer mUSDC 1000.00 → 1238.58  (+238.58)
 
 [9] Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)
-    1237.18 mUSDC  BRCjU6VGZCQfj3pCFrHBReV8ZKZuYwxaTZZwUEprbuHCpP1px5nTqmyiC8zY8Y9hGmtZZdEWU2Ea7evv3zPyn5K
+    1238.58 mUSDC  5A6QR98u4j8pQVVQZVKLyGCSCqAp6Qi4yDj5gdffgtLqP4rXXRosPw9YnDmXKgEt8zhZC5cteTk53vRwA37EKhEP
 
 RECAP
-    faucet        funded 1000 mUSDC to E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j
-    market        ABG:SOL:DN:64.6200:1796322284:D  4L1tk8ejfXjHxBqPFAsHxebknu1k3baH1ZeihdrSCvHa
-    create sig    RB7ibungHCovFdzqm8DV8g6KVkv1FGYoCXT5oyhMKpSK12d5JLMQjT8acTjWgt1KRBsmngwXnmiWfes53S6AdPf
-    swap sig      2Gk8Y8HNmCqSzktq5ju5TzeiLU7GFqcTKjb47ZZASqi3soMrszBuJmN6asKxzarhofEvzvpp1TzXstXS9p8S1XEj
-    proof sig     QcWteGFJQMoiGJQtCuPD7qdUqQQwBY53bXxEAh8tJFLrWEjkV3ANPXGC9eAKXsBdodFwbAZgyPaq16QRb9E3EaX
-    resolve sig   (resolved by an earlier pass)  → YES
-    claim sig     cM4brTM5AbG6py8t6ZZhYUdY94VV1Uu6tQsLyHG5RTAT85RYbCHsV7Jp8cLkAWBMYTWUWJ9yGexUA5b8b5cmPFo
-    returned      1237.18 mUSDC  BRCjU6VGZCQfj3pCFrHBReV8ZKZuYwxaTZZwUEprbuHCpP1px5nTqmyiC8zY8Y9hGmtZZdEWU2Ea7evv3zPyn5K
+    faucet        funded 1000 mUSDC to 9Ht48FTxcjy6KmQ7nJ43ZpXxRvWxoPuYuUQEehtfAAJt
+    market        ABG:SOL:DN:65.4600:1796323426:D  6y9vuhJ5VHcnbXxo19smQDVFk8B2QXrn3ZoQ8gmdfQ2y
+    create sig    Hz9yaeBjZm2p2RNVGkVBXpWtAn2AQNy1YJH997ob8pceAgpknGDiJ5GQuFn3NyVLuX8Jbdjcvt4RxDF65Mi1ehq
+    swap sig      yGZCDdFvCFsSdfu6aJPF3ijfJJ6UQFvFdrsPBcSQhQTfpE44oAmdHN1jiQTYRPo6NiyALW9iBDaRMLijBtNGN1K
+    proof sig     3jroEzxurfhLRvDdM4k5S8i2uxdQv2Fof4j4bnwmT93d92cFZq4qpZMj8HwBQDZqjtVrqv3euWYYn4VwCDPbZnQa
+    resolve sig   3miDc3gwtCEr9CtEqhFDSzVXyS2YcoNV9CYhPZwmgFLFA459XcGbg26WuErWNeBrpgrauFZHhWGdAXCP24WBVMSh  → YES
+    claim sig     2RWZnBZznrxCw4H9dta7tWq2eAJ6uDTvqQd96iPA8M9jqXvQBtWGLY9yhwSJaAsNHZbTUNbhrkUWLje4fdTJZ4B
+    returned      1238.58 mUSDC  5A6QR98u4j8pQVVQZVKLyGCSCqAp6Qi4yDj5gdffgtLqP4rXXRosPw9YnDmXKgEt8zhZC5cteTk53vRwA37EKhEP
 
-SMOKE GREEN: expected net 237.18, got 237.18
+SMOKE GREEN: expected net 238.58, got 238.58
 smoke-exit=0

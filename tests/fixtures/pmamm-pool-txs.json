@@ -1,0 +1,759 @@
+{
+ "market": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+ "txs": [
+  {
+   "sig": "3UMqcNepj9DbUbJwPmSHdqMM45JPdajTtjhdwhKcSMJibra3hvG7fHt7fJ7Bxz8cfMASnjReSuwR9mznPBg4QSps",
+   "instructions": [
+    "InitializeMarket",
+    "DepositLiquidity"
+   ],
+   "blockTime": 1796322829,
+   "signers": [
+    "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 8,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+     "uiTokenAmount": {
+      "uiAmountString": "4660.408284",
+      "uiAmount": 4660.408284,
+      "decimals": 6,
+      "amount": "4660408284"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2330",
+      "uiAmount": 2330,
+      "decimals": 6,
+      "amount": "2330000000"
+     }
+    },
+    {
+     "accountIndex": 8,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+     "uiTokenAmount": {
+      "uiAmountString": "2330.408284",
+      "uiAmount": 2330.408284,
+      "decimals": 6,
+      "amount": "2330408284"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "2gRJoCZ1PDtKeo7jYpkttP5n58yCnoSFqc1rL5D9u1pvYJtii3UtZ1WNFPGXohuuEB6R9Bj44jxKZ7SWzXzVNGhn",
+   "instructions": [
+    "Swap"
+   ],
+   "blockTime": 1796322839,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 1,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph",
+     "uiTokenAmount": {
+      "uiAmountString": "2128.674101",
+      "uiAmount": 2128.674101,
+      "decimals": 6,
+      "amount": "2128674101"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1240.58674",
+      "uiAmount": 1240.58674,
+      "decimals": 6,
+      "amount": "1240586740"
+     }
+    },
+    {
+     "accountIndex": 8,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2330",
+      "uiAmount": 2330,
+      "decimals": 6,
+      "amount": "2330000000"
+     }
+    },
+    {
+     "accountIndex": 9,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+     "uiTokenAmount": {
+      "uiAmountString": "2330.408284",
+      "uiAmount": 2330.408284,
+      "decimals": 6,
+      "amount": "2330408284"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 1,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph",
+     "uiTokenAmount": {
+      "uiAmountString": "2128.77112",
+      "uiAmount": 2128.77112,
+      "decimals": 6,
+      "amount": "2128771120"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1230.88477",
+      "uiAmount": 1230.88477,
+      "decimals": 6,
+      "amount": "1230884770"
+     }
+    },
+    {
+     "accountIndex": 7,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "250.159229",
+      "uiAmount": 250.159229,
+      "decimals": 6,
+      "amount": "250159229"
+     }
+    },
+    {
+     "accountIndex": 8,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2339.507931",
+      "uiAmount": 2339.507931,
+      "decimals": 6,
+      "amount": "2339507931"
+     }
+    },
+    {
+     "accountIndex": 9,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+     "uiTokenAmount": {
+      "uiAmountString": "2330.505304",
+      "uiAmount": 2330.505304,
+      "decimals": 6,
+      "amount": "2330505304"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "5pPc8cBwbpMZieb4TRWDxR8KrNFqM2ZAahPuK8nGFrizukhYNiSJm8DqVswQVK3hkh6rCQpnYbors3kdzAEaZnD9",
+   "instructions": [
+    "DepositLiquidity"
+   ],
+   "blockTime": 1796322847,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 3,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1230.88477",
+      "uiAmount": 1230.88477,
+      "decimals": 6,
+      "amount": "1230884770"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2339.507931",
+      "uiAmount": 2339.507931,
+      "decimals": 6,
+      "amount": "2339507931"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 3,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1180.88477",
+      "uiAmount": 1180.88477,
+      "decimals": 6,
+      "amount": "1180884770"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2389.507931",
+      "uiAmount": 2389.507931,
+      "decimals": 6,
+      "amount": "2389507931"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "jVvFNGiT8D3n3uGEuwQDzeRefU7HpHWDPhzq5bW1SXvdW6JmN9TpsbPRt9wmJDCfAghf2Y4uVzHAAn3hRsmPF3h",
+   "instructions": [
+    "WithdrawLiquidity"
+   ],
+   "blockTime": 1796322849,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "250.159229",
+      "uiAmount": 250.159229,
+      "decimals": 6,
+      "amount": "250159229"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "49.999999",
+      "uiAmount": 49.999999,
+      "decimals": 6,
+      "amount": "49999999"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "300.159228",
+      "uiAmount": 300.159228,
+      "decimals": 6,
+      "amount": "300159228"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "uMbC8ZEUMy6uC7pTPTEp614iZ1H9sbmYdTeNuZmtmqZEeYurgtzRdtPWw3dqzfYREMWBv9K9bVShVg3bJLZuTU4",
+   "instructions": [
+    "RedeemPair"
+   ],
+   "blockTime": 1796322855,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 2,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "49.999999",
+      "uiAmount": 49.999999,
+      "decimals": 6,
+      "amount": "49999999"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1180.88477",
+      "uiAmount": 1180.88477,
+      "decimals": 6,
+      "amount": "1180884770"
+     }
+    },
+    {
+     "accountIndex": 5,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "300.159228",
+      "uiAmount": 300.159228,
+      "decimals": 6,
+      "amount": "300159228"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2389.507931",
+      "uiAmount": 2389.507931,
+      "decimals": 6,
+      "amount": "2389507931"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 2,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1230.884769",
+      "uiAmount": 1230.884769,
+      "decimals": 6,
+      "amount": "1230884769"
+     }
+    },
+    {
+     "accountIndex": 5,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "250.159229",
+      "uiAmount": 250.159229,
+      "decimals": 6,
+      "amount": "250159229"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2339.507932",
+      "uiAmount": 2339.507932,
+      "decimals": 6,
+      "amount": "2339507932"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "4xPPN8ua9JdUxGqr3f18QZSAj5G1bR6ktzeUHq2NXEtHCTiaQb32M8DcoQ6U5xQ7y75QqqCZCXEEqstuxC1pyz1M",
+   "instructions": [
+    "Swap"
+   ],
+   "blockTime": 1796322872,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 1,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph",
+     "uiTokenAmount": {
+      "uiAmountString": "2128.782024",
+      "uiAmount": 2128.782024,
+      "decimals": 6,
+      "amount": "2128782024"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1230.884769",
+      "uiAmount": 1230.884769,
+      "decimals": 6,
+      "amount": "1230884769"
+     }
+    },
+    {
+     "accountIndex": 7,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "250.159229",
+      "uiAmount": 250.159229,
+      "decimals": 6,
+      "amount": "250159229"
+     }
+    },
+    {
+     "accountIndex": 8,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2339.507932",
+      "uiAmount": 2339.507932,
+      "decimals": 6,
+      "amount": "2339507932"
+     }
+    },
+    {
+     "accountIndex": 9,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+     "uiTokenAmount": {
+      "uiAmountString": "2330.505304",
+      "uiAmount": 2330.505304,
+      "decimals": 6,
+      "amount": "2330505304"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 1,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph",
+     "uiTokenAmount": {
+      "uiAmountString": "2128.933083",
+      "uiAmount": 2128.933083,
+      "decimals": 6,
+      "amount": "2128933083"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1215.7788",
+      "uiAmount": 1215.7788,
+      "decimals": 6,
+      "amount": "1215778800"
+     }
+    },
+    {
+     "accountIndex": 7,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "500.325174",
+      "uiAmount": 500.325174,
+      "decimals": 6,
+      "amount": "500325174"
+     }
+    },
+    {
+     "accountIndex": 8,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2354.311782",
+      "uiAmount": 2354.311782,
+      "decimals": 6,
+      "amount": "2354311782"
+     }
+    },
+    {
+     "accountIndex": 9,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+     "uiTokenAmount": {
+      "uiAmountString": "2330.656364",
+      "uiAmount": 2330.656364,
+      "decimals": 6,
+      "amount": "2330656364"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "2fA4MnJp32YPot9kf9B756B9NQxdzPpZwSLK8RoPqdVWowWywZLnEUCrs7vZiyj7BXGXu6SdZo3mKhT4huAaUYb9",
+   "instructions": [
+    "DepositLiquidity"
+   ],
+   "blockTime": 1796322896,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 3,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1215.7788",
+      "uiAmount": 1215.7788,
+      "decimals": 6,
+      "amount": "1215778800"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2354.311782",
+      "uiAmount": 2354.311782,
+      "decimals": 6,
+      "amount": "2354311782"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 3,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1165.7788",
+      "uiAmount": 1165.7788,
+      "decimals": 6,
+      "amount": "1165778800"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2404.311782",
+      "uiAmount": 2404.311782,
+      "decimals": 6,
+      "amount": "2404311782"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "28oTNStB4s2cCrumskJzf871QhhrxrTxF9rADecDYw8Y9wfy4VZjGGZLVDMYDDw26kdqxwXZ7pfJERht6MFgi6FE",
+   "instructions": [
+    "WithdrawLiquidity"
+   ],
+   "blockTime": 1796322898,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "500.325174",
+      "uiAmount": 500.325174,
+      "decimals": 6,
+      "amount": "500325174"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 4,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "49.999999",
+      "uiAmount": 49.999999,
+      "decimals": 6,
+      "amount": "49999999"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "550.325173",
+      "uiAmount": 550.325173,
+      "decimals": 6,
+      "amount": "550325173"
+     }
+    }
+   ]
+  },
+  {
+   "sig": "4prA6MFvCCJxKJ9ekJSc8vgRfKeZMBub1tjt1FLRPKm7fFELD4Xo8Sun1hjLBA7rag45xykvzdh9ds6GLaSHqDBn",
+   "instructions": [
+    "RedeemPair"
+   ],
+   "blockTime": 1796322899,
+   "signers": [
+    "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"
+   ],
+   "preTokenBalances": [
+    {
+     "accountIndex": 2,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "49.999999",
+      "uiAmount": 49.999999,
+      "decimals": 6,
+      "amount": "49999999"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1165.7788",
+      "uiAmount": 1165.7788,
+      "decimals": 6,
+      "amount": "1165778800"
+     }
+    },
+    {
+     "accountIndex": 5,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "550.325173",
+      "uiAmount": 550.325173,
+      "decimals": 6,
+      "amount": "550325173"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2404.311782",
+      "uiAmount": 2404.311782,
+      "decimals": 6,
+      "amount": "2404311782"
+     }
+    }
+   ],
+   "postTokenBalances": [
+    {
+     "accountIndex": 2,
+     "mint": "CSvum8LFtCy5wmhnRyEwaW2E3u8UZG6k4fH45iHS5iEQ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "0",
+      "uiAmount": null,
+      "decimals": 6,
+      "amount": "0"
+     }
+    },
+    {
+     "accountIndex": 4,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "1215.778799",
+      "uiAmount": 1215.778799,
+      "decimals": 6,
+      "amount": "1215778799"
+     }
+    },
+    {
+     "accountIndex": 5,
+     "mint": "8fnbLfor4wtgHeZcMFnYzHrY4BmYhaDLha5FsqYH1HX3",
+     "owner": "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1",
+     "uiTokenAmount": {
+      "uiAmountString": "500.325174",
+      "uiAmount": 500.325174,
+      "decimals": 6,
+      "amount": "500325174"
+     }
+    },
+    {
+     "accountIndex": 6,
+     "mint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+     "owner": "8uK5wjXJCHZrDx4zRQpqYifU8FXC3nFQ3TfKj8DaMgkY",
+     "uiTokenAmount": {
+      "uiAmountString": "2354.311783",
+      "uiAmount": 2354.311783,
+      "decimals": 6,
+      "amount": "2354311783"
+     }
+    }
+   ]
+  }
+ ]
+}

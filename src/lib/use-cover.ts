@@ -6,7 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
-import { feedBlocker, fundsBlocker, neverSent, recoverLandedSwap } from "./engine/guards";
+import { feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
@@ -62,10 +62,8 @@ export function friendlyError(e: unknown): string {
     return mapped.msg ?? mapped.name;
   }
   const msg = e instanceof Error ? e.message : String(e);
-  if (/user rejected|rejected the request|denied|cancell?ed/i.test(msg)) return "Signature cancelled in the wallet. Nothing was sent.";
-  if (/429|Too Many Requests/i.test(msg)) return "Devnet RPC is rate-limiting. Wait a few seconds and tap again.";
-  if (/insufficient (funds|lamports)/i.test(msg)) return "The wallet is out of devnet SOL for fees.";
-  if (/blockhash|expired|timed out/i.test(msg)) return "Devnet was slow to confirm. Tap again.";
+  const known = transportErrorCopy(msg);
+  if (known) return known;
   return msg.length > 160 ? `${msg.slice(0, 160)}…` : msg;
 }
 

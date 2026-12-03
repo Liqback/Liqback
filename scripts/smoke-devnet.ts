@@ -26,6 +26,7 @@ import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/co
 import { returnTestFunds } from "./lib/return-funds";
 import { keeperEnv } from "../keeper/env";
 import { keeperBalances } from "../keeper/chain";
+import { resolveFromLogs } from "../keeper/resolve-log";
 import { loadStore } from "../keeper/store";
 import { fetchMarketsMeta, fetchStats, fetchTraderState, parseTraderState } from "../src/lib/adapters/phoenix";
 import { getTick } from "../src/lib/adapters/price";
@@ -176,6 +177,25 @@ async function main() {
     await sleep(env.pollMs);
   }
 
+  // When this process did not send the resolve itself (the hosted keeper holds the same key and can get
+  // there first, or the confirmation was lost), the keeper finds the transaction in the market's history.
+  step("7a", "The resolution signature is on record");
+  for (let i = 0; i < 45 && !loadStore().markets[m.pda].resolved?.sig; i++) {
+    await sleep(env.pollMs * 2);
+    await tick();
+  }
+  const recorded = loadStore().markets[m.pda].resolved!;
+  check(Boolean(recorded.sig), recorded.sig ? `resolve transaction  ${solscanTx(recorded.sig)}` : "the keeper never recorded a resolution signature");
+  let resolveLogs: string[] | null | undefined;
+  for (let i = 0; i < 5 && !resolveLogs; i++) {
+    if (i > 0) await sleep(1500 * i);
+    resolveLogs = await connection
+      .getParsedTransaction(recorded.sig!, { maxSupportedTransactionVersion: 0 })
+      .then((t) => t?.meta?.logMessages)
+      .catch(() => null);
+  }
+  check(resolveFromLogs(resolveLogs, env.programId) === recorded.side, `on-chain, that transaction is this pool's ResolveMarket → ${recorded.side.toUpperCase()}`);
+
   step("7b", "tick() is idempotent after resolution");
   const first = { ...loadStore().markets[m.pda].resolved! };
   const [a, b] = await Promise.all([tick(), tick()]);
@@ -238,7 +258,7 @@ async function main() {
   console.log(`    create sig    ${m.createSig ?? "(joined an open pool)"}`);
   console.log(`    swap sig      ${buySig}`);
   console.log(`    proof sig     ${final.touch?.memoSig ?? "(none)"}`);
-  console.log(`    resolve sig   ${final.resolved?.sig ?? "(resolved by an earlier pass)"}  → ${final.resolved?.side.toUpperCase()}`);
+  console.log(`    resolve sig   ${final.resolved?.sig ?? "(none recorded)"}  → ${final.resolved?.side.toUpperCase()}`);
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
   console.log(`    returned      ${returned}`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);

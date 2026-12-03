@@ -36,7 +36,8 @@ import {
 import { keeperEnv } from "./env";
 import { gasRefusal, pruneGasLog } from "./gas";
 import { indexMarket, traction } from "./indexer";
-import { ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
+import { resolveSigDue } from "./resolve-log";
+import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, sampleOpenMarkets } from "./watcher";
 
@@ -199,6 +200,16 @@ async function runTick(): Promise<TickResult> {
       if (outcome === "resolved") result.resolved.push(m.name);
     } catch (e) {
       rt.lastError = `resolve ${m.name}: ${(e as Error).message}`;
+    }
+  }
+
+  // 2b. a resolution recorded without its signature gets it from chain (one per tick)
+  const unsigned = markets.find((m) => now - m.endTs < 86_400 && resolveSigDue(m, Date.now()));
+  if (unsigned) {
+    try {
+      if (await ensureResolveSig(unsigned)) flushStore(true);
+    } catch (e) {
+      rt.lastError = `resolve signature ${unsigned.name}: ${(e as Error).message}`;
     }
   }
 

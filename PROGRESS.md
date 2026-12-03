@@ -3,17 +3,17 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 12:37 CST
+- Last update: 2026-12-03 12:53 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 134/134
+- vitest: 164/164
 - playwright: 31/31 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
-- smoke-devnet: GREEN 2026-12-03 12:27 CST (full log: `artifacts/smoke-latest.log`)
+- smoke-devnet: GREEN 2026-12-03 12:43 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
@@ -127,4 +127,19 @@
 - **README:** added the 2-minute judge walkthrough, "how to demo it cleanly" (incognito, wait for the green wallet dot, 25x preset, Activate, Simulate Wick, Underwrite), a mermaid architecture diagram (Phoenix reads → engine / `quoteSwap` → pm-AMM YES cover → keeper tick / proof → resolve after `endTs` → claim), the Option D + Logo #4 design statement, program and mint addresses, the e2e and lint commands, and the honest RPC-sponsor line.
 - Tests run: tsc pass · lint pass · vitest 134/134 · playwright 31/31 (8.6 min) · build pass · smoke GREEN.
 - Remaining risks: nothing in Phases 5–7 is pushed or deployed. The hosted keeper and site still run the 65f15a5 release until Nathan approves a push and redeploy (keeper first, then web).
+
+### 2026-12-03 12:53 CST — Phase 8, cycle 1 (keeper durability, traction correctness, error copy)
+- **Audit → backlog picked:** #2 keeper durability (`resolved.sig = null`), #9 traction bar correctness, #3 error copy.
+- **Fixed: a resolution could be on record with no signature.** When the resolve landed but its confirmation was lost, or another keeper process with the same key resolved first, the store kept `sig: null` and the policy page had no "keeper resolution" link. The keeper now finds the transaction in the market account's own history (a successful, keeper-signed pm-AMM `ResolveMarket` at or after `endTs`, read from program logs: `keeper/resolve-log.ts`) and fills it in, at most 5 tries per pool, one pool per tick. On its first run it recovered the signatures of 7 older pools in the local store. Smoke gained step 7a: the signature must be on record and must be that pool's `ResolveMarket` on-chain.
+- **Fixed: underwriter withdrawals were counted as cover sales.** Found while checking the traction bar against chain: taking liquidity out is `withdrawLiquidity` + `redeemPair`, and the pair redemption (YES and NO burned, USDC in) was classified as "sell". The live feed said "sold cover $50.00", trading volume was inflated by every withdrawal, and a pool card showed "-$50 sold". The classifier now reads the NO balance too (`keeper/classify.ts`); events stored by the old keeper are relabelled on load; the pool card can no longer show a negative figure. Tested on the real transactions of one devnet pool (`tests/fixtures/pmamm-pool-txs.json`).
+- **Error copy:** wallet / RPC / network failures go through one pure mapper (`transportErrorCopy`): offline, 5xx, out of fee SOL (including "no record of a prior credit"), not enough mUSDC, rate limit, slow confirmation. Unknown errors are still shown as they are.
+- New tests: `tests/resolve-log.test.ts` (7), `tests/classify.test.ts` (11), 12 more in `tests/hardening.test.ts`.
+- Smoke GREEN on devnet (buyer net +238.58, expected +238.58): market `ABG:SOL:DN:65.4600:1796323426:D` · `6y9vuhJ5VHcnbXxo19smQDVFk8B2QXrn3ZoQ8gmdfQ2y`
+  - create `Hz9yaeBjZm2p2RNVGkVBXpWtAn2AQNy1YJH997ob8pceAgpknGDiJ5GQuFn3NyVLuX8Jbdjcvt4RxDF65Mi1ehq`
+  - swap `yGZCDdFvCFsSdfu6aJPF3ijfJJ6UQFvFdrsPBcSQhQTfpE44oAmdHN1jiQTYRPo6NiyALW9iBDaRMLijBtNGN1K`
+  - proof `3jroEzxurfhLRvDdM4k5S8i2uxdQv2Fof4j4bnwmT93d92cFZq4qpZMj8HwBQDZqjtVrqv3euWYYn4VwCDPbZnQa`
+  - resolve `3miDc3gwtCEr9CtEqhFDSzVXyS2YcoNV9CYhPZwmgFLFA459XcGbg26WuErWNeBrpgrauFZHhWGdAXCP24WBVMSh`
+  - claim `2RWZnBZznrxCw4H9dta7tWq2eAJ6uDTvqQd96iPA8M9jqXvQBtWGLY9yhwSJaAsNHZbTUNbhrkUWLje4fdTJZ4B`
+- Tests run: tsc pass · lint pass · vitest 164/164 · playwright 31/31 (8.0 min) · build pass · smoke GREEN.
+- Remaining risks: the traction bar on the live site still includes the misread withdrawals until the keeper is redeployed. Early exit (selling cover back) has no browser test yet: next cycle.
 

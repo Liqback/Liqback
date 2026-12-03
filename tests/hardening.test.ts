@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap } from "@/lib/engine/guards";
+import { faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap, transportErrorCopy } from "@/lib/engine/guards";
 import traderFixture from "./fixtures/phoenix-trader-position.json";
 import { inFlightCount, isInFlight, singleFlight, subscribeInFlight } from "@/lib/in-flight";
 
@@ -344,3 +344,35 @@ describe("GET /api/phoenix/position under Phoenix failures", () => {
     expect(r.body.stale).toBeUndefined();
   });
 });
+
+describe("wallet, RPC and network failures read as sentences", () => {
+  const cases: [string, RegExp][] = [
+    ["User rejected the request.", /^Signature cancelled in the wallet\. Nothing was sent\.$/],
+    ["failed to send transaction: Transaction simulation failed: Attempt to debit an account but found no record of a prior credit.", /out of devnet SOL for fees/],
+    ["Transaction simulation failed: Error processing Instruction 2: insufficient lamports 2039280, need 5000000", /out of devnet SOL for fees/],
+    ["Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1", /^Not enough mUSDC in the wallet for this\.$/],
+    ['429 Too Many Requests: {"jsonrpc":"2.0","error":{"code": 429}}', /rate-limiting/],
+    ["503 Service Unavailable", /having trouble/],
+    ["TypeError: Failed to fetch", /^Could not reach devnet\. Check the connection and tap again\.$/],
+    ["TypeError: fetch failed", /Could not reach devnet/],
+    ["TransactionExpiredBlockheightExceededError: Signature 5x has expired: block height exceeded.", /slow to confirm/],
+  ];
+  for (const [raw, want] of cases) {
+    it(raw.slice(0, 60), () => expect(transportErrorCopy(raw)).toMatch(want));
+  }
+
+  it("an unrelated program error is not mistaken for the token program's 0x1", () => {
+    expect(transportErrorCopy("custom program error: 0x1774")).toBeNull();
+    expect(transportErrorCopy("custom program error: 0x10")).toBeNull();
+  });
+
+  it("an out-of-fees failure that also mentions a rate limit is reported as out of fees", () => {
+    expect(transportErrorCopy("429 retry; insufficient funds for fee")).toMatch(/out of devnet SOL/);
+  });
+
+  it("anything unrecognised is left for the caller to show as it is", () => {
+    expect(transportErrorCopy("Something new happened")).toBeNull();
+    expect(transportErrorCopy("")).toBeNull();
+  });
+});
+

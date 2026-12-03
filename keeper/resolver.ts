@@ -13,6 +13,8 @@ import { mapAnchorError } from "@pm-amm/sdk";
 import { decodeTouchMemo, encodeTouchMemo, MEMO_TAG } from "../src/lib/engine/proof";
 import type { TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, memoIx, referenceIx, sleep, withRpc } from "./chain";
+import { keeperEnv } from "./env";
+import { resolveFromLogs, resolveSigDue } from "./resolve-log";
 import { markDirty, type StoredMarket } from "./store";
 import { applyCandles, fetchCandles } from "./watcher";
 
@@ -159,6 +161,62 @@ export async function resolveIfDue(m: StoredMarket, nowSecs: number): Promise<Re
       mapped?.name ?? (e as Error).message,
     );
     return "retry";
+  }
+}
+
+/** Parsed transactions read per attempt: the resolve is among the newest few on the market account. */
+const RESOLVE_SIG_SCAN = 8;
+
+/**
+ * Find the transaction that resolved this pool in the market account's own
+ * history: a successful, keeper-signed pm-AMM `ResolveMarket` at or after endTs.
+ */
+export async function recoverResolveSig(m: StoredMarket): Promise<{ sig: string; side: "yes" | "no"; ts: number | null } | null> {
+  const signer = keeperPubkey();
+  if (!signer) return null;
+  const programId = keeperEnv().programId;
+  const sigs = await withRpc(({ connection }) => connection.getSignaturesForAddress(new PublicKey(m.pda), { limit: 40 }));
+  let scanned = 0;
+  for (const s of sigs) {
+    if (s.err) continue;
+    // The program refuses to resolve before endTs, so anything older cannot be it.
+    if (s.blockTime != null && s.blockTime < m.endTs) break;
+    if (scanned++ >= RESOLVE_SIG_SCAN) break;
+    const tx = await withRpc(({ connection }) => connection.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 }));
+    if (!tx || tx.meta?.err) continue;
+    const side = resolveFromLogs(tx.meta?.logMessages, programId);
+    if (!side) continue;
+    const signedByKeeper = tx.transaction.message.accountKeys.some((k) => k.signer && k.pubkey.equals(signer));
+    if (!signedByKeeper) continue;
+    return { sig: s.signature, side, ts: s.blockTime ?? tx.blockTime ?? null };
+  }
+  return null;
+}
+
+/**
+ * A pool recorded as resolved without a signature (the send landed but its
+ * confirmation was lost, or another keeper process with the same key got there
+ * first) gets its signature filled in from chain on a later tick, so the policy
+ * page can always link the resolution. Bounded: a few attempts per pool.
+ */
+export async function ensureResolveSig(m: StoredMarket): Promise<string | null> {
+  if (!m.resolved) return null;
+  if (m.resolved.sig) return m.resolved.sig;
+  if (!resolveSigDue(m, Date.now())) return null;
+  m.resolveSigAttempts = (m.resolveSigAttempts ?? 0) + 1;
+  m.lastResolveSigAttemptMs = Date.now();
+  markDirty();
+  try {
+    const found = await recoverResolveSig(m);
+    if (!found) return null;
+    // The chain is the record: its side and time replace what was inferred locally.
+    m.resolved = { side: found.side, sig: found.sig, ts: found.ts ?? m.resolved.ts };
+    markDirty();
+    console.log(`[keeper] recovered resolution signature for ${m.name} (${found.sig})`);
+    return found.sig;
+  } catch (e) {
+    console.error(`[keeper] resolve signature recovery failed for ${m.name}: ${errText(e)}`);
+    return null;
   }
 }
 

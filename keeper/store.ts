@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
+import { repairEvents } from "./classify";
 import { keeperEnv } from "./env";
 import type { GasLog } from "./gas";
 
@@ -21,6 +22,9 @@ export interface StoredMarket extends KeeperMarket {
   /** Candle back-fill covers the window up to this unix-second. */
   backfilledTo?: number;
   resolveAttempts?: number;
+  /** Bookkeeping for filling in a missing resolution signature from chain. */
+  resolveSigAttempts?: number;
+  lastResolveSigAttemptMs?: number;
   /** Proof-memo publication bookkeeping (retried until it lands). */
   memoAttempts?: number;
   lastMemoAttemptMs?: number;
@@ -66,7 +70,9 @@ export function loadStore(): StoreData {
   } catch {
     // first run, or an ephemeral disk: start clean and rebuild from chain
   }
-  g.__airbagStore = { data, dirty: false };
+  // Underwriter withdrawals an older keeper stored as cover sales (see ./classify).
+  const repaired = Array.isArray(data.events) ? repairEvents(data.events) : 0;
+  g.__airbagStore = { data, dirty: repaired > 0 };
   return data;
 }
 

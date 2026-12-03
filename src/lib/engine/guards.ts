@@ -108,3 +108,25 @@ export function faucetErrorCopy(reason: string | null | undefined): string {
   if (/^faucet 5\d\d$/i.test(r)) return "Predict's devnet faucet is having trouble right now";
   return r ? r.replace(/[.\s]+$/, "") : "the devnet faucet did not fund it";
 }
+
+/**
+ * Wallet, RPC and network failures as a sentence a person can act on. Returns
+ * null for anything it does not recognise (the caller then shows the raw text).
+ * Order matters: the most specific cause first.
+ */
+export function transportErrorCopy(message: string): string | null {
+  const msg = message ?? "";
+  if (/user rejected|rejected the request|denied|cancell?ed/i.test(msg)) return "Signature cancelled in the wallet. Nothing was sent.";
+  if (/insufficient (funds|lamports)|no record of a prior credit/i.test(msg)) {
+    return "The wallet is out of devnet SOL for fees. Fee sponsorship tops it up automatically; try again in a few seconds.";
+  }
+  if (/custom program error: 0x1\b/i.test(msg)) return "Not enough mUSDC in the wallet for this.";
+  if (/\b429\b|Too Many Requests/i.test(msg)) return "Devnet RPC is rate-limiting. Wait a few seconds and tap again.";
+  if (/\b50[234]\b|Bad Gateway|Service Unavailable|Gateway Time-?out/i.test(msg)) return "Devnet RPC is having trouble. Tap again in a few seconds.";
+  if (/failed to fetch|fetch failed|networkerror|load failed|network request failed|ECONNRESET|ENOTFOUND/i.test(msg)) {
+    return "Could not reach devnet. Check the connection and tap again.";
+  }
+  if (/blockhash|expired|timed out|timeout/i.test(msg)) return "Devnet was slow to confirm. Tap again.";
+  return null;
+}
+
