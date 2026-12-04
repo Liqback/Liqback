@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getState } from "@keeper/core";
+import { shareAmountCeiling } from "@/lib/engine/guards";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
 import { lookupPool } from "@/lib/server/pool-lookup";
 import { OG_SIZE, ogFonts, payoutCard, siteCard } from "@/lib/server/og";
@@ -31,7 +32,8 @@ async function keeperState(): Promise<KeeperState | null> {
  *
  * Link preview for a policy. The pool facts (asset, strike, touched or not,
  * demo or real) are the keeper's; only the amounts are the sharer's, and they
- * are clamped to the keeper's per-policy cap. An unknown pool gets the plain
+ * are clamped to the keeper's per-policy cap (plus the hair a real fill lands
+ * over it, see `shareAmountCeiling`). An unknown pool gets the plain
  * site card, so a made-up link cannot mint a payout picture.
  */
 export async function GET(req: Request) {
@@ -54,8 +56,9 @@ export async function GET(req: Request) {
     });
   }
 
-  const payoutUsdc = num(q.get("payout"), 0.01, state.maxPayoutUsdc);
-  const cost = num(q.get("cost"), 0.01, state.maxPayoutUsdc);
+  const ceiling = shareAmountCeiling(state.maxPayoutUsdc);
+  const payoutUsdc = num(q.get("payout"), 0.01, ceiling);
+  const cost = num(q.get("cost"), 0.01, ceiling);
   return new ImageResponse(
     payoutCard({
       market,

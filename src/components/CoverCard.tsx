@@ -330,16 +330,21 @@ function PolicyPanel({
 
   return (
     <>
-      <header className="flex items-start justify-between gap-3 px-3">
-        <div>
+      {/* Label and link share the first row; the status gets the full width under them, so the
+          longest one ("AIRBAG DEPLOYED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
+      <header className="px-3">
+        <div className="flex items-center justify-between gap-3">
           <span className="label">Your policy</span>
-          <div className={`font-display mt-2 inline-block rounded-lg border-[1.5px] px-3 py-1.5 text-[17px] font-bold leading-tight ${tone}`}>
-            {STATUS_LABEL[v.status]}
-          </div>
+          <Link
+            href={`/cover/${policy.market}`}
+            className="mono inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11.5px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
+          >
+            Policy page <ArrowRight size={12} aria-hidden />
+          </Link>
         </div>
-        <Link href={`/cover/${policy.market}`} className="mono mt-1 inline-flex items-center gap-1 text-[11.5px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:decoration-orange">
-          Policy page <ArrowRight size={12} aria-hidden />
-        </Link>
+        <div className={`font-display mt-2 inline-block rounded-lg border-[1.5px] px-3 py-1.5 text-[17px] font-bold leading-tight ${tone}`}>
+          {STATUS_LABEL[v.status]}
+        </div>
       </header>
 
       <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">

@@ -41,15 +41,30 @@ test.describe("Underwrite tab", () => {
     const yieldLabel = page.getByText("Est. yield").first();
     await expect(yieldLabel).toBeVisible();
     await expect(yieldLabel.getByText("Estimate", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^on \$50 · (next 24h|this window)$/).first()).toBeVisible({ timeout: 30_000 });
+
+    // A pool whose barrier has already been touched pays its policyholders at expiry: it must say so
+    // and show no yield figure. Every other open pool shows an estimate for the chosen size.
+    const depositable = page.locator("section.card").filter({ has: deposit });
+    const touched = depositable.filter({ hasText: /barrier \$[\d,.]+ touched/ });
+    const untouched = depositable.filter({ hasText: /touches \$[\d,.]+/ });
+    for (const card of await touched.all()) {
+      await expect(card.getByText("Touched", { exact: true })).toBeVisible();
+      await expect(card.getByText("touched · no estimate")).toBeVisible();
+      await expect(card.getByText(/^on \$50 · /)).toHaveCount(0);
+    }
+    const untouchedCount = await untouched.count();
+    if (untouchedCount > 0) {
+      await expect(untouched.first().getByText(/^on \$50 · (next 24h|this window)$/)).toBeVisible({ timeout: 30_000 });
+    }
+    info.annotations.push({ type: "pools", description: `${untouchedCount} untouched, ${await touched.count()} touched` });
 
     // Deposit $50, see it on the card, take it back out. Two real devnet transactions.
-    const open = page.locator("section.card").filter({ has: deposit }).first();
+    const open = (untouchedCount > 0 ? untouched : depositable).first();
     const title = (await open.getByRole("heading", { level: 3 }).textContent()) ?? "";
     expect(title).toMatch(/^(SOL|BTC|ETH) (crash|squeeze) cover$/);
     // From here on the card is found by what it is (asset + strike), not by its Deposit key being
     // enabled: that key is rightly disabled while a transaction is in flight or the wallet tops up.
-    const strike = ((await open.textContent()) ?? "").match(/touches \$[\d,]+(?:\.\d+)?/)?.[0] ?? "";
+    const strike = ((await open.textContent()) ?? "").match(/(?:touches|barrier) \$[\d,]+(?:\.\d+)?/)?.[0] ?? "";
     expect(strike, "the pool card names its strike").not.toBe("");
     const card = page
       .locator("section.card")

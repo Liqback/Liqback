@@ -41,8 +41,9 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 - Wait until the wallet pill (top right) shows a green dot and an mUSDC balance. That is the burner, funded.
 - Leave the preset on **25x Long SOL** and the window on **5m Fast**, so the on-chain claim opens within about five and
   a half minutes (a 5-minute pool runs 5 min 25 s).
-- Activate → Simulate Wick → Download PNG. Then open **Underwrite** while the pool runs out, deposit $50, and come
-  back to **Claim** when the countdown ends.
+- Activate → Simulate Wick → Download PNG. Then open **Underwrite** while the pool runs out: the pool you just
+  triggered is marked **Touched**, with no yield estimate, because it is about to pay you. Deposit $50 to see the
+  underwriter's side, and come back to **Claim** when the countdown ends.
 - On a phone the quote and the one tap follow you in a bar at the bottom of the screen.
 
 ## The 2-minute judge walkthrough
@@ -50,7 +51,7 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 | Time | Beat | What to show |
 |---|---|---|
 | 0:00 | **Hook** | The headline: *One tap and your liquidation pays you.* A stop-loss sells your position on the wick; Airbag pays you for it and leaves the trade alone. |
-| 0:15 | **One-click cover** | `Try the demo — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium (about 2% of margin) is a live `quoteSwap` quote from a pm-AMM pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
+| 0:15 | **One-click cover** | `Try the demo — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium (about 4–5% of margin for full cover on a 5-minute window, half that at 50%) is a live `quoteSwap` quote from a pm-AMM pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
 | 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
 | 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
 | 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
@@ -60,8 +61,10 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 ## What a trader can do with it
 
 - **Liquidation cover.** The barrier sits 0.5% to 1.5% on the safe side of the liquidation price, so the payout
-  locks just before Phoenix liquidates. Airbag joins the open pool nearest the liquidation price inside that band,
-  and opens a new one at 0.5% when there is none. Cover is sized as a share of the margin (50 / 80 / 100%).
+  locks just before Phoenix liquidates. Inside that band Airbag joins the open pool nearest the liquidation price;
+  with none open it uses a standard strike (a round distance below the live price) when one falls in the band, and
+  0.5% from liquidation otherwise. The quote is marked "indicative" until the pool exists, and the armed policy
+  shows the strike it actually bought. Cover is sized as a share of the margin (50 / 80 / 100%).
 - **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead. Cover is sized as a share
   of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
   Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts at 0.1x-0.6x with liquidation

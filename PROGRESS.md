@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 22:14 CST
+- Last update: 2026-12-03 23:00 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 223/223
+- vitest: 231/231
 - playwright: 45/45 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
@@ -294,3 +294,27 @@
 - **The open question from cycle 7 is closed: the hosted build preloads the fonts.** The live page carries three `<link rel="preload" as="font">` tags for the three files, each served from the site itself (200, `font/woff2`, 22,320 / 31,340 / 48,432 bytes: the same files as before). No reference to Google's font hosts is left in the page.
 - Checked on the live site, in a real browser: Space Grotesk, Inter and JetBrains Mono all loaded, every font request went to the site's own host, the headline is in the first response, `/api/price?symbols=SOL` and `/api/keeper/state` → 200, traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
 - Not checked live: page speed after the change (the fonts and their preloading are unchanged, so no difference is expected), and the demo walked by hand.
+
+### 2026-12-03 23:00 CST — Phase 8, cycle 8 (the demo walked by hand, start to finish; five things the automated runs could not see)
+- **Audit → backlog picked:** the README was checked against code last cycle, not against a person using the product. This cycle the whole demo script was walked by hand in a real browser at 1440 px and at phone size: open → quote → Activate → wick → receipt → policy page → link preview → Underwrite deposit → wait for expiry → Claim → claim the underwriter's residuals.
+- **How it was walked.** On a local production build of the deployed commit, talking to the hosted keeper and devnet (the same pools the live site sees), with the browser suite's test wallet, so nothing counted on the traction bar. Read-only checks (the policy page and its link-preview image) were made against the live site. The buttons on the live site itself were not pressed.
+- **The loop works as scripted.** Cover armed about 10 s after the tap (`ZrezLv…LbDgy3`), the wick locked the payout and the proof receipt appeared within seconds (`bGiXWQ…KNzACF`), the pool ran 5 min 24 s, the keeper resolved it within about 10 s of expiry (`5dRizY…5r2j7C`), and the claim paid $500.29 (`4yYtGJ…umxxWe`). Pool `9UhRGpXy…PiPxLi`.
+- **Found and fixed:**
+  1. **An underwriter was shown a yield estimate on a pool that had already been touched.** After the wick, the Underwrite card for that pool still read "Est. yield $1.40 on $50 · this window" with nothing to say the barrier had been hit and the pool was about to pay its policyholders. I deposited $50 as the script says and claimed it back after resolution: exactly $50.00, no yield. The card now carries a **Touched** badge, reads "barrier $65.63 touched · pays out in mm:ss", shows no figure ("touched · no estimate"), labels the pool price as a stale quote, and says under the buttons that the pool resolves YES and the estimate no longer applies. Deposits stay possible (the demo script uses one), with the facts in front of the depositor.
+  2. **The link preview contradicted the receipt by 29 cents.** The receipt, the share card and the post text said +$500.29; the preview image under the same post said +$500.00. Amounts in a shared link are held to the keeper's $500 cap so a made-up link cannot print a made-up payout, but a real fill lands a hair over the target. The ceiling is now the cap plus 1% (`shareAmountCeiling`), so an honest $500.29 is drawn as $500.29 and $9,999 is still cut down.
+  3. **"My policies" totals did not add up by a cent.** Premiums $19.03, paid out $500.29, net +$481.25. Each figure was rounded from raw sums separately. The net is now the difference of the two figures shown (`policyTotals`).
+  4. **The policy card's header broke onto two lines once the payout locked.** "AIRBAG DEPLOYED — PAYOUT LOCKED" is the longest status and squeezed "Policy page →" into "Policy / page →", at 1440 px and on a phone. The label and the link now share the first row and the status has the full width below.
+  5. **README: three statements the walk contradicted.** The walkthrough said the premium is "about 2% of margin"; at the default 100% cover it was 3.8% and 4.9% on two runs (2% is the 50% level). The strike rule said a new pool opens 0.5% from liquidation; with no pool open the quote said $65.69 (marked "indicative") and the policy bought $65.63, because a new pool takes a standard strike when one falls in the 0.5–1.5% band. The demo script now says what the Underwrite tab shows for the pool you just triggered.
+- **Tests added:**
+  - `tests/display-amounts.test.ts` (8): the preview ceiling (an honest overfill passes, a forged amount does not, nonsense caps allow nothing) and the totals (the devnet case above, several policies, a losing book, and 500 generated pairs where shown net = shown received − shown paid).
+  - `e2e/judge-path.spec.ts`: after the wick, on desktop: the Policy page link is one line; the preview image for $500.29 differs from the one for $500.00 while $9,999 draws the same picture as the ceiling (four real requests to the route, no mocking); the Underwrite tab shows the triggered pool as Touched with no estimate, and its address link on one line. On the phone: the Policy page link is one line.
+  - `e2e/underwrite.spec.ts`: a touched pool must carry the badge and no yield figure; an untouched one must show an estimate. The deposit runs against an untouched pool when one is open.
+  - **Not a weakening, stated plainly:** that test used to require a yield line to be visible unconditionally. A touched pool rightly has none, so the requirement now applies to untouched pools, and touched pools have their own.
+- Tests run: tsc pass · lint pass · vitest 231/231 (16 files) · playwright 45/45 (14.4 min) · build pass. The gate was run twice: the first run was green, its screenshots showed the pool's address link wrapping under the new badge, that was fixed (plus an assertion), and the whole gate was run again on the final code. Smoke not re-run (no keeper or devnet path changed).
+- Noticed, not changed:
+  - After "Claim residuals" succeeds, the settled row stays with its button next to "Residuals claimed".
+  - On a phone the fixed header (logo, wallet, tabs, cluster line, traction) takes a little over a quarter of the screen while scrolling.
+  - After a reload, the wick marker on the chart is drawn at the right-hand edge ("now") rather than at the time of the touch.
+  - The demo position re-anchors its entry and liquidation price over time, so an armed policy's strike can sit against a slightly different liquidation line than the one it was bought for.
+- Remaining risks: the buttons on the live site were not pressed in this cycle (same code, same keeper, same chain, but Vercel's hosting of the pages was only read). Not deployed yet. Carried over: the real Solflare extension has still not been driven by hand.
+- Housekeeping: `.claude/launch.json` gains an `airbag-prod` entry (`next start -p 3100`) for hand checks of the production build. It must be stopped before a gate run, which needs that port.

@@ -218,3 +218,39 @@ export function asKeeperState<T extends { markets: unknown[]; events: unknown[];
   return body as T;
 }
 
+/**
+ * How far above the per-policy cap a real fill can land. Cover is bought as
+ * "at least the target", and a swap that lands a moment after it was quoted
+ * receives a hair more YES (liquidity decays in between): a $500 policy is
+ * typically $500.2–$500.4.
+ */
+export const OVERFILL_ALLOWANCE = 0.01;
+
+/**
+ * The largest amount a link preview will print for a policy. The amounts in a
+ * shared link are the sharer's, so they are held to the keeper's cap; the small
+ * allowance on top lets an honest $500.29 read $500.29 instead of being cut to
+ * $500.00 and contradicting the receipt it is shared with.
+ */
+export function shareAmountCeiling(maxPayoutUsdc: number): number {
+  return Number.isFinite(maxPayoutUsdc) && maxPayoutUsdc > 0 ? Math.round(maxPayoutUsdc * (1 + OVERFILL_ALLOWANCE) * 100) / 100 : 0;
+}
+
+/**
+ * Premiums paid, payouts received and the difference, each to the cent, with
+ * the difference taken from the two rounded figures. Taken from the raw sums
+ * instead, the three numbers on screen can disagree by a cent
+ * ($500.29 − $19.03 shown as $481.25).
+ */
+export function policyTotals(policies: readonly { premiumRaw: number; proceedsRaw?: number | null }[]): { paid: number; received: number; net: number } {
+  let paidRaw = 0;
+  let receivedRaw = 0;
+  for (const p of policies) {
+    paidRaw += p.premiumRaw;
+    receivedRaw += p.proceedsRaw ?? 0;
+  }
+  const paidCents = Math.round(paidRaw / 10_000);
+  const receivedCents = Math.round(receivedRaw / 10_000);
+  return { paid: paidCents / 100, received: receivedCents / 100, net: (receivedCents - paidCents) / 100 };
+}
+

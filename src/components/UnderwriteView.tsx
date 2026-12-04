@@ -344,6 +344,8 @@ function PoolCard({
   const util = depth != null && stats.outstanding + depth > 0 ? stats.outstanding / (stats.outstanding + depth) : 0;
   const deposited = lp ? Number(lp.collateralDeposited.toString()) / 1_000_000 : 0;
   const tooLate = left < 45;
+  // The keeper has recorded a touch: the pool resolves YES at expiry whatever the AMM still quotes.
+  const touched = Boolean(m.touch);
   const isBusy = (label: string) => busy === `${m.pda}:${label}`;
 
   return (
@@ -355,12 +357,15 @@ function PoolCard({
               {m.symbol} {m.dir === "DN" ? "crash" : "squeeze"} cover
             </h3>
             {m.demo ? <span className="badge">Demo pool</span> : <span className="badge badge-green">Live prices</span>}
+            {touched && <span className="badge badge-orange">Touched</span>}
           </div>
           <p className="mono mt-1.5 text-[11.5px] text-ink-2">
-            touches {fmtPrice(m.symbol, m.strike)} · closes in {fmtCountdown(left)}
+            {touched
+              ? `barrier ${fmtPrice(m.symbol, m.strike)} touched · pays out in ${fmtCountdown(left)}`
+              : `touches ${fmtPrice(m.symbol, m.strike)} · closes in ${fmtCountdown(left)}`}
           </p>
         </div>
-        <Link href={`/cover/${m.pda}`} className="mono text-[11px] text-ink-3 underline underline-offset-2">
+        <Link href={`/cover/${m.pda}`} className="mono shrink-0 whitespace-nowrap text-[11px] text-ink-3 underline underline-offset-2">
           {shortAddr(m.pda)}
         </Link>
       </div>
@@ -370,15 +375,24 @@ function PoolCard({
           <dt className="label flex items-center gap-1.5">
             Est. yield <span className="badge badge-muted !px-1.5 !py-0.5 !text-[9px]">Estimate</span>
           </dt>
-          <dd className="mono mt-1 text-[20px] font-bold leading-none text-green">{est ? fmtUsd(est.usd) : "—"}</dd>
-          <dd className="mono mt-1 text-[10.5px] text-ink-3">
-            {est ? `on ${fmtUsd(amount, 0)} · ${est.daily ? "next 24h" : "this window"}` : "pick a deposit size"}
-          </dd>
+          {touched ? (
+            <>
+              <dd className="mono mt-1 text-[20px] font-bold leading-none text-ink-3">—</dd>
+              <dd className="mono mt-1 text-[10.5px] text-ink-3">touched · no estimate</dd>
+            </>
+          ) : (
+            <>
+              <dd className="mono mt-1 text-[20px] font-bold leading-none text-green">{est ? fmtUsd(est.usd) : "—"}</dd>
+              <dd className="mono mt-1 text-[10.5px] text-ink-3">
+                {est ? `on ${fmtUsd(amount, 0)} · ${est.daily ? "next 24h" : "this window"}` : "pick a deposit size"}
+              </dd>
+            </>
+          )}
         </div>
         <div>
           <dt className="label">Touch price</dt>
           <dd className="mono mt-1 text-[20px] font-bold leading-none text-ink">{s ? fmtPct(s.price * 100, 1) : "—"}</dd>
-          <dd className="mono mt-1 text-[10.5px] text-ink-3">market-implied odds</dd>
+          <dd className="mono mt-1 text-[10.5px] text-ink-3">{touched ? "pool quote · already touched" : "market-implied odds"}</dd>
         </div>
         <div>
           <dt className="label">Active policies</dt>
@@ -415,6 +429,12 @@ function PoolCard({
           {isBusy("Withdrawn to wallet") ? "…" : "Withdraw"}
         </button>
       </div>
+      {touched && (
+        <p className="mt-2 text-[12.5px] leading-snug text-ink-2">
+          This pool&apos;s barrier has been touched{m.touch?.simulated ? " (demo wick)" : ""}. It resolves YES at expiry and its collateral pays the
+          policyholders, so the yield estimate no longer applies to a deposit made now.
+        </p>
+      )}
       {tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Closing — too late to deposit.</p>}
       {amount > balance && !tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Not enough mUSDC in the burner.</p>}
       {note && (

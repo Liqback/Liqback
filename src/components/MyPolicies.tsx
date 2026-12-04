@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { alertsOn, alertsSupported, announce, setAlerts } from "@/lib/alerts";
 import { useApp } from "@/lib/app-context";
+import { policyTotals } from "@/lib/engine/guards";
 import { fmtAgo, fmtCountdown, fmtPrice, fmtUsd } from "@/lib/format";
 import { SolflareReconnect } from "./SolflareReconnect";
 import type { PolicyReceipt, PolicyStatus } from "@/lib/types";
@@ -124,19 +125,11 @@ export function MyPolicies({ currentId, onOpen }: { currentId: string | null; on
   }, []);
 
   const sorted = useMemo(() => [...policies].sort((a, b) => b.createdAt - a.createdAt), [policies]);
-  const totals = useMemo(() => {
-    let paid = 0;
-    let received = 0;
-    for (const p of policies) {
-      paid += p.premiumRaw;
-      received += p.proceedsRaw ?? 0;
-    }
-    return { paid: paid / 1_000_000, received: received / 1_000_000 };
-  }, [policies]);
+  const totals = useMemo(() => policyTotals(policies), [policies]);
 
   if (sorted.length === 0) return null;
   const shown = all ? sorted : sorted.slice(0, COLLAPSED);
-  const net = totals.received - totals.paid;
+  const net = totals.net;
 
   return (
     <section className="card mt-5 p-5" aria-label="My policies">

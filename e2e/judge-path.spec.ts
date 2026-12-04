@@ -94,6 +94,46 @@ test.describe("judge path", () => {
     await expectOptionD(page);
     await shot(page, info, "protect-deployed");
 
+    // The longest status must not squeeze the link beside it onto two lines.
+    const policyLink = page.getByRole("link", { name: /Policy page/ });
+    expect((await policyLink.boundingBox())?.height ?? 99, "the Policy page link stays on one line").toBeLessThan(24);
+
+    // The link preview prints the amount the receipt shows. Amounts ride in the link, so they are held
+    // to the keeper's cap plus the hair a real fill lands over it: $500.29 is drawn as $500.29 (it used
+    // to be cut to $500.00), and a made-up amount is still cut down.
+    const pda = ((await policyLink.getAttribute("href")) ?? "").split("/").pop() as string;
+    const preview = async (payoutUsd: string) => {
+      const r = await page.request.get(`/api/og/payout?market=${pda}&payout=${payoutUsd}&cost=19.03&lev=25`);
+      expect(r.status(), `preview for ${payoutUsd}`).toBe(200);
+      expect(r.headers()["content-type"]).toBe("image/png");
+      return (await r.body()).toString("base64");
+    };
+    const atCap = await preview("500.00");
+    const hairOver = await preview("500.29");
+    const wayOver = await preview("505.00");
+    const absurd = await preview("9999");
+    expect(hairOver === atCap, "$500.29 and $500.00 draw different pictures").toBe(false);
+    expect(absurd === wayOver, "anything past the ceiling draws the ceiling").toBe(true);
+    expect(absurd === hairOver).toBe(false);
+
+    // While the pool runs out: the other side of the trade is told the truth about a touched pool.
+    const strikeText = ((await page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]").textContent()) ?? "").trim();
+    expect(strikeText).toMatch(/^\$[\d,]+\.\d+$/);
+    const mode = page.getByRole("navigation", { name: "Mode" });
+    await mode.getByRole("button", { name: "Underwrite" }).click();
+    const touchedPool = page.locator("section.card").filter({ hasText: `barrier ${strikeText} touched` }).first();
+    await expect(touchedPool).toBeVisible({ timeout: 60_000 });
+    await expect(touchedPool.getByText("Touched", { exact: true })).toBeVisible();
+    await expect(touchedPool.getByText("touched · no estimate")).toBeVisible();
+    // The extra badge must not push the pool's address link onto two lines.
+    expect((await touchedPool.getByRole("link").first().boundingBox())?.height ?? 99, "the pool address stays on one line").toBeLessThan(22);
+    await expect(touchedPool.getByText(/^on \$[\d,]+ · /)).toHaveCount(0);
+    await expect(touchedPool.getByText(/It resolves YES at expiry and its collateral pays the\s+policyholders/)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "underwrite-touched");
+    await mode.getByRole("button", { name: "Protect" }).click();
+    await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 30_000 });
+
     // The keeper resolves the pool on-chain after endTs; then the claim is a real transaction.
     const claim = page.locator("section.card").getByRole("button", { name: /^Claim \$[\d,.]+$/ }).first();
     await expect(claim).toBeEnabled({ timeout: 9 * 60_000 });
@@ -158,7 +198,9 @@ test.describe("judge path", () => {
     // The premium has left the wallet before the exit is measured.
     await expect.poll(async () => (await walletBalance(page)) ?? funded, { timeout: 60_000 }).toBeLessThan(funded);
     const before = (await walletBalance(page)) ?? 0;
-    await page.getByRole("link", { name: /Policy page/ }).click();
+    const policyLink = page.getByRole("link", { name: /Policy page/ });
+    expect((await policyLink.boundingBox())?.height ?? 99, "the Policy page link stays on one line on a phone").toBeLessThan(24);
+    await policyLink.click();
     await expect(page).toHaveURL(/\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
     await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: "Early exit: sell this cover back to the pool" }).click();
