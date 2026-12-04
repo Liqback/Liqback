@@ -53,9 +53,9 @@ async function main() {
   console.log(`Balance: ${b.sol.toFixed(4)} SOL · ${b.usdc.toFixed(2)} mUSDC`);
   if (b.sol < 0.3) {
     console.log(
-      `\nThe keeper pays ~0.05 SOL rent per cover pool. Top it up to 2–3 devnet SOL:\n` +
-        `  solana airdrop 2 ${kp.publicKey.toBase58()} --url devnet\n` +
-        `  or https://faucet.solana.com`,
+      `\nThe keeper pays about 0.028 SOL of rent per cover pool. Top it up to 2–3 devnet SOL at\n` +
+        `  https://faucet.solana.com  (wallet ${kp.publicKey.toBase58()})\n` +
+        `The RPC faucet behind "solana airdrop" is closed on devnet.`,
     );
   }
 }

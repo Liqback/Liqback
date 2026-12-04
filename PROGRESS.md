@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 13:50 CST
+- Last update: 2026-12-04 14:01 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -652,3 +652,11 @@
 - **Checked on the live site** (reading only; nothing bought or signed, no answer edited): home 200; at 1280 wide the header's keeper status is the new element and reads `LIVE` with the green pulsing dot and no hover text, which is right for a keeper holding 0.876 SOL; the demo quotes "$19.01 · 3.8% of margin · $500.00 · 26.3x payout"; the key reads "Activate Airbag"; no horizontal overflow; no console errors. Keeper `/health` → `{"ok":true,"lastTickAgeSecs":0}`.
 - **Not seen live:** `LOW ON SOL` and `OUT OF SOL`. The keeper is above both floors, and answers are not edited on the hosted site. Both were seen on the local build and in the browser tests.
 - **Traction: `0 · 0 · $0 · $0`** (pools 110). **Keeper SOL: 0.876, still to be topped up** (`solana airdrop 2 DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn --url devnet`, or https://faucet.solana.com).
+
+### 2026-12-04 14:01 CST — The keeper's SOL top-up: the RPC airdrop is closed (Nathan approved the attempt: "Yes, try it")
+- One `requestAirdrop` for 2 SOL to the keeper on `api.devnet.solana.com` → HTTP 410, "The RPC faucet is closed on this cluster. Request test SOL at https://faucet.solana.com". One attempt; not retried. **The keeper still holds 0.876 SOL.**
+- So `solana airdrop 2 <keeper> --url devnet`, which the README, `scripts/fund-keeper.ts` and the two entries above all gave, does not work: it calls the same closed faucet. **The command in those two entries is wrong.**
+- **Corrected:** the README's "Run it" paragraph now sends the reader to https://faucet.solana.com and says why; `npm run keeper:fund`'s low-balance message does the same, and its "~0.05 SOL rent per cover pool" is now the measured 0.028.
+- Tests run: tsc pass · lint pass · vitest 357/357. The browser tests were not re-run: a README paragraph and one console message changed, nothing the site or the keeper runs.
+- **Still to do, and it is Nathan's:** https://faucet.solana.com, wallet `DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn`, devnet. The site asks for a human check (and a GitHub sign-in for larger amounts), which is not something for me to get past.
+- Remaining risks: at 0.876 SOL the keeper has about 28 pools, or about 14 first-time demos with fee grants, before the header changes. Not pushed.

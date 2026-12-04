@@ -211,8 +211,8 @@ npm run keeper:keygen     # generates a DEVNET-ONLY keeper keypair into .env.loc
 npm run dev               # http://localhost:3000
 ```
 
-The keeper needs ~2 devnet SOL for rent, fees and sponsoring burner fees (`solana airdrop 2 <keeper pubkey> --url devnet`, or
-https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hourly. Its SOL is another
+The keeper needs ~2 devnet SOL for rent, fees and sponsoring burner fees, from https://faucet.solana.com. (`solana airdrop`
+no longer works on devnet: the cluster's RPC faucet answered "closed" on 4 Dec 2026.) It tops up its own mUSDC from the Predict faucet hourly. Its SOL is another
 matter. Each new pool costs it about 0.028 SOL of rent (the pm-AMM program has no instruction that returns it) and
 each new wallet it sponsors costs 0.012; the faucet's own SOL drip cannot be counted on, and was off when this was
 measured (4 Dec 2026). Without it, 2 SOL is about forty first-time demos.
