@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 23:00 CST
+- Last update: 2026-12-04 06:19 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -318,3 +318,10 @@
   - The demo position re-anchors its entry and liquidation price over time, so an armed policy's strike can sit against a slightly different liquidation line than the one it was bought for.
 - Remaining risks: the buttons on the live site were not pressed in this cycle (same code, same keeper, same chain, but Vercel's hosting of the pages was only read). Not deployed yet. Carried over: the real Solflare extension has still not been driven by hand.
 - Housekeeping: `.claude/launch.json` gains an `airbag-prod` entry (`next start -p 3100`) for hand checks of the production build. It must be stopped before a gate run, which needs that port.
+
+### 2026-12-04 06:19 CST — Release: cycle 8 is live (Nathan approved: "Yes, deploy")
+- Pushed `6dcb3a4..6cfdb48`. Site redeployed on Vercel (`airbag-bblg3916w-…`) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green** (1m28s).
+- **The link preview now matches the receipt on the live site.** For the pool from the hand walk (`9UhRGpXy…`), `/api/og/payout` with `payout=500.29` draws `+$500.29` (looked at the image: strike $65.63, touched at $64.97, RESOLVED YES, `Cost $19.03 · 26.3x save`). A forged `payout=9999` returns the same image, byte for byte, as `payout=505.00`: still held to the cap plus 1%.
+- Checked on the live site, in a real browser: home 200 with the headline in the first response, three font preload tags, cluster label and footer text present, `/api/price?symbols=SOL` and `/api/keeper/state` → 200 (keeper tick 1 s old), traction `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
+- Not checked live: the Touched pool card on Underwrite and the policy card header (no pool was open or touched at release time, and buttons on the hosted site are not pressed by the agent; both are covered by the browser tests against the same code). The "My policies" total needs a wallet with a paid policy, so it was not seen live either.
