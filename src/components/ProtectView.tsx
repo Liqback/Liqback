@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
 import { isSolanaAddress } from "@/lib/engine/guards";
-import { demoPosition, distanceToLiqPct, type DemoAnchor } from "@/lib/engine/liq";
+import { anchorIsStale, demoPosition, distanceToLiqPct, policyAnchor, type DemoAnchor } from "@/lib/engine/liq";
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
@@ -17,7 +17,6 @@ import { ShareCard } from "./ShareCard";
 
 const ANCHOR_KEY = "airbag.demo.anchor.v1";
 const CURRENT_KEY = "airbag.current-policy.v1";
-const ANCHOR_MAX_AGE_SECS = 15 * 60;
 const RENEW_KEY = "airbag.renew.v1";
 /** A renewal never pays more than this multiple of the first premium. */
 const RENEW_MAX_PREMIUM_MULTIPLE = 1.5;
@@ -66,10 +65,14 @@ export function ProtectView() {
   const renewing = useRef<"idle" | "waiting" | "sending">("idle");
   const renewWaitSince = useRef(0);
 
+  /** True once the saved anchor and current policy have been read back: nothing may be decided before. */
+  const [restored, setRestored] = useState(false);
+
   useEffect(() => {
     setAnchor(readJson<DemoAnchor>(ANCHOR_KEY));
     setCurrentId(readJson<string>(CURRENT_KEY));
     setRenewState(readJson<RenewPlan>(RENEW_KEY));
+    setRestored(true);
   }, []);
 
   const setRenew = useCallback((plan: RenewPlan | null) => {
@@ -88,15 +91,11 @@ export function ProtectView() {
   // ---- demo anchor: fixed entry, live mark -------------------------------
   const sol = prices.SOL;
   useEffect(() => {
-    if (!sol || policy) return;
-    const stale =
-      !anchor ||
-      now - anchor.openedAt > ANCHOR_MAX_AGE_SECS ||
-      (() => {
-        const d = distanceToLiqPct("long", sol.mark, anchor.entryPrice * 0.96);
-        return d == null || d < 2.5 || d > 5.5;
-      })();
-    if (stale) {
+    // Not before the saved state is back. This view is mounted again on every return from Underwrite,
+    // with a price already in hand: deciding then, on the empty first render, re-opened the position
+    // at the current price each time and moved the liquidation line under an armed policy.
+    if (!restored || !sol || policy) return;
+    if (anchorIsStale(anchor, sol.mark, now)) {
       const next = { entryPrice: sol.mark, openedAt: now };
       setAnchor(next);
       try {
@@ -105,7 +104,7 @@ export function ProtectView() {
         // non-fatal
       }
     }
-  }, [sol, anchor, policy, now]);
+  }, [restored, sol, anchor, policy, now]);
 
   // ---- live Phoenix positions (read-only) ---------------------------------
   const { data: live, isLoading: liveLoading } = useSWR<LiveResponse>(
@@ -126,12 +125,16 @@ export function ProtectView() {
   }, [mode, livePositions, selectedId]);
 
   const position = useMemo<PerpPosition | null>(() => {
-    if (mode === "demo") return sol && anchor ? demoPosition(anchor, sol.mark, sol.oracle) : null;
+    if (mode === "demo") {
+      // A policy is drawn against the position it was bought for, whatever has been opened since.
+      const at = policyAnchor(policy) ?? anchor;
+      return sol && at ? demoPosition(at, sol.mark, sol.oracle) : null;
+    }
     const lp = livePositions?.find((x) => x.id === selectedId) ?? null;
     if (!lp) return null;
     const t = prices[lp.symbol];
     return t ? { ...lp, markPrice: t.mark, oraclePrice: t.oracle, distanceToLiqPct: distanceToLiqPct(lp.side, t.mark, lp.liqPrice) } : lp;
-  }, [mode, sol, anchor, livePositions, selectedId, prices]);
+  }, [mode, sol, anchor, policy, livePositions, selectedId, prices]);
 
   useEffect(() => {
     if (position) setHistorySymbol(position.symbol);

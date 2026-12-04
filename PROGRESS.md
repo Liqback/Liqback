@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 07:31 CST
+- Last update: 2026-12-04 08:14 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 252/252
-- playwright: 47/47 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 261/261
+- playwright: 49/49 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -354,3 +354,22 @@
 - **Wide screen, same check:** the whole header still follows the scroll (ends at 97px), "Connect Solflare" is shown, `KEEPER LIVE`.
 - Also checked live: home 200 with the headline in the first response, three font preload tags, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200 (keeper tick 1 s old), traction `0 · 0 · $0 · $0`, no console errors at either size.
 - Not checked live: the **Claimed** row on Underwrite and the wick candle's position. Both need a wallet with a settled pool or a fresh touch, and buttons on the hosted site are not pressed by the agent; both are covered by the browser tests against the same code (three gate runs) and by the screenshots in `artifacts/screenshots/`.
+
+### 2026-12-04 08:14 CST — Phase 8, cycle 10 (the demo position was re-opened at the current price on every return to Protect)
+- **Audit → backlog picked:** the last item from the hand walk: "the demo position re-anchors its entry and liquidation price over time, so an armed policy's strike can sit against a slightly different liquidation line than the one it was bought for".
+- **Cause, found by reading and then proved.** It was not "over time". The Protect view is mounted afresh every time the trader comes back from Underwrite. On that first render the saved position and the current policy have not been read back yet, but a price is already in hand, so the "is there a position? no → open one at the current price" rule fired and overwrote the saved one. Every round trip through Underwrite silently re-opened the simulated position at that second's price: a new entry, a new liquidation line, and, with no policy yet, a new quote. With a policy armed, the policy's strike stayed where it was bought and the liquidation line moved under it.
+- **Proved on the old code before fixing the test's own bug and the app's:** a position planted at $66.08 came back from one look at Underwrite as $65.95, the price at that second (`artifacts/e2e-anchor-before.log`, the new test run against the previous `ProtectView`). The demo script tells the judge to do exactly this round trip while the pool runs out.
+- **Fixed:**
+  1. Nothing is decided about the demo position until the saved state has been read back (`restored`). The rule for re-opening an idle position is unchanged (none saved, older than 15 minutes, or the liquidation line drifted outside 2.5–5.5% of the price) and now lives in one tested function, `anchorIsStale`.
+  2. **A policy is drawn against the position it was bought for.** The receipt now records the position's entry and liquidation price at purchase, and a simulated-position policy is always shown with that entry (`policyAnchor`), whatever position has been opened since. This also covers opening an older policy from "My policies", which used to be drawn against whichever position was current. Receipts written before today carry no entry and fall back to the saved position, which no longer moves on its own.
+  3. Two honest edges that follow from a position that now stays put: an isolated position's loss is held at its margin (it showed uPnL below −$500 on a $500 margin once the price went through the line), and a simulated position whose line has been crossed reads "crossed · liquidated" instead of a negative "% away".
+- **Tests added:**
+  - `tests/demo-anchor.test.ts` (9): when an idle position is kept or re-opened (fresh, broken, the 15-minute edge to the second, both edges of the band, through the line); a policy's anchor (the same liquidation line at five different prices; nothing for a live Phoenix position or a receipt without an entry); the loss cap.
+  - `e2e/judge-path.spec.ts`, new test on both sizes, "a look at Underwrite does not re-open the demo position": plants a position a fifth of a percent above the price (local state, no mocked response), reloads, goes to Underwrite and back twice, reloads again; the entry and liquidation price must not change. Run against the old code it fails (above); on the new code it passes on desktop and phone.
+  - The main demo path now records the entry and liquidation price when the cover is armed and requires the same two figures after the first return from Underwrite, and again at the very end (after the claims, a reload and two more tab changes).
+- Tests run: tsc pass · lint pass · vitest 261/261 (19 files) · playwright 49/49 (10.8 min) · build pass. One gate run, on the final code. Before it, the new browser test was run twice against the old `ProtectView`: the first failure was the test's own (it read the price before the first tick; it now waits), the second was the bug. Smoke not re-run (no keeper or devnet path changed).
+- **Traction after the runs: `0 · 0 · $0 · $0`.**
+- Noticed, not changed:
+  - After a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position, so that policy is shown beside the simulated position. Rare outside testing (it needs a pasted wallet, a purchase and a reload), but it is the same family of problem.
+  - Carried over: the wick candle slides under the "PAYOUT LOCKED" banner as it ages.
+- Remaining risks: not deployed. Carried over: the real Solflare extension has still not been driven by hand; no real phone has been used.

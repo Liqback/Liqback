@@ -281,6 +281,8 @@ export function useCover(
         positionSource: position.source,
         leverage: position.leverage,
         collateralUsd: position.collateralUsd,
+        ...(position.entryPrice > 0 ? { entryPrice: position.entryPrice } : {}),
+        ...(position.liqPrice != null && Number.isFinite(position.liqPrice) ? { liqPrice: position.liqPrice } : {}),
         coverPct,
         ...(movePct != null ? { movePct } : {}),
         coverBaseUsd: coverBaseUsd ?? position.collateralUsd,

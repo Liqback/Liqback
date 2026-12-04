@@ -154,6 +154,10 @@ export interface PolicyReceipt {
   positionSource: "phoenix-live" | "simulated";
   leverage: number;
   collateralUsd: number;
+  /** The position's entry price when the cover was bought (absent on receipts written before 2026-12-04). */
+  entryPrice?: number;
+  /** Its liquidation price at that moment; absent when the position had none. */
+  liqPrice?: number;
   coverPct: CoverPct;
   /** Set for price-move cover: the trigger sat this many % from the price at purchase. */
   movePct?: number;

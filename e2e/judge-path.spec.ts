@@ -12,6 +12,7 @@ import {
   openDemoInstrument,
   pickCheapestCover,
   pills,
+  positionStat,
   pngPixels,
   pngSize,
   shot,
@@ -94,6 +95,11 @@ test.describe("judge path", () => {
     expect(heldUsd).toBeLessThanOrEqual(payout * 1.03);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "protect-armed");
+    // The position this cover was bought for: its entry and liquidation line must not move from here on.
+    const entryAtPurchase = ((await positionStat(page, "Entry").textContent()) ?? "").trim();
+    const liqAtPurchase = ((await positionStat(page, "Liq price").textContent()) ?? "").trim();
+    expect(entryAtPurchase).toMatch(/^\$\d+\.\d{2}$/);
+    expect(liqAtPurchase).toMatch(/^\$\d+\.\d{2}$/);
 
     // Demo tool: clearly badged, demo pools only.
     await expect(page.getByText("Demo tool", { exact: true })).toBeVisible();
@@ -166,6 +172,10 @@ test.describe("judge path", () => {
     info.annotations.push({ type: "lp deposit tx", description: (await touchedPool.getByRole("link", { name: "tx ↗" }).getAttribute("href")) as string });
     await mode.getByRole("button", { name: "Protect" }).click();
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 30_000 });
+    // Coming back from Underwrite used to re-open the demo position at the current price, which moved
+    // the liquidation line under the policy that had been bought against it.
+    await expect(positionStat(page, "Entry")).toHaveText(entryAtPurchase);
+    await expect(positionStat(page, "Liq price")).toHaveText(liqAtPurchase);
 
     // The keeper resolves the pool on-chain after endTs; then the claim is a real transaction.
     const claim = page.locator("section.card").getByRole("button", { name: /^Claim \$[\d,.]+$/ }).first();
@@ -210,6 +220,10 @@ test.describe("judge path", () => {
     await expect(settledRow.getByRole("button")).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "underwrite-settled");
+    // Six minutes, a reload and two tab changes later, the policy is still drawn against its own position.
+    await mode.getByRole("button", { name: "Protect" }).click();
+    await expect(positionStat(page, "Entry")).toHaveText(entryAtPurchase, { timeout: 30_000 });
+    await expect(positionStat(page, "Liq price")).toHaveText(liqAtPurchase);
 
     expect(errors, "uncaught page errors").toEqual([]);
     fs.mkdirSync(path.dirname(AFTER_JUDGE_STATE), { recursive: true });
@@ -233,6 +247,42 @@ test.describe("judge path", () => {
       if (later != null) expect(later, "the candle moves into the past with time").toBeGreaterThanOrEqual(behind + 3);
     }
     await context.close();
+  });
+
+  test("a look at Underwrite does not re-open the demo position", async ({ page }) => {
+    await page.goto("/");
+    const instrument = page.locator("#instrument");
+    await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
+    // The card is drawn with placeholders until the first Phoenix price arrives.
+    await expect(positionStat(page, "Mark")).toHaveText(/^\$\d+\.\d{2}$/, { timeout: 60_000 });
+    const mark = Number(((await positionStat(page, "Mark").textContent()) ?? "").replace(/[$,]/g, ""));
+    expect(mark).toBeGreaterThan(0);
+    // Plant a position opened a moment ago, a fifth of a percent above the price: plainly not "now",
+    // and well inside what the page keeps (it re-opens one only after 15 minutes or a 1.5% move).
+    const planted = Math.round(mark * 1.002 * 100) / 100;
+    await page.evaluate((entryPrice) => {
+      localStorage.removeItem("airbag.current-policy.v1");
+      localStorage.setItem("airbag.demo.anchor.v1", JSON.stringify({ entryPrice, openedAt: Math.floor(Date.now() / 1000) }));
+    }, planted);
+    await page.reload();
+    const entry = positionStat(page, "Entry");
+    await expect(entry).toHaveText(`$${planted.toFixed(2)}`, { timeout: 60_000 });
+    const liq = ((await positionStat(page, "Liq price").textContent()) ?? "").trim();
+    expect(liq).toBe(`$${(planted * 0.96).toFixed(2)}`);
+
+    const mode = page.getByRole("navigation", { name: "Mode" });
+    for (let visit = 0; visit < 2; visit++) {
+      await mode.getByRole("button", { name: "Underwrite" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+      await mode.getByRole("button", { name: "Protect" }).click();
+      await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
+      // It used to come back with the entry set to the price at that second.
+      await expect(entry).toHaveText(`$${planted.toFixed(2)}`);
+      await expect(positionStat(page, "Liq price")).toHaveText(liq);
+    }
+    // And it is kept for the next visit to the page, too.
+    await page.reload();
+    await expect(entry).toHaveText(`$${planted.toFixed(2)}`, { timeout: 60_000 });
   });
 
   test("burner cover on a phone: quote, one tap, armed, early exit @mobile-only", async ({ page }, info) => {

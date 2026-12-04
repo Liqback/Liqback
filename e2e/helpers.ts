@@ -203,6 +203,10 @@ export async function expectChrome(page: Page): Promise<void> {
   await expect(page.getByText(FOOTER)).toBeVisible();
 }
 
+/** One of the four figures on the position card (Mark, Entry, Liq price, Margin): the value under its label. */
+export const positionStat = (page: Page, label: "Mark" | "Entry" | "Liq price" | "Margin"): Locator =>
+  page.locator("#instrument").getByText(label, { exact: true }).locator("xpath=following-sibling::div[1]");
+
 /** mUSDC balance shown on the wallet pill, or null while the wallet is still being funded. */
 export async function walletBalance(page: Page): Promise<number | null> {
   const pill = page.locator("header button[aria-haspopup='dialog']");

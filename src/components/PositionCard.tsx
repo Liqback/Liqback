@@ -89,7 +89,14 @@ export function PositionCard(p: Props) {
               label="Liq price"
               tone="red"
               value={pos.liqPrice == null ? "none" : fmtPrice(pos.symbol, pos.liqPrice)}
-              sub={pos.distanceToLiqPct == null ? "no boundary" : `${fmtPct(pos.distanceToLiqPct, 2)} away`}
+              sub={
+                pos.distanceToLiqPct == null
+                  ? "no boundary"
+                  : pos.distanceToLiqPct <= 0 && pos.source === "simulated"
+                    ? // The simulated position is not re-opened under a policy: say what the price has done to it.
+                      "crossed · liquidated"
+                    : `${fmtPct(pos.distanceToLiqPct, 2)} away`
+              }
             />
           )}
           <Stat
