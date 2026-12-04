@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 17:56 CST
+- Last update: 2026-12-04 17:59 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -793,3 +793,7 @@
 - Tests run: tsc pass · lint pass · vitest 363/363 · **playwright 57/57** (12.4 min, first run) · build pass. No smoke: nothing under `keeper/` or `src/` changed, only `e2e/underwrite.spec.ts`.
 - Keeper afterwards: 10.41 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 125).
 - Remaining risks: a real touch inside one of the buy → ARMED windows still fails that test, correctly reported as a failure; the answer today is to run the gate again. Committed locally, not pushed.
+
+### 2026-12-04 17:59 CST — Push: cycle 23 is on GitHub (Nathan approved: "Yes, push")
+- Pushed `b480e52..8b05a9e` (one test file, the e2e log and `PROGRESS.md`). No redeploy: nothing the site or the keeper runs changed.
+- CI not waited on (Actions billing; the local gate is the check of record). Locally on this commit: the full gate, 57/57.
