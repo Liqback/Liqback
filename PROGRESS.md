@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 10:20 CST
+- Last update: 2026-12-04 10:25 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -475,3 +475,10 @@
   - The first Phoenix read by hand came back "Phoenix is rate-limiting reads. Try again shortly." and then succeeded on the page's own retry ten seconds later.
 - Left on the test wallet in the browser pane: one armed-then-expired $20.45 BTC policy from the hand check, and one older claimable demo policy ($250.09), not claimed.
 - Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 10:25 CST — Release: cycle 13 is live (Nathan approved: "Yes, deploy")
+- Pushed `b897276..60b1aa5`. Site redeployed on Vercel (`airbag-kxml4j6dt-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- Checked live (reading only; nothing was bought or signed): home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`. The browser pane's wallet has a finished (expired) demo policy open: it is drawn beside the demo position at the policy's own entry ($68.58), and both source pills are enabled with no lock line, as intended for a finished policy. Underwrite opens with no console errors.
+- **Not seen live:** a policy on a Phoenix position surviving a reload, the "Phoenix · as covered" record, the locked source on an unfinished policy, and the withdrawal receipt. All need a purchase or a deposit, which the agent does not make on the hosted site. Each was seen by hand on the local build of the same code; the first, third and fourth are covered by browser tests.
+- Also not established live: whether the hosted site's RPC answers the one-call search for the wallet's pools or falls back to the listed-pools look. The pane's live wallet holds no pool, so both give the same empty answer. The search was measured against public devnet only.
