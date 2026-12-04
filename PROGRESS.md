@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 18:42 CST
+- Last update: 2026-12-03 18:49 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -205,3 +205,11 @@
 - New tests: 4 in `tests/hardening.test.ts`; e2e (both sizes): a real resolved pool is taken out of the live list, as ageing out would, and its page still shows the pool, its resolution and both transactions through the real lookup; an address the keeper has never seen still says "Unknown pool". Screenshot: `*-resilience-aged-out-pool.png`.
 - Tests run: tsc pass · lint pass · vitest 195/195 · playwright 37/37 (11.2 min) · build pass. Smoke not re-run (no keeper or devnet path changed; the keeper side went out green at 18:10).
 - Remaining risks: not deployed yet (site only; the keeper already serves the lookup). Beyond 400 pools the keeper forgets the oldest; claims still work from chain, but the proof page for those would read "Unknown pool".
+
+### 2026-12-03 18:49 CST — Release: cycle 4 is live (Nathan approved: "Yes, deploy")
+- Pushed `c3b1ca0..4a5452e`. Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app. Keeper untouched (it already served the lookup).
+- Checked on the live site:
+  - `/api/keeper/market?pda=` → the oldest listed pool (200, pool returned), an address the keeper has never seen (200, `market: null`), a junk address (400).
+  - `/api/og/payout` for that pool → 200, a PNG.
+  - `/cover/FDjQLV…8mfS` in a real browser → "Resolved YES — touched", the resolveMarket link, traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
+- One of the two early-morning wallets on the exclude list (`D964…L2ph`) turned out to be the demo wallet of the browser pane used for these checks, which confirms it is ours.
