@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 08:14 CST
+- Last update: 2026-12-04 08:17 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -373,3 +373,11 @@
   - After a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position, so that policy is shown beside the simulated position. Rare outside testing (it needs a pasted wallet, a purchase and a reload), but it is the same family of problem.
   - Carried over: the wick candle slides under the "PAYOUT LOCKED" banner as it ages.
 - Remaining risks: not deployed. Carried over: the real Solflare extension has still not been driven by hand; no real phone has been used.
+
+### 2026-12-04 08:17 CST — Release: cycle 10 is live (Nathan approved: "Yes, deploy")
+- Pushed `87070d6..9e95605`. Site redeployed on Vercel (`airbag-hbe168gwf-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- **The fix, seen on the live site** (tab changes only; nothing was bought or signed). The browser pane's own test wallet still had an old, expired policy as its current one, with a saved position entered at $68.58 while the price was $65.47. Protect → Underwrite → Protect, twice: entry $68.58 and liquidation $65.84 both times, while the mark moved from $65.47 to $65.51. On the previous release each return would have reset the entry to the price at that second.
+- The same page showed both new edges at once, because that old position's line has since been crossed: liquidation price `$65.84 · crossed · liquidated`, margin `$500.00 · uPnL −$500.00`.
+- Also checked live: home 200 with the headline in the first response, three font preload tags, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200 (keeper tick current), traction `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
+- Not checked live: a policy bought after this release being drawn against the entry its own receipt recorded (that needs a purchase, which the agent does not make on the hosted site). The main demo path in the browser tests checks exactly that against the same code.
