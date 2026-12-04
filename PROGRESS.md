@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 17:40 CST
+- Last update: 2026-12-04 17:39 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -776,3 +776,11 @@
 - Tests run: tsc pass · lint pass · **vitest 363/363** · **playwright 57/57** (13.2 min, second run; first run 56/57 as above) · build pass · **`npm run smoke` GREEN** (keeper opened `ABG:SOL:DN:55.4500:1796427281:D`, buyer test wallet #263, restart mid-window kept the touch and min/max 54.7776 / 57.20, claim +241.55 exactly; the RPC answered 429 116 times, each retried).
 - Keeper afterwards: 10.52 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 121).
 - Remaining risks: neither fix is live. The hosted keeper still runs the old code, so the live feed is untagged and the smoke pools' pages still show the mismatch until the keeper is redeployed (Fly) and the site after it (Vercel); both need Nathan's go-ahead. The tag is checked in e2e by setting the flag on the keeper's real answer, not yet against a keeper that sets it itself; that is a one-look check after the deploy. Other e2e tests may also have wording that a real barrier touch changes; none failed. CI still does not run (local gate is the check of record). Committed locally, not pushed.
+
+### 2026-12-04 17:39 CST — Release: cycle 22 is live, keeper first, then the site (Nathan approved: "Yes, deploy")
+- Pushed `79eee23..a13d105` (cycles 21 and 22). CI not waited on (Actions billing; the local gate is the check of record).
+- **Keeper (Fly):** `fly deploy --ha=false --yes`, machine healthy, ticking 1 s after the deploy. Its `/state` now flags feed events from wallets traction leaves out (24 of 24 non-keeper events in the last 40 are our test wallets) and publishes min/max with the touch receipt included: today's first smoke pool reads min 58.1184 / touch 58.1184, the second 54.7776 / 54.7776. No pool in the list has a touch outside its min/max.
+- **Site (Vercel):** `airbag-jo0kcuave-…`, READY, aliased to https://airbag-seven.vercel.app.
+- **Checked on the live site, read-only:** the feed's three rows each carry **TEST WALLET · NOT COUNTED** with the explaining title, under a bar reading WALLETS 0 · POLICIES 0 · KEEPER LIVE. This is the check cycle 22 left open: the tag against a keeper that sets the flag itself. The smoke pool's policy page (`/cover/9LfX…k3bM`) now reads PATH MIN $58.1184, the same as its touch.
+- Keeper afterwards: 10.52 SOL. **Traction `0 · 0 · $0 · $0`** (pools 121).
+- Remaining risks: unchanged from cycle 22's list, less the deploy.
