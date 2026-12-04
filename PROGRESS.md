@@ -579,7 +579,7 @@
 - Also checked live: home 200 with the headline, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0` (pools 101).
 - **Not seen live:** the thing this cycle changed. Liquidation cover on a cross-margin position needs an account with a liquidation price within 15%; the fixture trader has none (Liquidation is off for it), and answers are not edited on the hosted site. It stands on the unit tests and the hand check on the local build.
 
-### 2026-12-04 12:36 CST — Phase 8, cycle 17 (every README claim checked against the code and the live site; 13 corrected; the figures are now tied to the code by a test)
+### 2026-12-04 12:36 CST — Phase 8, cycle 17 (every README claim checked against the code and the live site; 15 passages corrected; the figures are now tied to the code by a test)
 - **Audit → backlog picked:** the README and its two demo scripts are what a judge reads beside the site. Sixteen cycles changed wording and behaviour under them.
 - **How:** about 55 checkable claims, split in three (what the visitor sees; settlement, the keeper and the limitations; run, deploy, layout and credits). Each was traced to the line of code that makes it true or false by a read-only checker, and every reported disagreement was then read in the code by me before the README was touched. Live-site claims were checked on the live site (reading only).
 - **Wrong, and corrected:**
