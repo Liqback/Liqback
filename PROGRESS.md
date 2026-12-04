@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 22:05 CST
+- Last update: 2026-12-03 22:14 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -287,3 +287,10 @@
 - Stale in this file, fixed: the gate scores at the top still said 195 unit / 37 browser tests; `artifacts/e2e-latest.log` was from a 37-test run. Both are from this cycle's gate now.
 - Tests run: tsc pass · lint pass · vitest 223/223 (15 files) · playwright 45/45 (11.5 min) · build pass, one gate run, green first time. Smoke not re-run (no keeper or devnet path changed).
 - Remaining risks: CI itself has not run on this change yet (it runs on push), and the preload links above need a look on the hosted build. The demo script was checked against code and the automated runs, not re-walked by hand on the live site this cycle. Not deployed yet. Carried over: the real Solflare extension has still not been driven by hand.
+
+### 2026-12-03 22:14 CST — Release: cycle 7 is live (Nathan approved: "Yes, deploy")
+- Pushed `3d80d17..5777a18`. Site redeployed on Vercel (`airbag-k8el08bf2-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.** That run built with no font download; the three before it were green too, so one run proves nothing about the one-in-four failure, only that the new setup builds on a clean Linux machine.
+- **The open question from cycle 7 is closed: the hosted build preloads the fonts.** The live page carries three `<link rel="preload" as="font">` tags for the three files, each served from the site itself (200, `font/woff2`, 22,320 / 31,340 / 48,432 bytes: the same files as before). No reference to Google's font hosts is left in the page.
+- Checked on the live site, in a real browser: Space Grotesk, Inter and JetBrains Mono all loaded, every font request went to the site's own host, the headline is in the first response, `/api/price?symbols=SOL` and `/api/keeper/state` → 200, traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
+- Not checked live: page speed after the change (the fonts and their preloading are unchanged, so no difference is expected), and the demo walked by hand.
