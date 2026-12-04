@@ -212,7 +212,10 @@ npm run dev               # http://localhost:3000
 ```
 
 The keeper needs ~2 devnet SOL for rent, fees and sponsoring burner fees (`solana airdrop 2 <keeper pubkey> --url devnet`, or
-https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hourly.
+https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hourly. Its SOL is another
+matter. Each new pool costs it about 0.028 SOL of rent (the pm-AMM program has no instruction that returns it) and
+each new wallet it sponsors costs 0.012; the faucet's own SOL drip cannot be counted on, and was off when this was
+measured (4 Dec 2026). Without it, 2 SOL is about forty first-time demos.
 
 | Command | What it does |
 |---|---|
@@ -286,7 +289,9 @@ chain memos at resolve time, but pools resolve late.
 - `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE** (the
   status is shown at tablet width and up, not on a phone).
 - Run the 60-second demo on the live URL, through to **Claim**.
-- Keep the keeper at ≥ 1 devnet SOL. Its mUSDC balance is the depth of every new pool.
+- Keep the keeper at ≥ 1 devnet SOL. Its mUSDC balance is the depth of every new pool. Under 0.3 SOL it stops
+  paying new wallets' fees and the top bar reads **KEEPER LOW ON SOL**; under 0.08 SOL it cannot open a pool and
+  the bar reads **KEEPER OUT OF SOL**.
 - Once the worker is live, add the same `NEXT_PUBLIC_KEEPER_URL` to your local `.env.local`, so `npm run dev` on
   your laptop does not act as a second keeper on the same key.
 

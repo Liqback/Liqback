@@ -351,6 +351,45 @@ test.describe("resilience", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
+  test("the keeper runs low on devnet SOL: the header stops saying LIVE and says what it can no longer do", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    let sol: number | null = null;
+    await page.route("**/api/keeper/state", async (route) => {
+      if (sol == null) return route.continue();
+      // The keeper's own answer, with only its SOL balance changed.
+      const res = await route.fetch();
+      const json = (await res.json()) as Record<string, unknown>;
+      return route.fulfill({ response: res, json: { ...json, keeperSol: sol } });
+    });
+
+    await openQuote(page);
+    const wide = (page.viewportSize()?.width ?? 0) >= 640;
+    // On a phone the status is not shown; what it would say is still checked.
+    const status = page.locator("[data-part='keeper-status']");
+    await expect(status).toHaveText("LIVE", { timeout: 30_000 });
+    await expect(status).not.toHaveAttribute("title", /.+/);
+
+    // Under the fee floor (0.3): pools still open, a new wallet's fees are no longer paid.
+    sol = 0.21;
+    await expect(status).toHaveText("LOW ON SOL", { timeout: 30_000 });
+    await expect(status).toHaveAttribute("title", /holds 0\.210 devnet SOL\. It still opens pools, but it no longer pays a new wallet's transaction fees\./);
+    if (wide) await expect(status).toBeVisible();
+    await expect(page.getByText("You pay")).toBeVisible();
+
+    // Under the pool floor (0.08): a first tap would be refused.
+    sol = 0.05;
+    await expect(status).toHaveText("OUT OF SOL", { timeout: 30_000 });
+    await expect(status).toHaveAttribute("title", /holds 0\.050 devnet SOL\. It still watches and settles open pools, but it cannot open a new one\./);
+    await expect(page.getByText(/Application error/)).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "resilience-keeper-low-sol");
+
+    sol = null;
+    await expect(status).toHaveText("LIVE", { timeout: 30_000 });
+    expect(errors, "uncaught page errors").toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("the keeper is unreachable on a cold load: the page renders, then fills in when it answers", async ({ page }) => {
     const errors = trackPageErrors(page);
     let down = true;

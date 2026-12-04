@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 12:43 CST
+- Last update: 2026-12-04 13:20 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 349/349
-- playwright: 53/53 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 357/357
+- playwright: 55/55 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -608,3 +608,40 @@
 ### 2026-12-04 12:43 CST — Push: cycle 17 is on GitHub (Nathan approved: "Yes, push")
 - Pushed `b9bfd7c..0d1b8bd`. **CI on the pushed commit: green** (it now also runs the README guard test).
 - **No redeploy:** the cycle changed the README, one code comment and a test. The site still runs the cycle 16 build (`airbag-ju8oirvsu-…`), whose behaviour is identical. Keeper untouched.
+
+### 2026-12-04 13:20 CST — Phase 8, cycle 18 (a first tap is fast; what it spends is the keeper's SOL, and the header called that LIVE at any balance)
+- **Audit → backlog picked:** the judge's first ten seconds. The demo quote says "indicative: pool opens when you activate", so a first tap has to open a pool before it arms. Question: how long is tap-to-ARMED on a cold pool against an open one, and does it need shortening for a 60-second demo?
+- **Measured, on the local build against the hosted keeper and devnet** (test wallet, 5-minute window, 50% cover, about $8.50 of test mUSDC a tap; timings from the page itself: the key's label changes and the browser's own request timings):
+
+  | Step | Run 1 | Run 2 |
+  |---|---|---|
+  | "Opening cover pool…" (keeper creates and seeds the pool) | 1.09 s | 0.88 s |
+  | "Pricing on pm-AMM…" (read the new pool, quote) | 0.06 s | 0.32 s |
+  | "Arming…" (the swap, sent and confirmed) | 1.41 s | 1.46 s |
+  | "Confirming…" (read what landed, write the receipt) | 0.06 s | 0.06 s |
+  | **Tap to `AIRBAG ARMED`, cold pool** | **2.63 s** | **2.72 s** |
+
+  - Both taps opened a new pool (the keeper's list shows each created at the second of the tap).
+  - **An open pool:** the same lookup against the pool just opened answered in 0.06–0.14 s (three requests), against 0.9–1.1 s to create one. So a tap that joins an open pool is about 1.8 s. That figure is put together from the parts; a second purchase on one pool was not driven.
+  - **A first-time visitor** (a new origin in the test browser, so a new burner wallet): the key reads "Funding wallet…" until 3.5 s after the page starts loading (Predict's faucet 1.4 s, then the keeper's fee grant 1.1 s), then "Activate Airbag". One run. Nothing was bought from that wallet, so it is not on the traction bar.
+  - **The rest of the demo:** wick → `AIRBAG DEPLOYED — PAYOUT LOCKED` 0.17 s; window close → `CLAIMABLE` 6.1 s; Claim → `CLAIMED` 1.38 s.
+- **Verdict on the question asked: nothing to shorten.** A visitor is armed about six seconds after opening the page. The tap code is unchanged.
+- **What the measurement found instead.** Each of those cold taps cost the keeper **0.0278 devnet SOL** of rent (read from the create transactions; the last three pools all cost exactly that). The pm-AMM program has no instruction that returns it (its 33 instructions, read from the SDK's IDL, include no close). The first-time visitor cost another 0.012 (the fee grant: the faucet sent that wallet no SOL). Nothing was refilling it, and the keeper stood at **0.988 SOL**, under the README's own "keep the keeper at ≥ 1 devnet SOL". From there: about 32 more pools before it refuses to open one (floor 0.08), about 17 first-time demos before it stops paying new wallets' fees (floor 0.3). A gate run opens 4 pools (0.11 SOL).
+  - And the header said `KEEPER LIVE` whatever the keeper held: LIVE meant "ticked in the last 30 seconds". A keeper at 0.05 SOL ticks, and refuses every first tap ("Could not open a cover pool: keeper is low on devnet SOL (0.050)").
+- **Fix (site only; nothing under `keeper/` changed):**
+  1. **The header's status follows what the keeper can do.** New `src/lib/engine/keeper-status.ts`: under the fee floor (0.3 SOL) `KEEPER LOW ON SOL` with an orange dot; under the pool floor (0.08 SOL) `KEEPER OUT OF SOL` with a red dot; each with one sentence on hover saying what still works. `RETRYING`, `OFFLINE` and `IDLE` come first, as before. A balance the keeper could not read claims nothing. It uses the `keeperSol` figure the keeper already publishes, which the site had never read.
+  2. **README:** what a pool and a sponsored wallet cost, that the faucet's SOL drip cannot be counted on (it was off today), "2 SOL is about forty first-time demos", and the two floors with their labels.
+- **Tests added:**
+  - `tests/keeper-status.test.ts` (8): every label and its order; both floors at the edge; an unreadable balance; the two floors held to the keeper's own constants (read from `keeper/core.ts`, with the lines that enforce them); the README's floors, labels and "about forty" derived from them.
+  - `e2e/resilience.spec.ts` (+1, both sizes): the keeper's real answer with only its SOL figure changed (0.21, then 0.05, then real again): `LIVE` → `LOW ON SOL` → `OUT OF SOL` → `LIVE`, the hover sentence at each, the quote still on the page, no horizontal overflow, no page errors.
+- Tests run: tsc pass · lint pass · vitest 357/357 (26 files) · playwright 55/55 (15.2 min, no retries; `claimed pools: 3 listed, 15 more behind one line`; `live policy reload: Long BTC, $0.28 cover, live read after reload`) · build pass. One gate run, on the final code. Smoke not re-run (nothing under `keeper/` was edited and no devnet path changed).
+- **Checked by hand on the local build** at 1280 wide: real answer (0.988 SOL) `LIVE`, green pulsing dot, no hover text; with the answer's SOL figure edited in the browser to 0.21, `LOW ON SOL`, orange dot, "The keeper holds 0.210 devnet SOL. It still opens pools, but it no longer pays a new wallet's transaction fees."; at 0.05, `OUT OF SOL`, red dot, "…It still watches and settles open pools, but it cannot open a new one."; back to `LIVE` when the edit is removed.
+- **Traction after the runs: `0 · 0 · $0 · $0`** (pools 110).** Keeper SOL after the gate: **0.876** (the gate opened 4 pools and spent 0.11). From here: about 28 pools, or about 14 first-time demos before fee grants stop.
+- Noticed, not changed:
+  - **The keeper needs devnet SOL before judging, and that is not something this cycle did.** `solana airdrop 2 DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn --url devnet` or https://faucet.solana.com (the README's own step). Every gate run spends about 0.11 of it.
+  - The status is shown at tablet width and up; a phone has no keeper status at all, as before.
+  - A visitor is not told before the tap that the keeper cannot open a pool; the quote still reads "indicative". The tap is refused with the keeper's sentence. Left as it is: the header now says it, and the refusal is accurate.
+  - The indicative strike is refreshed every 10 s while the price moves every 2 s: in run 2 the panel read "touches $60.92 (−2.79%)" and the pool opened at $60.79 (−2.8% of the price at that moment). The simulated price was still recovering from the wick two minutes earlier, which made the gap larger than usual. The armed policy states the real strike, and both are inside the 0.5–1.5% band above the liquidation price.
+  - For one render between "Confirming…" and the armed panel (5–8 ms) the key reads "Activate Airbag" again.
+  - A tab that was hidden for a minute shows "Price delayed · Phoenix last answered 60s ago" for the tenth of a second before its first new price arrives.
+- Remaining risks: not deployed; the live site still says `LIVE` at any balance until it is. The 0.0278 SOL figure is today's rent for today's account sizes, a measurement and not a constant. One run each for the first-visit and wick timings; two for the tap. Carried over: no real phone; the real Solflare extension not driven by hand.

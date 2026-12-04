@@ -3,10 +3,18 @@
 import Link from "next/link";
 import { useApp, type Tab } from "@/lib/app-context";
 import { CLUSTER_LABEL } from "@/lib/config";
+import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
 import { WalletPill } from "./WalletPill";
+
+const DOT: Record<KeeperTone, string> = {
+  live: "bg-green pulse-dot",
+  warn: "bg-orange",
+  down: "bg-red",
+  quiet: "bg-ink-3",
+};
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "protect", label: "Protect" },
@@ -15,7 +23,8 @@ const TABS: { value: Tab; label: string }[] = [
 
 export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
   const { tab, setTab, keeper, keeperUnreachable, walletKind, solflare } = useApp();
-  const keeperLive = Boolean(!keeperUnreachable && keeper?.configured && keeper.lastTickTs && keeper.now - keeper.lastTickTs < 30);
+  // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
+  const status = keeperStatus(keeper, keeperUnreachable);
   const txBusy = useTxBusy();
   const t = keeper?.traction;
 
@@ -100,13 +109,10 @@ export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
               <dd className="font-bold text-ink">{t ? fmtUsd(t.volumeUsd, 0) : "—"}</dd>
             </div>
             <div className="hidden items-center gap-1.5 sm:flex">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${keeperLive ? "bg-green pulse-dot" : "bg-ink-3"}`}
-                aria-hidden
-              />
+              <span className={`h-1.5 w-1.5 rounded-full ${DOT[status.tone]}`} aria-hidden />
               <dt>KEEPER</dt>
-              <dd className="font-bold text-ink">
-                {keeperUnreachable ? "RETRYING" : !keeper ? "—" : !keeper.configured ? "OFFLINE" : keeperLive ? "LIVE" : "IDLE"}
+              <dd className="font-bold text-ink" data-part="keeper-status" title={status.note ?? undefined}>
+                {status.label}
               </dd>
             </div>
           </dl>
