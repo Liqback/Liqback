@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 10:48 CST
+- Last update: 2026-12-04 10:54 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -507,3 +507,10 @@
   - The serial tag (`S/N: AB-BTC-6X`) now carries the account's leverage. It is decoration.
   - In the browser pane at under 300px wide (narrower than any phone) the chart overflows the card. Not a supported width.
 - Remaining risks: not deployed. One real account has been looked at. Phoenix's isolated-margin positions have not been seen at all: I am treating "alone on its subaccount" as "has its own collateral", which matches the data but is my reading, not Phoenix's documentation. Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 10:54 CST — Release: cycle 14 is live (Nathan approved: "Yes, deploy")
+- Pushed `6887972..4f4e78c`. Site redeployed on Vercel (`airbag-mq0u30a72-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- **Seen on the live site** (reading only; nothing was bought or signed): the fixture trader's wallet pasted and read. The card shows "Long BTC", "On-chain · Mainnet read", "Cross margin · account 6.4x", "Position value $674.42 · uPnL −$18.22" and "Collateral of $398,452.18 is shared by 70 positions on this account. This one has no margin of its own."; the three rows read "Long BTC · position $674.42 · …", "Long ETH · position $41,979.60 · …", "Short SOL · position $227.52 · …". No console errors. Tapping "Paste Phoenix wallet" on the pane's finished policy put that policy away, as cycle 13 intended.
+- Also checked live: home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`.
+- Noticed: the first read of that wallet straight from the live server answered "Phoenix is rate-limiting reads. Try again shortly."; the page's own retry got it within twenty seconds. The same happened once on the local build in cycle 13. A first-time visitor pasting a wallet can meet that message.
