@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 18:27 CST
+- Last update: 2026-12-03 18:21 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -187,7 +187,7 @@
 - Process note: a compound shell command (`a & b & c; wait`) hung for about 1 h 45 min until Nathan interrupted it. No background `&` jobs in one-off commands from here on.
 - Remaining risks: a manual try on the live site creates a burner wallet that counts as a user until its address is added to `TRACTION_EXCLUDE_WALLETS`. The same goes for the browser-test wallet if `.data/e2e/burner.json` is ever recreated. The site half of the old-pool lookup is not built.
 
-### 2026-12-03 18:27 CST — Release: cycle 3 is live (Nathan approved: "Yes, deploy when the runs pass")
+### 2026-12-03 18:21 CST — Release: cycle 3 is live (Nathan approved: "Yes, deploy when the runs pass")
 - Pushed `3668c1c..b776efc` (release log, keeper lookup, traction change).
 - Keeper redeployed on Fly (same single machine, nothing scaled): `/health` ok; traction now reads 0 wallets · 0 policies · $0 volume · 43 pools; `GET /market?pda=` returns the oldest listed pool (200) and refuses a junk address (400). Keeper fee wallet 3.50 SOL.
 - Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app: `/`, `/api/price`, `/api/keeper/state` all 200. In a real browser: headline, `KEEPER LIVE`, traction bar `WALLETS 0 · POLICIES 0 · COVERED $0 · VOLUME $0`, no console errors.
