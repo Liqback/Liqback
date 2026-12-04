@@ -35,8 +35,8 @@ import {
 } from "./chain";
 import { keeperEnv } from "./env";
 import { gasRefusal, pruneGasLog } from "./gas";
-import { indexMarket, traction } from "./indexer";
-import { listMarkets, lookupMarket, toPublic } from "./public";
+import { indexMarket, notUsers, traction } from "./indexer";
+import { listMarkets, lookupMarket, markTestEvents, toPublic } from "./public";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -273,7 +273,7 @@ export async function getState(): Promise<KeeperState> {
     demoSimEnabled: env.demoSimEnabled,
     pythEnabled: pythEnabled(),
     markets,
-    events: d.events.slice(-40).reverse(),
+    events: markTestEvents(d.events.slice(-40).reverse(), notUsers()),
     traction: traction(),
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,

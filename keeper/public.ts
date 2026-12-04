@@ -5,6 +5,8 @@
  *   listMarkets     the pool list in `/state`: newest `STATE_MARKETS` by expiry
  *   lookupMarket    one pool by address, for pools that have aged out of that list
  *   computeTraction the traction bar, from indexed on-chain events only
+ *   markTestEvents  the feed's events, with the ones traction leaves out flagged
+ *   pathExtremes    a pool's lowest and highest price, its touch receipt included
  */
 import type { KeeperMarket, PolicyEvent, Traction } from "../src/lib/types";
 
@@ -14,6 +16,34 @@ export const STATE_MARKETS = 80;
 const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export const isAddress = (s: unknown): s is string => typeof s === "string" && BASE58_ADDRESS.test(s);
+
+const lowest = (...xs: Array<number | null | undefined>): number | null => {
+  const ok = xs.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+  return ok.length ? Math.min(...ok) : null;
+};
+const highest = (...xs: Array<number | null | undefined>): number | null => {
+  const ok = xs.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+  return ok.length ? Math.max(...ok) : null;
+};
+
+/**
+ * A pool's lowest and highest recorded price, with its touch receipt counted in.
+ *
+ * Normally the receipt is already inside the running min/max: the watcher and
+ * the demo wick both fold it in. A touch adopted from the chain is the
+ * exception. This process never sampled that price itself (another keeper
+ * process with the same key recorded it, or this one lost its store), so its
+ * own min/max can sit on the wrong side of a barrier that the receipt says was
+ * touched. The receipt is keeper-signed evidence of the same path, so the
+ * published path includes it.
+ */
+export function pathExtremes(m: Pick<KeeperMarket, "minPx" | "maxPx" | "touch">): { minPx: number | null; maxPx: number | null } {
+  const t = m.touch;
+  return {
+    minPx: lowest(m.minPx, t?.min, t?.price),
+    maxPx: highest(m.maxPx, t?.max, t?.price),
+  };
+}
 
 /** Only the public fields: keeper bookkeeping (index cursors, retry counters) stays private. */
 export const toPublic = (m: KeeperMarket): KeeperMarket => ({
@@ -27,8 +57,7 @@ export const toPublic = (m: KeeperMarket): KeeperMarket => ({
   demo: m.demo,
   createdAt: m.createdAt,
   createSig: m.createSig,
-  minPx: m.minPx,
-  maxPx: m.maxPx,
+  ...pathExtremes(m),
   samples: m.samples,
   touch: m.touch,
   resolved: m.resolved,
@@ -57,6 +86,18 @@ export function lookupMarket(markets: Record<string, KeeperMarket>, pda: unknown
 export function parseWalletList(raw: string | undefined | null): string[] {
   if (!raw) return [];
   return [...new Set(raw.split(/[\s,]+/).filter(isAddress))];
+}
+
+/**
+ * The feed's events, with the ones traction leaves out flagged `test`, so the
+ * site can say so on the row. Without the flag a visitor sees trades in the
+ * feed next to a traction bar that reads zero, and cannot tell why.
+ * The stored events are not changed.
+ */
+export function markTestEvents(events: PolicyEvent[], exclude: Iterable<string | null | undefined>): PolicyEvent[] {
+  const skip = new Set<string>();
+  for (const w of exclude) if (w) skip.add(w);
+  return events.map((e) => (skip.has(e.wallet) ? { ...e, test: true } : e));
 }
 
 /**

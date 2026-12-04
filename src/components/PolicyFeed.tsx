@@ -22,7 +22,7 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
   const markets = new Map((keeper?.markets ?? []).map((m) => [m.pda, m]));
 
   return (
-    <div>
+    <div data-part="policy-feed">
       <div className="flex items-center justify-between">
         <span className="label">Live policy feed</span>
         <span className="mono text-[10.5px] text-ink-3">on-chain · devnet</span>
@@ -51,6 +51,15 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
                   <Link href={`/cover/${e.market}`} className="underline decoration-ink/30 underline-offset-2 hover:decoration-orange">
                     {pool}
                   </Link>
+                  {e.test && (
+                    <span
+                      className="mono ml-2 whitespace-nowrap rounded-full border border-ink/25 px-1.5 py-px text-[10px] uppercase tracking-wide text-ink-2"
+                      data-part="feed-test-tag"
+                      title="This is one of Airbag's own test wallets. Its trades are real devnet transactions, but the traction counts leave them out."
+                    >
+                      test wallet · not counted
+                    </span>
+                  )}
                 </span>
                 <a className="mono ml-auto text-[11px] text-ink-3 underline underline-offset-2" href={solscanTx(e.sig)} target="_blank" rel="noreferrer">
                   tx ↗

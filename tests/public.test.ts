@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { STATE_MARKETS, computeTraction, isAddress, listMarkets, lookupMarket, parseWalletList, toPublic } from "../keeper/public";
+import {
+  STATE_MARKETS,
+  computeTraction,
+  isAddress,
+  listMarkets,
+  lookupMarket,
+  markTestEvents,
+  parseWalletList,
+  pathExtremes,
+  toPublic,
+} from "../keeper/public";
 import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 
 const KEEPER = "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn";
@@ -161,5 +171,67 @@ describe("traction", () => {
   it("with every buyer excluded it says zero, not a leftover", () => {
     const t = computeTraction(events, 12, [KEEPER, TEST_WALLET, TRADER_A, TRADER_B, undefined, null]);
     expect(t).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 12 });
+  });
+
+  it("flags in the feed exactly the events it leaves out of the counts", () => {
+    const exclude = [KEEPER, TEST_WALLET, undefined, null];
+    const marked = markTestEvents(events, exclude);
+    expect(marked).toHaveLength(events.length);
+    for (const [i, e] of marked.entries()) {
+      const { test, ...rest } = e;
+      expect(rest).toEqual(events[i]);
+      expect(Boolean(test)).toBe(e.wallet === KEEPER || e.wallet === TEST_WALLET);
+    }
+    // What is not flagged is what is counted: the two must never drift apart.
+    const counted = marked.filter((e) => !e.test);
+    expect(computeTraction(counted, 12, [])).toEqual(computeTraction(events, 12, exclude));
+    // The stored events are left as they were.
+    expect(events.some((e) => "test" in e)).toBe(false);
+    // A real trader's row carries no flag at all, not `test: false`.
+    expect(marked.filter((e) => e.wallet === TRADER_A).every((e) => !("test" in e))).toBe(true);
+  });
+});
+
+describe("a pool's published price path", () => {
+  const proof = (over: Partial<NonNullable<KeeperMarket["touch"]>> = {}): NonNullable<KeeperMarket["touch"]> => ({
+    price: 58.1184,
+    source: "demo-sim",
+    ts: NOW - 100,
+    mark: 60.54,
+    oracle: 60.55,
+    min: 58.1184,
+    max: 60.61,
+    simulated: true,
+    ...over,
+  });
+
+  it("is the recorded min and max when there is no touch", () => {
+    expect(pathExtremes({ minPx: 59.89, maxPx: 60.61, touch: null })).toEqual({ minPx: 59.89, maxPx: 60.61 });
+    expect(pathExtremes({ minPx: null, maxPx: null, touch: null })).toEqual({ minPx: null, maxPx: null });
+  });
+
+  it("changes nothing when the receipt is already inside the recorded path", () => {
+    expect(pathExtremes({ minPx: 58.1184, maxPx: 60.61, touch: proof() })).toEqual({ minPx: 58.1184, maxPx: 60.61 });
+  });
+
+  it("includes a touch adopted from the chain, which this keeper never sampled itself", () => {
+    // Seen live on 4 Dec 2026: receipt at $58.1184 on a $58.84 down barrier, own samples no lower than $59.89.
+    const adopted = { minPx: 59.89, maxPx: 60.61, touch: proof({ max: 60.58 }) };
+    expect(pathExtremes(adopted)).toEqual({ minPx: 58.1184, maxPx: 60.61 });
+    const pub = toPublic(market(1, { ...adopted, strike: 58.84 }));
+    expect(pub.minPx).toBe(58.1184);
+    expect(pub.minPx as number).toBeLessThanOrEqual(pub.strike);
+    expect(pub.touch).toEqual(adopted.touch);
+  });
+
+  it("does the same upward for an up barrier, and when nothing was sampled at all", () => {
+    const up = proof({ price: 63.2, min: 60.1, max: 63.2 });
+    expect(pathExtremes({ minPx: 60.4, maxPx: 61.9, touch: up })).toEqual({ minPx: 60.1, maxPx: 63.2 });
+    expect(pathExtremes({ minPx: null, maxPx: null, touch: up })).toEqual({ minPx: 60.1, maxPx: 63.2 });
+  });
+
+  it("ignores a receipt field that is not a number (an old memo without min/max)", () => {
+    const old = proof({ min: Number.NaN, max: Number.NaN });
+    expect(pathExtremes({ minPx: 59.89, maxPx: 60.61, touch: old })).toEqual({ minPx: 58.1184, maxPx: 60.61 });
   });
 });

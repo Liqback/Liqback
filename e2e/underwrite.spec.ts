@@ -62,14 +62,19 @@ test.describe("Underwrite tab", () => {
     const open = (untouchedCount > 0 ? untouched : depositable).first();
     const title = (await open.getByRole("heading", { level: 3 }).textContent()) ?? "";
     expect(title).toMatch(/^(SOL|BTC|ETH) (crash|squeeze) cover$/);
-    // From here on the card is found by what it is (asset + strike), not by its Deposit key being
-    // enabled: that key is rightly disabled while a transaction is in flight or the wallet tops up.
     const strike = ((await open.textContent()) ?? "").match(/(?:touches|barrier) \$[\d,]+(?:\.\d+)?/)?.[0] ?? "";
     expect(strike, "the pool card names its strike").not.toBe("");
+    // From here on the card is found by which pool it is (the address its policy-page link carries),
+    // not by its Deposit key being enabled, which is rightly disabled while a transaction is in flight
+    // or the wallet tops up, and not by its strike line either: that line changes from "touches $X"
+    // to "barrier $X touched" if the market really falls through the barrier while this test runs.
+    // It did on 4 Dec 2026 (SOL mark $55.48 to $53.71 in two minutes), in the second the withdrawal landed.
+    const poolHref = (await open.locator("a[href^='/cover/']").first().getAttribute("href")) ?? "";
+    expect(poolHref, "the pool card links to its policy page").toMatch(/^\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
     const card = page
       .locator("section.card")
       .filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) })
-      .filter({ hasText: strike })
+      .filter({ has: page.locator(`a[href="${poolHref}"]`) })
       .first();
     const beforeDeposit = (await walletBalance(page)) ?? 0;
     await card.getByRole("button", { name: "Deposit $50 USDC" }).click();

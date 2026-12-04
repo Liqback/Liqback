@@ -390,6 +390,50 @@ test.describe("resilience", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("the keeper flags a test wallet's trade: its feed row says it is not counted, and only that row", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    let mode: "first" | "none" | null = null;
+    await page.route("**/api/keeper/state", async (route) => {
+      if (mode == null) return route.continue();
+      // The keeper's own answer, with only the `test` flag on its feed events set here:
+      // on the first row the feed shows, or on none. Every trade stays a real one.
+      const res = await route.fetch();
+      const json = (await res.json()) as { keeper: string | null; events?: Array<Record<string, unknown>> };
+      let flagged = false;
+      const events = (json.events ?? []).map((e) => {
+        const { test: _was, ...rest } = e;
+        if (mode === "first" && !flagged && e.wallet !== json.keeper) {
+          flagged = true;
+          return { ...rest, test: true };
+        }
+        return rest;
+      });
+      return route.fulfill({ response: res, json: { ...json, events } });
+    });
+
+    await openQuote(page);
+    const feed = page.locator("[data-part='policy-feed']");
+    const rows = feed.locator("li");
+    const tags = feed.locator("[data-part='feed-test-tag']");
+    await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+
+    mode = "first";
+    await expect(tags).toHaveCount(1, { timeout: 30_000 });
+    await expect(rows.first().locator("[data-part='feed-test-tag']")).toHaveText("test wallet · not counted");
+    await expect(tags.first()).toHaveAttribute("title", /own test wallets\. Its trades are real devnet transactions, but the traction counts leave them out\./);
+    await feed.scrollIntoViewIfNeeded();
+    await expect(tags.first()).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "resilience-feed-test-wallet", { viewport: true });
+
+    // A trade the keeper does not flag carries no tag.
+    mode = "none";
+    await expect(tags).toHaveCount(0, { timeout: 30_000 });
+    await expect(rows.first()).toBeVisible();
+    expect(errors, "uncaught page errors").toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("the keeper is unreachable on a cold load: the page renders, then fills in when it answers", async ({ page }) => {
     const errors = trackPageErrors(page);
     let down = true;

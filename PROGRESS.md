@@ -3,17 +3,17 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 16:45 CST
+- Last update: 2026-12-04 17:40 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 357/357
-- playwright: 55/55 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 363/363
+- playwright: 57/57 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
-- smoke-devnet: GREEN 2026-12-04 16:45 CST (full log: `artifacts/smoke-latest.log`)
+- smoke-devnet: GREEN 2026-12-04 17:35 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
@@ -765,3 +765,14 @@
 - Keeper afterwards: 10.81 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 111).
 - Tests run: the smoke test only. No file under `src/`, `e2e/`, `keeper/` or `tests/` changed, so no gate.
 - Remaining risks: unchanged from cycle 20's list, less the keeper's SOL. CI still does not run (Nathan: "use local"; the local gate is the check of record). Not pushed.
+
+### 2026-12-04 17:40 CST — Phase 8, cycle 22 (a judge's walk of the live site, desktop and phone; two fixes and one test repair)
+- **Why:** nobody had read the live site end to end as a stranger since the last three releases. On the hosted site I only read (tab changes, the public fixture wallet pasted, two policy pages); nothing was bought or signed there.
+- **What read cleanly:** Protect (demo position, quote, cluster label, zero traction said as zero), Underwrite with no pool open, the fixture wallet (cross margin, three positions, price-move cover at −3% priced $1.12 for a $36.06 loss), a normal demo pool's policy page, and the home page at phone width (375 px, no sideways scroll). Armed, payout-locked, claimable and claimed states were read from this gate's screenshots.
+- **Found 1: the feed showed our own test wallets' trades with nothing to say so, next to a traction bar reading 0 wallets · 0 policies.** A visitor sees "3P6j…fc6r bought cover $250" and a zero count and cannot tell which is wrong. Fix: the keeper flags, in `/state`, each feed event from a wallet that traction leaves out (`markTestEvents` in `keeper/public.ts`, fed by the same list traction uses, now `notUsers()` in `keeper/indexer.ts`), and the feed row carries a small tag, **TEST WALLET · NOT COUNTED**, with a title that says the trades are real devnet transactions. Stored events are not changed. A site without the keeper change shows no tag and nothing breaks, so the order of the two deploys does not matter.
+- **Found 2: a policy page could show a touch below its own "path min".** Today's smoke pool on the hosted site: touched at $58.1184, PATH MIN $59.89. The hosted keeper adopted that touch from the on-chain receipt (the smoke test's local keeper recorded it), and its own samples never went that low. Fix: the published min/max always include the pool's touch receipt (`pathExtremes` in `keeper/public.ts`, used by `toPublic`). For every pool the keeper touched itself this changes nothing; the receipt was already inside its min/max.
+- **Test repair, caused by a real market move:** the first gate run failed one test, `underwrite.spec.ts` on mobile. SOL's mark fell from $55.48 to $53.71 in about two minutes and really touched the pool the test had deposited into (`phoenix-mark`, not the simulator), in the second its withdrawal landed. The withdrawal worked and returned $50.00; the test lost its card because it looked for the words "touches $53.79", which had rightly become "barrier $53.79 touched". The test now finds its card by the pool's address. No product change, nothing skipped; the whole gate was run again.
+- Tests added: `tests/public.test.ts` +6 (the flag marks exactly the events traction leaves out and the two cannot drift apart; path min/max with no touch, a touch already inside, an adopted touch, an up barrier, an old receipt without min/max); `e2e/resilience.spec.ts` +1 on desktop and mobile (the keeper's own answer with only the `test` flag set on the first feed row, then on none; screenshots `resilience-feed-test-wallet`).
+- Tests run: tsc pass · lint pass · **vitest 363/363** · **playwright 57/57** (13.2 min, second run; first run 56/57 as above) · build pass · **`npm run smoke` GREEN** (keeper opened `ABG:SOL:DN:55.4500:1796427281:D`, buyer test wallet #263, restart mid-window kept the touch and min/max 54.7776 / 57.20, claim +241.55 exactly; the RPC answered 429 116 times, each retried).
+- Keeper afterwards: 10.52 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 121).
+- Remaining risks: neither fix is live. The hosted keeper still runs the old code, so the live feed is untagged and the smoke pools' pages still show the mismatch until the keeper is redeployed (Fly) and the site after it (Vercel); both need Nathan's go-ahead. The tag is checked in e2e by setting the flag on the keeper's real answer, not yet against a keeper that sets it itself; that is a one-look check after the deploy. Other e2e tests may also have wording that a real barrier touch changes; none failed. CI still does not run (local gate is the check of record). Committed locally, not pushed.

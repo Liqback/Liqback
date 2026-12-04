@@ -109,6 +109,11 @@ export interface PolicyEvent {
   yes: number;
   /** mUSDC moved, human units. */
   usdc: number;
+  /**
+   * Set by the keeper in `/state` when the wallet is one of our own test
+   * wallets, which the traction counts leave out. Never stored.
+   */
+  test?: boolean;
 }
 
 export interface Traction {

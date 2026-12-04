@@ -66,11 +66,12 @@ function testFamily(): string[] {
  * Not users: the keeper itself, the test wallets derived from its key (smoke
  * runs), and whatever the operator lists in TRACTION_EXCLUDE_WALLETS.
  */
+export function notUsers(): string[] {
+  const keeper = keeperPubkey()?.toBase58();
+  return [...(keeper ? [keeper] : []), ...testFamily(), ...keeperEnv().tractionExclude];
+}
+
 export function traction(): Traction {
   const d = loadStore();
-  return computeTraction(d.events, Object.keys(d.markets).length, [
-    keeperPubkey()?.toBase58(),
-    ...testFamily(),
-    ...keeperEnv().tractionExclude,
-  ]);
+  return computeTraction(d.events, Object.keys(d.markets).length, notUsers());
 }
