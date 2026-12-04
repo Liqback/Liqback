@@ -172,6 +172,8 @@ These pools are our own test runs — not user traction. The traction bar does n
 ## Known limitations
 
 - **Cover is devnet mUSDC.** Positions are read from Phoenix mainnet; no real money moves anywhere in v0.1.
+- **Out of scope for v0.1:** cover on mainnet, placing or routing orders on Phoenix (Airbag only reads positions),
+  and any token or companion coin.
 - **Keeper-resolved, not oracle-resolved.** See above. A production version resolves from a signed oracle feed.
 - **Post-touch sniping.** After a touch the pool keeps quoting YES at the AMM price until expiry, so a late buyer
   can pick up near-certain winners cheaply at the LPs' expense. v0.1 does not close this; the fix is to pause or

@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 15:17 CST
+- Last update: 2026-12-04 15:38 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -691,3 +691,57 @@
 - Tests run: none. No file under `src/`, `e2e/`, `keeper/` or `tests/` changed; this entry is the whole commit. Last full gate: cycle 18 (357/357, 55/55).
 - Process notes: the profile script is scratch (`.data/tmp/prof.mjs`, not in the repo). Playwright's own browser build is not installed on this PC, so it used the installed Edge, as the e2e suite does. Its first attempt timed out on navigation and was re-run. One patch to it made through the shell lost its backslashes and three runs did not start; fixed with a direct edit.
 - Remaining risks: the numbers are from a Windows build, which does not preload fonts (the hosted build does), and from desktop hardware slowed four times, not a phone. The keeper holds **0.852 SOL**; the top-up at https://faucet.solana.com is still open, and so is the GitHub Actions billing refusal (CI has not run since `f88a2bb`). Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 15:38 CST — Phase 8, cycle 20 (the spec's submission checklist against what exists)
+- **Audit → backlog picked:** four days out, what the spec asks for at submission (§0, §6.2 "Tue Dec 8 buffer", §7) held against the repo and the live site, item by item. No keeper SOL spent: nothing was bought, no gate run.
+- **Submission needs three things** (§7): a live public URL, a public GitHub repo, a video of two minutes or less.
+
+  | Item | State |
+  |---|---|
+  | Live public URL | **Done.** https://airbag-seven.vercel.app answers 200 without sign-in. |
+  | Public GitHub repo | **Not yet: the repo is private.** Nathan's switch. See "Before the repo goes public" below. |
+  | Demo video, ≤ 2 min | **Not made.** The README carries the beat sheet ("The 2-minute judge walkthrough"); it has no video link yet. |
+
+- **README must include** (§7), checked by reading it:
+
+  | Item | State |
+  |---|---|
+  | Locked headline, settlement line, cluster label | Done (held by `tests/readme-claims.test.ts`) |
+  | Why Solana · Why pm-AMM · trust / keeper-as-resolver | Done (three sections) |
+  | How to demo: incognito, burner, 25x preset, Activate, Simulate Wick, Underwrite | Done ("The 60-second demo", eight steps and notes) |
+  | Brand: Option D, Logo #4, no dark theme | Done ("Design") |
+  | Credits: Helius, OrbitFlare, Predict Spark + program id, Phoenix, Pyth | Done ("Credits"; Helius/OrbitFlare named as sponsors and said not to be the live RPC) |
+  | Cluster honesty | Done |
+  | `.env.example` with no secrets | Done (every secret field is empty) |
+  | No fake traction | Done (and explained under "Known limitations") |
+  | Optional: what is out of scope for v1 | **Added this cycle** (one bullet under "Known limitations") |
+
+- **The live site's first response** carries every line the spec fixes: headline, call to action, cluster label, footer strip, the five credits, the trust note, the comparison table with the pm-AMM row, "who resolves it", the traction sentence. Link-preview image and icon answer 200. No console errors.
+- **QA before submit** (§7), each with where it was last seen:
+
+  | Check | Last seen |
+  |---|---|
+  | Cold load funds a burner with no extension | today, by hand: key usable 3.5 s after the page starts loading (cycle 18) |
+  | Activate gives a Solscan devnet transaction | today (cycle 18, twice) and in every gate |
+  | A 5-minute policy is resolved by the keeper with no human | today: `CLAIMABLE` 6.1 s after the window closed |
+  | Claim pays 1 mUSDC per YES | today: $250.09 for 250.09 YES |
+  | Simulate Wick reads as a demo tool | "DEMO TOOL · demo pools only · cannot resolve early"; results tagged Demo Settlement |
+  | Keeper restart mid-window keeps the touch | smoke run of 3 Dec (not re-run since; the keeper has not changed since its last deploy) |
+  | Build clean; cluster guard refuses non-devnet | gate of cycle 18; `tests/gates.test.ts` |
+
+- **Before the repo goes public** (it shows its whole history, not just today's files):
+  - **Keys and tokens: none found.** Every text file ever committed (419 versions, all history) was scanned. 1,027 strings shaped like a Solana secret key were each tested as one (does the second half equal the public key of the first half); none is. No GitHub, Fly or Vercel tokens, no RPC URL with a key in it, no private-key blocks, no email addresses in any file. `.env.example` has every secret field empty in both of its versions.
+  - **Every commit carries its author's personal email address.** That becomes public with the repo. Nathan's decision whether that matters.
+  - **`PROGRESS.md` names Nathan 26 times** and records approvals and working notes. Also his decision whether this log goes public with the code.
+  - **No licence file.** Without one, a public repo is "all rights reserved" by default. His choice.
+  - The repo has no description and no homepage link set on GitHub.
+- **Open, and not mine:**
+  1. **Keeper SOL: 0.852.** The spec's own Tuesday line is "keeper SOL ≥ 1". https://faucet.solana.com.
+  2. **GitHub Actions is refusing to run** (billing). A public repo's README pointing at a red CI is avoidable.
+  3. **The site runs on the public devnet RPC**, which the spec calls "a last resort — it 429s" (§6.1). A Helius or OrbitFlare devnet URL needs an account, and with it the footer credit for that sponsor becomes "live".
+  4. **The video**, and its link in the README.
+  5. **The repo's visibility**, and the three decisions above that go with it.
+  6. Carried over: a pass with the real Solflare extension and on a real phone.
+- **Small, noticed, not changed:** the page sets no `og:url`; `/robots.txt`, `/sitemap.xml` and `/favicon.ico` answer 404 (the icon is linked from the page and answers 200).
+- Tests run: the two README guard files, 17/17. No gate: one README bullet and this entry.
+- Remaining risks: this is a check against the spec's checklist, not against the hackathon's own submission form, which I have not seen. Not pushed.
