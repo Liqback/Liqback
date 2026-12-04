@@ -10,8 +10,9 @@ export const maxDuration = 30;
 /**
  * POST fee sponsorship. Predict's faucet supplies the mUSDC; when its devnet
  * SOL drip is off, the keeper sends a burner the few thousand lamports it
- * needs to sign its own cover swap. Devnet only, one grant per wallet per
- * hour, and only to wallets that already hold faucet mUSDC.
+ * needs to sign its own cover swap. Devnet only, at most four grants per
+ * wallet per hour (sixty an hour in all), and only to wallets that already
+ * hold faucet mUSDC and are out of SOL.
  */
 export async function POST(req: Request) {
   const parsed = gasSchema.safeParse(await req.json().catch(() => null));

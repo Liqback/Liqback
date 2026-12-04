@@ -21,8 +21,8 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 
 1. Open the app. A burner wallet is created in your browser and funded with mUSDC from the Predict faucet. If the
    faucet sends no devnet SOL for transaction fees, the keeper sends a little.
-2. The preset shows a simulated **25x Long SOL** position ($500 collateral, liquidation ≈ 4% below the mark),
-   drawn against the live Phoenix price.
+2. The preset shows a simulated **25x Long SOL** position ($500 collateral, opened at the live Phoenix price, so
+   its liquidation line starts 4% below it), drawn against the live price.
 3. Pick a window (5m / 15m / 1h / 24h), what triggers the payout (the liquidation line, or a 1–8% price move) and a
    cover level (50% / 80% / 100%). The premium is a **live pm-AMM quote**.
 4. Tap **Activate Airbag**. That is one real devnet swap: mUSDC → YES. The card flips to **AIRBAG ARMED**.
@@ -55,7 +55,7 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 | Time | Beat | What to show |
 |---|---|---|
 | 0:00 | **Hook** | The headline: *One tap and your liquidation pays you.* A stop-loss sells your position on the wick; Airbag pays you for it and leaves the trade alone. |
-| 0:15 | **One-click cover** | `Try the demo — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium (about 4–5% of margin for full cover on a 5-minute window, half that at 50%) is a live `quoteSwap` quote from a pm-AMM pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
+| 0:15 | **One-click cover** | `Try the demo — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium is a live `quoteSwap` quote from a pm-AMM pool: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
 | 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
 | 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
 | 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
@@ -75,7 +75,7 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
   of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
   Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts, many positions on one pool
   of collateral, with per-position liquidation prices 100%+ away or missing, which liquidation cover cannot price.
-  A trigger that would sit past the liquidation line is never offered. Such a position is shown as what it is:
+  A trigger that would sit past the liquidation line cannot be picked: it is greyed out, and says why. Such a position is shown as what it is:
   its own value, the collateral it shares and with how many positions, and the account's overall leverage, not
   one perp divided by the whole account's collateral.
 - **Paste a Phoenix wallet** (or use the connected Solflare address) to read real mainnet positions, read-only.
@@ -125,8 +125,10 @@ Airbag v0.1 is **keeper-resolved**, and we say so in the product.
   the running min/max for each open pool.
 - **Touch rule:** a down barrier is touched when the lowest of the sources is ≤ K; an up barrier when the highest
   is ≥ K. A Pyth sample whose confidence interval exceeds 2% of price is ignored.
-- On the first touch it publishes a **proof memo** on-chain (`ABG-TOUCH/1|name|px|src|ts|mark|oracle|min|max|sim`)
-  in a transaction that also references the market account, so anyone can find it from the market's history.
+- On the first touch it publishes a **proof memo** on-chain
+  (`ABG-TOUCH/1|name|px=…|src=…|ts=…|mark=…|oracle=…|min=…|max=…|sim=0`, with `pyth=…` after `oracle` when Pyth
+  was sampled) in a transaction that also references the market account, so anyone can find it from the market's
+  history.
 - The pm-AMM program only allows resolution after `endTs`. At expiry the keeper resolves **YES** if a touch was
   recorded, otherwise **NO** — and before resolving NO it re-checks the chain for a proof memo and back-fills
   Phoenix 1-minute candles for the window, so a keeper restart cannot turn a real touch into a NO.
@@ -195,9 +197,10 @@ These pools are our own test runs — not user traction. The traction bar does n
   did happen on-chain. Pools are counted as they are. If the bar says zero, no outside wallet has bought cover yet.
   A rehearsal on the live site from a fresh browser wallet does count, until that wallet's address is added to the
   list.
-- **The keeper's memory is bounded.** It keeps its record of the 400 newest pools and the last 2,000 trades. Past
-  that the traction bar undercounts, and the policy page of an older pool loses the keeper's record of its touch
-  (price, time, path). The pool, the proof memo and the resolution stay on-chain.
+- **The keeper's memory is bounded.** It keeps its record of about 400 pools (past that, the oldest settled ones
+  are dropped; an open pool never is) and of the last 2,000 events: cover bought and sold, deposits, withdrawals
+  and claims. Past that the traction bar undercounts, and the policy page of a dropped pool loses the keeper's
+  record of its touch (price, time, path). The pool, the proof memo and the resolution stay on-chain.
 
 ## Run it
 
@@ -217,7 +220,7 @@ https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hou
 | `npm run keeper` | Standalone keeper worker with an HTTP control port |
 | `npm run seed` | Pre-opens the demo pools |
 | `npm run smoke` | End-to-end devnet run: pool → faucet-funded buyer → quote → swap → wick → resolve → claim. `-- --no-wick` lets the pool expire untouched, which costs the keeper nothing |
-| `npm test` | Unit tests (strikes, quotes, barrier rule, proof codec, Phoenix parsing, failure handling) |
+| `npm test` | Unit tests: strikes, quotes and cover sizing, the barrier rule and proof codec, Phoenix parsing and rate limits, the keeper's feed, traction and fee-sponsorship rules, Underwrite, auto-renew, Solflare, failure handling, and checks that this README's figures match the code |
 | `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Underwrite, the Solflare wallet path (connect, refuse, sign, exit), a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
 | `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
 
@@ -280,13 +283,15 @@ chain memos at resolve time, but pools resolve late.
 
 **3. Check it**
 
-- `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE**.
+- `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE** (the
+  status is shown at tablet width and up, not on a phone).
 - Run the 60-second demo on the live URL, through to **Claim**.
 - Keep the keeper at ≥ 1 devnet SOL. Its mUSDC balance is the depth of every new pool.
 - Once the worker is live, add the same `NEXT_PUBLIC_KEEPER_URL` to your local `.env.local`, so `npm run dev` on
   your laptop does not act as a second keeper on the same key.
 
-`.github/workflows/ci.yml` runs the type-check, the linter, the unit tests and a production build on every push.
+`.github/workflows/ci.yml` runs the type-check, the linter, the unit tests and a production build on every push to
+`main` and on every pull request.
 The three fonts are files in the repo (`src/assets/webfonts`), so the build downloads nothing.
 
 ## Architecture
@@ -327,12 +332,14 @@ path, stamps a proof on the first touch, resolves the pool after `endTs`, and th
 ```
 src/app            Next.js 15 App Router — Protect, Underwrite, /cover/[market] policy page, API routes
 src/components     Option D "Swiss Safety Manual" UI
-src/lib/engine     Pure logic: strikes, liquidation math, quote solver, barrier rule, proof codec, policy state
+src/lib/engine     Pure logic: strikes, liquidation math, cover sizing, quote solver, barrier rule, proof codec,
+                   policy state, auto-renew, Underwrite lists, guards
 src/lib/adapters   Phoenix read-only API client, price feed (Phoenix mark + oracle, optional Pyth)
 src/lib/pmamm-kit  Burner wallet + pm-AMM helpers, copied verbatim from the Predict hackathon kit
-src/lib/server     Request schemas, keeper proxy, pool lookup, link-preview images (/opengraph-image, /api/og/payout)
+src/lib/server     Request schemas, keeper proxy, pool lookup, drawing of the link-preview cards
+                   (served by /opengraph-image and /api/og/payout)
 src/assets         The three fonts: woff2 for the site, woff for the link-preview images
-keeper/            Watcher, resolver, on-chain indexer, JSON store, standalone worker
+keeper/            Watcher, resolver, on-chain indexer, fee sponsorship, JSON store, standalone worker
 scripts/           Keeper keygen, pool seeding, devnet smoke test
 tests/             Vitest
 e2e/               Playwright: judge path, Phoenix lookup, Underwrite, Solflare, visual audit, fault injection
@@ -342,8 +349,9 @@ Cover pools are named `ABG:{SYM}:{DN|UP}:{strike}:{endTs}[:D]`, so every pool is
 keeper can rebuild its state from the program alone.
 
 Link previews are honest by construction: `/api/og/payout` takes the asset, strike, touched-or-not and the
-demo/real badge from the keeper, never from the link. Only the amounts ride in the URL, capped at the keeper's
-per-policy limit, and a link to a pool the keeper does not know gets the plain site card.
+demo/real badge from the keeper, never from the link. Only the two amounts and the leverage figure ride in the
+URL; the amounts are capped at the keeper's per-policy limit (plus the 1% a fill can land over), and a link to a
+pool the keeper does not know gets the plain site card.
 
 ### Deviations from the build spec
 
@@ -369,7 +377,8 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
 - **Proof memo.** The receipt transaction is a Memo instruction plus a 0-lamport self-transfer that carries the
   market account as a read-only key, which is what makes it show up in the market's history. (Our first attempt
   referenced the market by calling the program's `accrue`; on devnet that ran out of compute and the receipt
-  failed, so it was replaced. Receipts that fail to land are retried on later keeper ticks.)
+  failed, so it was replaced. A receipt that fails to land is retried on later keeper ticks, up to eight times
+  in the hour after the pool ends; the chain is checked first, so one that did land is not sent twice.)
 - **Solflare** connects through the extension's injected provider rather than the Wallet Adapter packages: one
   wallet, no extra dependencies. Airbag sends every transaction itself over its devnet connection; Solflare only
   signs. What comes back is checked before anything is sent: the connected account must have signed it. A declined
@@ -379,7 +388,8 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
   drives this path with a stand-in for the extension that signs real devnet transactions with the test wallet; the
   extension's own approval window is the one part no automated test can tap.
 - **Pool creation** composes `initializeMarket` + `depositLiquidity` directly so the `endTs` in the pool name is
-  exactly the `endTs` in the account. 5-minute pools get a 25s pad for clock skew.
+  exactly the `endTs` in the account. Every pool gets a 25s pad for clock skew and landing time, so a 5-minute
+  pool runs 5 min 25 s.
 
 ## Design
 
@@ -387,7 +397,7 @@ The interface is **Option D, "Swiss Safety Manual"**: bone paper `#F4F1EA` with 
 rescue-orange accent `#FF4D00`, emerald only for money received, Space Grotesk / Inter / JetBrains Mono, and
 **Logo #4** (orange tile, white geometric A cradling a circular cushion). It is deliberately not a dark trading
 terminal. There is no dark theme, and a dark-mode system setting changes nothing; please do not substitute one. The
-e2e suite checks the palette, the fonts, the logo geometry and text contrast on every run.
+e2e suite checks the palette, the fonts, the logo's colour and shapes, and text contrast on every run.
 
 ## Credits
 

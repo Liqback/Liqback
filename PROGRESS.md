@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 12:17 CST
+- Last update: 2026-12-04 12:36 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 340/340
+- vitest: 349/349
 - playwright: 53/53 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
@@ -578,3 +578,29 @@
 - **Seen on the live site** (reading only; nothing was bought or signed): the demo reads word for word what it did ("25x Long SOL", "Cover — share of margin", "$19.01 · 3.8% of margin", "$500.00 · 26.3x payout", "eff. leverage 23.8x", "Airbag pays the margin instead"). The fixture trader's wallet, pasted and read: "Long BTC", three rows, Liquidation off, −3% selected, "Cover — share of the loss at −3%", "You pay $0.61 · hedges a $19.85 loss · You receive if touched $19.85 · 32.4x payout", "Airbag leaves it open and pays the loss instead". No console errors.
 - Also checked live: home 200 with the headline, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0` (pools 101).
 - **Not seen live:** the thing this cycle changed. Liquidation cover on a cross-margin position needs an account with a liquidation price within 15%; the fixture trader has none (Liquidation is off for it), and answers are not edited on the hosted site. It stands on the unit tests and the hand check on the local build.
+
+### 2026-12-04 12:36 CST — Phase 8, cycle 17 (every README claim checked against the code and the live site; 13 corrected; the figures are now tied to the code by a test)
+- **Audit → backlog picked:** the README and its two demo scripts are what a judge reads beside the site. Sixteen cycles changed wording and behaviour under them.
+- **How:** about 55 checkable claims, split in three (what the visitor sees; settlement, the keeper and the limitations; run, deploy, layout and credits). Each was traced to the line of code that makes it true or false by a read-only checker, and every reported disagreement was then read in the code by me before the README was touched. Live-site claims were checked on the live site (reading only).
+- **Wrong, and corrected:**
+  1. **The proof memo's format.** The README gave bare fields (`…|px|src|ts|…`). The keeper writes `key=value` (`…|px=…|src=…|ts=…|mark=…|oracle=…|min=…|max=…|sim=0`), with `pyth=…` after `oracle` when Pyth was sampled. Anyone checking a memo on Solscan against the README would have found they did not match.
+  2. **"5-minute pools get a 25s pad."** Every pool does.
+  3. **"About 4–5% of margin for full cover on a 5-minute window."** On a pool with its full $5,000 seed it is 3.8% ($19.01 for $500, what the live site quotes today); 4.7% only when the keeper's balance seeds a $2,500 pool. Now: "about 4% … when the pool has its full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool".
+  4. **"The 400 newest pools and the last 2,000 trades."** It is about 400 pools (only settled ones are ever dropped, oldest first) and 2,000 events: cover bought and sold, deposits, withdrawals, claims.
+  5. **CI "on every push".** Pushes to `main` and every pull request.
+  6. **Link previews: "only the amounts ride in the URL, capped at the per-policy limit".** The leverage figure rides in it too, and the cap is the limit plus the 1% a fill can land over.
+  7. **The demo's liquidation line "≈ 4% below the mark".** It is 4% below the entry; the position is opened at the live price, so that is where it starts.
+- **Loose, and tightened:** a price-move trigger past the liquidation line is greyed out with the reason, not absent; proof receipts are retried up to eight times in the hour after the pool ends, not indefinitely; the e2e suite checks the logo's colour and shapes, which "geometry" overstated; the KEEPER status is not shown on a phone; the `npm test` line and three lines of the directory map described the suite and the folders as they were weeks ago.
+- **Also fixed:** a code comment on the fee-sponsorship route still said "one grant per wallet per hour" (it is four).
+- **Held, among those checked:** the depth examples (a $5,000 pool sells a $400 payout for $14.56 at 27.5x; a $500 pool sells $200 for $14.51) are reproduced to the cent by the quote function. Also: the touch rule, the 2% Pyth confidence limit, the NO-resolution re-check (chain memo, then candles), the seed and cap ($5,000 or half the balance; $500), the 2.5x fair-fill guard, the fee-sponsorship limits (0.012 SOL, four per wallet and 60 in all per hour, 0.3 SOL floor), the 3-second landing allowance, the 15-step solver, traction exclusions, every script in the commands table, the env variables, the Solflare path, the sponsor "live" rule, the addresses and the locked lines.
+- **Guard added:** `tests/readme-claims.test.ts` (+9). Each figure the README quotes is derived from the constant or function the product runs on and the README must contain it: the locked lines, the demo preset and its 4%, windows, triggers and the 0.5–1.5% band, the pad and "5 min 25 s", the memo's shape from the codec itself, the three quote figures from the quote function, the guard, allowance and solver constants, the keeper's limits, versions, addresses and the CI trigger. Change one side and the build fails.
+- Tests run: tsc pass · lint pass · vitest 349/349 (25 files) · playwright 53/53 (11.6 min; `claimed pools: 3 listed, 14 more behind one line`; `live policy reload: Long BTC, $0.31 cover, live read after reload`) · build pass. One gate run, on the final code. Smoke not re-run (no keeper or devnet path changed; nothing under `keeper/` was edited).
+- **Checked on the live site** (reading only): the demo quotes "$19.01 · 3.8% of margin · $500.00 · 26.3x payout", the figure the README now gives; keeper `/health` answers `{"ok":true,"lastTickAgeSecs":1}` as the deploy section says; `/api/keeper/state` says `configured: true`, Pyth off (as the credits say), per-policy cap 500; the keeper holds 1.14 devnet SOL (the README asks for 1 or more).
+- **Traction after the run: `0 · 0 · $0 · $0`** (pools 104).
+- Noticed, not changed:
+  - **Not re-verified:** the six Solscan transactions in each "Verified on devnet" table were not opened again; they are records of dated runs. "Copied verbatim from the Predict hackathon kit" (`src/lib/pmamm-kit`) cannot be checked from this repo; the files have not been edited in this project's history that I know of.
+  - The two measured anecdotes in the fair-fill paragraph (2.1x unguarded, $71 for $5.27) are observations from an earlier devnet run, not reproducible figures; they are left as written and not tied to a test.
+  - A misplaced comment in `keeper/core.ts` (about `endTs` and "+300", sitting above the minimum-seed constant) is left alone so that nothing under `keeper/` changes in a cycle with no keeper deploy.
+  - The faucet top-up runs every 61 minutes; the README says "hourly".
+  - The guard test pins wording, so rewording a guarded sentence means updating the test. That is the point, and it is a cost.
+- Remaining risks: not deployed (README and tests only; the site's behaviour is unchanged by this cycle, one code comment aside). Carried over: no real phone; the real Solflare extension not driven by hand.
