@@ -59,6 +59,95 @@ export function policyAnchor(
   return { entryPrice: entry, openedAt: policy.createdAt };
 }
 
+/** What a receipt records about the position its cover was bought for. */
+export interface PolicyPositionRecord {
+  id: string;
+  positionSource: "phoenix-live" | "simulated";
+  positionAuthority?: string;
+  positionId?: string;
+  sizeBase?: number;
+  symbol: Sym;
+  side: Side;
+  leverage: number;
+  collateralUsd: number;
+  entryPrice?: number;
+  liqPrice?: number;
+  createdAt: number;
+}
+
+/** A live Phoenix read with the app's own price tick laid over it. */
+export function withTick(p: PerpPosition, tick: { mark: number; oracle: number } | null | undefined): PerpPosition {
+  if (!tick) return p;
+  return { ...p, markPrice: tick.mark, oraclePrice: tick.oracle, distanceToLiqPct: distanceToLiqPct(p.side, tick.mark, p.liqPrice) };
+}
+
+/**
+ * A Phoenix position as its policy's receipt recorded it: size, entry, margin and liquidation line
+ * as they stood at purchase, prices live. Null for a simulated position, for a receipt written
+ * before the entry was recorded, and until there is a price.
+ */
+export function recordedPosition(
+  policy: PolicyPositionRecord,
+  tick: { mark: number; oracle: number } | null | undefined,
+  recorded: "gone" | "as-bought",
+): PerpPosition | null {
+  if (policy.positionSource !== "phoenix-live" || !tick) return null;
+  const entry = policy.entryPrice;
+  if (entry == null || !Number.isFinite(entry) || !(entry > 0)) return null;
+  const sizeBase =
+    policy.sizeBase != null && Number.isFinite(policy.sizeBase) && policy.sizeBase > 0
+      ? policy.sizeBase
+      : (policy.collateralUsd * policy.leverage) / entry;
+  const liqPrice = policy.liqPrice != null && Number.isFinite(policy.liqPrice) ? policy.liqPrice : null;
+  return {
+    id: policy.positionId ?? `receipt:${policy.id}`,
+    source: "phoenix-live",
+    authority: policy.positionAuthority ?? "",
+    symbol: policy.symbol,
+    side: policy.side,
+    sizeBase,
+    notionalUsd: sizeBase * tick.mark,
+    entryPrice: entry,
+    markPrice: tick.mark,
+    oraclePrice: tick.oracle,
+    leverage: policy.leverage,
+    collateralUsd: policy.collateralUsd,
+    liqPrice,
+    distanceToLiqPct: distanceToLiqPct(policy.side, tick.mark, liqPrice),
+    // Not known for a position that is not being read; the card does not show it.
+    unrealizedPnlUsd: 0,
+    recorded,
+  };
+}
+
+/**
+ * The position shown while a policy is open: always the one the cover was bought for, whatever the
+ * source pills say and whatever has been opened since.
+ *
+ *   simulated     the demo position at the policy's own entry (the saved anchor for old receipts)
+ *   Phoenix       the live read of that position while Phoenix lists it; its record once Phoenix
+ *                 has been read and no longer does (closed, or liquidated: the moment the cover is
+ *                 for); its record too while Phoenix has not been read for that wallet
+ *
+ * `live` is the list read for the policy's own wallet, or null when no such read is in hand.
+ */
+export function policyPosition(a: {
+  policy: PolicyPositionRecord;
+  live: PerpPosition[] | null;
+  tick: { mark: number; oracle: number } | null | undefined;
+  anchor: DemoAnchor | null;
+}): PerpPosition | null {
+  const { policy, live, tick } = a;
+  if (policy.positionSource === "simulated") {
+    const at = policyAnchor(policy) ?? a.anchor;
+    return tick && at ? demoPosition(at, tick.mark, tick.oracle) : null;
+  }
+  // Same slot, same direction. A position closed and opened again the other way is not this one.
+  const match = policy.positionId ? (live?.find((x) => x.id === policy.positionId && x.side === policy.side) ?? null) : null;
+  if (match) return withTick(match, tick);
+  return recordedPosition(policy, tick, live && policy.positionId ? "gone" : "as-bought");
+}
+
 /** The pre-loaded 25x Long SOL perp. Entry is fixed at first price; mark ticks live. */
 export function demoPosition(anchor: DemoAnchor, mark: number, oracle: number): PerpPosition {
   const { symbol, side, leverage, collateralUsd } = DEMO_PRESET;

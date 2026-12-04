@@ -34,6 +34,8 @@ interface Props {
   wick: WickOverlay | null;
   mode: "demo" | "live";
   onMode: (m: "demo" | "live") => void;
+  /** An open policy that has not finished: the position shown is the one it covers, and stays. */
+  sourceLocked: boolean;
   authority: string;
   onAuthority: (a: string) => void;
   livePositions: PerpPosition[] | null;
@@ -70,6 +72,10 @@ export function PositionCard(p: Props) {
   // A connected Solflare wallet is a real mainnet address: its Phoenix perps can be read directly.
   const connected = walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null;
   const [draft, setDraft] = useState(p.authority);
+  // The wallet can also be set from outside the field: opening a policy bought on a Phoenix position.
+  useEffect(() => {
+    if (p.authority) setDraft(p.authority);
+  }, [p.authority]);
   const pos = p.position;
   const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx, atMs: p.wick.atMs } : null;
   const narrow = useNarrow();
@@ -114,6 +120,9 @@ export function PositionCard(p: Props) {
             <span className="label">Position</span>
             {pos?.source === "simulated" ? (
               <span className="badge">Simulated · Demo</span>
+            ) : pos?.recorded ? (
+              // Not a live read: the position as the policy's receipt recorded it.
+              <span className="badge" data-part="position-recorded">Phoenix · as covered</span>
             ) : pos ? (
               <span className="badge badge-green">On-chain · Mainnet read</span>
             ) : null}
@@ -143,7 +152,10 @@ export function PositionCard(p: Props) {
                   : pos.distanceToLiqPct <= 0 && pos.source === "simulated"
                     ? // The simulated position is not re-opened under a policy: say what the price has done to it.
                       "crossed · liquidated"
-                    : `${fmtPct(pos.distanceToLiqPct, 2)} away`
+                    : pos.distanceToLiqPct <= 0 && pos.recorded
+                      ? // A recorded line the price has since crossed. What Phoenix did is not claimed here.
+                        "crossed since"
+                      : `${fmtPct(pos.distanceToLiqPct, 2)} away`
               }
             />
           )}
@@ -151,13 +163,26 @@ export function PositionCard(p: Props) {
             label="Margin"
             value={fmtUsd(pos.collateralUsd)}
             sub={
-              <span className={pos.unrealizedPnlUsd >= 0 ? "text-green" : "text-red"}>
-                uPnL {pos.unrealizedPnlUsd >= 0 ? "+" : ""}
-                {fmtUsd(pos.unrealizedPnlUsd)}
-              </span>
+              pos.recorded ? (
+                // No live read, so no live profit and loss.
+                "at purchase"
+              ) : (
+                <span className={pos.unrealizedPnlUsd >= 0 ? "text-green" : "text-red"}>
+                  uPnL {pos.unrealizedPnlUsd >= 0 ? "+" : ""}
+                  {fmtUsd(pos.unrealizedPnlUsd)}
+                </span>
+              )
             }
           />
         </div>
+      )}
+
+      {pos?.recorded && (
+        <p role="status" className="mx-3 mt-4 rounded-lg border-[1.5px] border-ink/25 px-3 py-2 text-[12.5px] leading-snug text-ink-2" data-part="position-note">
+          {pos.recorded === "gone"
+            ? "Phoenix no longer lists this position: it was closed or liquidated after the cover was bought. Size, entry, margin and liquidation line are shown as they stood at purchase; prices are live."
+            : "Shown as it stood when the cover was bought: size, entry, margin and liquidation line. Prices are live."}
+        </p>
       )}
 
       {!pos && p.mode === "demo" && (
@@ -220,15 +245,20 @@ export function PositionCard(p: Props) {
       {/* position source */}
       <div className="mt-4 flex flex-col gap-3 px-3">
         <div className="pill-group" role="group" aria-label="Position source">
-          <button type="button" className="pill" aria-pressed={p.mode === "demo"} onClick={() => p.onMode("demo")}>
+          <button type="button" className="pill" aria-pressed={p.mode === "demo"} disabled={p.sourceLocked} onClick={() => p.onMode("demo")}>
             Demo position
           </button>
-          <button type="button" className="pill" aria-pressed={p.mode === "live"} onClick={() => p.onMode("live")}>
+          <button type="button" className="pill" aria-pressed={p.mode === "live"} disabled={p.sourceLocked} onClick={() => p.onMode("live")}>
             Paste Phoenix wallet
           </button>
         </div>
+        {p.sourceLocked && (
+          <p className="text-[12px] leading-snug text-ink-3" data-part="source-locked">
+            This is the position your open policy covers. You can pick another once the policy has settled.
+          </p>
+        )}
 
-        {p.mode === "live" && (
+        {p.mode === "live" && !p.sourceLocked && (
           <div>
             <form
               className="flex gap-2"

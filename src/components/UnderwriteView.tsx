@@ -11,11 +11,12 @@ import { useApp } from "@/lib/app-context";
 import { DEVNET_USDC_MINT, solscanTx } from "@/lib/config";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { lpClaimState, type LpClaimState } from "@/lib/engine/lp-claim";
-import { MAX_SCAN, listSettled, poolsToRead, returnedUsd, settledPools } from "@/lib/engine/lp-list";
+import { LP_OWNER_OFFSET, MAX_SCAN, listSettled, poolsToRead, returnedUsd, settledPools, unlistedPools, withUnlisted } from "@/lib/engine/lp-list";
 import { fmtCountdown, fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { fetchMarkets, marketState } from "@/lib/pmamm-kit/pm-amm-helpers";
 import type { CoverMarketResponse, KeeperMarket } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
+import { fetchPool } from "@/lib/use-market";
 import { PolicyFeed } from "./PolicyFeed";
 import { Card, Pills, TxLink } from "./ui";
 
@@ -38,7 +39,12 @@ interface Note {
   backUsd?: number | null;
 }
 
-type LpNs = { lpPosition: { fetchMultiple(a: PublicKey[]): Promise<(LpPositionAccount | null)[]> } };
+type LpNs = {
+  lpPosition: {
+    fetchMultiple(a: PublicKey[]): Promise<(LpPositionAccount | null)[]>;
+    all(filters: { memcmp: { offset: number; bytes: string } }[]): Promise<{ publicKey: PublicKey; account: LpPositionAccount }[]>;
+  };
+};
 
 interface PoolRow {
   market: KeeperMarket;
@@ -59,17 +65,24 @@ export function UnderwriteView() {
   const owner = burner.publicKey;
   const wallet = owner?.toBase58() ?? null;
 
-  // Pools this wallet has a position in. Found two ways: one look, per visit, through the settled
-  // pools the keeper still lists (two batched RPC calls at most), and every position the regular
-  // read below comes across. Without it a pool left the screen once eight newer ones existed,
-  // with the wallet's money still in it.
+  // Pools this wallet has a position in. Found two ways: once per visit the chain is asked for every
+  // LP position the wallet owns (one call, whatever the number of pools, however old), and every
+  // position the regular read below comes across is remembered. Without it a pool left the screen
+  // once eight newer ones existed, with the wallet's money still in it.
   const { data: scanned } = useSWR(
     client && owner && keeper?.markets?.length ? ["lp-scan", wallet] : null,
     async () => {
-      const pdas = settledPools(keeper?.markets ?? [], Math.floor(Date.now() / 1000), MAX_SCAN).map((m) => new PublicKey(m.pda));
-      if (pdas.length === 0) return [];
-      const lps = await (client!.program.account as unknown as LpNs).lpPosition.fetchMultiple(pdas.map((p) => client!.lpPosition(p, owner!)));
-      return pdas.filter((_, i) => lps[i]).map((p) => p.toBase58());
+      const ns = client!.program.account as unknown as LpNs;
+      try {
+        const all = await ns.lpPosition.all([{ memcmp: { offset: LP_OWNER_OFFSET, bytes: owner!.toBase58() } }]);
+        return all.map((a) => a.account.market.toBase58());
+      } catch {
+        // An RPC that refuses program-wide searches: look through the settled pools the keeper lists instead.
+        const pdas = settledPools(keeper?.markets ?? [], Math.floor(Date.now() / 1000), MAX_SCAN).map((m) => new PublicKey(m.pda));
+        if (pdas.length === 0) return [];
+        const lps = await ns.lpPosition.fetchMultiple(pdas.map((p) => client!.lpPosition(p, owner!)));
+        return pdas.filter((_, i) => lps[i]).map((p) => p.toBase58());
+      }
     },
     { revalidateOnFocus: false, revalidateIfStale: false, dedupingInterval: 60_000 },
   );
@@ -79,10 +92,28 @@ export function UnderwriteView() {
     [scanned, met, wallet],
   );
 
+  // The keeper lists its newest 80 pools. One of the wallet's that is older than that is asked for
+  // by address; a settled pool never changes, so once is enough.
+  const unlisted = useMemo(
+    () => unlistedPools(mineSet, new Set((keeper?.markets ?? []).map((m) => m.pda))),
+    [mineSet, keeper?.markets],
+  );
+  const { data: older } = useSWR(
+    unlisted.length > 0 ? ["lp-older", unlisted.join(",")] : null,
+    () => Promise.all(unlisted.map((pda) => fetchPool(pda).catch(() => null))),
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
+      keepPreviousData: true,
+      refreshInterval: (latest) => (latest?.some((m) => m && !m.resolved) ? 15_000 : 0),
+    },
+  );
+  const known = useMemo(() => withUnlisted(keeper?.markets ?? [], older ?? []), [keeper?.markets, older]);
+
   const pools = useMemo(
-    () => poolsToRead(keeper?.markets ?? [], now, mineSet),
+    () => poolsToRead(known, now, mineSet),
     // bucket `now` so the list (and the RPC key below) is stable between ticks
-    [keeper?.markets, mineSet, Math.floor(now / 5)], // eslint-disable-line react-hooks/exhaustive-deps
+    [known, mineSet, Math.floor(now / 5)], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const key = pools.map((m) => m.pda).join(",");

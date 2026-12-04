@@ -92,6 +92,9 @@ test.describe("judge path", () => {
     const coverTx = await activate(page);
     info.annotations.push({ type: "cover tx", description: coverTx });
     await expect(page.getByText(/^Armed\. The keeper is watching Phoenix mark and oracle/)).toBeVisible();
+    // An open policy keeps its position on the card: the source cannot be switched from under it.
+    for (const name of ["Demo position", "Paste Phoenix wallet"]) await expect(pills(page, "Position source").getByRole("button", { name })).toBeDisabled();
+    await expect(page.locator("[data-part='source-locked']")).toHaveText("This is the position your open policy covers. You can pick another once the policy has settled.");
     const paid = page.getByText("Premium paid").locator("xpath=following-sibling::dd[1]");
     await expect(paid).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
     // Slippage guard: never more than 1.5% above what the card quoted.

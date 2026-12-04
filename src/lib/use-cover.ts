@@ -279,6 +279,9 @@ export function useCover(
         endTs: market.endTs,
         demo: market.demo,
         positionSource: position.source,
+        ...(position.source === "phoenix-live"
+          ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }
+          : {}),
         leverage: position.leverage,
         collateralUsd: position.collateralUsd,
         ...(position.entryPrice > 0 ? { entryPrice: position.entryPrice } : {}),

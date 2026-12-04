@@ -18,7 +18,7 @@ export type MarketSource = "listed" | "found" | "looking" | "unknown" | "unavail
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
-async function fetchPool(pda: string): Promise<KeeperMarket | null> {
+export async function fetchPool(pda: string): Promise<KeeperMarket | null> {
   const res = await fetch(`/api/keeper/market?pda=${pda}`, { cache: "no-store" });
   const reply = asPoolLookup<KeeperMarket>(await res.json().catch(() => null));
   if (!res.ok || !reply) throw new Error(`pool lookup ${res.status}`);

@@ -30,6 +30,13 @@ export interface PerpPosition {
   liqPrice: number | null;
   distanceToLiqPct: number | null;
   unrealizedPnlUsd: number;
+  /**
+   * Set when this is a policy receipt's record of a Phoenix position, not a live read of it:
+   *   "gone"       Phoenix was read and no longer lists the position (closed or liquidated)
+   *   "as-bought"  Phoenix has not been read for it (still loading, or the receipt names no wallet)
+   * Size, entry, margin and liquidation line are then as they stood at purchase; prices are live.
+   */
+  recorded?: "gone" | "as-bought";
 }
 
 export interface PriceTick {
@@ -152,6 +159,14 @@ export interface PolicyReceipt {
   endTs: number;
   demo: boolean;
   positionSource: "phoenix-live" | "simulated";
+  /**
+   * For a Phoenix position: the mainnet wallet it was read from, its id in that wallet, and its size.
+   * Public addresses only; kept in this browser so the policy can be shown beside its own position
+   * again after a reload. Absent on receipts written before 2026-12-04 and on simulated positions.
+   */
+  positionAuthority?: string;
+  positionId?: string;
+  sizeBase?: number;
   leverage: number;
   collateralUsd: number;
   /** The position's entry price when the cover was bought (absent on receipts written before 2026-12-04). */

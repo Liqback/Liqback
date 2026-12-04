@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
 import { isSolanaAddress } from "@/lib/engine/guards";
-import { anchorIsStale, demoPosition, distanceToLiqPct, policyAnchor, type DemoAnchor } from "@/lib/engine/liq";
+import { anchorIsStale, demoPosition, policyPosition, withTick, type DemoAnchor } from "@/lib/engine/liq";
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
@@ -33,6 +33,8 @@ interface RenewPlan {
 
 interface LiveResponse {
   ok: boolean;
+  /** The wallet this answer is for. */
+  authority?: string;
   positions?: PerpPosition[];
   error?: string;
 }
@@ -115,27 +117,49 @@ export function ProtectView() {
     { refreshInterval: 10_000, keepPreviousData: true },
   );
   const livePositions = useMemo(
-    () => (isSolanaAddress(authority) && live?.ok ? (live.positions ?? []) : null),
+    // The answer in hand must be for the wallet now asked about: the previous wallet's answer stays
+    // in hand while the next one loads.
+    () => (isSolanaAddress(authority) && live?.ok && (live.authority ?? authority) === authority ? (live.positions ?? []) : null),
     [live, authority],
   );
   useEffect(() => {
-    if (mode !== "live" || !livePositions) return;
+    if (mode !== "live" || !livePositions || policy) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
       setSelectedId(livePositions[0]?.id ?? null);
     }
-  }, [mode, livePositions, selectedId]);
+  }, [mode, livePositions, selectedId, policy]);
+
+  // A policy is shown beside the position it was bought for. Opening one (after a reload, or from
+  // My policies) puts the source back to where that position lives; a reload used to leave a policy
+  // bought on a Phoenix position beside the simulated one.
+  const policyId = policy?.id ?? null;
+  useEffect(() => {
+    if (!policy) return;
+    if (policy.positionSource === "simulated") {
+      setMode("demo");
+      return;
+    }
+    setMode("live");
+    if (policy.positionAuthority) {
+      setAuthority(policy.positionAuthority);
+      if (policy.positionId) setSelectedId(policy.positionId);
+    }
+  }, [policyId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const position = useMemo<PerpPosition | null>(() => {
-    if (mode === "demo") {
-      // A policy is drawn against the position it was bought for, whatever has been opened since.
-      const at = policyAnchor(policy) ?? anchor;
-      return sol && at ? demoPosition(at, sol.mark, sol.oracle) : null;
+    if (policy) {
+      return policyPosition({
+        policy,
+        // Only a read of the policy's own wallet can say its position is gone.
+        live: policy.positionAuthority && policy.positionAuthority === authority && mode === "live" ? livePositions : null,
+        tick: prices[policy.symbol],
+        anchor,
+      });
     }
+    if (mode === "demo") return sol && anchor ? demoPosition(anchor, sol.mark, sol.oracle) : null;
     const lp = livePositions?.find((x) => x.id === selectedId) ?? null;
-    if (!lp) return null;
-    const t = prices[lp.symbol];
-    return t ? { ...lp, markPrice: t.mark, oraclePrice: t.oracle, distanceToLiqPct: distanceToLiqPct(lp.side, t.mark, lp.liqPrice) } : lp;
-  }, [mode, sol, anchor, policy, livePositions, selectedId, prices]);
+    return lp ? withTick(lp, prices[lp.symbol]) : null;
+  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority]);
 
   useEffect(() => {
     if (position) setHistorySymbol(position.symbol);
@@ -255,6 +279,38 @@ export function ProtectView() {
     setLockAt(Math.max(start + 1200, Date.now()));
   }, [policyView]);
 
+  // ---- position source under a policy ---------------------------------------
+  // An open policy keeps its position on the card until it has finished. After that, choosing
+  // another source, wallet or position puts the finished policy away (it stays in My policies).
+  const policyDone = policy != null && ["expired", "claimed", "exited"].includes(policyView.status);
+  const sourceLocked = policy != null && !policyDone;
+  const leavePolicy = useCallback((): boolean => {
+    if (!policy) return true;
+    if (!policyDone) return false;
+    setCurrent(null);
+    setWickStart(null);
+    setLockAt(null);
+    return true;
+  }, [policy, policyDone, setCurrent]);
+  const onMode = useCallback(
+    (m: "demo" | "live") => {
+      if (m !== mode && leavePolicy()) setMode(m);
+    },
+    [mode, leavePolicy],
+  );
+  const onAuthority = useCallback(
+    (a: string) => {
+      if (leavePolicy()) setAuthority(a);
+    },
+    [leavePolicy],
+  );
+  const onSelect = useCallback(
+    (id: string) => {
+      if (leavePolicy()) setSelectedId(id);
+    },
+    [leavePolicy],
+  );
+
   const onOpenPolicy = useCallback(
     (id: string) => {
       setWickStart(null);
@@ -363,9 +419,10 @@ export function ProtectView() {
             armed={Boolean(policy) && policyView.status === "active"}
             wick={wick}
             mode={mode}
-            onMode={setMode}
+            onMode={onMode}
+            sourceLocked={sourceLocked}
             authority={authority}
-            onAuthority={setAuthority}
+            onAuthority={onAuthority}
             livePositions={livePositions}
             liveError={
               authority && !isSolanaAddress(authority)
@@ -375,7 +432,7 @@ export function ProtectView() {
                   : null
             }
             liveLoading={liveLoading}
-            onSelect={setSelectedId}
+            onSelect={onSelect}
           />
         </div>
         <div className="flex lg:col-span-5">

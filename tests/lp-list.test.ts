@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLAIMED_SHOWN, MAX_CARDS, MAX_MINE, listSettled, poolsToRead, returnedUsd, settledPools } from "@/lib/engine/lp-list";
+import { CLAIMED_SHOWN, MAX_CARDS, MAX_MINE, listSettled, poolsToRead, returnedUsd, settledPools, unlistedPools, withUnlisted } from "@/lib/engine/lp-list";
 
 const NOW = 1_796_400_000;
 const open = (pda: string, inSecs: number) => ({ pda, endTs: NOW + inSecs });
@@ -52,6 +52,36 @@ describe("settledPools: where the one-time scan looks", () => {
     const all = [settled("b", 300), open("o", 60), settled("a", 100), settled("c", 900)];
     expect(pdas(settledPools(all, NOW))).toEqual(["a", "b", "c"]);
     expect(pdas(settledPools(all, NOW, 2))).toEqual(["a", "b"]);
+  });
+});
+
+describe("unlistedPools / withUnlisted: the wallet's pools the keeper's list no longer carries", () => {
+  it("only pools missing from the list are asked for, each once, in a stable order, capped", () => {
+    const listed = new Set(["a", "b"]);
+    expect(unlistedPools(["z", "a", "m", "z"], listed)).toEqual(["m", "z"]);
+    expect(unlistedPools(["a", "b"], listed)).toEqual([]);
+    expect(unlistedPools(new Set(["m", "z"]), listed)).toEqual(unlistedPools(new Set(["z", "m"]), listed));
+    const many = Array.from({ length: 60 }, (_, i) => `p${String(i).padStart(2, "0")}`);
+    expect(unlistedPools(many, listed)).toHaveLength(MAX_MINE);
+  });
+
+  it("found pools join the list, none twice; unknown ones (not an Airbag pool) are dropped", () => {
+    const listed = [settled("a", 60), open("o", 30)];
+    const merged = withUnlisted(listed, [settled("old", 90_000), null, undefined, settled("a", 60), settled("old", 90_000)]);
+    expect(pdas(merged)).toEqual(["a", "o", "old"]);
+    // Nothing found: the same list, so nothing downstream is recomputed.
+    expect(withUnlisted(listed, [null])).toBe(listed);
+  });
+
+  it("a pool eighty-odd pools back is read once its details have been found", () => {
+    // The keeper lists its newest 80. The first fix looked for the wallet's pools in that list only.
+    const listed = Array.from({ length: 80 }, (_, i) => settled(`n${i}`, 60 * (i + 1)));
+    const mine = new Set(["deep"]);
+    expect(pdas(poolsToRead(listed, NOW, mine))).not.toContain("deep");
+    const ask = unlistedPools(mine, new Set(pdas(listed)));
+    expect(ask).toEqual(["deep"]);
+    const known = withUnlisted(listed, [settled("deep", 200_000)]);
+    expect(pdas(poolsToRead(known, NOW, mine)).slice(-1)).toEqual(["deep"]);
   });
 });
 

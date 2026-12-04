@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
-import { expectNoHorizontalOverflow, pills, shot, trackPageErrors } from "./helpers";
+import { activate, expectNoHorizontalOverflow, pills, positionStat, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
 
 const BAD_ADDRESS = "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader.";
 
@@ -83,6 +83,92 @@ test.describe("live Phoenix wallet lookup", () => {
     }
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "phoenix-lookup");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("cover bought on a Phoenix position comes back beside that position after a reload @desktop-only", async ({ page }, info) => {
+    test.setTimeout(8 * 60_000);
+    const errors = trackPageErrors(page);
+    // What the fixture trader holds, and what cover on it costs, is mainnet's business. When there is
+    // nothing to buy the run says so; it does not pretend the path was walked.
+    const notExercised = (why: string) => {
+      info.annotations.push({ type: "live policy reload", description: `not exercised: ${why}` });
+      console.log(`    live policy reload: not exercised (${why})`);
+    };
+    await page.goto("/");
+    await waitForFundedWallet(page);
+    const source = pills(page, "Position source");
+    await source.getByRole("button", { name: "Paste Phoenix wallet" }).click();
+    await page.getByRole("textbox", { name: "Phoenix trader wallet address" }).fill(PHOENIX_FIXTURE_AUTHORITY);
+    const answered = page.waitForResponse((r) => r.url().includes("/api/phoenix/position") && r.status() === 200, { timeout: 60_000 });
+    await page.getByRole("button", { name: "Read" }).click();
+    const body = (await (await answered).json()) as { ok: boolean; positions?: unknown[] };
+    expect(body.ok, "live Phoenix read").toBe(true);
+
+    const instrument = page.locator("#instrument");
+    if ((body.positions ?? []).length === 0) {
+      await expect(instrument.getByText(/^No open SOL, BTC or ETH perps on /)).toBeVisible();
+      notExercised("the fixture trader has no open position");
+      return;
+    }
+    await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible();
+
+    // The smallest cover on the first position: shortest window, half the loss.
+    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
+    const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
+    const quoted = await expect(pay)
+      .toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!quoted) {
+      notExercised("no quote was offered on the fixture trader's first position");
+      return;
+    }
+    const premium = Number(((await pay.textContent()) ?? "").replace(/[$,]/g, ""));
+    if (premium > 25) {
+      notExercised(`the smallest cover costs $${premium.toFixed(2)}, more than a test should spend`);
+      return;
+    }
+
+    const heading = instrument.getByRole("heading", { level: 2 });
+    const title = ((await heading.textContent()) ?? "").trim();
+    expect(title).toMatch(/(Long|Short) (SOL|BTC|ETH)$/);
+    const entry = ((await positionStat(page, "Entry").textContent()) ?? "").trim();
+    const coverTx = await activate(page);
+    info.annotations.push({ type: "cover tx", description: `${coverTx} · ${title} · $${premium.toFixed(2)}` });
+
+    // Armed: the card stays on the insured position and the source cannot be changed from under it.
+    const expectInsuredPosition = async () => {
+      await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(heading).toHaveText(title, { timeout: 30_000 });
+      await expect(instrument.getByText(/simulated · demo/i)).toHaveCount(0);
+      await expect(positionStat(page, "Entry")).toHaveText(entry);
+      for (const name of ["Demo position", "Paste Phoenix wallet"]) await expect(source.getByRole("button", { name })).toBeDisabled();
+      await expect(source.getByRole("button", { name: "Paste Phoenix wallet" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("[data-part='source-locked']")).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Phoenix trader wallet address" })).toHaveCount(0);
+    };
+    await expectInsuredPosition();
+    await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible();
+
+    // The reload: the page used to come back with this policy beside the simulated 25x Long SOL.
+    await page.reload();
+    await expectInsuredPosition();
+    // Read from Phoenix again; or, had the trader closed it in these seconds, its record, labelled as one.
+    const liveBadge = instrument.getByText(/on-chain · mainnet read/i);
+    const recordBadge = instrument.locator("[data-part='position-recorded']");
+    await expect(liveBadge.or(recordBadge)).toBeVisible({ timeout: 60_000 });
+    // Until Phoenix has answered, the record is shown and nothing is said to be gone. Wait for the answer.
+    const gone = page.locator("[data-part='position-note']").filter({ hasText: "Phoenix no longer lists this position" });
+    await expect.poll(async () => (await liveBadge.count()) + (await gone.count()), { timeout: 90_000 }).toBeGreaterThan(0);
+    info.annotations.push({ type: "after reload", description: (await liveBadge.count()) > 0 ? "live Phoenix read" : "receipt record (Phoenix no longer lists it)" });
+    console.log(`    live policy reload: ${title}, $${premium.toFixed(2)} cover, ${(await liveBadge.count()) > 0 ? "live read after reload" : "record after reload"}`);
+
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "phoenix-policy-reload");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 });

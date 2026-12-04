@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 09:40 CST
+- Last update: 2026-12-04 10:20 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 284/284
-- playwright: 50/50 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 300/300
+- playwright: 51/51 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -442,3 +442,36 @@
 - Checked live (reading only; nothing was bought or signed): home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200 (Phoenix), `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`. The Underwrite tab opens with no console errors and reads the wallet balance.
 - **Not seen live: the settled-pools list, "Show N more claimed pools" and "+$X back".** The browser pane's wallet on the live site has never underwritten a pool, so it has no settled rows, and the agent does not deposit on the hosted site. All three were seen by hand on the local build of the same code and are covered by the browser tests (50/50).
 - Noticed while checking: the keeper lists 80 pools while the on-chain count is 82. A position in a pool the keeper does not list would not be found by the Underwrite scan. Not looked into; the two are most likely pools from before the keeper kept its list.
+
+### 2026-12-04 10:20 CST — Phase 8, cycle 13 (a policy stays beside its own position; the wallet's pools are asked of the chain; the withdrawal receipt is tested)
+- **Audit → backlog picked:** the two leftovers of cycle 12 (after a reload a policy bought on a Phoenix position sat beside the simulated one; "+$X back" on a withdrawal never looked at), and the question the cycle 12 release raised: the keeper lists 80 pools, the chain count is 82.
+- **What reading the code showed:**
+  1. **The "two unlisted pools" were not lost pools, and my cycle 12 limit was wrong by a wide margin.** `/state` carries the newest 80 pools by design (`STATE_MARKETS`); the keeper remembers 400 and answers for any of them by address. So the cycle 12 scan, which I logged as covering "the newest 200 settled pools", only ever saw 80. One gate run opens about ten pools: a deposit left in a pool would have dropped off Underwrite again within a day or two of testing. The same hole as cycle 12, eighty pools further down.
+  2. **The reload was the mild case of a wider fault.** The card drew whatever the source pills said, not what the policy covered. A reload reset the pills to "Demo position", so a policy on a real BTC long came back beside a simulated 25x Long SOL, on a SOL chart. The same happened without a reload by tapping the other pill, or by opening a policy from My policies while in the other mode. And if Phoenix stopped listing the insured position (closed, or liquidated: the moment the cover is for), the card went blank or moved to the wallet's next position.
+- **Fixed:**
+  1. **While a policy is open, the card shows the position it was bought for** (`policyPosition`, `src/lib/engine/liq.ts`). The receipt now records the Phoenix wallet read, the position's id in it and its size (public addresses, kept in this browser only; never sent anywhere or put in a link). Opening a policy, by reload or from My policies, puts the source back where that position lives and reads that wallet again.
+  2. **A position Phoenix no longer lists is shown as recorded, and labelled.** Badge "Phoenix · as covered" in place of "On-chain · Mainnet read", margin marked "at purchase" with no live profit and loss, and one line saying it was closed or liquidated after the cover was bought. Nothing is said to be gone until Phoenix has actually been read for that wallet; an answer for a different wallet does not count. The same slot re-opened in the other direction is not taken for the insured position.
+  3. **The source is fixed while a policy is unfinished.** Both pills are disabled with one line of explanation, and the wallet field is put away. It follows the rule the cover card already had: "Insure another position" is offered only once a policy has expired, been claimed or been sold back. On a finished policy, picking another source, wallet or position puts the policy away (it stays in My policies).
+  4. **The wallet's pools are asked of the chain, in one call** (`lpPosition.all` with the owner filter, `UnderwriteView.tsx`): every LP position the wallet owns in the program, however old the pool. Measured against public devnet: 390 ms, ten positions for the test wallet. A pool of the wallet's that the keeper's list no longer carries is asked for by address (`unlistedPools`, `withUnlisted`). If an RPC refuses program-wide searches, the cycle 12 look through the listed pools still runs.
+- **Tests added:**
+  - `tests/policy-position.test.ts` (13): a demo policy at its own entry; a Phoenix policy never drawn as the demo position (the reload bug); the live read while listed, with the live margin, not the receipt's; read and gone; re-opened the other way; not read yet and a receipt that names no wallet; the record's figures, a crossed line, no size, no liquidation line, nothing to draw.
+  - `tests/lp-list.test.ts` (+3): which pools are asked for by address (only the missing, once, stable order, capped); found pools joining the list and unknown ones dropped; a pool eighty-odd pools back read once found.
+  - New browser test, real mainnet read and real devnet purchase: cover is bought on the fixture trader's first open position, the page is reloaded, and the card must still show that position (same title, same entry, never "Simulated · Demo"), armed, with the source locked. If the trader holds nothing or the smallest cover costs over $25, the run says "not exercised" instead of passing silently. **This run: exercised. `<0.1x Long BTC, $0.31 cover, live read after reload`.**
+  - Underwrite test: after the withdrawal the receipt must state an amount, between $1 and $51, equal to what the wallet pill moved by to the cent.
+  - Main demo path: with a policy armed, both source pills are disabled and the line of explanation is shown.
+- Tests run: tsc pass · lint pass · vitest 300/300 (22 files) · playwright 51/51 (11.8 min) · build pass. One gate run, on the final code. Smoke not re-run (no keeper or devnet path changed).
+- **Seen by hand** on the local build before the gate:
+  - Bought $0.63 of cover on the fixture trader's BTC long, reloaded: the BTC position, "On-chain · Mainnet read", armed, pills disabled. Before this cycle the same reload showed 25x Long SOL.
+  - Pointed the stored test receipt at a position slot that does not exist and reloaded: "Phoenix · as covered", margin "at purchase", the closed-or-liquidated line. Put the receipt back afterwards.
+  - On a finished policy, tapping "Paste Phoenix wallet" put the policy away and opened the wallet field.
+  - Deposited $50 into the BTC pool and withdrew: "Withdrawn to wallet · +$50.00 back"; the wallet pill went 1,199.46 → 1,249.46.
+  - Underwrite listed three claimed pools and "Show 7 more claimed pools": the ten positions the chain reports.
+- **Traction after the run: `0 · 0 · $0 · $0`** (pools 86).
+- Noticed, not changed:
+  - **The "gone" state has only been seen by faking the receipt.** No real position was closed or liquidated under a policy; I cannot do that to someone else's mainnet account. The logic is unit-tested, the rendering was looked at once.
+  - **Asking for an unlisted pool by address has not happened for real yet**: all ten of the test wallet's pools are still within the keeper's 80. It will start happening by itself after a few more test runs; the claimed-pools count in the main demo path will then include pools found that way.
+  - A wallet with more than 24 pools outside the keeper's list has 24 of them asked for. A pool older than the keeper's memory (400 pools) has no details to show and is not listed.
+  - The fixture trader is a cross-margin account: "Margin $390,581" is the whole account's collateral beside a $681 position, and leverage reads "<0.1x". True to what Phoenix reports, but an odd thing to look at. Not touched.
+  - The first Phoenix read by hand came back "Phoenix is rate-limiting reads. Try again shortly." and then succeeded on the page's own retry ten seconds later.
+- Left on the test wallet in the browser pane: one armed-then-expired $20.45 BTC policy from the hand check, and one older claimable demo policy ($250.09), not claimed.
+- Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.

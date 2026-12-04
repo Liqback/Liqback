@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectChrome, expectMonoNumerals, expectNoHorizontalOverflow, expectOptionD, pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { expectChrome, expectMonoNumerals, expectNoHorizontalOverflow, expectOptionD, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
 
 const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}\?cluster=devnet$/;
 
@@ -71,6 +71,7 @@ test.describe("Underwrite tab", () => {
       .filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) })
       .filter({ hasText: strike })
       .first();
+    const beforeDeposit = (await walletBalance(page)) ?? 0;
     await card.getByRole("button", { name: "Deposit $50 USDC" }).click();
     await expect(card.getByText("Deposit confirmed")).toBeVisible({ timeout: 150_000 });
     const depositTx = card.getByRole("link", { name: "tx ↗" });
@@ -82,8 +83,23 @@ test.describe("Underwrite tab", () => {
 
     const withdraw = card.getByRole("button", { name: "Withdraw" });
     await expect(withdraw).toBeEnabled();
+    // The pill has caught up with the deposit before it is read as the "before" figure.
+    await expect.poll(async () => (await walletBalance(page)) ?? beforeDeposit, { timeout: 60_000 }).toBeLessThan(beforeDeposit - 49);
+    const beforeWithdraw = (await walletBalance(page)) ?? 0;
     await withdraw.click();
     await expect(card.getByText("Withdrawn to wallet")).toBeVisible({ timeout: 150_000 });
+    // The receipt says how much came back, and it is what the wallet pill moved by, to the cent.
+    // How much that is belongs to the pool (a deposit taken straight out has returned its $50.00
+    // each time it was tried); a dollar at least, and never more than went in plus a dollar.
+    const returned = card.locator("[data-part='returned']");
+    await expect(returned).toHaveText(/^\+\$\d[\d,]*\.\d{2}$/);
+    const said = Number(((await returned.textContent()) ?? "").replace(/[+$,]/g, ""));
+    expect(said).toBeGreaterThan(1);
+    expect(said).toBeLessThanOrEqual(51);
+    await expect.poll(async () => ((await walletBalance(page)) ?? 0) - beforeWithdraw, { timeout: 60_000 }).toBeGreaterThan(1);
+    const moved = ((await walletBalance(page)) ?? 0) - beforeWithdraw;
+    expect(Math.abs(said - moved), `receipt says $${said}, the wallet moved by $${moved.toFixed(2)}`).toBeLessThan(0.011);
+    info.annotations.push({ type: "withdraw returned", description: `$${said.toFixed(2)} of $50.00` });
     const withdrawTx = card.getByRole("link", { name: "tx ↗" });
     await expect(withdrawTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
     await expect(withdrawTx).not.toHaveAttribute("href", depositHref);
