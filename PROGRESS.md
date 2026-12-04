@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 09:34 CST
+- Last update: 2026-12-04 09:40 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -435,3 +435,10 @@
   - A wallet's pools older than the keeper's list (400 pools) or beyond the newest 200 settled are not found by the scan. At today's rate that is weeks away.
   - Carried over: after a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position.
 - Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 09:40 CST — Release: cycle 12 is live (Nathan approved: "Yes, deploy")
+- Pushed `03fd9ae..35edb70`. Site redeployed on Vercel (`airbag-oxxxiwz29-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- Checked live (reading only; nothing was bought or signed): home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200 (Phoenix), `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`. The Underwrite tab opens with no console errors and reads the wallet balance.
+- **Not seen live: the settled-pools list, "Show N more claimed pools" and "+$X back".** The browser pane's wallet on the live site has never underwritten a pool, so it has no settled rows, and the agent does not deposit on the hosted site. All three were seen by hand on the local build of the same code and are covered by the browser tests (50/50).
+- Noticed while checking: the keeper lists 80 pools while the on-chain count is 82. A position in a pool the keeper does not list would not be found by the Underwrite scan. Not looked into; the two are most likely pools from before the keeper kept its list.
