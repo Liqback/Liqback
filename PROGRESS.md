@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 11:48 CST
+- Last update: 2026-12-04 11:52 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -542,3 +542,10 @@
   - A settled or unknown pool looked up by address is now asked for one more time, fifteen seconds after the first answer (SWR takes the interval before the first answer is in), then never again.
   - The server's one retry holds the request open up to two seconds longer. Within Vercel's limits; the visitor sees "Reading Phoenix…" for that time.
 - Remaining risks: not deployed. Carried over: liquidation cover sizing on a cross-margin account not exercised; no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 11:52 CST — Release: cycle 15 is live (Nathan approved: "Yes, deploy")
+- Pushed `74273e1..86e5991`. Site redeployed on Vercel (`airbag-ikzmk8k1s-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- **Seen on the live site** (reading only; nothing was bought or signed): the first read of the fixture trader's wallet straight from the freshly deployed server answered 200 with its three positions in 135 ms, where the same first read after the cycle 14 deploy was refused. In the page: wallet pasted and read, "Long BTC", "Cross margin · account 6.4x", three rows, no "Phoenix is busy" line, and the wallet read again by itself 9, 19 and 29 seconds later (the ten-second round, working). No console errors.
+- Also checked live: home 200 with the headline, `/api/price?symbols=SOL,BTC,ETH` → 200 with all three prices in 160 ms, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0` (pools 98).
+- **Not seen live:** the "Phoenix is busy" line and its retry. Phoenix did not refuse, and it is not made to. Seen by hand on the local build with reads turned away in the browser, and covered by the browser test. One answered first read is one read, not a rate.
