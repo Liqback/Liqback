@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 21:35 CST
+- Last update: 2026-12-03 21:37 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -261,3 +261,11 @@
 - Tests run: tsc pass · lint pass · vitest 223/223 (15 files) · playwright 45/45 (10.6 min) · build pass. Smoke not re-run (no keeper or devnet path changed). The first gate run of this cycle failed one test (Underwrite, the uncaught error above); a Solflare-only run before it failed one (the timing hole above). Both were fixed at the cause and the full gate re-run from the start.
 - Noticed, not changed: the header's "Connect Solflare" key is meant to be hidden below 1024 px (`hidden lg:inline-flex`) but has always shown on phones, because the `.key` style sets `display` and wins. It fits and is useful there, so it stays; the two classes are misleading.
 - Remaining risks: the real-extension check above (a two-minute manual pass with Solflare installed would close it). A tap that Solflare refuses has already opened the pool (the keeper opens it before the signature is asked for); harmless on devnet, and unchanged. Not deployed yet.
+
+### 2026-12-03 21:37 CST — Release: cycle 6 is live (Nathan approved: "Yes, deploy")
+- Pushed `6a03a7e..01f6234`. Site redeployed on Vercel (`airbag-pbaw53l8z-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- Checked on the live site:
+  - `/`, `/api/price?symbols=SOL`, `/api/keeper/state` → 200; the headline is in the first response and the stylesheet is still inline.
+  - In a real browser, with an object of Solflare's shape placed on the page whose `connect()` resolves `false`: "Connect Solflare" → "Connection was cancelled in Solflare." (the old build said it did not return an address). The key stayed tappable, nothing was remembered, the burner stayed active.
+  - Traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
+- Not checked live: a purchase through Solflare (the browser suite did that against the local build) and the real extension (see cycle 6's remaining risks).
