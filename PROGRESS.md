@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 12:36 CST
+- Last update: 2026-12-04 12:43 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -604,3 +604,7 @@
   - The faucet top-up runs every 61 minutes; the README says "hourly".
   - The guard test pins wording, so rewording a guarded sentence means updating the test. That is the point, and it is a cost.
 - Remaining risks: not deployed (README and tests only; the site's behaviour is unchanged by this cycle, one code comment aside). Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 12:43 CST — Push: cycle 17 is on GitHub (Nathan approved: "Yes, push")
+- Pushed `b9bfd7c..0d1b8bd`. **CI on the pushed commit: green** (it now also runs the README guard test).
+- **No redeploy:** the cycle changed the README, one code comment and a test. The site still runs the cycle 16 build (`airbag-ju8oirvsu-…`), whose behaviour is identical. Keeper untouched.
