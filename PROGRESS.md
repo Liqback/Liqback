@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 14:01 CST
+- Last update: 2026-12-04 14:15 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -660,3 +660,11 @@
 - Tests run: tsc pass · lint pass · vitest 357/357. The browser tests were not re-run: a README paragraph and one console message changed, nothing the site or the keeper runs.
 - **Still to do, and it is Nathan's:** https://faucet.solana.com, wallet `DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn`, devnet. The site asks for a human check (and a GitHub sign-in for larger amounts), which is not something for me to get past.
 - Remaining risks: at 0.876 SOL the keeper has about 28 pools, or about 14 first-time demos with fee grants, before the header changes. Not pushed.
+
+### 2026-12-04 14:15 CST — Push: the airdrop correction is on GitHub; CI did not run (Nathan approved: "Yes, push")
+- Pushed `f88a2bb..bff2127`. No redeploy: a README paragraph and one console message.
+- **CI on the pushed commit: not run, and marked failed.** GitHub did not start the job: "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings". Re-run once: the same answer. The run before it (`f88a2bb`, 23 minutes earlier) had passed.
+  - This is the GitHub account's Actions billing, not the code. On this commit, locally: tsc pass · lint pass · vitest 357/357.
+  - Which of the two it is (a failed payment, or the month's included Actions minutes for private repositories used up) cannot be read with this session's GitHub token.
+- **Until it is settled, "CI green" cannot be claimed for any push**, this one and this log entry's included. The local gate is unaffected.
+- Still open: the keeper's SOL top-up at https://faucet.solana.com (0.876 SOL).
