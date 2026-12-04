@@ -25,8 +25,23 @@ test.describe("Option D visual audit", () => {
 
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toHaveText(HEADLINE);
-    await expect(h1).toHaveCSS("font-family", /Space Grotesk/);
-    await expect(page.locator("body")).toHaveCSS("font-family", /Inter/);
+    // The web faces come first in each stack (their Arial stand-ins carry the same words, so the
+    // name alone proves little), and all three have actually arrived from the site's own files.
+    await expect(h1).toHaveCSS("font-family", /^"?spaceGrotesk"?, ?"?Space Grotesk Fallback/);
+    await expect(page.locator("body")).toHaveCSS("font-family", /^"?inter"?, ?"?Inter Fallback/);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const loaded = new Set(Array.from(document.fonts).filter((f) => f.status === "loaded").map((f) => f.family.replace(/["']/g, "")));
+          return ["spaceGrotesk", "inter", "jetbrainsMono"].filter((name) => !loaded.has(name));
+        }),
+      )
+      .toEqual([]);
+    const fontRequests = await page.evaluate(() =>
+      performance.getEntriesByType("resource").map((r) => r.name).filter((u) => /\.woff2?(\?|$)/.test(u)),
+    );
+    expect(fontRequests.length, "the page fetched its fonts").toBeGreaterThanOrEqual(3);
+    expect(fontRequests.filter((u) => new URL(u).origin !== new URL(page.url()).origin), "fonts from another site").toEqual([]);
     await expect(page.locator("body")).toHaveCSS("background-color", BONE);
 
     // Logo #4: rescue-orange tile, white A, circular cushion core.

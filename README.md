@@ -19,8 +19,8 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 
 ## The 60-second demo
 
-1. Open the app. A burner wallet is created in your browser and funded with mUSDC from the Predict faucet; the
-   keeper covers its transaction fees.
+1. Open the app. A burner wallet is created in your browser and funded with mUSDC from the Predict faucet. If the
+   faucet sends no devnet SOL for transaction fees, the keeper sends a little.
 2. The preset shows a simulated **25x Long SOL** position ($500 collateral, liquidation ≈ 4% below the mark),
    drawn against the live Phoenix price.
 3. Pick a window (5m / 15m / 1h / 24h), what triggers the payout (the liquidation line, or a 1–8% price move) and a
@@ -39,7 +39,8 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 
 - Use a fresh incognito window: no wallet extension is needed, and it proves the zero-wallet path.
 - Wait until the wallet pill (top right) shows a green dot and an mUSDC balance. That is the burner, funded.
-- Leave the preset on **25x Long SOL** and the window on **5m Fast**, so the on-chain claim opens within five minutes.
+- Leave the preset on **25x Long SOL** and the window on **5m Fast**, so the on-chain claim opens within about five and
+  a half minutes (a 5-minute pool runs 5 min 25 s).
 - Activate → Simulate Wick → Download PNG. Then open **Underwrite** while the pool runs out, deposit $50, and come
   back to **Claim** when the countdown ends.
 - On a phone the quote and the one tap follow you in a bar at the bottom of the screen.
@@ -58,8 +59,9 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 
 ## What a trader can do with it
 
-- **Liquidation cover.** The barrier sits 0.5% on the safe side of the liquidation price, so the payout locks at or
-  just before Phoenix liquidates. Cover is sized as a share of the margin (50 / 80 / 100%).
+- **Liquidation cover.** The barrier sits 0.5% to 1.5% on the safe side of the liquidation price, so the payout
+  locks just before Phoenix liquidates. Airbag joins the open pool nearest the liquidation price inside that band,
+  and opens a new one at 0.5% when there is none. Cover is sized as a share of the margin (50 / 80 / 100%).
 - **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead. Cover is sized as a share
   of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
   Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts at 0.1x-0.6x with liquidation
@@ -85,9 +87,11 @@ fill, no "the stop didn't trigger in the wick".
 | Counterparty | The order book, at that moment | A market maker | A pool funded in advance |
 | Works for a 5-minute window | — | No liquid market | Yes |
 
-The pm-AMM is the right engine for this because its liquidity concentrates as expiry approaches
-(`L_eff = L0·√(T−t)`), which is what a short-dated barrier market needs: tight pricing near the strike, bounded loss
-for LPs. Airbag uses `@pm-amm/sdk@0.2.0` unmodified — no custom Rust, no fork, no token.
+The pm-AMM is the right engine for this because its liquidity runs on the clock: it decays toward expiry as
+`L_eff = L0·√(T−t)`, which spreads the underwriters' loss to arbitrage evenly over the pool's life instead of piling
+it up at the bell. That is what a short-dated barrier market needs — a pool that can quote a 5-minute market without
+its underwriters being picked off in the last seconds. Airbag uses `@pm-amm/sdk@0.2.0` unmodified — no custom Rust,
+no fork, no token.
 
 ## Why Solana
 
@@ -174,6 +178,11 @@ These pools are our own test runs — not user traction. The traction bar does n
   the keeper recognises them and nobody else can make one) and the test wallets listed in
   `TRACTION_EXCLUDE_WALLETS` (see [`fly.toml`](fly.toml)). Those trades still appear in the live feed, because they
   did happen on-chain. Pools are counted as they are. If the bar says zero, no outside wallet has bought cover yet.
+  A rehearsal on the live site from a fresh browser wallet does count, until that wallet's address is added to the
+  list.
+- **The keeper's memory is bounded.** It keeps its record of the 400 newest pools and the last 2,000 trades. Past
+  that the traction bar undercounts, and the policy page of an older pool loses the keeper's record of its touch
+  (price, time, path). The pool, the proof memo and the resolution stay on-chain.
 
 ## Run it
 
@@ -263,6 +272,7 @@ chain memos at resolve time, but pools resolve late.
   your laptop does not act as a second keeper on the same key.
 
 `.github/workflows/ci.yml` runs the type-check, the linter, the unit tests and a production build on every push.
+The three fonts are files in the repo (`src/assets/webfonts`), so the build downloads nothing.
 
 ## Architecture
 
@@ -305,10 +315,12 @@ src/components     Option D "Swiss Safety Manual" UI
 src/lib/engine     Pure logic: strikes, liquidation math, quote solver, barrier rule, proof codec, policy state
 src/lib/adapters   Phoenix read-only API client, price feed (Phoenix mark + oracle, optional Pyth)
 src/lib/pmamm-kit  Burner wallet + pm-AMM helpers, copied verbatim from the Predict hackathon kit
-src/lib/server     Request schemas, keeper proxy, link-preview images (/opengraph-image, /api/og/payout)
+src/lib/server     Request schemas, keeper proxy, pool lookup, link-preview images (/opengraph-image, /api/og/payout)
+src/assets         The three fonts: woff2 for the site, woff for the link-preview images
 keeper/            Watcher, resolver, on-chain indexer, JSON store, standalone worker
 scripts/           Keeper keygen, pool seeding, devnet smoke test
 tests/             Vitest
+e2e/               Playwright: judge path, Phoenix lookup, Underwrite, Solflare, visual audit, fault injection
 ```
 
 Cover pools are named `ABG:{SYM}:{DN|UP}:{strike}:{endTs}[:D]`, so every pool is self-describing on-chain and the
@@ -366,7 +378,8 @@ e2e suite checks the palette, the fonts, the logo geometry and text contrast on 
 
 - **[Predict / pm-AMM](https://predict-pm-amm.dev)** — the AMM, the SDK, the devnet faucet and the burner-wallet kit.
 - **[Phoenix](https://phoenix.trade)** — perp positions, mark and oracle prices, candles.
-- **[Pyth](https://pyth.network)** — optional third price source via Hermes.
+- **[Pyth](https://pyth.network)** — optional third price source via Hermes. The public demo's keeper runs without
+  a Hermes key, so today it settles on Phoenix mark and oracle alone.
 - **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. The app
   marks one of them "live" only when its RPC URL actually points there; the public demo currently runs on the public
   devnet endpoint.

@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 21:37 CST
+- Last update: 2026-12-03 22:05 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 195/195
-- playwright: 37/37 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 223/223
+- playwright: 45/45 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -269,3 +269,21 @@
   - In a real browser, with an object of Solflare's shape placed on the page whose `connect()` resolves `false`: "Connect Solflare" → "Connection was cancelled in Solflare." (the old build said it did not return an address). The key stayed tappable, nothing was remembered, the burner stayed active.
   - Traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
 - Not checked live: a purchase through Solflare (the browser suite did that against the local build) and the real extension (see cycle 6's remaining risks).
+
+### 2026-12-03 22:05 CST — Phase 8, cycle 7 (README and demo script checked claim by claim; fonts moved into the repo so a build downloads nothing)
+- **Audit → backlog picked:** the README and the demo script. Every step, label, number and link was checked against the code, the live keeper (`/health`, `/state`) and devnet.
+- **Wrong, now fixed in the README:**
+  1. **"Why pm-AMM" had the mechanism backwards.** It said liquidity *concentrates* as expiry approaches. `L_eff = L0·√(T−t)` shrinks toward expiry (the SDK's own words: "L_eff decreases over time"); that is what keeps loss-versus-rebalancing uniform. The product's own copy already said it right. A judge who knows the paper would have stopped at that line.
+  2. **Barrier position.** "0.5% on the safe side of the liquidation price" is only true when a new pool is opened. Airbag joins a shared pool anywhere from 0.5% to 1.5% (`LIQ_BUFFER`, `MAX_STRIKE_GAP`); the demo usually shows about 1.3%.
+  3. **Step 1, fees.** "The keeper covers its transaction fees" is only true when the faucet sends no devnet SOL.
+  4. **"The claim opens within five minutes."** A 5-minute pool runs 5 min 25 s (`CREATE_PAD_SECS`).
+- **Missing, now added:** the keeper's memory limit (400 pools, 2,000 trades; past that the traction bar undercounts and an old policy page loses its touch record); a rehearsal from a fresh wallet on the live site counts on the traction bar until its address is listed; the public keeper runs without a Pyth key, so it settles on Phoenix mark and oracle alone; `e2e/`, `src/assets` and the pool lookup in the folder list.
+- **Checked and correct (unchanged):** every UI label in the demo script and the walkthrough, windows / triggers / cover levels, auto-renew's 1.5× cap, solver bounds (15 steps, `yStar·1.03`), fair-fill 2.5×, 3 s landing allowance, fee-sponsorship limits (0.012 SOL, 4 per wallet per hour, 60 per hour, 0.3 SOL floor), 2 s sampling, $5,000 seed, $500 cap, 2% Pyth confidence rule, memo tag, every npm script, `fly.toml`, and all ten Solscan links (each transaction is finalized on devnet).
+- **Found while checking "CI builds on every push": the build was failing about one run in four.** 3 of the last 13 GitHub runs died in `npm run build` with "An error occurred in `next/font`", and so did one local build. `next/font/google` downloads the fonts from Google during every build; when that download fails, so does the build, and a failed build is a failed deploy. With the submission due on a deadline, that is a risk worth removing.
+  - **Fix:** the three faces are now files in the repo (`src/assets/webfonts`, with their OFL note) loaded through `next/font/local`. They are the same Latin-subset variable files the build was fetching: the built site serves byte-identical fonts (same content hashes: `36966cca…`, `e4af272c…`, `558ca1a6…`), at the same declared weights. The Arial stand-ins shown until a font arrives are written out in `globals.css` with the previous numbers, because Next's own recalculation from the file came out about 1% different.
+  - **What does change:** the CSS family names are now `spaceGrotesk` / `inter` / `jetbrainsMono` (the tool names them after the variable). Nothing in the app refers to the old names; the share card reads the CSS variable and the link-preview images use their own files. The site no longer ships the Latin-extended, Cyrillic, Greek and Vietnamese subsets, which no page uses (the only Greek letters in the source are in comments).
+  - **Not confirmed on this PC: the font preload links.** The live page preloads its three fonts; a build made on Windows never has, with the old code or the new (built both: zero preload links each time, `next-font-manifest.json` empty). The likely reason, from reading Next's source: it finds the files to preload by matching a forward-slash path, which a Windows build does not produce. The new files carry the same `.p.woff2` marker the Linux build looks for, so the hosted build should preload them as before; that has to be looked at on the live page after the next deploy.
+- **Test made stricter, not looser:** the visual audit used to assert the heading's font stack matched `/Space Grotesk/`. That would now pass on the stand-in's name alone. It asserts instead that the web face is first in each stack, that all three faces have actually loaded in the browser, and that every font file came from the site's own origin.
+- Stale in this file, fixed: the gate scores at the top still said 195 unit / 37 browser tests; `artifacts/e2e-latest.log` was from a 37-test run. Both are from this cycle's gate now.
+- Tests run: tsc pass · lint pass · vitest 223/223 (15 files) · playwright 45/45 (11.5 min) · build pass, one gate run, green first time. Smoke not re-run (no keeper or devnet path changed).
+- Remaining risks: CI itself has not run on this change yet (it runs on push), and the preload links above need a look on the hosted build. The demo script was checked against code and the automated runs, not re-walked by hand on the live site this cycle. Not deployed yet. Carried over: the real Solflare extension has still not been driven by hand.

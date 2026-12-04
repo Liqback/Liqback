@@ -36,6 +36,29 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", monospace;
 }
 
+/*
+ * What text is drawn in for the moment before a web font arrives: Arial, scaled so
+ * lines break in the same places. Named in src/lib/fonts.ts. The mono face needs
+ * none (it falls back to Courier New, which has the same advance).
+ */
+@font-face {
+  font-family: "Space Grotesk Fallback";
+  src: local("Arial");
+  ascent-override: 89.71%;
+  descent-override: 26.62%;
+  line-gap-override: 0%;
+  size-adjust: 109.69%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 88px;
