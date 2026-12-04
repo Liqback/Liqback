@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 15:38 CST
+- Last update: 2026-12-04 15:40 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -745,3 +745,8 @@
 - **Small, noticed, not changed:** the page sets no `og:url`; `/robots.txt`, `/sitemap.xml` and `/favicon.ico` answer 404 (the icon is linked from the page and answers 200).
 - Tests run: the two README guard files, 17/17. No gate: one README bullet and this entry.
 - Remaining risks: this is a check against the spec's checklist, not against the hackathon's own submission form, which I have not seen. Not pushed.
+
+### 2026-12-04 15:40 CST — Push: cycles 19 and 20 are on GitHub; CI still not run (Nathan approved: "Yes, push")
+- Pushed `63896cf..0920acc` (two commits: `PROGRESS.md` and one README bullet). No redeploy: nothing the site runs changed.
+- **CI: not run, marked failed**, with the same answer as before: GitHub did not start the job because of the account's Actions billing. Not re-run this time. Locally on this commit: the two README guard files 17/17; the last full gate is cycle 18's.
+- Keeper SOL 0.852. Traction `0 · 0 · $0 · $0`.
