@@ -10,68 +10,91 @@
  *
  * The object it returns has the same shape as the kit's `useBurnerWallet()`,
  * so the rest of the app does not care which wallet is active.
+ *
+ * How the extension's answers are read, and how what it signs is checked,
+ * lives in solflare-core.ts (pure, unit-tested).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Connection, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
 import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
+import { errorText } from "./engine/guards";
+import { inFlightCount } from "./in-flight";
 import { DEVNET, ensureFunded, getBalances, type Balances } from "./pmamm-kit/burner";
 import type { BurnerStatus } from "./pmamm-kit/useBurnerWallet";
+import {
+  adoptSigned,
+  asAddress,
+  connectSolflare,
+  injectedSolflare,
+  LAST_SOLFLARE_KEY,
+  missingSolflareCopy,
+  walletError,
+  type AnyTx,
+  type SolflareProvider,
+} from "./solflare-core";
 
-type AnyTx = Transaction | VersionedTransaction;
+const provider = (): SolflareProvider | null => (typeof window === "undefined" ? null : injectedSolflare(window));
 
-interface SolflareProvider {
-  isSolflare?: boolean;
-  isConnected?: boolean;
-  publicKey?: { toString(): string } | null;
-  connect(): Promise<unknown>;
-  disconnect(): Promise<void>;
-  signTransaction(tx: AnyTx): Promise<AnyTx>;
-  signAllTransactions(txs: AnyTx[]): Promise<AnyTx[]>;
-  on?(event: string, cb: (...args: unknown[]) => void): void;
-  off?(event: string, cb: (...args: unknown[]) => void): void;
-  removeListener?(event: string, cb: (...args: unknown[]) => void): void;
-}
-
-const provider = (): SolflareProvider | null => {
-  if (typeof window === "undefined") return null;
-  const p = (window as unknown as { solflare?: SolflareProvider }).solflare;
-  return p?.isSolflare ? p : null;
+const readLast = (): string | null => {
+  try {
+    return asAddress(localStorage.getItem(LAST_SOLFLARE_KEY));
+  } catch {
+    return null;
+  }
 };
 
-/**
- * The extension may hand back a transaction built by its own copy of
- * web3.js. Round-trip it through bytes so the rest of the app always holds
- * an instance of ours.
- */
-function adopt<T extends AnyTx>(original: T, signed: AnyTx): T {
+const writeLast = (address: string | null) => {
   try {
-    if (original instanceof VersionedTransaction) {
-      return VersionedTransaction.deserialize(signed.serialize()) as T;
-    }
-    const bytes = (signed as Transaction).serialize({ requireAllSignatures: false, verifySignatures: false });
-    return Transaction.from(bytes) as T;
+    if (address) localStorage.setItem(LAST_SOLFLARE_KEY, address);
+    else localStorage.removeItem(LAST_SOLFLARE_KEY);
   } catch {
-    return signed as T;
+    // storage disabled: the connection still works, it is just not remembered
   }
-}
+};
 
-const userRejected = (e: unknown) => /reject|denied|cancel|declin/i.test(e instanceof Error ? e.message : String(e));
+const isTouch = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
 export function useSolflare(rpc: string) {
   const connection = useMemo(() => new Connection(rpc, "confirmed"), [rpc]);
   const [available, setAvailable] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [publicKey, setPublicKey] = useState<PublicKey | null>(null);
+  const [lastAddress, setLastAddress] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
   const [status, setStatus] = useState<BurnerStatus>("loading");
   const [error, setError] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const fundRun = useRef(0);
+  // Each connection request gets a number; only the newest may report a failure.
+  const attempt = useRef(0);
 
-  // The extension injects after first paint on some browsers: look twice.
+  /** Solflare said yes: make this address the active wallet and remember it. */
+  const adopt = useCallback((address: string) => {
+    attempt.current += 1;
+    setConnecting(false);
+    setConnectError(null);
+    setPublicKey((cur) => (cur && cur.toBase58() === address ? cur : new PublicKey(address)));
+    setLastAddress(address);
+    writeLast(address);
+  }, []);
+
+  // The extension injects after first paint on some browsers: look a few times.
+  // If it is already connected to the wallet used here last time, pick that up
+  // without asking: reading state opens no window. Never under a running transaction.
   useEffect(() => {
-    const check = () => setAvailable(Boolean(provider()));
+    const last = readLast();
+    setLastAddress(last);
+    let done = false;
+    const check = () => {
+      const p = provider();
+      setAvailable(Boolean(p));
+      if (done || !p || !last || !p.isConnected || inFlightCount("tx:") > 0) return;
+      if (asAddress(p.publicKey) === last) {
+        done = true;
+        adopt(last);
+      }
+    };
     check();
     const t1 = setTimeout(check, 600);
     const t2 = setTimeout(check, 2500);
@@ -79,7 +102,7 @@ export function useSolflare(rpc: string) {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, []);
+  }, [adopt]);
 
   const reset = useCallback(() => {
     setPublicKey(null);
@@ -88,29 +111,43 @@ export function useSolflare(rpc: string) {
     setError(null);
   }, []);
 
+  /**
+   * Ask Solflare to connect. Safe to call again while an earlier request is
+   * still waiting (a closed Solflare window never answers): the newest request
+   * wins, and an approval from any of them connects.
+   */
   const connect = useCallback(async (): Promise<boolean> => {
     const p = provider();
     setConnectError(null);
     if (!p) {
-      setConnectError("Solflare was not found in this browser. Install the extension, or keep using the burner wallet.");
+      setConnectError(missingSolflareCopy(isTouch()));
       return false;
     }
+    const run = ++attempt.current;
     setConnecting(true);
-    try {
-      await p.connect();
-      const key = p.publicKey?.toString();
-      if (!key) throw new Error("Solflare did not return an address.");
-      setPublicKey(new PublicKey(key));
+    const outcome = await connectSolflare(p, {
+      // A yes that arrives after the app stopped waiting still connects, unless a transaction is mid-flight.
+      onLate: (address) => {
+        if (inFlightCount("tx:") === 0) adopt(address);
+      },
+    });
+    if (outcome.ok) {
+      adopt(outcome.address);
       return true;
-    } catch (e) {
-      setConnectError(userRejected(e) ? "Connection was cancelled in Solflare." : `Solflare: ${(e as Error).message}`);
-      return false;
-    } finally {
-      setConnecting(false);
     }
-  }, []);
+    if (run === attempt.current) {
+      setConnecting(false);
+      setConnectError(outcome.message);
+    }
+    return false;
+  }, [adopt]);
 
+  /** Back to the burner, by the user's choice: the wallet is no longer remembered. */
   const disconnect = useCallback(async () => {
+    attempt.current += 1;
+    setConnecting(false);
+    setLastAddress(null);
+    writeLast(null);
     try {
       await provider()?.disconnect();
     } catch {
@@ -124,10 +161,10 @@ export function useSolflare(rpc: string) {
     const p = provider();
     if (!p?.on || !publicKey) return;
     const onDisconnect = () => reset();
-    const onAccount = () => {
-      const key = provider()?.publicKey?.toString();
+    const onAccount = (next?: unknown) => {
+      const key = asAddress(next) ?? asAddress(provider()?.publicKey);
       if (!key) reset();
-      else setPublicKey((cur) => (cur && cur.toBase58() === key ? cur : new PublicKey(key)));
+      else adopt(key);
     };
     p.on("disconnect", onDisconnect);
     p.on("accountChanged", onAccount);
@@ -136,7 +173,7 @@ export function useSolflare(rpc: string) {
       off?.call(p, "disconnect", onDisconnect);
       off?.call(p, "accountChanged", onAccount);
     };
-  }, [publicKey, reset]);
+  }, [publicKey, reset, adopt]);
 
   // Same funding rule as the burner: top up from Predict's devnet faucet when low.
   useEffect(() => {
@@ -157,25 +194,42 @@ export function useSolflare(rpc: string) {
       })
       .catch((e: unknown) => {
         if (run !== fundRun.current) return;
-        setError(e instanceof Error ? e.message : "Could not read devnet balances.");
+        setError(errorText(e) || "Could not read devnet balances.");
         setStatus("error");
       });
   }, [connection, publicKey]);
 
   const client: PmAmmClient | null = useMemo(() => {
     if (!publicKey) return null;
+    const live = (): SolflareProvider => {
+      const p = provider();
+      if (!p) throw new Error("Solflare is no longer available. Reconnect it, or switch back to the burner.");
+      return p;
+    };
     const wallet = {
       publicKey,
       signTransaction: async <T extends AnyTx>(tx: T): Promise<T> => {
-        const p = provider();
-        if (!p) throw new Error("Solflare is no longer available.");
-        return adopt(tx, await p.signTransaction(tx));
+        const p = live();
+        let signed: unknown;
+        try {
+          signed = await p.signTransaction(tx);
+        } catch (e) {
+          throw walletError(e);
+        }
+        return adoptSigned(tx, signed, publicKey);
       },
       signAllTransactions: async <T extends AnyTx>(txs: T[]): Promise<T[]> => {
-        const p = provider();
-        if (!p) throw new Error("Solflare is no longer available.");
-        const signed = await p.signAllTransactions(txs);
-        return txs.map((tx, i) => adopt(tx, signed[i]));
+        const p = live();
+        let signed: unknown;
+        try {
+          signed = await p.signAllTransactions(txs);
+        } catch (e) {
+          throw walletError(e);
+        }
+        if (!Array.isArray(signed) || signed.length !== txs.length) {
+          throw new Error("Solflare did not return every signed transaction. Nothing was sent.");
+        }
+        return txs.map((tx, i) => adoptSigned(tx, (signed as unknown[])[i], publicKey));
       },
     };
     const anchor = new AnchorProvider(connection, wallet, { commitment: "confirmed" });
@@ -196,6 +250,8 @@ export function useSolflare(rpc: string) {
     connecting,
     connected: Boolean(publicKey),
     connectError,
+    /** The Solflare address this browser used last (null after an explicit disconnect). */
+    lastAddress,
     connect,
     disconnect,
     refund,

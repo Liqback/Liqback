@@ -50,11 +50,13 @@ export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
             <button
               type="button"
               className="key key-outline hidden px-3 py-2 text-[12px] lg:inline-flex"
-              disabled={solflare.connecting || txBusy}
+              // Not locked while waiting: a closed Solflare window never answers, so a second tap must be able to ask again.
+              disabled={txBusy}
+              aria-busy={solflare.connecting}
               onClick={() => void solflare.connect()}
               aria-label="Connect Solflare"
             >
-              {solflare.connecting ? "Connecting…" : "Connect Solflare"}
+              {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
             </button>
           )}
           <WalletPill />

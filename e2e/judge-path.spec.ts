@@ -1,75 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { AFTER_JUDGE_STATE, DOWNLOAD_DIR } from "./paths";
 import {
-  CTA,
   GREEN,
-  HEADLINE,
-  HONEST_LINE,
+  SOLSCAN_DEVNET_TX,
+  activate,
   expectChrome,
   expectNoHorizontalOverflow,
   expectOptionD,
-  pills,
+  openDemoInstrument,
+  pickCheapestCover,
   pngPixels,
   pngSize,
   shot,
   trackPageErrors,
-  waitForFundedWallet,
   walletBalance,
 } from "./helpers";
-
-const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}\?cluster=devnet$/;
-
-/** Hero → demo CTA → the pre-loaded 25x Long SOL instrument with a live pm-AMM quote. */
-async function openDemoInstrument(page: Page) {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-  await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
-  await page.getByRole("button", { name: CTA }).click();
-
-  const instrument = page.locator("#instrument");
-  await expect(instrument).toBeInViewport();
-  await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
-  await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
-  await expect(page.getByText(HONEST_LINE)).toBeVisible();
-  await waitForFundedWallet(page);
-}
-
-/** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */
-async function pickCheapestCover(page: Page) {
-  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
-  await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
-  await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
-  await expect(pills(page, "Cover size").getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");
-  // A real quoteSwap quote: a dollar premium and a dollar payout, never NaN.
-  const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
-  const receive = page.getByText("You receive if touched").locator("xpath=following-sibling::div[1]");
-  await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 });
-  await expect(receive).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
-  await expect(receive).toHaveCSS("color", GREEN);
-  const premium = Number(((await pay.textContent()) ?? "").replace(/[$,]/g, ""));
-  const payout = Number(((await receive.textContent()) ?? "").replace(/[$,]/g, ""));
-  expect(premium).toBeGreaterThan(0);
-  expect(payout).toBeGreaterThan(premium);
-  return { premium, payout };
-}
-
-/** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */
-async function activate(page: Page, key: Locator = page.getByRole("button", { name: "Activate Airbag" })) {
-  const armed = page.getByText("AIRBAG ARMED", { exact: true });
-  await key.click();
-  const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
-  for (let i = 0; i < 3; i++) {
-    await expect(armed.or(accept).first()).toBeVisible({ timeout: 120_000 });
-    if (await armed.isVisible()) break;
-    await accept.click();
-  }
-  await expect(armed).toBeVisible({ timeout: 120_000 });
-  const tx = page.getByRole("link", { name: /^cover tx / });
-  await expect(tx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
-  return (await tx.getAttribute("href")) as string;
-}
 
 /** Download the share card and check the file itself: a real 1200×675 PNG on bone paper. */
 async function downloadShareCard(page: Page, info: TestInfo) {

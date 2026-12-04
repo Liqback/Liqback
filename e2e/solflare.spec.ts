@@ -1,0 +1,212 @@
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import {
+  SOLSCAN_DEVNET_TX,
+  expectNoHorizontalOverflow,
+  expectOptionD,
+  openDemoInstrument,
+  pickCheapestCover,
+  shot,
+  trackPageErrors,
+  waitForFundedWallet,
+  walletBalance,
+} from "./helpers";
+import { LAST_SOLFLARE_KEY, installSolflare } from "./solflare-standin";
+
+/**
+ * The Solflare wallet path: connect, sign, refuse, reload, disconnect.
+ *
+ * The extension itself is replaced by a stand-in (see solflare-standin.ts): a
+ * headless browser cannot run it or tap its approval window. The stand-in signs
+ * with the suite's real devnet test wallet, so every transaction below is a
+ * real one on devnet; only the wallet's own window is missing.
+ */
+
+const pill = (page: Page) => page.locator("header button[aria-haspopup='dialog']");
+const burnerDialog = (page: Page) => page.getByRole("dialog", { name: "Burner wallet" });
+const solflareDialog = (page: Page) => page.getByRole("dialog", { name: "Solflare wallet" });
+const sendsTransaction = (r: Request) => r.method() === "POST" && (r.postData() ?? "").includes('"method":"sendTransaction"');
+const remembered = (page: Page) => page.evaluate((k) => localStorage.getItem(k), LAST_SOLFLARE_KEY);
+
+test.describe("Solflare wallet", () => {
+  test("no Solflare in this browser: the app says so, and the burner keeps working", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/");
+    await waitForFundedWallet(page);
+    await pill(page).click();
+    const dialog = burnerDialog(page);
+    await dialog.getByRole("button", { name: "Connect Solflare" }).click();
+    // The next step depends on the device: an extension on a computer, the Solflare app's browser on a phone.
+    const next = info.project.name === "mobile" ? /open this page in the Solflare app's browser/ : /Install the extension/;
+    await expect(dialog.getByText(/^Solflare was not found/)).toBeVisible();
+    await expect(dialog.getByText(next)).toBeVisible();
+    await expect(dialog.getByText(/keep using the burner wallet/)).toBeVisible();
+    // Still on the burner, still funded, and the button can be tried again.
+    await expect(dialog.getByText("Devnet burner wallet")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Connect Solflare" })).toBeEnabled();
+    expect(await walletBalance(page)).toBeGreaterThan(0);
+    expect(await remembered(page)).toBeNull();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "solflare-missing", { viewport: true });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("Solflare declines, throws, or never answers: each is said plainly, and asking again connects", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const wallet = await installSolflare(page, { connect: "decline" });
+    await page.goto("/");
+    await waitForFundedWallet(page);
+    await pill(page).click();
+    const dialog = burnerDialog(page);
+    const connect = dialog.getByRole("button", { name: "Connect Solflare" });
+    const cancelled = dialog.getByText("Connection was cancelled in Solflare.");
+
+    // 1. The extension resolves `false` when the user declines. That is a cancellation, not a missing address.
+    await connect.click();
+    await expect(cancelled).toBeVisible();
+    await expect(dialog.getByText(/did not return an address|undefined|\[object/)).toHaveCount(0);
+
+    // 2. A refusal thrown as a plain object reads the same.
+    await wallet.setConnect("throw-object");
+    await connect.click();
+    await expect.poll(async () => (await wallet.calls()).connect).toBe(2);
+    await expect(cancelled).toBeVisible();
+    await expect(dialog.getByText(/undefined|\[object/)).toHaveCount(0);
+
+    // 3. Its window was closed: the request never settles. The button says it is waiting and can still be tapped.
+    await wallet.setConnect("never");
+    await connect.click();
+    await expect(connect).toHaveText(/Waiting for Solflare/);
+    await expect(connect).toBeEnabled();
+    await expect(cancelled).toHaveCount(0);
+    await shot(page, info, "solflare-waiting", { viewport: true });
+
+    // 4. Asked again, and this time approved: connected, with the earlier request still hanging.
+    await wallet.setConnect("approve");
+    await connect.click();
+    await expect(dialog).toHaveCount(0);
+    await pill(page).click();
+    const sol = solflareDialog(page);
+    await expect(sol).toBeVisible();
+    await expect(sol.getByText("Solflare · devnet")).toBeVisible();
+    await expect(sol.getByText(wallet.address)).toBeVisible();
+    // A wallet Airbag does not hold the key of: nothing to export or reset.
+    await expect(sol.getByRole("button", { name: /Export key/ })).toHaveCount(0);
+    await expect(sol.getByRole("button", { name: "Reset wallet" })).toHaveCount(0);
+    await expect(page.locator("header").getByRole("button", { name: "Connect Solflare" })).toHaveCount(0);
+    expect(await remembered(page)).toBe(wallet.address);
+    await waitForFundedWallet(page);
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "solflare-connected", { viewport: true });
+
+    // 5. Disconnect: back to the burner, and the wallet is no longer remembered.
+    await sol.getByRole("button", { name: "Disconnect · back to burner" }).click();
+    await pill(page).click();
+    await expect(burnerDialog(page).getByText("Devnet burner wallet")).toBeVisible();
+    expect(await remembered(page)).toBeNull();
+    expect(wallet.signatures(), "connecting and disconnecting sign nothing").toBe(0);
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("after a reload: a Solflare wallet that is still connected is picked up without asking, and only if it was used here before", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const wallet = await installSolflare(page, { alreadyConnected: true });
+
+    // Never connected to Airbag in this browser: the page must not help itself to the wallet.
+    await page.goto("/");
+    await waitForFundedWallet(page);
+    await page.waitForTimeout(3200); // past the last look for the extension (2.5 s)
+    await pill(page).click();
+    await expect(burnerDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Used here before (what a successful connect leaves behind), then a reload.
+    await page.evaluate(([k, a]) => localStorage.setItem(k, a), [LAST_SOLFLARE_KEY, wallet.address] as const);
+    await page.reload();
+    await expect(page.locator("header").getByRole("button", { name: "Connect Solflare" })).toHaveCount(0, { timeout: 15_000 });
+    await pill(page).click();
+    await expect(solflareDialog(page).getByText(wallet.address)).toBeVisible();
+    // Picked up by reading the extension's state: it was never asked, so no window could have opened.
+    expect((await wallet.calls()).connect).toBe(0);
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("cover through Solflare: a refusal or a blank signature sends nothing; an approval arms it; the exit is signed by Solflare too @desktop-only", async ({ page }, info) => {
+    test.setTimeout(10 * 60_000);
+    const errors = trackPageErrors(page);
+    const wallet = await installSolflare(page);
+    let sends = 0;
+    page.on("request", (r) => {
+      if (sendsTransaction(r)) sends += 1;
+    });
+
+    await openDemoInstrument(page);
+    await page.locator("header").getByRole("button", { name: "Connect Solflare" }).click();
+    await expect(page.locator("header").getByRole("button", { name: "Connect Solflare" })).toHaveCount(0);
+    await pill(page).click();
+    await expect(solflareDialog(page).getByText(wallet.address)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await waitForFundedWallet(page);
+    await pickCheapestCover(page);
+
+    const key = page.getByRole("button", { name: "Activate Airbag" });
+    const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
+    /** Tap the cover button; if the live pool priced above the estimate, accept the real number; stop at `outcome`. */
+    const tapUntil = async (outcome: Locator) => {
+      await key.or(accept).first().click();
+      for (let i = 0; i < 3; i++) {
+        await expect(outcome.or(accept).first()).toBeVisible({ timeout: 150_000 });
+        if (await outcome.isVisible()) return;
+        await accept.click();
+      }
+      await expect(outcome).toBeVisible({ timeout: 150_000 });
+    };
+
+    // 1. The user says no in Solflare (a plain `{ code: 4001 }` object, as the extension throws it).
+    await wallet.setSign("refuse");
+    await tapUntil(page.getByText("Signature cancelled in the wallet. Nothing was sent."));
+    expect((await wallet.calls()).sign, "Solflare was asked to sign").toBeGreaterThanOrEqual(1);
+    expect(sends, "a refused signature sends nothing").toBe(0);
+    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/\[object Object\]/)).toHaveCount(0);
+    await shot(page, info, "solflare-refused");
+
+    // 2. Solflare hands the transaction back without the connected account's signature.
+    await wallet.setSign("blank");
+    await tapUntil(page.getByText(/^Solflare did not sign as .{4}….{4}\. Switch back to that account in Solflare, or reconnect\. Nothing was sent\.$/));
+    expect(sends, "an unsigned transaction is never sent").toBe(0);
+    expect(wallet.signatures()).toBe(0);
+    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+
+    // 3. Approved: one real swap on devnet, signed by the wallet and sent by Airbag.
+    await wallet.setSign("approve");
+    const funded = (await walletBalance(page)) ?? 0;
+    await tapUntil(page.getByText("AIRBAG ARMED", { exact: true }));
+    const coverTx = page.getByRole("link", { name: /^cover tx / });
+    await expect(coverTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    info.annotations.push({ type: "cover tx (Solflare)", description: (await coverTx.getAttribute("href")) as string });
+    const afterBuy = wallet.signatures();
+    expect(afterBuy, "the cover swap was signed by Solflare").toBeGreaterThanOrEqual(1);
+    expect(sends).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await walletBalance(page)) ?? funded, { timeout: 60_000 }).toBeLessThan(funded);
+    await shot(page, info, "solflare-armed");
+
+    // 4. The policy page keeps the Solflare wallet, and the early exit is signed by it as well.
+    const before = (await walletBalance(page)) ?? 0;
+    await page.getByRole("link", { name: /Policy page/ }).click();
+    await expect(page).toHaveURL(/\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await pill(page).click();
+    await expect(solflareDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Early exit: sell this cover back to the pool" }).click();
+    await page.getByRole("button", { name: "Sell cover now" }).click();
+    await expect(page.getByText("EXITED EARLY", { exact: true })).toBeVisible({ timeout: 150_000 });
+    await expect(page.getByRole("link", { name: /^exit tx / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    expect(wallet.signatures(), "the exit was signed by Solflare").toBeGreaterThan(afterBuy);
+    await expect.poll(async () => (await walletBalance(page)) ?? 0, { timeout: 60_000 }).toBeGreaterThan(before);
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+});

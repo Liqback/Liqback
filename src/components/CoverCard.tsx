@@ -12,6 +12,7 @@ import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt } from "@/li
 import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
 import { AirbagLogo } from "./AirbagLogo";
+import { SolflareReconnect } from "./SolflareReconnect";
 import { Card, Pills, TxLink } from "./ui";
 
 const COVER_OPTS: { value: CoverPct; label: string }[] = [
@@ -421,6 +422,7 @@ function PolicyPanel({
             </button>
             <p className="mono mt-2 text-[11px] text-ink-3">$1.00 per YES · resolved YES by the keeper</p>
             {!v.ownsWallet && <p className="mt-2 text-[12.5px] text-ink-2">This policy belongs to a different wallet ({shortAddr(policy.wallet)}).</p>}
+            {!v.ownsWallet && <SolflareReconnect wallet={policy.wallet} className="mt-2" />}
           </>
         )}
         {v.status === "claimed" && (

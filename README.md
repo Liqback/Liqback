@@ -194,7 +194,7 @@ https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hou
 | `npm run seed` | Pre-opens the demo pools |
 | `npm run smoke` | End-to-end devnet run: pool → faucet-funded buyer → quote → swap → wick → resolve → claim. `-- --no-wick` lets the pool expire untouched, which costs the keeper nothing |
 | `npm test` | Unit tests (strikes, quotes, barrier rule, proof codec, Phoenix parsing, failure handling) |
-| `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Underwrite, a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
+| `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Underwrite, the Solflare wallet path (connect, refuse, sign, exit), a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
 | `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
 
 Both `npm run smoke` and `npm run test:e2e` send their test winnings back to the keeper when they finish, so running
@@ -345,7 +345,12 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
   failed, so it was replaced. Receipts that fail to land are retried on later keeper ticks.)
 - **Solflare** connects through the extension's injected provider rather than the Wallet Adapter packages: one
   wallet, no extra dependencies. Airbag sends every transaction itself over its devnet connection; Solflare only
-  signs.
+  signs. What comes back is checked before anything is sent: the connected account must have signed it. A declined
+  request, a request thrown back as a plain object, and a request that never answers (Solflare's window was closed)
+  are each reported as what they are, and the button can always be tapped again. The last Solflare address is
+  remembered in the browser, so cover bought with it offers "Reconnect Solflare" after a reload. The e2e suite
+  drives this path with a stand-in for the extension that signs real devnet transactions with the test wallet; the
+  extension's own approval window is the one part no automated test can tap.
 - **Pool creation** composes `initializeMarket` + `depositLiquidity` directly so the `endTs` in the pool name is
   exactly the `endTs` in the account. 5-minute pools get a 25s pad for clock skew.
 

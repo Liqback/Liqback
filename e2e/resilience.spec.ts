@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { expectNoHorizontalOverflow, pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { expectNoHorizontalOverflow, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
 
 /**
  * Resilience: this is the only suite that injects faults. It breaks one
@@ -175,12 +175,24 @@ test.describe("resilience", () => {
     const alert = page.locator("section.card").filter({ hasText: "Crash cover" }).getByRole("alert");
     await expect(alert).toHaveText(/Devnet RPC is rate-limiting\. Wait a few seconds and tap again\.|not visible on devnet yet|Devnet was slow to confirm/, { timeout: 120_000 });
     await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
-    await expect(activate).toBeEnabled(); // not stuck on "Arming…"
+    // Not stuck on "Arming…": the key is back on its idle label (the locator above only matches that label).
+    // It is tappable again, with one honest exception: when no 5-minute pool was open, the tap itself opened
+    // one, and a pool that cannot be read from a rate-limited RPC cannot be priced. The card then says so and
+    // the key waits. (Which case a run gets depends on whether an earlier test's pool is still open.)
+    const pricing = page.locator("section.card").filter({ hasText: "Crash cover" }).getByText("Pricing on pm-AMM…");
+    await expect(activate).toBeVisible();
+    await expect
+      .poll(async () => (await activate.isEnabled()) || (await pricing.isVisible()), {
+        message: "after a rate-limited attempt the key is either tappable or the card says it is still pricing",
+      })
+      .toBe(true);
     expect(await mine.getByRole("listitem").count()).toBe(rowsBefore);
     await shot(page, info, "resilience-rpc-limited");
 
-    // 2. RPC is back. A double-click must send one transaction, and the wallet cannot be swapped under it.
+    // 2. RPC is back. In both cases the quote returns and the key is tappable again without a reload.
+    //    A double-click must send one transaction, and the wallet cannot be swapped under it.
     limited = false;
+    await expect(activate).toBeEnabled({ timeout: 90_000 });
     const swaps: string[] = [];
     page.on("request", (r) => {
       if (rpcMethod(r, "sendTransaction")) swaps.push(r.url());
@@ -207,6 +219,39 @@ test.describe("resilience", () => {
     // The lock releases once the transaction has landed.
     if (!(await wallet.isVisible())) await page.locator("header button[aria-haspopup='dialog']").click();
     await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeEnabled();
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("RPC rate limit while the balance refreshes: nothing is thrown at the page, and the balance comes back @desktop-only", async ({ page }) => {
+    test.setTimeout(3 * 60_000);
+    const errors = trackPageErrors(page);
+    await page.goto("/");
+    const before = await waitForFundedWallet(page);
+
+    let limited = true;
+    await page.route(
+      (url) => !url.pathname.startsWith("/api/") && url.origin !== new URL(page.url()).origin,
+      async (route) => {
+        if (limited && isRpc(route.request())) {
+          return route.fulfill({ status: 429, headers: { "retry-after": "1" }, json: { jsonrpc: "2.0", error: { code: 429, message: "Connection rate limits exceeded" } } });
+        }
+        return route.continue();
+      },
+    );
+    await page.locator("header button[aria-haspopup='dialog']").click();
+    const wallet = page.getByRole("dialog", { name: "Burner wallet" });
+    // The same un-awaited refresh that follows every buy, claim, exit and deposit.
+    await wallet.getByRole("button", { name: "Refresh balances" }).click();
+    // The RPC client retries a 429 for about 8 s before it gives up; the app waits 4 s and tries once more.
+    // Wait past both, so a rejection from either attempt would have reached the page by now.
+    await page.waitForTimeout(24_000);
+    expect(errors, "a rate-limited balance refresh must not throw at the page").toEqual([]);
+    // The last known balance stays on screen: a failed read is not shown as an empty wallet.
+    expect(await walletBalance(page)).toBe(before);
+
+    limited = false;
+    await wallet.getByRole("button", { name: "Refresh balances" }).click();
+    await expect.poll(() => walletBalance(page), { timeout: 30_000 }).toBe(before);
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

@@ -13,7 +13,7 @@ import {
 import useSWR from "swr";
 import { config } from "./config";
 import { useBurnerWallet } from "./pmamm-kit/useBurnerWallet";
-import { asKeeperState, faucetErrorCopy, feedHealth, type FeedHealth } from "./engine/guards";
+import { asKeeperState, faucetErrorCopy, feedHealth, settleQuietly, type FeedHealth } from "./engine/guards";
 import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
 import { useSolflare } from "./use-solflare";
 
@@ -44,6 +44,8 @@ interface AppCtx {
     available: boolean;
     connecting: boolean;
     connectError: string | null;
+    /** The Solflare address this browser used last; null once the user disconnects it here. */
+    lastAddress: string | null;
     connect: () => Promise<boolean>;
     disconnect: () => Promise<void>;
     /** Re-run the faucet check for the connected Solflare wallet. */
@@ -253,6 +255,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     burner = { ...rawBurner, status: stuck ? "error" : "funding", error: stuck };
   }
 
+  // Every caller fires the balance refresh without awaiting it (after a buy, a claim, a deposit, from the
+  // wallet menu). The raw one rejects when the RPC rate-limits, which surfaced as an uncaught page error.
+  const refresh = useCallback(() => settleQuietly(rawRefresh), [rawRefresh]);
+  burner = { ...burner, refresh };
+
   const persist = useCallback((next: PolicyReceipt[]) => {
     try {
       localStorage.setItem(POLICY_KEY, JSON.stringify(next.slice(-50)));
@@ -288,6 +295,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       available: sf.available,
       connecting: sf.connecting,
       connectError: sf.connectError,
+      lastAddress: sf.lastAddress,
       connect: sf.connect,
       disconnect: sf.disconnect,
       refund: sf.refund,

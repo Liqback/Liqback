@@ -138,10 +138,12 @@ export function WalletPill() {
                 <button
                   type="button"
                   className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone disabled:opacity-50"
-                  disabled={solflare.connecting || txBusy}
+                  disabled={txBusy}
+                  aria-busy={solflare.connecting}
+                  aria-label="Connect Solflare"
                   onClick={() => void solflare.connect().then((ok) => ok && setOpen(false))}
                 >
-                  <PlugZap size={14} aria-hidden /> {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
+                  <PlugZap size={14} aria-hidden /> {solflare.connecting ? "Waiting for Solflare… tap to ask again" : "Connect Solflare"}
                 </button>
               </>
             )}

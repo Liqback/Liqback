@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 20:11 CST
+- Last update: 2026-12-03 21:35 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -240,3 +240,24 @@
   - `/api/price?symbols=SOL`, `/api/keeper/state`, `/api/keeper/market?pda=FDjQLV…8mfS`, `/opengraph-image` → 200.
   - In a real browser: bone background, ink headline in Space Grotesk, orange call-to-action, JetBrains Mono labels, no sideways scroll, traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
 - Not measured: page speed against the live URL. The before/after numbers above are from local builds under throttling; the live site sits behind Vercel's network, so its absolute times will differ.
+
+### 2026-12-03 21:35 CST — Phase 8, cycle 6 (the Solflare wallet path: six defects fixed, first automated tests; one unguarded balance refresh)
+- **Audit → backlog picked:** the Solflare connect path, the one wallet path with no automated test.
+- **Found and fixed in the Solflare path** (how the extension answers was checked against its documented behaviour: `connect()` resolves a boolean):
+  1. **A declined connection read as a fault.** The extension resolves `false` when the user declines; the app then looked for an address and said "Solflare: Solflare did not return an address." It now says "Connection was cancelled in Solflare."
+  2. **A closed Solflare window locked the buttons until reload.** That request never settles, and both Connect buttons were disabled while "connecting". They now stay tappable ("Waiting for Solflare… tap to ask again"), the newest request wins, the app stops waiting after 90 s, and a late approval still connects.
+  3. **Refusals thrown as plain objects were unreadable.** A `{ code: 4001 }` object became "Solflare: undefined" on connect and "[object Object]" on a signature, after a pointless 5-second search for a transaction that was never sent. One helper (`errorText`) now reads any thrown value; a refusal reads "Signature cancelled in the wallet. Nothing was sent." at once.
+  4. **What the wallet handed back was not checked.** If Solflare returned nothing, the app passed `undefined` on to be sent. If it returned the transaction without the connected account's signature (Solflare switched to another account), the failure came later, from the network, in jargon. Both are now refused before anything is sent, with the account named.
+  5. **A reload forgot the wallet with no way back in sight.** Cover bought with Solflare then read "belongs to a different wallet". The last Solflare address is now remembered (a public address, in the browser; cleared by "Disconnect"), a wallet the extension reports as still connected is picked up without asking (only if it was used here before), and such cover shows a "Reconnect Solflare" key in My policies, on the cover card and on the policy page.
+  6. **No Solflare on a phone had no next step.** The message now says to open the page in the Solflare app's browser.
+- **Found by the gate, fixed: a rate-limited RPC threw an uncaught error at the page.** After every buy, claim, exit and deposit (and from the wallet menu) the balance refresh was fired without error handling. When devnet answered 429 for long enough, the rejection surfaced as an uncaught page error (the Underwrite test caught it on the first gate run). The refresh now goes through one wrapper that retries once and cannot reject. The last balance stays on screen.
+- **Found by the gate, fixed: a timing hole in an existing test, not in the app.** "RPC rate limit during Activate" assumed the key is tappable again right after the rate-limited attempt. That holds when a 5-minute pool is already open. When none is (the keeper's log shows the tap opened pool `JBeaV2…` one second later), the new pool cannot be read from the blocked RPC, the card says "Pricing on pm-AMM…" and the key rightly waits. The test now accepts exactly those two states and adds a check it lacked: once the RPC is back, the key must become tappable without a reload.
+- **Tests added:**
+  - `tests/solflare.test.ts` (24): every answer `connect()` can give, refusals in every shape, the signature check on legacy and versioned transactions, the reconnect rule. One of them caught a mistake in this cycle's own fix before it reached a browser.
+  - `tests/quiet-refresh.test.ts` (4): the balance refresh wrapper.
+  - `e2e/solflare.spec.ts` (4 on desktop, 3 on the phone size): no extension; decline, thrown refusal, never answers, then connect and disconnect; pick-up after a reload; and on desktop a full purchase through the wallet: a refused signature and a blank one each send nothing (no `sendTransaction` leaves the page), an approval arms the cover with a real devnet swap, and the early exit is signed by the wallet too.
+  - `e2e/resilience.spec.ts` (+1): the RPC blocked while the balance refreshes; nothing is thrown at the page, and the balance comes back.
+- **How Solflare is tested, and what that does not cover.** A headless browser cannot run the extension or tap its approval window, so `e2e/solflare-standin.ts` puts an object of the extension's shape on `window.solflare`. It signs with the suite's real devnet test wallet, so the transactions are real; RPC, program and keeper are untouched. **The real extension has still not been driven by anyone**: its exact wording when it refuses, and whether it reports itself connected after a reload, are taken from its documentation, not observed.
+- Tests run: tsc pass · lint pass · vitest 223/223 (15 files) · playwright 45/45 (10.6 min) · build pass. Smoke not re-run (no keeper or devnet path changed). The first gate run of this cycle failed one test (Underwrite, the uncaught error above); a Solflare-only run before it failed one (the timing hole above). Both were fixed at the cause and the full gate re-run from the start.
+- Noticed, not changed: the header's "Connect Solflare" key is meant to be hidden below 1024 px (`hidden lg:inline-flex`) but has always shown on phones, because the `.key` style sets `display` and wins. It fits and is useful there, so it stays; the two classes are misleading.
+- Remaining risks: the real-extension check above (a two-minute manual pass with Solflare installed would close it). A tap that Solflare refuses has already opened the pool (the keeper opens it before the signature is asked for); harmless on devnet, and unchanged. Not deployed yet.

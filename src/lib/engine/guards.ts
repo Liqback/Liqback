@@ -60,9 +60,49 @@ export function feedBlocker(symbol: string, health: FeedHealth): string | null {
   return `The ${symbol} price is ${health.ageSecs}s old: Phoenix has stopped answering. Nothing is priced or armed against a stale price; this resumes by itself.`;
 }
 
-/** Errors that mean the transaction was never sent: no point looking for it on-chain. */
+/**
+ * The message inside whatever was thrown. Wallet extensions do not always throw an
+ * Error: a refusal can arrive as a plain `{ code, message }` object, which
+ * `String()` turns into "[object Object]". Returns "" when there is nothing to read.
+ */
+export function errorText(e: unknown): string {
+  if (typeof e === "string") return e.trim();
+  if (typeof e !== "object" || e === null) return "";
+  const o = e as { message?: unknown; code?: unknown; error?: unknown };
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
+  const inner = typeof o.error === "object" && o.error !== null ? text((o.error as { message?: unknown }).message) : text(o.error);
+  // 4001 is the wallet-standard code for "the user said no".
+  return text(o.message) || inner || (o.code === 4001 ? "User rejected the request." : "");
+}
+
+/**
+ * Run a background read (a balance refresh after a transaction) so that it can
+ * never reject. These are fired without being awaited; on a rate-limited RPC a
+ * rejection there became an uncaught error on the page. One retry after a pause,
+ * then it gives up quietly: the next refresh, or the funding poll, catches up.
+ */
+export async function settleQuietly(
+  run: () => Promise<unknown>,
+  opts: { retryAfterMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<void> {
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await run();
+      return;
+    } catch {
+      if (attempt === 0) await sleep(opts.retryAfterMs ?? 4000);
+    }
+  }
+}
+
+/**
+ * Errors that mean the transaction was never sent: no point looking for it on-chain.
+ * Messages that start with "Solflare" are raised by the app's own signing wrapper,
+ * before anything reaches the network.
+ */
 export function neverSent(message: string): boolean {
-  return /user rejected|rejected the request|denied|cancell?ed|simulation failed|custom program error/i.test(message);
+  return /user rejected|rejected the request|denied|cancell?ed|simulation failed|custom program error|^solflare\b/i.test(message);
 }
 
 /**

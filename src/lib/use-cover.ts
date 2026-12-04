@@ -6,7 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
-import { feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
+import { errorText, feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
@@ -61,7 +61,8 @@ export function friendlyError(e: unknown): string {
     if (mapped.name === "MarketExpired") return "That cover window just closed. Tap again to open a new one.";
     return mapped.msg ?? mapped.name;
   }
-  const msg = e instanceof Error ? e.message : String(e);
+  // A wallet can reject with a plain object; String() of that reads "[object Object]".
+  const msg = errorText(e) || "The wallet reported an error without saying what went wrong. Check the wallet and tap again.";
   const known = transportErrorCopy(msg);
   if (known) return known;
   return msg.length > 160 ? `${msg.slice(0, 160)}…` : msg;
@@ -249,7 +250,7 @@ export function useCover(
       } catch (e) {
         // A send can throw after the swap landed (lost confirmation on a rate-limited RPC).
         // Check the wallet before the user is ever asked to pay twice.
-        if (neverSent(e instanceof Error ? e.message : String(e))) throw e;
+        if (neverSent(errorText(e))) throw e;
         setStage("confirming");
         const landed = await recoverLandedSwap({
           before: yesBefore,
