@@ -77,6 +77,8 @@ export function PositionCard(p: Props) {
     if (p.authority) setDraft(p.authority);
   }, [p.authority]);
   const pos = p.position;
+  const shares = (x: PerpPosition | null) => (x?.marginShared ?? 1) > 1;
+  const cross = shares(pos);
   const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx, atMs: p.wick.atMs } : null;
   const narrow = useNarrow();
   // What the wick did, then "payout locked" and the counter: over the chart's empty left half on a
@@ -126,9 +128,19 @@ export function PositionCard(p: Props) {
             ) : pos ? (
               <span className="badge badge-green">On-chain · Mainnet read</span>
             ) : null}
+            {pos && cross && (
+              <span className="badge" data-part="cross-margin">
+                Cross margin{pos.accountLeverage != null ? ` · account ${fmtLeverage(pos.accountLeverage)}` : ""}
+              </span>
+            )}
           </div>
           <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight text-ink">
-            {pos ? `${fmtLeverage(pos.leverage)} ${sideLabel(pos.side)} ${pos.symbol}` : p.mode === "demo" ? "25x Long SOL" : "No position selected"}
+            {pos
+              ? // On shared collateral a position has no leverage of its own: the account's is on the badge.
+                `${cross ? "" : `${fmtLeverage(pos.leverage)} `}${sideLabel(pos.side)} ${pos.symbol}`
+              : p.mode === "demo"
+                ? "25x Long SOL"
+                : "No position selected"}
           </h2>
         </div>
         {pos && <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>}
@@ -160,12 +172,13 @@ export function PositionCard(p: Props) {
             />
           )}
           <Stat
-            label="Margin"
-            value={fmtUsd(pos.collateralUsd)}
+            // Shared collateral is the account's, not this position's margin: show what the position is worth.
+            label={cross ? "Position value" : "Margin"}
+            value={fmtUsd(cross ? pos.notionalUsd : pos.collateralUsd)}
             sub={
               pos.recorded ? (
                 // No live read, so no live profit and loss.
-                "at purchase"
+                cross ? "size at purchase" : "at purchase"
               ) : (
                 <span className={pos.unrealizedPnlUsd >= 0 ? "text-green" : "text-red"}>
                   uPnL {pos.unrealizedPnlUsd >= 0 ? "+" : ""}
@@ -175,6 +188,14 @@ export function PositionCard(p: Props) {
             }
           />
         </div>
+      )}
+
+      {pos && cross && (
+        <p className="mono mx-3 mt-4 text-[11.5px] leading-snug text-ink-2" data-part="cross-note">
+          {pos.recorded
+            ? `Collateral of ${fmtUsd(pos.collateralUsd)} was shared by ${pos.marginShared} positions on this account when the cover was bought.`
+            : `Collateral of ${fmtUsd(pos.collateralUsd)} is shared by ${pos.marginShared} positions on this account. This one has no margin of its own.`}
+        </p>
       )}
 
       {pos?.recorded && (
@@ -319,10 +340,11 @@ export function PositionCard(p: Props) {
                         } disabled:cursor-not-allowed disabled:opacity-50`}
                       >
                         <span className="font-display text-[15px] font-bold">
-                          {fmtLeverage(lp.leverage)} {sideLabel(lp.side)} {lp.symbol}
+                          {shares(lp) ? "" : `${fmtLeverage(lp.leverage)} `}
+                          {sideLabel(lp.side)} {lp.symbol}
                         </span>
                         <span className="mono text-[11.5px] text-ink-2">
-                          margin {fmtUsd(lp.collateralUsd)} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
+                          {shares(lp) ? `position ${fmtUsd(lp.notionalUsd)}` : `margin ${fmtUsd(lp.collateralUsd)}`} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
                           {hasLiq && (lp.distanceToLiqPct ?? 0) <= 15 ? (
                             <span className="text-red">
                               liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(lp.distanceToLiqPct, 1)})

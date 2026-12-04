@@ -49,6 +49,74 @@ describe("parseTraderState", () => {
     expect(sol.source).toBe("phoenix-live");
   });
 
+  it("positions on one subaccount share its collateral: counted, and no account leverage is claimed without every position's value", () => {
+    // The recorded response has three open positions on subaccount 0 (SOL, BTC and TLT) and no position values.
+    expect(positions.map((p) => p.marginShared)).toEqual([3, 3]);
+    expect(positions.map((p) => p.accountLeverage)).toEqual([undefined, undefined]);
+  });
+
+  describe("shared collateral (cross margin)", () => {
+    const usd = (n: number) => ({ value: Math.round(n * 1e6), decimals: 6, ui: n.toFixed(6) });
+    const account = (over: Record<string, unknown> = {}): PhoenixTraderState =>
+      ({
+        snapshot: {
+          subaccounts: [
+            {
+              positions: [
+                { symbol: "BTC", basePositionLots: "133", entryPriceUsd: "52078" },
+                { symbol: "AAPL", basePositionLots: "-4000", entryPriceUsd: "170" },
+                { symbol: "ETH", basePositionLots: "27000", entryPriceUsd: "2288.1" },
+                { symbol: "DOGE", basePositionLots: "0", entryPriceUsd: "0.1" }, // closed: not a position
+              ],
+              margin: {
+                effectiveCollateral: usd(400_000),
+                positions: {
+                  BTC: { positionValue: usd(1197), liquidationPrice: { value: -1, decimals: 0, ui: "-1" } },
+                  AAPL: { positionValue: usd(-680_000) }, // a short: negative value
+                  ETH: { positionValue: usd(81_000) },
+                  ...over,
+                },
+              },
+            },
+            // A second subaccount with one position: collateral of its own.
+            {
+              positions: [{ symbol: "SOL", basePositionLots: "14000", entryPriceUsd: "72.5" }],
+              margin: { effectiveCollateral: usd(800), positions: { SOL: { positionValue: usd(9954) } } },
+            },
+          ],
+        },
+      }) as unknown as PhoenixTraderState;
+
+    it("leverage is the account's: every position's value over the collateral they share", () => {
+      const [btc, eth] = parseTraderState("auth", account(), meta, prices);
+      const expected = (1197 + 680_000 + 81_000) / 400_000;
+      for (const p of [btc, eth]) {
+        expect(p.marginShared).toBe(3);
+        expect(p.accountLeverage).toBeCloseTo(expected, 9);
+        expect(p.leverage).toBeCloseTo(expected, 9);
+        expect(p.collateralUsd).toBe(400_000);
+      }
+      // The figure this replaced: one small perp over the whole account's collateral, shown as "<0.1x".
+      expect(btc.notionalUsd / btc.collateralUsd).toBeLessThan(0.05);
+      expect(btc.leverage).toBeGreaterThan(1.9);
+    });
+
+    it("a position alone on its subaccount keeps its own leverage and is not marked shared", () => {
+      const sol = parseTraderState("auth", account(), meta, prices)[2];
+      expect(sol.symbol).toBe("SOL");
+      expect(sol.marginShared).toBeUndefined();
+      expect(sol.accountLeverage).toBeUndefined();
+      expect(sol.leverage).toBeCloseTo((140 * 71.1) / 800, 9);
+    });
+
+    it("one position without a value: shared is still said, an understated leverage is not", () => {
+      const [btc] = parseTraderState("auth", account({ AAPL: {} }), meta, prices);
+      expect(btc.marginShared).toBe(3);
+      expect(btc.accountLeverage).toBeUndefined();
+      expect(btc.leverage).toBeCloseTo(btc.notionalUsd / 400_000, 12);
+    });
+  });
+
   it("reads the liquidation price object and the distance to it", () => {
     const sol = positions[0];
     expect(sol.liqPrice).toBe(66.81);

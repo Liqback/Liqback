@@ -204,7 +204,7 @@ export async function expectChrome(page: Page): Promise<void> {
 }
 
 /** One of the four figures on the position card (Mark, Entry, Liq price, Margin): the value under its label. */
-export const positionStat = (page: Page, label: "Mark" | "Entry" | "Liq price" | "Margin"): Locator =>
+export const positionStat = (page: Page, label: "Mark" | "Entry" | "Liq price" | "Margin" | "Position value"): Locator =>
   page.locator("#instrument").getByText(label, { exact: true }).locator("xpath=following-sibling::div[1]");
 
 /** mUSDC balance shown on the wallet pill, or null while the wallet is still being funded. */

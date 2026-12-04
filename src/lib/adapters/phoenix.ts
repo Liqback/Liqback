@@ -43,7 +43,7 @@ export interface PhoenixSubaccount {
     unrealizedPnl?: UiNum;
     positions?: Record<
       string,
-      { liquidationPrice?: UiNum; unrealizedPnl?: UiNum; [k: string]: unknown }
+      { liquidationPrice?: UiNum; unrealizedPnl?: UiNum; positionValue?: UiNum; [k: string]: unknown }
     >;
     [k: string]: unknown;
   };
@@ -79,6 +79,17 @@ export function parseTraderState(
   const out: PerpPosition[] = [];
 
   subs.forEach((sa, saIndex) => {
+    // Everything open on this subaccount, in any market: they all draw on one collateral.
+    const open = (sa.positions ?? []).filter((p) => {
+      const n = Number(p.basePositionLots);
+      return Number.isFinite(n) && n !== 0;
+    });
+    const shared = open.length;
+    // The account's notional, only when Phoenix values every one of them. A partial sum would
+    // understate the leverage, so it is not used.
+    const values = open.map((p) => Math.abs(ui(sa.margin?.positions?.[p.symbol]?.positionValue as UiNum | undefined)));
+    const accountNotional = shared > 1 && values.every((v) => Number.isFinite(v)) ? values.reduce((t, v) => t + v, 0) : null;
+
     for (const p of sa.positions ?? []) {
       if (!isSym(p.symbol)) continue;
       const lots = Number(p.basePositionLots);
@@ -91,6 +102,7 @@ export function parseTraderState(
       const notionalUsd = sizeBase * px.mark;
       const collateral =
         ui(sa.margin?.effectiveCollateral) || Number(sa.collateral ?? 0) / 1e6 || 0;
+      const accountLeverage = accountNotional != null && collateral > 0 ? accountNotional / collateral : null;
       const liq = ui(sa.margin?.positions?.[p.symbol]?.liquidationPrice);
       const liqPrice = !Number.isFinite(liq) || liq < 0 ? null : liq;
       const entryPrice = Number(p.entryPriceUsd ?? NaN);
@@ -112,11 +124,15 @@ export function parseTraderState(
         entryPrice,
         markPrice: px.mark,
         oraclePrice: px.oracle,
-        leverage: collateral > 0 ? notionalUsd / collateral : 0,
+        leverage: collateral > 0 ? (accountLeverage ?? notionalUsd / collateral) : 0,
         collateralUsd: collateral,
         liqPrice,
         distanceToLiqPct: distanceToLiqPct(side, px.mark, liqPrice),
         unrealizedPnlUsd: pnl,
+        // One small perp on a 70-position account used to read "<0.1x" beside "$392,615 margin":
+        // its notional over collateral it shares with everything else.
+        ...(shared > 1 ? { marginShared: shared } : {}),
+        ...(accountLeverage != null ? { accountLeverage } : {}),
       });
     }
   });

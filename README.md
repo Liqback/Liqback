@@ -71,9 +71,11 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
   shows the strike it actually bought. Cover is sized as a share of the margin (50 / 80 / 100%).
 - **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead. Cover is sized as a share
   of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
-  Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts at 0.1x-0.6x with liquidation
-  prices 100%+ away or missing, which liquidation cover cannot price. A trigger that would sit past the liquidation
-  line is never offered.
+  Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts, many positions on one pool
+  of collateral, with per-position liquidation prices 100%+ away or missing, which liquidation cover cannot price.
+  A trigger that would sit past the liquidation line is never offered. Such a position is shown as what it is:
+  its own value, the collateral it shares and with how many positions, and the account's overall leverage, not
+  one perp divided by the whole account's collateral.
 - **Paste a Phoenix wallet** (or use the connected Solflare address) to read real mainnet positions, read-only.
   Every open SOL / BTC / ETH perp can be covered; the app starts each one on the trigger that fits it.
   A policy stays beside the position it was bought for, through a reload too. If Phoenix stops listing that
@@ -347,7 +349,7 @@ per-policy limit, and a link to a pool the keeper does not know gets the plain s
 - **Strike choice.** Among strikes that still trigger before liquidation, Airbag picks the one *closest* to the
   liquidation price — the cheapest cover that still pays in time — rather than the highest.
 - **Price-move cover for positions with no usable liquidation price.** The spec skips any Phoenix row whose
-  liquidation price is missing. Reading live mainnet accounts showed that is most of them (cross-margin, 0.1x–0.6x,
+  liquidation price is missing. Reading live mainnet accounts showed that is most of them (cross-margin,
   liquidation 100%+ away or absent). Those rows are still never offered *liquidation* cover; they can buy cover on a
   1–8% price move instead, sized against the loss that move causes.
 - **Seed size.** Raised from the spec's figure to a $5,000 target (see *Depth bounds cover*), with an hourly keeper

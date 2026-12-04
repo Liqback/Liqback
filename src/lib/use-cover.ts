@@ -282,6 +282,7 @@ export function useCover(
         ...(position.source === "phoenix-live"
           ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }
           : {}),
+        ...(position.marginShared != null && position.marginShared > 1 ? { marginShared: position.marginShared } : {}),
         leverage: position.leverage,
         collateralUsd: position.collateralUsd,
         ...(position.entryPrice > 0 ? { entryPrice: position.entryPrice } : {}),

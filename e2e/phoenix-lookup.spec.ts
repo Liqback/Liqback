@@ -44,7 +44,10 @@ test.describe("live Phoenix wallet lookup", () => {
     await page.getByRole("textbox", { name: "Phoenix trader wallet address" }).fill(PHOENIX_FIXTURE_AUTHORITY);
     const answered = page.waitForResponse((r) => r.url().includes("/api/phoenix/position") && r.status() === 200, { timeout: 60_000 });
     await page.getByRole("button", { name: "Read" }).click();
-    const body = (await (await answered).json()) as { ok: boolean; positions?: { liqPrice: number | null; distanceToLiqPct: number | null }[] };
+    const body = (await (await answered).json()) as {
+      ok: boolean;
+      positions?: { liqPrice: number | null; distanceToLiqPct: number | null; marginShared?: number; accountLeverage?: number }[];
+    };
     expect(body.ok, "live Phoenix read").toBe(true);
 
     const instrument = page.locator("#instrument");
@@ -61,6 +64,26 @@ test.describe("live Phoenix wallet lookup", () => {
       await expect(rows.first().getByRole("button")).toHaveAttribute("aria-pressed", "true");
 
       const first = positions[0];
+      // Collateral shared with other positions is the account's, not this position's margin. The card
+      // must not divide one perp by the whole account and call the result its leverage ("<0.1x").
+      const heading = instrument.getByRole("heading", { level: 2 });
+      const crossBadge = instrument.locator("[data-part='cross-margin']");
+      if ((first.marginShared ?? 1) > 1) {
+        await expect(heading).toHaveText(/^(Long|Short) (SOL|BTC|ETH)$/);
+        await expect(crossBadge).toHaveText(first.accountLeverage != null ? /^Cross margin · account (<0\.1|\d+(\.\d)?)x$/ : "Cross margin");
+        await expect(positionStat(page, "Position value")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+        await expect(instrument.getByText("Margin", { exact: true })).toHaveCount(0);
+        await expect(instrument.locator("[data-part='cross-note']")).toContainText(`is shared by ${first.marginShared} positions on this account`);
+        await expect(rows.first()).toContainText(/^(Long|Short) (SOL|BTC|ETH)\s*position \$/);
+      } else {
+        await expect(heading).toHaveText(/^(<0\.1|\d+(\.\d)?)x (Long|Short) (SOL|BTC|ETH)$/);
+        await expect(crossBadge).toHaveCount(0);
+        await expect(positionStat(page, "Margin")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      }
+      info.annotations.push({
+        type: "margin",
+        description: (first.marginShared ?? 1) > 1 ? `shared by ${first.marginShared} positions, account ${first.accountLeverage?.toFixed(2) ?? "?"}x` : "own collateral",
+      });
       const liqUsable = first.liqPrice != null && first.distanceToLiqPct != null && first.distanceToLiqPct > 0 && first.distanceToLiqPct <= 15;
       const liquidation = pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" });
       if (liqUsable) {

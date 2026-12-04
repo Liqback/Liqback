@@ -66,6 +66,7 @@ export interface PolicyPositionRecord {
   positionAuthority?: string;
   positionId?: string;
   sizeBase?: number;
+  marginShared?: number;
   symbol: Sym;
   side: Side;
   leverage: number;
@@ -117,6 +118,7 @@ export function recordedPosition(
     // Not known for a position that is not being read; the card does not show it.
     unrealizedPnlUsd: 0,
     recorded,
+    ...(policy.marginShared != null && policy.marginShared > 1 ? { marginShared: policy.marginShared } : {}),
   };
 }
 

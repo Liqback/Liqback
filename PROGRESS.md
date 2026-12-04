@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 10:25 CST
+- Last update: 2026-12-04 10:48 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 300/300
+- vitest: 305/305
 - playwright: 51/51 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
@@ -482,3 +482,28 @@
 - Checked live (reading only; nothing was bought or signed): home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`. The browser pane's wallet has a finished (expired) demo policy open: it is drawn beside the demo position at the policy's own entry ($68.58), and both source pills are enabled with no lock line, as intended for a finished policy. Underwrite opens with no console errors.
 - **Not seen live:** a policy on a Phoenix position surviving a reload, the "Phoenix · as covered" record, the locked source on an unfinished policy, and the withdrawal receipt. All need a purchase or a deposit, which the agent does not make on the hosted site. Each was seen by hand on the local build of the same code; the first, third and fourth are covered by browser tests.
 - The hosted site talks to public devnet RPC (the only outside host the page calls), the endpoint the one-call search for the wallet's pools was measured against (390 ms, answered). The pane's live wallet holds no pool, so the list itself was not seen live.
+
+### 2026-12-04 10:48 CST — Phase 8, cycle 14 (a cross-margin position is shown as what it is, not as "<0.1x" on "$392,615 margin")
+- **Audit → backlog picked:** the oddity cycle 13 noticed on the real-wallet path: the fixture trader's $681 BTC long read "<0.1x Long BTC", "Margin $392,615.08".
+- **What Phoenix's own answer showed:** that account holds **70 open positions** (stocks, FX, crypto) on one subaccount with about $394,000 of collateral, and runs at about **6.5x** overall (the sum of every position's value over the collateral). The card took one small perp, divided it by the whole account's collateral and printed the result as that position's leverage. Both figures on the card were real numbers and the picture they made was wrong: a 6.5x account presented as nearly unlevered. The README repeated it ("cross-margin accounts at 0.1x-0.6x").
+- **Fixed:**
+  1. **The parser counts what shares the collateral** (`parseTraderState`): every open position on the subaccount, in any market, not only SOL / BTC / ETH. More than one means the collateral is shared. Leverage for such a position is the account's, and only when Phoenix reports a value for every one of the positions; a partial sum would understate it, so then no account figure is given.
+  2. **The card says what is true for shared collateral.** Title "Long BTC" with no leverage of its own; a badge "Cross margin · account 6.5x"; the fourth figure is "Position value $674" (with its own profit and loss) where "Margin" used to show the account's collateral; one line under the figures: "Collateral of $394,115.45 is shared by 70 positions on this account. This one has no margin of its own." The rows under the wallet field read "Long BTC · position $674.30 · …" the same way.
+  3. A position alone on its subaccount is unchanged: its own leverage, its own margin.
+  4. The receipt records that the collateral was shared, so a policy shown from its record (cycle 13) reads the same way. The payout card's "My Nx BTC long" now carries the account's leverage (6x) where it said 1x.
+  5. README: the "0.1x-0.6x" claim is removed in both places. It came from the same division; I have not re-read those other accounts, so no replacement figure is given.
+- **Tests added:**
+  - `tests/phoenix.test.ts` (+4): the recorded response's three positions counted as sharing, with no account leverage claimed for want of values; a synthetic 3-position account (one a short with a negative value, one closed position not counted) giving the account's leverage on every supported position; a position alone on a second subaccount keeping its own; one missing value: shared still said, an understated leverage not.
+  - `tests/policy-position.test.ts` (+1): a record keeps "shared" when it was, and only then.
+  - Browser test on the real mainnet trader: when the API says the first position shares its collateral, the title carries no leverage, the badge reads "Cross margin · account N.Nx", "Position value" is shown and "Margin" is not, the shared-by-N line names the API's count, and the row reads "position $…". Otherwise the old form is required. **This run: shared by 70 positions; the reload test's title was "Long BTC".**
+- Tests run: tsc pass · lint pass · vitest 305/305 (22 files) · playwright 51/51 (12.4 min; `claimed pools: 3 listed, 9 more behind one line`; `live policy reload: Long BTC, $0.31 cover, live read after reload`) · build pass. One gate run, on the final code. Smoke not re-run (no keeper or devnet path changed).
+- **Seen by hand** on the local build before the gate, at 1440 wide and at phone width: "Long BTC", "On-chain · Mainnet read", "Cross margin · account 6.4x", "Position value $673.96 · uPnL −$18.67", the shared-by-70 line, and the three rows in the new form. Nothing overflows at phone width (the two badges wrap).
+- **Traction after the run: `0 · 0 · $0 · $0`** (pools 89).
+- Noticed, not changed:
+  - **Liquidation cover on a cross-margin account would be sized against the whole account's collateral.** It is only offered when Phoenix reports a liquidation price within 15% for the position, which none of the accounts read so far has; the payout cap would bound it. Not exercised.
+  - The cover maths is untouched: price-move cover is sized on the position's own notional, as before.
+  - "Position value" follows the last Phoenix read (every 10 s), not every 2-second price tick.
+  - If Phoenix stops reporting position values, a shared position falls back to no account figure on the card, and the payout card's "Nx" falls back to at least 1x.
+  - The serial tag (`S/N: AB-BTC-6X`) now carries the account's leverage. It is decoration.
+  - In the browser pane at under 300px wide (narrower than any phone) the chart overflows the card. Not a supported width.
+- Remaining risks: not deployed. One real account has been looked at. Phoenix's isolated-margin positions have not been seen at all: I am treating "alone on its subaccount" as "has its own collateral", which matches the data but is my reading, not Phoenix's documentation. Carried over: no real phone; the real Solflare extension not driven by hand.

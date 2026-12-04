@@ -132,6 +132,12 @@ describe("recordedPosition: a Phoenix position from its receipt", () => {
     expect(p?.distanceToLiqPct).toBeNull();
   });
 
+  it("collateral that was shared at purchase is still marked shared", () => {
+    expect(recordedPosition({ ...livePolicy, marginShared: 70 }, tick, "gone")?.marginShared).toBe(70);
+    expect(recordedPosition(livePolicy, tick, "gone")?.marginShared).toBeUndefined();
+    expect(recordedPosition({ ...livePolicy, marginShared: 1 }, tick, "gone")?.marginShared).toBeUndefined();
+  });
+
   it("nothing to draw without an entry, without a price, or for a simulated position", () => {
     expect(recordedPosition({ ...livePolicy, entryPrice: undefined }, tick, "gone")).toBeNull();
     expect(recordedPosition({ ...livePolicy, entryPrice: 0 }, tick, "gone")).toBeNull();

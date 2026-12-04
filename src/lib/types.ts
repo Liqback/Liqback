@@ -22,10 +22,22 @@ export interface PerpPosition {
   entryPrice: number;
   markPrice: number;
   oraclePrice: number;
-  /** notional / collateral (Phoenix has no leverage field). */
+  /**
+   * Phoenix has no leverage field. For a position with collateral of its own: notional / collateral.
+   * For one that shares its collateral (cross margin): the account's leverage, every position's
+   * value over that collateral, when Phoenix reports those values; this position's notional over
+   * the collateral (a floor, not a figure to show) when it does not.
+   */
   leverage: number;
-  /** M — the margin that cover % applies to. */
+  /** M — the margin that cover % applies to. Shared with other positions when `marginShared` > 1. */
   collateralUsd: number;
+  /**
+   * Open positions on the same Phoenix subaccount, this one included, in every market. More than
+   * one means the collateral is shared: it is not this position's margin.
+   */
+  marginShared?: number;
+  /** Set when `leverage` is the whole account's (see above). */
+  accountLeverage?: number;
   /** null when Phoenix reports -1 / missing: no boundary, cannot insure. */
   liqPrice: number | null;
   distanceToLiqPct: number | null;
@@ -167,6 +179,8 @@ export interface PolicyReceipt {
   positionAuthority?: string;
   positionId?: string;
   sizeBase?: number;
+  /** Positions that shared the collateral at purchase, when more than one (cross margin). */
+  marginShared?: number;
   leverage: number;
   collateralUsd: number;
   /** The position's entry price when the cover was bought (absent on receipts written before 2026-12-04). */
