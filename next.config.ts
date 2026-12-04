@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // The whole stylesheet is about 7 kB compressed. As a separate file it costs a phone one more
+    // round trip before anything can paint; inlined, the first response is enough to draw the page.
+    inlineCss: true,
+  },
   // Keeper code lives outside src/ and is shared with the standalone worker.
   // The link-preview images read the brand fonts from disk at request time.
   outputFileTracingIncludes: {

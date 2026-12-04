@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 18:49 CST
+- Last update: 2026-12-03 20:04 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -14,7 +14,7 @@
 - playwright: 37/37 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
-- lighthouse (production build, `next start`): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) — `artifacts/lighthouse/summary.json`
+- lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
 ## Standing notes
@@ -213,3 +213,22 @@
   - `/api/og/payout` for that pool → 200, a PNG.
   - `/cover/FDjQLV…8mfS` in a real browser → "Resolved YES — touched", the resolveMarket link, traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
 - One of the two early-morning wallets on the exclude list (`D964…L2ph`) turned out to be the demo wallet of the browser pane used for these checks, which confirms it is ours.
+
+### 2026-12-03 20:04 CST — Phase 8, cycle 5 (mobile load time: measured properly, one change kept, one dropped)
+- **Audit → backlog picked:** #7 performance.
+- **Found: the "LCP 4.0 s" on mobile was mostly a measuring artefact.** A trace of the load shows the headline is in the HTML and painted at about 260 ms; headless Chrome's software renderer on this machine presents that first frame at about 800 ms, after every script has run, so Lighthouse's simulation counts all scripts into LCP. With real applied throttling (slow 4G, 4x CPU) the headline appears at 2.2 s.
+- **Found: single Lighthouse runs on this machine cannot be compared.** The same build scored 84–85 and then 71–79 half an hour apart. Variants were therefore built separately, served side by side and measured in alternation, five rounds each (medians, real throttling):
+
+  | Build | Perf | FCP = LCP | TBT | TTI |
+  |---|---|---|---|---|
+  | before | 83 | 2.21 s | 507 ms | 5.0 s |
+  | stylesheet inlined | 87 | 1.58 s | 495 ms | 4.9 s |
+  | inlined + wallet libraries loaded lazily | 86 | 1.53 s | 517 ms | 4.6 s |
+
+- **Kept: the stylesheet is inlined** (`experimental.inlineCss` in `next.config.ts`). As a separate file it cost a phone one more round trip before anything could paint. First paint is 0.63 s sooner, in all five rounds. Cost: the first response grows from 7 kB to 27 kB compressed (the separate 6.8 kB stylesheet request is gone).
+- **Dropped: loading the Solana wallet libraries lazily.** Built and working (first-load JS 308 → 152 kB), but it showed no measurable gain over the inlined stylesheet alone, two of its five runs had worse blocking time, and it added moving parts to the wallet path. Not worth that five days before the deadline. Removed before commit.
+- In Lighthouse's default simulated mode all three builds score the same within noise (85 / 83 / 82): the improvement is on real devices, not in that number. Recorded so nobody chases it again.
+- Lighthouse (default simulated, this build): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100. `artifacts/lighthouse/summary.json` now also carries the throttled before/after.
+- Tests run: tsc pass · lint pass · vitest 195/195 · playwright 37/37 (9.7 min) · build pass. Smoke not re-run (no keeper or devnet path changed).
+- Process notes: one build failed fetching Google Fonts ("An error occurred in next/font") and passed on retry. Two temporary working copies under `E:\Claude\worktrees\AirBag\` were created for the comparison and removed afterwards.
+- Remaining risks: `inlineCss` is an experimental Next.js flag (15.5.29 here); the browser suite covers colours, layout and the full buy/claim path with it on. Not deployed yet. Blocking time (about 500 ms on a throttled phone) is mostly React itself plus the wallet libraries and is unchanged.
