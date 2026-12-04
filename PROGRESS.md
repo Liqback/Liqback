@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 14:15 CST
+- Last update: 2026-12-04 15:17 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -668,3 +668,26 @@
   - Which of the two it is (a failed payment, or the month's included Actions minutes for private repositories used up) cannot be read with this session's GitHub token.
 - **Until it is settled, "CI green" cannot be claimed for any push**, this one and this log entry's included. The local gate is unaffected.
 - Still open: the keeper's SOL top-up at https://faucet.solana.com (0.876 SOL).
+
+### 2026-12-04 15:17 CST — Phase 8, cycle 19 (blocking time on phones: profiled, no single cause, nothing changed; a page load alone costs the keeper SOL)
+- **Audit → backlog picked:** the oldest open item, "blocking time (about 500 ms on a throttled phone) is mostly React itself plus the wallet libraries and is unchanged" (cycle 5). That sentence was a guess from file sizes. This cycle looked inside the tasks.
+- **Method:** the local production build, loaded by a headless browser set up as Lighthouse's throttled phone (4x CPU slowdown, slow 4G applied for real, 412 px wide), with a CPU profile running and the browser's own long-task list. Each long task is then matched to the profile samples inside it. Five loads.
+- **Measured:** blocking time after first paint **326 / 441 / 378 / 548 / 506 ms (median 441)**, in five to nine tasks a load, the longest 160–230 ms. In a 24-second run **nothing blocks after 4.7 s**: the 2-second price poll and 3-second keeper poll never make a task over 50 ms, even at a quarter of the CPU.
+- **What is inside the tasks** (the same shape in every run):
+
+  | When | Length | What runs |
+  |---|---|---|
+  | about 2.2 s | 120–200 ms | React's own file being evaluated; over half of the task is the browser's parse and layout, not script |
+  | about 2.7 s | 90–110 ms | first part of hydration |
+  | about 3.5 s | 170–230 ms | the page's modules being evaluated (wallet and chain libraries about a third of it), then more hydration |
+  | about 4.0 s | 100–160 ms | one React render after hydration |
+  | about 4.2 s | 70–95 ms | elliptic-curve arithmetic: the burner wallet's key pair |
+  | about 4.7 s | 75–160 ms | almost no script: layout and paint |
+
+- **Verdict: nothing changed.** There is no one cause to remove. The largest task is two unrelated things back to back, and cycle 5 already showed that moving the wallet libraries out of the first load moves the work without shrinking it (495 → 517 ms). The key-pair arithmetic is inside the kit hook, which is used untouched. What is left is tens of milliseconds a piece, at a quarter of a phone's CPU, in the wallet and first-render path, four days before the deadline. The page is painted by then and never blocks again. **The backlog item is closed as measured.**
+- **What the measuring found instead: a page load alone costs the keeper 0.012 SOL.** A browser with no saved wallet makes a new burner on load, claims from Predict's faucet, and (the faucet's SOL drip being off) asks the keeper for the fee grant straight away, before the visitor has touched anything. My first two profile loads did exactly that: keeper 0.876 → 0.852 SOL. The same goes for anything else that opens the page in a fresh browser and runs its scripts: a Lighthouse run, a monitor, a judge who reads and leaves.
+  - The profiler now blocks both funding requests; the three later loads cost nothing (keeper still 0.852).
+  - **Not changed in the product.** Asking for the grant on the visitor's first touch or tap instead would stop it, but it is a change to the one path a judge takes first (a new wallet's first tap), which the browser tests cannot drive against the real chain with a truly new wallet without that wallet landing on the traction bar. Put to Nathan as a choice.
+- Tests run: none. No file under `src/`, `e2e/`, `keeper/` or `tests/` changed; this entry is the whole commit. Last full gate: cycle 18 (357/357, 55/55).
+- Process notes: the profile script is scratch (`.data/tmp/prof.mjs`, not in the repo). Playwright's own browser build is not installed on this PC, so it used the installed Edge, as the e2e suite does. Its first attempt timed out on navigation and was re-run. One patch to it made through the shell lost its backslashes and three runs did not start; fixed with a direct edit.
+- Remaining risks: the numbers are from a Windows build, which does not preload fonts (the hosted build does), and from desktop hardware slowed four times, not a phone. The keeper holds **0.852 SOL**; the top-up at https://faucet.solana.com is still open, and so is the GitHub Actions billing refusal (CI has not run since `f88a2bb`). Carried over: no real phone; the real Solflare extension not driven by hand.
