@@ -14,6 +14,12 @@ primary_region = "iad"
   KEEPER_STORE_PATH = "/data/keeper-store.json"
   NEXT_PUBLIC_SOLANA_CLUSTER = "devnet"
   DEMO_SIM_ENABLED = "true"
+  # Our own test wallets (public addresses, not secrets): left out of the traction
+  # bar so test runs do not read as adoption. As of 2026-12-03 these are every
+  # wallet that had bought cover: the browser-test wallet (AetV…), four early
+  # smoke-run buyers and two manual tries. Later smoke runs use wallets the
+  # keeper recognises by itself (keeper/test-wallets.ts) and need no entry here.
+  TRACTION_EXCLUDE_WALLETS = "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1,FjhjeKDzWNxHBoHbGVu7mC2kCy8DMkcpquNHkdf2ksZw,D964gm1TAyqX2u26yDv7sxYpmFQDMQJt1QNMyUAdL2ph,AmEZq2LTgfXupcmRCzfgSqcUvLG275fDZXeCrBQVcM2h,3fixXVjkXZazNg2CuyWHQMueQiWhEQToV5th1Hwvg1q4,E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j,9Ht48FTxcjy6KmQ7nJ43ZpXxRvWxoPuYuUQEehtfAAJt"
   # Secrets are set with `fly secrets`, never here:
   #   KEEPER_SECRET_KEY, SOLANA_RPC_URL, and optionally KEEPER_ADMIN_TOKEN, PYTH_HERMES_API_KEY
 

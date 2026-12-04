@@ -3,17 +3,17 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 15:36 CST
+- Last update: 2026-12-03 18:16 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 173/173
+- vitest: 191/191
 - playwright: 35/35 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
-- smoke-devnet: GREEN 2026-12-03 12:43 CST (full log: `artifacts/smoke-latest.log`)
+- smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
@@ -169,3 +169,20 @@
 - Not done: the Playwright suite was **not** run against the live URL. The saved test wallet belongs to the `localhost:3100` origin, so a run against production would create a new wallet, need the public faucet again and replace the saved one. The same commit passed 35/35 locally against the same hosted keeper before the push.
 - The earlier notes "until the keeper is redeployed" (cycle 1) and "until this is deployed" (cycle 2) are now closed: both fixes are live.
 - Remaining risks: mobile first load is still the weakest Lighthouse number (LCP about 4 s on simulated slow 4G, 306 kB first-load JS, keeper state about 34 kB every 3 s). Solflare connect path has no automated test. Next cycle starts there.
+
+### 2026-12-03 18:16 CST — Phase 8, cycle 3 (traction honesty, old pools stay findable)
+- **Audit → backlog picked:** #9 traction bar correctness, #1 anything that can fail the demo (stale links), #7 performance (measured, see below).
+- **Found: the traction bar was counting our own tests.** Read from the hosted keeper's store: seven wallets had ever bought cover, all on 3 Dec, all ours (26 of 36 policies from the browser-test wallet, four smoke-run buyers, two manual tries). A judge reads "7 wallets · 36 policies" as users. Nathan's decision (3 Dec): leave test wallets out, even though the bar then reads zero.
+  - Traction is now computed by a pure function (`keeper/public.ts`) that skips the keeper, the keeper's test-wallet family, and the addresses in `TRACTION_EXCLUDE_WALLETS` (the seven are listed in `fly.toml`; they are public addresses).
+  - Smoke runs no longer use a random buyer. They take an unused wallet from a family of 512 derived one-way from the keeper key (`keeper/test-wallets.ts`). The keeper derives the same family, so no list has to be kept, and nobody without the keeper key can make one, so the rule cannot hide a real trader.
+  - Excluded wallets' trades still show in the live feed (they happened on-chain). Pools are counted as they are.
+- **Found: pools older than the newest 80 disappear from the site.** `/state` lists 80 pools; we made 38 in a day and a half. Past 80, an older policy page says "Unknown pool" and a shared payout link loses its payout picture. Keeper half of the fix: `GET /market?pda=` returns one pool by address (touch proof and resolution intact, keeper bookkeeping stripped, junk addresses refused with 400). Checked over real HTTP with a copy of the live pool list. **The site does not call it yet**: local browser runs use the hosted keeper, so the site half can only be tested once this keeper is deployed. Next cycle.
+- **Measured, not changed:** `/state` is 34 kB raw, 12.8 kB on the wire (brotli), every 3 seconds; it tops out near 27 kB on the wire at the 80-pool cap. Acceptable; left alone.
+- New tests: `tests/public.test.ts` (12), `tests/test-wallets.test.ts` (6).
+- Smoke GREEN 18:10 CST with test wallet #390 of the family:
+  - resolve `zdPDkzdCRVGYu9zF3ZxiBY49Zjc97P9o1vAr15LB7msVxsisWPNWnBvAbjjtW82LMirn4rx2Tgz6izWLMX7sbSd`
+  - claim `3X4wYqRUC195cjxjehhsHnFwwpNgfgUCKSukSd4ieePMW2ziWWgGtTJ2yDkc3TUj6XQNeDTH239hRxzfWHNqjZwR`
+- Tests run: tsc pass · lint pass · vitest 191/191 · playwright 35/35 twice (16.9 min on the lookup commit, 11.0 min on this one) · build pass · smoke GREEN.
+- One unexplained result, recorded rather than buried: a single full vitest run at 15:46 reported 1 failure out of 185 on a busy machine. I did not capture which test. Four full runs since (one deliberately under CPU load) were all green. Suspected a timeout in a test that imports a route module cold; not confirmed.
+- Process note: a compound shell command (`a & b & c; wait`) hung for about 1 h 45 min until Nathan interrupted it. No background `&` jobs in one-off commands from here on.
+- Remaining risks: a manual try on the live site creates a burner wallet that counts as a user until its address is added to `TRACTION_EXCLUDE_WALLETS`. The same goes for the browser-test wallet if `.data/e2e/burner.json` is ever recreated. The site half of the old-pool lookup is not built.

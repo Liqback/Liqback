@@ -145,8 +145,8 @@ after resolution: the touch and the min/max path came back from disk, and the po
 Its signatures are in [`PROGRESS.md`](PROGRESS.md) and the full output in
 [`artifacts/smoke-latest.log`](artifacts/smoke-latest.log).
 
-These pools, and the handful of policies in the traction bar at the time of writing, are our own test runs — not
-user traction.
+These pools are our own test runs — not user traction. The traction bar does not count them as users: see
+"Traction numbers" below.
 
 ## Known limitations
 
@@ -169,7 +169,11 @@ user traction.
   (1,000 mUSDC) an hour. Every demo wick pays policyholders out of that seed, so repeated wick demos thin the next
   pool until the faucet catches up.
 - **LP yield is an estimate**, labelled as such — never a fee APR. Underwriters lose when barriers are touched.
-- **Traction numbers are read from chain**, not invented. If the feed says zero, it is zero.
+- **Traction numbers are read from chain**, not invented, and our own testing is left out of them. Wallets,
+  policies and volume skip the keeper, the wallets our smoke test uses (a family derived from the keeper's key, so
+  the keeper recognises them and nobody else can make one) and the test wallets listed in
+  `TRACTION_EXCLUDE_WALLETS` (see [`fly.toml`](fly.toml)). Those trades still appear in the live feed, because they
+  did happen on-chain. Pools are counted as they are. If the bar says zero, no outside wallet has bought cover yet.
 
 ## Run it
 
@@ -194,7 +198,7 @@ https://faucet.solana.com). It tops up its own mUSDC from the Predict faucet hou
 | `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
 
 Both `npm run smoke` and `npm run test:e2e` send their test winnings back to the keeper when they finish, so running
-them does not thin the public demo pools. Progress and gate results are logged in [`PROGRESS.md`](PROGRESS.md);
+them does not thin the public demo pools, and neither adds to the traction bar. Progress and gate results are logged in [`PROGRESS.md`](PROGRESS.md);
 screenshots from the last e2e run are in [`artifacts/screenshots/`](artifacts/screenshots).
 
 ## Deploy it

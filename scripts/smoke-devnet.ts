@@ -20,10 +20,11 @@
  * Pass --no-wick to let the pool expire untouched (resolves NO).
  */
 import "../keeper/load-env";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/core";
 import { returnTestFunds } from "./lib/return-funds";
+import { freshTestWallet } from "./lib/test-wallet";
 import { keeperEnv } from "../keeper/env";
 import { keeperBalances } from "../keeper/chain";
 import { resolveFromLogs } from "../keeper/resolve-log";
@@ -94,7 +95,11 @@ async function main() {
   if (m.createSig) console.log(`    ${solscanTx(m.createSig)}`);
 
   step(4, "Fresh buyer wallet, funded by the Predict faucet");
-  const buyer = Keypair.generate();
+  // Never used before, like a first-time visitor's, but taken from the test family the keeper
+  // derives from its own key, so this run does not show up as a wallet and a policy in traction.
+  if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set");
+  const { wallet: buyer, index: buyerIndex } = await freshTestWallet(connection, env.keypair.secretKey);
+  console.log(`    test wallet #${buyerIndex} of the keeper's family (left out of traction)`);
   const fund = await fundBurner(connection, buyer.publicKey);
   if (!fund.funded) throw new Error(`faucet: ${fund.reason}`);
   let b0 = await getBalances(connection, buyer.publicKey);
