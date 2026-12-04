@@ -86,9 +86,22 @@ test.describe("live Phoenix wallet lookup", () => {
       });
       const liqUsable = first.liqPrice != null && first.distanceToLiqPct != null && first.distanceToLiqPct > 0 && first.distanceToLiqPct <= 15;
       const liquidation = pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" });
+      const sizeLabel = page.locator("[data-part='cover-size-label']");
       if (liqUsable) {
         await expect(liquidation).toBeEnabled();
+        // Liquidation cover on shared collateral is a share of this position's own loss on the way to
+        // its liquidation price. The account's collateral is not this position's margin to replace.
+        await liquidation.click();
+        const shared = (first.marginShared ?? 1) > 1;
+        await expect(sizeLabel).toHaveText(shared ? "Cover — share of this position's loss at liquidation" : "Cover — share of margin");
+        if (shared) {
+          await expect(page.getByText(/of margin$/)).toHaveCount(0);
+          await expect(page.getByText(/eff\. leverage/)).toHaveCount(0);
+        }
+        info.annotations.push({ type: "liquidation cover", description: shared ? "exercised on shared collateral" : "exercised on own margin" });
       } else {
+        info.annotations.push({ type: "liquidation cover", description: "not exercised: the fixture trader's first position has no liquidation price within 15%" });
+        await expect(sizeLabel).toHaveText(/^Cover — share of the loss at [+−]\d%$/);
         // No usable liquidation line: liquidation cover is never offered, price-move cover is.
         await expect(liquidation).toBeDisabled();
         await expect(rows.first()).toContainText("price-move cover");

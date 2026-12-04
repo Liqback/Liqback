@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 11:52 CST
+- Last update: 2026-12-04 12:11 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 329/329
+- vitest: 340/340
 - playwright: 53/53 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
@@ -549,3 +549,25 @@
 - **Seen on the live site** (reading only; nothing was bought or signed): the first read of the fixture trader's wallet straight from the freshly deployed server answered 200 with its three positions in 135 ms, where the same first read after the cycle 14 deploy was refused. In the page: wallet pasted and read, "Long BTC", "Cross margin · account 6.4x", three rows, no "Phoenix is busy" line, and the wallet read again by itself 9, 19 and 29 seconds later (the ten-second round, working). No console errors.
 - Also checked live: home 200 with the headline, `/api/price?symbols=SOL,BTC,ETH` → 200 with all three prices in 160 ms, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0` (pools 98).
 - **Not seen live:** the "Phoenix is busy" line and its retry. Phoenix did not refuse, and it is not made to. Seen by hand on the local build with reads turned away in the browser, and covered by the browser test. One answered first read is one read, not a rate.
+
+### 2026-12-04 12:11 CST — Phase 8, cycle 16 (liquidation cover on a cross-margin position is a share of that position's loss, not of the account's collateral)
+- **Audit → backlog picked:** the open question cycle 14 left on the real-wallet path: liquidation cover takes "the margin" as what it is a share of, and on a cross-margin account "the margin" was the whole account's collateral.
+- **What it would have done** (worked through in a test, since no account read so far has a liquidation price near enough to offer it): the fixture trader's $673 BTC long, given a liquidation price 9% away, asked for a payout of **$394,000** (100% of collateral shared by 70 positions), cut by the per-policy cap to at most $500: a payout most of the size of the position itself for a 9% move, sold as "0.0% of margin" with an "effective leverage" near zero. Not dangerous (the cap bounds it), and not what the product says it sells.
+- **Fixed:**
+  1. **The rule is one function** (`src/lib/engine/cover-base.ts`): price-move cover is a share of the loss the move causes, as before; liquidation cover on a position with collateral of its own is a share of the margin, as before (the demo and the spec's formula are untouched); liquidation cover on shared collateral is a share of **what this position loses between the live price and its liquidation price** (`size x distance`), never more than the collateral there is. The same position now asks for $60.57.
+  2. A loss that cannot be worked out (no liquidation price, a nonsense one, no size, no price) is zero, zero is not quoted, and the card says to pick a price-move trigger. It never falls back to the account's collateral.
+  3. **The card words itself by which of the three it is.** On shared collateral: "Cover — share of this position's loss at liquidation", "hedges a $60.34 loss" where "% of margin" stood, no "eff. leverage", and under the key "Airbag pays what this position loses on the way to its liquidation price instead". The receipt already records the figure the cover was sized on, so the armed policy and the wick overlay follow.
+  4. README: one sentence in the liquidation-cover paragraph.
+- **Tests added** (vitest 329 → 340):
+  - `tests/cover-base.test.ts` (+11, new): own margin; price-move loss with and without shared collateral; the cross-margin long and a short; the figure follows the live price; capped at the collateral; nine ways the loss cannot be worked out, each giving zero; what counts as shared; through the real quote function, the $673 position asking $60.57 uncapped where it asked $394,000 and was capped, at under a fifth of the premium; a zero base is not quoted; the card's two sentences for each of the three kinds.
+  - Browser test on the real mainnet trader: the cover-size label is checked for whichever case the live account presents. **This run: price-move ("Cover — share of the loss at −N%"); the liquidation branch was not exercised**, and the run's annotations say so.
+- Tests run: tsc pass · lint pass · vitest 340/340 (24 files) · playwright 53/53 (12.2 min; `claimed pools: 3 listed, 13 more behind one line`; `live policy reload: Long BTC, $0.30 cover, live read after reload`) · build pass. One gate run, on the final code. Smoke not re-run (no keeper or devnet path changed).
+- **Seen by hand** on the local build: the demo is word for word what it was ("Cover — share of margin", "$19.01 · 3.8% of margin", "$500.00", "eff. leverage 23.8x"). For the cross-margin case, **the fixture trader's real answer was edited in the browser** to put the BTC long's liquidation price 9% below the mark (nothing was bought): "Liquidation" selected by itself, "Cover — share of this position's loss at liquidation", "You pay $1.90 · hedges a $60.34 loss", "You receive if touched $60.34 · 31.8x payout", "Pays if BTC touches $46,151 (−8.04% from here)". At phone width the longer label takes two lines and nothing overflows.
+- **Traction after the run: `0 · 0 · $0 · $0`** (pools 101).
+- Noticed, not changed:
+  - **This is my reading of a cross-margin liquidation, not Phoenix's documentation.** `size x distance` is arithmetic: it is what the position costs the account on the way to that price. What Phoenix's engine then takes (which positions it closes, in what order, at what fee) is not modelled, and the card does not claim it.
+  - **No real account has shown this case.** Every cross-margin account read so far has liquidation prices far away or missing, and gets price-move cover. The path is tested and was seen with an edited answer; it has not been bought on.
+  - The loss is measured to the liquidation price; the payout locks at the strike, which sits a little before it (8.04% against 9.04% above). The cover is a share of the loss at liquidation, as the label says, and pays slightly early.
+  - A position alone on its subaccount keeps "share of margin". That it has collateral of its own is still my reading (cycle 14).
+  - The figure moves with the live price between Phoenix reads; the liquidation price itself is as of the last read (every 10 s), and on a cross-margin account it moves with every other position.
+- Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.

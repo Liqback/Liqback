@@ -68,7 +68,9 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
   locks just before Phoenix liquidates. Inside that band Airbag joins the open pool nearest the liquidation price;
   with none open it uses a standard strike (a round distance below the live price) when one falls in the band, and
   0.5% from liquidation otherwise. The quote is marked "indicative" until the pool exists, and the armed policy
-  shows the strike it actually bought. Cover is sized as a share of the margin (50 / 80 / 100%).
+  shows the strike it actually bought. Cover is sized as a share of the margin (50 / 80 / 100%). On a cross-margin
+  account the collateral belongs to every position at once, so there the share is of what this one position loses
+  between the live price and its liquidation price (`size x distance`), never of the whole account's collateral.
 - **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead. Cover is sized as a share
   of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
   Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts, many positions on one pool

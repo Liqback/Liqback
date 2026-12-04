@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
@@ -118,7 +119,9 @@ function QuotePanel(p: Props) {
           <Pills label="Cover trigger" options={triggerOpts} value={trigger} onChange={onTrigger} disabled={busy} />
         </div>
         <div>
-          <div className="label mb-2">{move == null ? "Cover — share of margin" : `Cover — share of the loss at ${sign}${move}%`}</div>
+          <div className="label mb-2" data-part="cover-size-label">
+            {coverSizeLabel(cover.coverBaseKind, sign, move)}
+          </div>
           <Pills label="Cover size" options={COVER_OPTS} value={coverPct} onChange={onCoverPct} disabled={busy} />
         </div>
         <div>
@@ -160,7 +163,8 @@ function QuotePanel(p: Props) {
                 <div className="label">You pay</div>
                 <div className="mono mt-1 text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
                 <div className="mono mt-1.5 text-[12px] text-ink-2">
-                  {move == null
+                  {/* "% of margin" only where the margin is the position's own. */}
+                  {cover.coverBaseKind === "margin"
                     ? `${fmtPct(q.premiumPctOfMargin, 1)} of margin`
                     : `hedges a ${fmtUsd(q.coverBaseUsdc, q.coverBaseUsdc >= 1000 ? 0 : 2)} loss`}
                 </div>
@@ -186,7 +190,7 @@ function QuotePanel(p: Props) {
             </p>
             <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">
               pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
-              {move == null ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
+              {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
               {cover.indicative ? " · indicative: pool opens when you activate" : ""}
               {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
             </p>
@@ -240,9 +244,7 @@ function QuotePanel(p: Props) {
           </p>
         )}
         <p className="mt-4 text-[12px] leading-snug text-ink-3">
-          {move == null
-            ? "A stop-loss closes your perp on the wick. Airbag pays the margin instead, "
-            : "A stop-loss closes your perp on the wick. Airbag leaves it open and pays the loss instead, "}
+          {coverPaysLine(cover.coverBaseKind)}
           priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.
         </p>
       </div>

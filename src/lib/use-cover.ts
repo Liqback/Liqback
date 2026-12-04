@@ -6,6 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
+import { coverBase, type CoverBaseKind } from "./engine/cover-base";
 import { errorText, feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
@@ -33,8 +34,10 @@ export interface CoverState {
   insurable: boolean;
   /** Why cover cannot be quoted (no liq price, price through the buffer, …). */
   blocker: string | null;
-  /** Dollars that cover % applies to: the margin, or the loss at the price-move trigger. */
+  /** Dollars that cover % applies to: the margin, the loss at the price-move trigger, or (cross margin) this position's loss at liquidation. */
   coverBaseUsd: number | null;
+  /** Which of those it is: the card words itself by it. */
+  coverBaseKind: CoverBaseKind;
   loading: boolean;
   stage: ActivateStage;
   error: string | null;
@@ -98,8 +101,15 @@ export function useCover(
         : null,
     [position?.symbol, position?.side, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes.
-  const coverBaseUsd = !position ? null : movePct != null ? position.notionalUsd * (movePct / 100) : position.collateralUsd;
+  // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes. On a
+  // position that shares its collateral (cross margin) there is no margin of its own to replace:
+  // liquidation cover replaces what the position loses on the way to its liquidation price.
+  const base = useMemo(
+    () => (position ? coverBase(position, movePct) : null),
+    [position?.notionalUsd, position?.collateralUsd, position?.sizeBase, position?.markPrice, position?.liqPrice, position?.marginShared, movePct], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const coverBaseUsd = base?.usd ?? null;
+  const coverBaseKind: CoverBaseKind = base?.kind ?? "margin";
 
   // A missing or stale Phoenix price blocks quoting and arming outright.
   const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
@@ -170,6 +180,8 @@ export function useCover(
         ? stale
         : liq == null && movePct == null
         ? "This position has no liquidation price. Pick a price-move trigger instead."
+        : base?.kind === "liq-loss" && !(base.usd > 0)
+          ? "What this position would lose at its liquidation price cannot be worked out right now. Pick a price-move trigger instead."
         : lookup && !lookup.ok && lookup.code === "uninsurable"
           ? lookup.error
           : lookup && !lookup.ok && lookup.code !== "not-found"
@@ -320,6 +332,7 @@ export function useCover(
     insurable: Boolean(position && lookupBody && !blocker),
     blocker,
     coverBaseUsd,
+    coverBaseKind,
     loading: isLoading && !lookup,
     stage,
     error,
