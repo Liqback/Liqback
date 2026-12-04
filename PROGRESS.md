@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 12:11 CST
+- Last update: 2026-12-04 12:17 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -571,3 +571,10 @@
   - A position alone on its subaccount keeps "share of margin". That it has collateral of its own is still my reading (cycle 14).
   - The figure moves with the live price between Phoenix reads; the liquidation price itself is as of the last read (every 10 s), and on a cross-margin account it moves with every other position.
 - Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 12:17 CST — Release: cycle 16 is live (Nathan approved: "Yes, deploy")
+- Pushed `d37fc48..b7b4d6d`. Site redeployed on Vercel (`airbag-ju8oirvsu-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- **Seen on the live site** (reading only; nothing was bought or signed): the demo reads word for word what it did ("25x Long SOL", "Cover — share of margin", "$19.01 · 3.8% of margin", "$500.00 · 26.3x payout", "eff. leverage 23.8x", "Airbag pays the margin instead"). The fixture trader's wallet, pasted and read: "Long BTC", three rows, Liquidation off, −3% selected, "Cover — share of the loss at −3%", "You pay $0.61 · hedges a $19.85 loss · You receive if touched $19.85 · 32.4x payout", "Airbag leaves it open and pays the loss instead". No console errors.
+- Also checked live: home 200 with the headline, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0` (pools 101).
+- **Not seen live:** the thing this cycle changed. Liquidation cover on a cross-margin position needs an account with a liquidation price within 15%; the fixture trader has none (Liquidation is off for it), and answers are not edited on the hosted site. It stands on the unit tests and the hand check on the local build.
