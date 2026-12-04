@@ -228,12 +228,38 @@ test.describe("judge path", () => {
     // Money came back to the wallet. How much is the pool's business (a late deposit into a touched
     // pool has returned its principal every time it was tried), so only "at least a dollar" is required.
     await expect.poll(async () => ((await walletBalance(page)) ?? 0) - beforeLpClaim, { timeout: 60_000 }).toBeGreaterThan(1);
-    info.annotations.push({ type: "lp claim returned", description: `$${(((await walletBalance(page)) ?? 0) - beforeLpClaim).toFixed(2)} of $50.00` });
+    const moved = ((await walletBalance(page)) ?? 0) - beforeLpClaim;
+    info.annotations.push({ type: "lp claim returned", description: `$${moved.toFixed(2)} of $50.00` });
+    // The receipt says how much came back, and it is what the wallet pill moved by, to the cent.
+    const returned = settledRow.locator("[data-part='returned']");
+    await expect(returned).toHaveText(/^\+\$\d[\d,]*\.\d{2}$/);
+    const said = Number(((await returned.textContent()) ?? "").replace(/[+$,]/g, ""));
+    expect(Math.abs(said - moved), `receipt says $${said}, the wallet moved by $${moved.toFixed(2)}`).toBeLessThan(0.011);
     // A reload forgets the receipt; the row must then read the chain and still offer nothing to press.
     await page.reload();
     await mode.getByRole("button", { name: "Underwrite" }).click();
     await expect(settledRow.getByText("Claimed", { exact: true })).toBeVisible({ timeout: 90_000 });
     await expect(settledRow.getByRole("button")).toHaveCount(0);
+    // Claimed pools are a record, not a to-do: the three newest are listed and the rest sit behind one
+    // line. This wallet's older pools are found by a look through the keeper's settled pools; how many
+    // there are depends on what the keeper still lists, so the count is recorded, not required.
+    const claimedRows = page.locator("li.card").filter({ has: page.getByText("Claimed", { exact: true }) });
+    const more = page.getByRole("button", { name: /^Show \d+ more claimed pools?$/ });
+    await more.waitFor({ timeout: 30_000 }).catch(() => undefined);
+    expect(await claimedRows.count()).toBeLessThanOrEqual(3);
+    if ((await more.count()) > 0) {
+      const hidden = Number(((await more.textContent()) ?? "").match(/\d+/)?.[0] ?? "0");
+      expect(hidden).toBeGreaterThan(0);
+      await more.click();
+      await expect(claimedRows).toHaveCount(3 + hidden, { timeout: 30_000 });
+      await page.getByRole("button", { name: "Show fewer claimed pools" }).click();
+      await expect(claimedRows).toHaveCount(3);
+      info.annotations.push({ type: "claimed pools", description: `3 listed, ${hidden} more behind "Show ${hidden} more"` });
+      console.log(`    claimed pools: 3 listed, ${hidden} more behind one line`);
+    } else {
+      info.annotations.push({ type: "claimed pools", description: `${await claimedRows.count()} listed, none hidden (not exercised)` });
+      console.log(`    claimed pools: ${await claimedRows.count()} listed, none hidden (expand not exercised)`);
+    }
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "underwrite-settled");
     // Six minutes, a reload and two tab changes later, the policy is still drawn against its own position.

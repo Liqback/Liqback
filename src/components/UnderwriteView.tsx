@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { PublicKey } from "@solana/web3.js";
@@ -8,9 +8,10 @@ import { AccountLayout, getAssociatedTokenAddressSync } from "@solana/spl-token"
 import type { LpPositionAccount, MarketAccount } from "@pm-amm/sdk";
 import { i80f48ToNumber, simulateLpDeposit } from "@pm-amm/sdk/math";
 import { useApp } from "@/lib/app-context";
-import { solscanTx } from "@/lib/config";
+import { DEVNET_USDC_MINT, solscanTx } from "@/lib/config";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
-import { lpClaimState } from "@/lib/engine/lp-claim";
+import { lpClaimState, type LpClaimState } from "@/lib/engine/lp-claim";
+import { MAX_SCAN, listSettled, poolsToRead, returnedUsd, settledPools } from "@/lib/engine/lp-list";
 import { fmtCountdown, fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { fetchMarkets, marketState } from "@/lib/pmamm-kit/pm-amm-helpers";
 import type { CoverMarketResponse, KeeperMarket } from "@/lib/types";
@@ -25,8 +26,17 @@ const CHIPS: { value: Chip; label: string }[] = [
   { value: 250, label: "$250" },
   { value: "max", label: "Max" },
 ];
-const MAX_CARDS = 8;
 const CLAIMED = "Residuals claimed";
+const WITHDRAWN = "Withdrawn to wallet";
+
+/** The receipt line under a pool: what happened, its transaction, and what came back to the wallet when that was read. */
+interface Note {
+  pda: string;
+  kind: "ok" | "err";
+  text: string;
+  sig?: string;
+  backUsd?: number | null;
+}
 
 type LpNs = { lpPosition: { fetchMultiple(a: PublicKey[]): Promise<(LpPositionAccount | null)[]> } };
 
@@ -42,18 +52,38 @@ export function UnderwriteView() {
   const { keeper, burner, now, prices, refreshKeeper } = useApp();
   const [chip, setChip] = useState<Chip>(100);
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<{ pda: string; kind: "ok" | "err"; text: string; sig?: string } | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   const [opening, setOpening] = useState(false);
+  const [allClaimed, setAllClaimed] = useState(false);
   const client = burner.client;
   const owner = burner.publicKey;
+  const wallet = owner?.toBase58() ?? null;
 
-  const pools = useMemo(() => {
-    const all = keeper?.markets ?? [];
-    const open = all.filter((m) => !m.resolved && m.endTs > now).sort((a, b) => a.endTs - b.endTs);
-    const settled = all.filter((m) => m.resolved || m.endTs <= now).sort((a, b) => b.endTs - a.endTs);
-    return [...open, ...settled].slice(0, MAX_CARDS);
+  // Pools this wallet has a position in. Found two ways: one look, per visit, through the settled
+  // pools the keeper still lists (two batched RPC calls at most), and every position the regular
+  // read below comes across. Without it a pool left the screen once eight newer ones existed,
+  // with the wallet's money still in it.
+  const { data: scanned } = useSWR(
+    client && owner && keeper?.markets?.length ? ["lp-scan", wallet] : null,
+    async () => {
+      const pdas = settledPools(keeper?.markets ?? [], Math.floor(Date.now() / 1000), MAX_SCAN).map((m) => new PublicKey(m.pda));
+      if (pdas.length === 0) return [];
+      const lps = await (client!.program.account as unknown as LpNs).lpPosition.fetchMultiple(pdas.map((p) => client!.lpPosition(p, owner!)));
+      return pdas.filter((_, i) => lps[i]).map((p) => p.toBase58());
+    },
+    { revalidateOnFocus: false, revalidateIfStale: false, dedupingInterval: 60_000 },
+  );
+  const [met, setMet] = useState<{ wallet: string | null; pdas: string[] }>({ wallet: null, pdas: [] });
+  const mineSet = useMemo(
+    () => new Set([...(scanned ?? []), ...(met.wallet === wallet ? met.pdas : [])]),
+    [scanned, met, wallet],
+  );
+
+  const pools = useMemo(
+    () => poolsToRead(keeper?.markets ?? [], now, mineSet),
     // bucket `now` so the list (and the RPC key below) is stable between ticks
-  }, [keeper?.markets, Math.floor(now / 5)]); // eslint-disable-line react-hooks/exhaustive-deps
+    [keeper?.markets, mineSet, Math.floor(now / 5)], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const key = pools.map((m) => m.pda).join(",");
   const { data, mutate } = useSWR(
@@ -83,30 +113,66 @@ export function UnderwriteView() {
           // unknown stays unknown
         }
       }
-      return { accounts, lps, winning };
+      // Keyed by pool, not by position in the list: while a longer or reordered list is being read,
+      // the previous answer stays on screen, and each pool must keep its own figures.
+      const byPda: Record<string, Omit<PoolRow, "market">> = {};
+      pdas.forEach((p, i) => {
+        byPda[p.toBase58()] = { account: accounts[i] ?? null, lp: lps[i] ?? null, winningRaw: winning[i] };
+      });
+      return byPda;
     },
     { refreshInterval: 15_000, dedupingInterval: 5000, keepPreviousData: true },
   );
 
-  const rows: PoolRow[] = pools.map((market, i) => ({
+  // Remember every pool this wallet turns out to have a position in, so it is still read once it
+  // has settled and newer pools have pushed it out of the first eight.
+  useEffect(() => {
+    if (!data || !wallet) return;
+    const found = Object.keys(data).filter((pda) => data[pda].lp);
+    setMet((prev) => {
+      const base = prev.wallet === wallet ? prev.pdas : [];
+      const next = found.filter((pda) => !base.includes(pda));
+      return next.length === 0 && prev.wallet === wallet ? prev : { wallet, pdas: [...base, ...next] };
+    });
+  }, [data, wallet]);
+
+  const rows: PoolRow[] = pools.map((market) => ({
     market,
-    account: data?.accounts[i] ?? null,
-    lp: data?.lps[i] ?? null,
-    winningRaw: data?.winning[i] ?? null,
+    account: data?.[market.pda]?.account ?? null,
+    lp: data?.[market.pda]?.lp ?? null,
+    winningRaw: data?.[market.pda]?.winningRaw ?? null,
   }));
   const openRows = rows.filter((r) => !r.market.resolved && r.market.endTs > now);
-  const mine = rows.filter((r) => r.lp && (r.market.resolved || r.market.endTs <= now));
+  const mine = rows
+    .filter((r) => r.lp && (r.market.resolved || r.market.endTs <= now))
+    .sort((a, b) => b.market.endTs - a.market.endTs)
+    .map((r) => {
+      const claim = lpClaimState({ resolved: Boolean(r.market.resolved), pool: r.account, lp: r.lp, winningTokensRaw: r.winningRaw });
+      // A row with a receipt on it stays where it is: the receipt is read before the row is filed away.
+      return { ...r, claim, claimed: claim === "claimed" && note?.pda !== r.market.pda };
+    });
+  const settledList = listSettled(mine, allClaimed);
 
   const balance = burner.balances?.usdc ?? 0;
   const amount = chip === "max" ? Math.max(0, Math.floor(balance - 1)) : chip;
 
   const run = useCallback(
-    async (pda: string, label: string, fn: () => Promise<string>) => {
+    async (pda: string, label: string, fn: () => Promise<string>, opts: { measure?: boolean } = {}) => {
       setBusy(`${pda}:${label}`);
       setNote(null);
+      // What the wallet holds, read straight from chain; null (not zero) when the read fails.
+      const usdc = async (): Promise<number | null> =>
+        owner
+          ? burner.connection
+              .getTokenAccountBalance(getAssociatedTokenAddressSync(new PublicKey(DEVNET_USDC_MINT), owner), "confirmed")
+              .then((b) => Number(b.value.amount) / 1_000_000)
+              .catch(() => null)
+          : null;
       try {
+        const before = opts.measure ? await usdc() : null;
         const sig = await fn();
-        setNote({ pda, kind: "ok", text: label, sig });
+        const backUsd = opts.measure ? returnedUsd(before, await usdc()) : null;
+        setNote({ pda, kind: "ok", text: label, sig, backUsd });
         void burner.refresh();
         void mutate();
         refreshKeeper();
@@ -116,14 +182,14 @@ export function UnderwriteView() {
         setBusy(null);
       }
     },
-    [burner, mutate, refreshKeeper],
+    [burner, owner, mutate, refreshKeeper],
   );
 
   const deposit = (pda: string) =>
     run(pda, "Deposit confirmed", () => client!.send.depositLiquidity(new PublicKey(pda), amount));
 
   const withdraw = (pda: string) =>
-    run(pda, "Withdrawn to wallet", async () => {
+    run(pda, WITHDRAWN, async () => {
       const k = new PublicKey(pda);
       const lp = await client!.fetchLpPosition(k, owner!);
       if (!lp) throw new Error("No liquidity position in this pool.");
@@ -138,22 +204,27 @@ export function UnderwriteView() {
       const pairs = Math.min(yes, no);
       if (pairs > 0) return client!.send.redeemPair(k, pairs);
       return sig;
-    });
+    }, { measure: true });
 
   const settle = (pda: string) =>
-    run(pda, CLAIMED, async () => {
-      const k = new PublicKey(pda);
-      let sig = "";
-      try {
-        sig = await client!.send.claimLpResiduals(k);
-      } catch {
-        // nothing left to release is fine; the winnings claim below still applies
-      }
-      return client!.send.claimWinnings(k).catch((e) => {
-        if (sig) return sig;
-        throw e;
-      });
-    });
+    run(
+      pda,
+      CLAIMED,
+      async () => {
+        const k = new PublicKey(pda);
+        let sig = "";
+        try {
+          sig = await client!.send.claimLpResiduals(k);
+        } catch {
+          // nothing left to release is fine; the winnings claim below still applies
+        }
+        return client!.send.claimWinnings(k).catch((e) => {
+          if (sig) return sig;
+          throw e;
+        });
+      },
+      { measure: true },
+    );
 
   const openDemoPool = async () => {
     const sol = prices.SOL;
@@ -266,16 +337,26 @@ export function UnderwriteView() {
             <div className="mt-6">
               <span className="label">Your settled pools</span>
               <ul className="mt-3 flex flex-col gap-2">
-                {mine.map((r) => (
+                {settledList.shown.map((r) => (
                   <SettledRow
                     key={r.market.pda}
                     row={r}
+                    claim={r.claim}
                     note={note?.pda === r.market.pda ? note : null}
                     busy={busy}
                     onClaim={() => void settle(r.market.pda)}
                   />
                 ))}
               </ul>
+              {(settledList.hidden > 0 || allClaimed) && (
+                <button
+                  type="button"
+                  className="mono mt-2 text-[11.5px] text-ink-2 underline underline-offset-2"
+                  onClick={() => setAllClaimed((x) => !x)}
+                >
+                  {allClaimed ? "Show fewer claimed pools" : `Show ${settledList.hidden} more claimed ${settledList.hidden === 1 ? "pool" : "pools"}`}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -299,19 +380,34 @@ export function UnderwriteView() {
   );
 }
 
+/** What came back to the wallet, as measured on chain around the transaction. Nothing when it was not read. */
+function Back({ note }: { note: Note }) {
+  if (note.kind !== "ok" || note.backUsd == null) return null;
+  return (
+    <>
+      {" · "}
+      <span className="mono font-bold" data-part="returned">
+        +{fmtUsd(note.backUsd)}
+      </span>{" "}
+      back
+    </>
+  );
+}
+
 /** One settled pool the wallet underwrote. Once nothing is left to take, the claim key goes: the row is a record, not a to-do. */
 function SettledRow({
   row: r,
+  claim,
   note,
   busy,
   onClaim,
 }: {
   row: PoolRow;
-  note: { kind: "ok" | "err"; text: string; sig?: string } | null;
+  claim: LpClaimState;
+  note: Note | null;
   busy: string | null;
   onClaim: () => void;
 }) {
-  const claim = lpClaimState({ resolved: Boolean(r.market.resolved), pool: r.account, lp: r.lp, winningTokensRaw: r.winningRaw });
   // Right after a claim the chain read is a moment behind: the receipt stands in for it, unless the
   // wallet is seen to still hold winning tokens (the second half of the claim did not land).
   const justClaimed = note?.kind === "ok" && note.text === CLAIMED && !(r.winningRaw != null && r.winningRaw > 0n);
@@ -333,7 +429,8 @@ function SettledRow({
       <div className="flex items-center gap-3">
         {note && (
           <span className={`text-[12px] ${note.kind === "ok" ? "text-green" : "text-red"}`}>
-            {note.text} {note.sig && <TxLink href={solscanTx(note.sig)}>tx ↗</TxLink>}
+            {note.text}
+            <Back note={note} /> {note.sig && <TxLink href={solscanTx(note.sig)}>tx ↗</TxLink>}
           </span>
         )}
         {done ? (
@@ -371,7 +468,7 @@ function PoolCard({
   balance: number;
   stats: { policies: number; outstanding: number };
   busy: string | null;
-  note: { kind: "ok" | "err"; text: string; sig?: string } | null;
+  note: Note | null;
   ready: boolean;
   onDeposit: () => void;
   onWithdraw: () => void;
@@ -496,7 +593,8 @@ function PoolCard({
       {amount > balance && !tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Not enough mUSDC in the burner.</p>}
       {note && (
         <p className={`mt-2 text-[12.5px] ${note.kind === "ok" ? "text-green" : "text-red"}`}>
-          {note.text} {note.sig && <TxLink href={solscanTx(note.sig)}>tx ↗</TxLink>}
+          {note.text}
+          <Back note={note} /> {note.sig && <TxLink href={solscanTx(note.sig)}>tx ↗</TxLink>}
         </p>
       )}
     </Card>

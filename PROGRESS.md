@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 09:11 CST
+- Last update: 2026-12-04 09:34 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 273/273
+- vitest: 284/284
 - playwright: 50/50 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
@@ -412,3 +412,26 @@
 - **Seen on the live site at phone width** (reading only; nothing was bought or signed): the My policies rows on the browser pane's own test wallet have the policy on a full-width row under its status (name starts 34px below the badge, 301px wide in a 301px row); the chart carries the new `wick-stage` anchor the wick tap scrolls to; no status bar is shown for that wallet's expired policy, as intended; no console errors.
 - Also checked live: home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200 with the keeper configured, traction `0 · 0 · $0 · $0`.
 - Not checked live: the wick landing on the chart, the result under it, the status bar in its armed, locked and claim states, and "Claim in mm:ss". All four need a purchase, which the agent does not make on the hosted site. They were seen by hand on the local build of the same code and are covered by the new phone browser test (two gate runs).
+
+### 2026-12-04 09:34 CST — Phase 8, cycle 12 (three leftovers from the phone walk: one was a real hole, one a missing figure, one not a bug)
+- **Audit → backlog picked:** the three things cycle 11 noticed and left: "Residuals claimed" does not say how much came back; "Your settled pools" keeps one card per pool for ever; the feed and My policies differ by two cents on the same purchase.
+- **What reading the code and the keeper's record showed, item by item:**
+  1. **The settled-pools note was wrong, and the truth was worse.** The list did not grow for ever: the screen read the eight newest pools (open first) and nothing else. So a pool the wallet had underwritten left the screen as soon as eight newer pools existed, **claimed or not**: a deposit still to collect, and no row to collect it from. One browser-test run opens more than eight pools.
+  2. **The two cents were two purchases.** The feed line in the screenshot ($10.79, then $10.80 on the second run) was the earlier test's purchase in the same pool; the new one had not reached the feed yet. The keeper's record of the purchase My policies showed at $10.81 is $10.8120. Nothing to fix.
+  3. The missing amount was as noted.
+- **Fixed:**
+  1. **Pools the wallet has a position in are always read** (`poolsToRead`, `src/lib/engine/lp-list.ts`). They are found two ways: one look per visit through the settled pools the keeper still lists (the newest 200, two batched RPC calls at most), and every position the regular 15-second read comes across. On the test wallet this put ten settled pools on the list where the eight-newest rule showed the handful that happened to be recent.
+  2. **The list is short without hiding anything owed.** Pools still to collect, or still resolving, come first and are always shown. Claimed pools show the three newest; the rest sit behind "Show N more claimed pools". A row with a fresh receipt stays where it is until the receipt has been read.
+  3. **Receipts say what came back.** "Residuals claimed · +$50.00 back" and "Withdrawn to wallet · +$X back": the wallet's mUSDC balance read on chain before and after the transactions. A failed read or no gain says nothing rather than guess (`returnedUsd`).
+  4. **Found on the way: pool figures were matched to rows by list position.** While a longer or reordered list was being read, the previous answer stayed on screen against the new list, so for up to one read a row could carry another pool's deposit, yield and claim state. Figures are now keyed by pool address. Not seen to cause a wrong transaction (the buttons act on the row's own address), but the scan above would have triggered it on every visit.
+- **Tests added:**
+  - `tests/lp-list.test.ts` (11): the read list (order, the cap of eight, a pool past its end before the keeper resolves it); the wallet's pool still read behind twelve newer ones, and not read under the old rule; no pool read twice; the cap on the wallet's own; the listing (owed first and never hidden, three claimed, all on request); the returned amount (to the cent across float noise; silent for no gain, a loss, or an unread balance).
+  - Main demo path: the residuals receipt must state an amount, and it must equal what the wallet pill moved by, to the cent. After the reload, at most three claimed rows are listed; the "Show N more" line is expanded and collapsed and the counts must add up. How many older pools exist depends on what the keeper lists, so that number is recorded on the run, not required: this run, `3 listed, 7 more behind one line`.
+- Tests run: tsc pass · lint pass · vitest 284/284 (21 files) · playwright 50/50 (10.9 min) · build pass. One gate run, on the final code. Smoke not re-run (no keeper or devnet path changed).
+- **Seen by hand** on the local build before the gate: Underwrite on the test wallet listed three claimed pools and "Show 6 more claimed pools"; expanded, nine rows back to a pool from last night.
+- **Traction after the run: `0 · 0 · $0 · $0`.**
+- Noticed, not changed:
+  - The "+$X back" on a withdrawal was not exercised by hand or by a test (the withdraw path's test does not read the receipt for it); it runs the same measuring code as the residuals receipt.
+  - A wallet's pools older than the keeper's list (400 pools) or beyond the newest 200 settled are not found by the scan. At today's rate that is weeks away.
+  - Carried over: after a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position.
+- Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
