@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getState } from "@keeper/core";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
+import { lookupPool } from "@/lib/server/pool-lookup";
 import { OG_SIZE, ogFonts, payoutCard, siteCard } from "@/lib/server/og";
 import type { KeeperState } from "@/lib/types";
 
@@ -37,7 +38,12 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const pda = q.get("market") ?? "";
   const state = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pda) ? await keeperState() : null;
-  const market = state?.markets.find((m) => m.pda === pda) ?? null;
+  let market = state?.markets.find((m) => m.pda === pda) ?? null;
+  if (state && !market) {
+    // A link shared a while ago: the pool has aged out of the live list, but the keeper still knows it.
+    const old = await lookupPool(pda);
+    if (old.status === "found") market = old.market;
+  }
 
   const fonts = await ogFonts();
   if (!market || !state) {

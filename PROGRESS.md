@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 18:21 CST
+- Last update: 2026-12-03 18:42 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 191/191
-- playwright: 35/35 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 195/195
+- playwright: 37/37 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO) — `artifacts/lighthouse/summary.json`
@@ -192,3 +192,16 @@
 - Keeper redeployed on Fly (same single machine, nothing scaled): `/health` ok; traction now reads 0 wallets · 0 policies · $0 volume · 43 pools; `GET /market?pda=` returns the oldest listed pool (200) and refuses a junk address (400). Keeper fee wallet 3.50 SOL.
 - Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app: `/`, `/api/price`, `/api/keeper/state` all 200. In a real browser: headline, `KEEPER LIVE`, traction bar `WALLETS 0 · POLICIES 0 · COVERED $0 · VOLUME $0`, no console errors.
 - Next: the site half of the old-pool lookup (policy page and payout picture ask the keeper for a pool that is not in the live list), with a browser test, now that the hosted keeper answers.
+
+### 2026-12-03 18:42 CST — Phase 8, cycle 4 (old pools stay findable on the site)
+- **Audit → backlog picked:** #1 anything that can fail the demo (a policy or shared link going blank), #11 test gaps.
+- **Fixed: a pool that has left the keeper's live list no longer reads "Unknown pool".** The live list carries the newest 80 pools and is at 43 after two days. Past 80, an older policy page lost its resolution proof and a shared payout link lost its payout picture.
+  - `GET /api/keeper/market?pda=` on the site asks the keeper for one pool (`src/lib/server/pool-lookup.ts`). "The keeper does not know this pool" is a normal answer, not an error, so a made-up link does not put a failed request in the console.
+  - `useMarket(pda)` (`src/lib/use-market.ts`): the live list first, then the lookup. A resolved pool never changes, so it is asked for once. Used by the policy page and by every policy card (`usePolicy`).
+  - The payout picture (`/api/og/payout`) does the same lookup before falling back to the plain site card.
+  - Three honest states where there used to be one: "Unknown pool" only when the keeper says so; "Keeper is not answering — retrying" when it does not answer; "Loading…" while asking.
+  - The answer is validated before it is rendered (`asKeeperMarket`, `asPoolLookup`): an error body is never read as "unknown pool", and a malformed pool is refused.
+- Copy: "What is real here" now says our own test wallets are left out of the traction counts, which explains a zero bar next to a busy feed.
+- New tests: 4 in `tests/hardening.test.ts`; e2e (both sizes): a real resolved pool is taken out of the live list, as ageing out would, and its page still shows the pool, its resolution and both transactions through the real lookup; an address the keeper has never seen still says "Unknown pool". Screenshot: `*-resilience-aged-out-pool.png`.
+- Tests run: tsc pass · lint pass · vitest 195/195 · playwright 37/37 (11.2 min) · build pass. Smoke not re-run (no keeper or devnet path changed; the keeper side went out green at 18:10).
+- Remaining risks: not deployed yet (site only; the keeper already serves the lookup). Beyond 400 pools the keeper forgets the oldest; claims still work from chain, but the proof page for those would read "Unknown pool".

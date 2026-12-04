@@ -138,6 +138,37 @@ export function transportErrorCopy(message: string): string | null {
  * crashed the whole page on the next render (`keeper.markets.find`). Callers
  * keep their last good state instead of accepting a body this rejects.
  */
+/** A cover pool as the keeper publishes it, or null when the value is anything else. */
+export function asKeeperMarket<T extends { pda: string }>(value: unknown): T | null {
+  if (typeof value !== "object" || value === null) return null;
+  const m = value as Record<string, unknown>;
+  const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  if (typeof m.pda !== "string" || m.pda.length < 32) return null;
+  if (typeof m.symbol !== "string" || (m.dir !== "DN" && m.dir !== "UP")) return null;
+  if (!finite(m.strike) || !finite(m.endTs) || !finite(m.createdAt)) return null;
+  // `touch` and `resolved` are read without a null check once a pool is in hand: each must be an object or null.
+  for (const key of ["touch", "resolved"] as const) {
+    if (m[key] !== null && typeof m[key] !== "object") return null;
+  }
+  if (m.resolved && (m.resolved as { side?: unknown }).side !== "yes" && (m.resolved as { side?: unknown }).side !== "no") return null;
+  return value as T;
+}
+
+/**
+ * The answer to a one-pool lookup: `{ market }` when the keeper knows the pool,
+ * `{ market: null }` when it answered and does not, and null when the body is
+ * not a lookup answer at all (an error body, a half-written response).
+ */
+export function asPoolLookup<T extends { pda: string }>(body: unknown): { market: T | null; maxPayoutUsdc: number | null } | null {
+  if (typeof body !== "object" || body === null) return null;
+  const b = body as Record<string, unknown>;
+  if (b.ok !== true || !("market" in b)) return null;
+  const maxPayoutUsdc = typeof b.maxPayoutUsdc === "number" && Number.isFinite(b.maxPayoutUsdc) ? b.maxPayoutUsdc : null;
+  if (b.market === null) return { market: null, maxPayoutUsdc };
+  const market = asKeeperMarket<T>(b.market);
+  return market ? { market, maxPayoutUsdc } : null;
+}
+
 export function asKeeperState<T extends { markets: unknown[]; events: unknown[]; traction: object }>(body: unknown): T | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;

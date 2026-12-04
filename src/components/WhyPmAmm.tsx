@@ -102,7 +102,7 @@ export function HowItWorks() {
               <li>· Prices and positions are read live from Phoenix on mainnet.</li>
               <li>· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.</li>
               <li>· The demo wick is a labelled simulator that only works on demo pools.</li>
-              <li>· Traction counts come from on-chain Airbag pools. If it is zero, it says zero.</li>
+              <li>· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.</li>
             </ul>
           </div>
         </div>

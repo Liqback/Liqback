@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asKeeperState, faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap, transportErrorCopy } from "@/lib/engine/guards";
+import { asKeeperMarket, asKeeperState, asPoolLookup, faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap, transportErrorCopy } from "@/lib/engine/guards";
 import traderFixture from "./fixtures/phoenix-trader-position.json";
 import { inFlightCount, isInFlight, singleFlight, subscribeInFlight } from "@/lib/in-flight";
 
@@ -402,6 +402,68 @@ describe("only a real keeper state is accepted as state", () => {
     for (const body of [null, undefined, "", "Bad Gateway", 502, [], {}, { ...good, markets: undefined }, { ...good, events: "x" }, { ...good, traction: null }, { ...good, now: "soon" }]) {
       expect(asKeeperState(body)).toBeNull();
     }
+  });
+});
+
+describe("a one-pool lookup answer (pools too old for the live list)", () => {
+  const pool = {
+    pda: "FDjQLVfY8Arm789q7qV4reYzNR6JjWjdJeUDMq2V8mfS",
+    marketId: 177497264885085,
+    name: "ABG:SOL:DN:69.1700:1796269983:D",
+    symbol: "SOL",
+    dir: "DN",
+    strike: 69.17,
+    endTs: 1_796_269_983,
+    demo: true,
+    createdAt: 1_796_269_658,
+    minPx: null,
+    maxPx: null,
+    samples: 0,
+    touch: null,
+    resolved: { side: "yes", sig: "5wK4PqC2EnpK8nSK9rSUpsGQAynWkNFRHWJZn77LxbEKKMeXEHHJsw9oAZGy6dnBzTYfkvUvmXUPfLPhHVf4iZYq", ts: 1_796_269_987 },
+  };
+
+  it("a known pool comes through as it is, with the payout cap", () => {
+    const reply = asPoolLookup({ ok: true, market: pool, now: 1_796_340_000, maxPayoutUsdc: 500 });
+    expect(reply?.market).toBe(pool);
+    expect(reply?.maxPayoutUsdc).toBe(500);
+  });
+
+  it("'the keeper does not know this pool' is an answer, not a failure", () => {
+    expect(asPoolLookup({ ok: true, market: null })).toEqual({ market: null, maxPayoutUsdc: null });
+  });
+
+  it("an error body is not an answer: the page must not read it as 'unknown pool'", () => {
+    for (const body of [
+      { ok: false, error: "keeper worker unreachable (fetch failed)" },
+      { ok: false, error: "Unknown pool." },
+      { ok: false, error: "not found" },
+      { ok: true },
+      null,
+      "Bad Gateway",
+      [],
+    ]) {
+      expect(asPoolLookup(body)).toBeNull();
+    }
+  });
+
+  it("a malformed pool is refused rather than rendered", () => {
+    for (const broken of [
+      { ...pool, pda: 42 },
+      { ...pool, pda: "short" },
+      { ...pool, strike: "69.17" },
+      { ...pool, endTs: null },
+      { ...pool, dir: "SIDEWAYS" },
+      { ...pool, touch: "yes" },
+      { ...pool, resolved: true },
+      { ...pool, resolved: { side: "maybe", sig: null, ts: 1 } },
+      { ...pool, touch: undefined },
+    ]) {
+      expect(asKeeperMarket(broken)).toBeNull();
+      expect(asPoolLookup({ ok: true, market: broken })).toBeNull();
+    }
+    expect(asKeeperMarket(pool)).toBe(pool);
+    expect(asKeeperMarket({ ...pool, resolved: null })).not.toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ import { useApp } from "@/lib/app-context";
 import { predictMarketUrl, SETTLEMENT_LINE, solscanAccount, solscanTx } from "@/lib/config";
 import { STATUS_LABEL } from "@/lib/engine/policy";
 import { fmtClock, fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { useMarket } from "@/lib/use-market";
 import { usePolicy } from "@/lib/use-policy";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -24,10 +25,11 @@ const SOURCE_LABEL: Record<string, string> = {
 export default function PolicyPage() {
   const params = useParams<{ market: string }>();
   const pda = params.market;
-  const { keeper, policies, now } = useApp();
+  const { policies, now } = useApp();
   const [confirmExit, setConfirmExit] = useState(false);
 
-  const market = keeper?.markets.find((m) => m.pda === pda) ?? null;
+  // The live list first; a pool too old for it is asked for by address.
+  const { market, source } = useMarket(pda);
   const policy = useMemo(
     () => [...policies].reverse().find((p) => p.market === pda) ?? null,
     [policies, pda],
@@ -45,9 +47,11 @@ export default function PolicyPage() {
   const touch = market?.touch ?? null;
 
   const poolStatus = !market
-    ? keeper
+    ? source === "unknown"
       ? "Unknown pool"
-      : "Loading…"
+      : source === "unavailable"
+        ? "Keeper is not answering — retrying"
+        : "Loading…"
     : market.resolved
       ? market.resolved.side === "yes"
         ? "Resolved YES — touched"

@@ -9,6 +9,7 @@ import { quoteExit } from "./engine/quote";
 import type { KeeperMarket, PolicyReceipt, PolicyStatus, TouchProof } from "./types";
 import { singleFlight } from "./in-flight";
 import { friendlyError } from "./use-cover";
+import { useMarket } from "./use-market";
 
 export type PolicyBusy = "claim" | "exit" | "sim" | null;
 
@@ -30,11 +31,13 @@ export interface PolicyView {
 }
 
 export function usePolicy(policy: PolicyReceipt | null): PolicyView {
-  const { burner, keeper, now, updatePolicy, refreshKeeper } = useApp();
+  const { burner, now, updatePolicy, refreshKeeper } = useApp();
   const [busy, setBusy] = useState<PolicyBusy>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const market = policy ? (keeper?.markets.find((m) => m.pda === policy.market) ?? null) : null;
+  // The live list first; a policy on a pool too old for it asks the keeper for that pool by address,
+  // so its touch proof and resolution signature do not vanish.
+  const { market } = useMarket(policy?.market);
   const endTs = market?.endTs ?? policy?.endTs ?? 0;
   const client = burner.client;
 

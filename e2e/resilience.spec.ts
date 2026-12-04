@@ -324,4 +324,52 @@ test.describe("resilience", () => {
     await expect(policies).toHaveText(/^\d+$/, { timeout: 30_000 });
     expect(errors, "uncaught page errors").toEqual([]);
   });
+
+  // The keeper's live list carries its newest 80 pools. Past that, an older policy page used to read
+  // "Unknown pool" and lose its proof. Here one real resolved pool is taken out of the live list, exactly
+  // as ageing out would; the lookup the page falls back on is the real one, against the real keeper.
+  test("a pool too old for the live list: its page still shows the pool, its resolution and the transactions", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    type Pool = { pda: string; strike: number; resolved: { side: "yes" | "no"; sig: string | null } | null; createSig?: string };
+    const live = (await (await page.request.get("/api/keeper/state")).json()) as { markets: Pool[] };
+    const target = live.markets.find((m) => m.resolved?.sig && m.createSig);
+    expect(target, "a resolved pool with its signatures on record").toBeTruthy();
+    const pool = target as Pool;
+
+    let listsWithoutIt = 0;
+    await page.route("**/api/keeper/state", async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { markets?: Pool[] };
+      if (!Array.isArray(body.markets)) return route.fulfill({ response: res, json: body });
+      listsWithoutIt++;
+      return route.fulfill({ response: res, json: { ...body, markets: body.markets.filter((m) => m.pda !== pool.pda) } });
+    });
+    const lookups: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/api/keeper/market?pda=")) lookups.push(new URL(r.url()).searchParams.get("pda") ?? "");
+    });
+
+    await page.goto(`/cover/${pool.pda}`);
+    const proof = page.locator("main");
+    await expect(proof.getByText(pool.resolved?.side === "yes" ? "Resolved YES — touched" : "Resolved NO — not touched")).toBeVisible({ timeout: 30_000 });
+    await expect(proof.getByText("Unknown pool")).toHaveCount(0);
+    await expect(proof.getByRole("heading", { level: 1 })).toContainText("touch");
+    await expect(proof.getByRole("link", { name: /createMarket/ })).toBeVisible();
+    await expect(proof.getByRole("link", { name: /resolveMarket/ })).toHaveAttribute("href", new RegExp(pool.resolved?.sig as string));
+    // The pool really was missing from the list the page was given, and the page really asked for it by address.
+    expect(listsWithoutIt).toBeGreaterThan(0);
+    expect(lookups).toContain(pool.pda);
+    // A resolved pool never changes: it is asked for once, not on every refresh of the list.
+    await page.waitForTimeout(8000);
+    expect(lookups.filter((p) => p === pool.pda).length).toBeLessThanOrEqual(2);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "resilience-aged-out-pool");
+
+    // An address the keeper has never seen still says so, and is not asked for again and again.
+    const made = "11111111111111111111111111111111";
+    await page.goto(`/cover/${made}`);
+    await expect(page.locator("main").getByText("Unknown pool")).toBeVisible({ timeout: 30_000 });
+    expect(lookups).toContain(made);
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
 });
