@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 07:22 CST
+- Last update: 2026-12-04 07:31 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -346,3 +346,11 @@
   - Carried over: the demo position re-anchors its entry and liquidation price over time.
 - Remaining risks: not deployed. The phone layout was checked at 390×844 in the test browser and the live header was measured at 375 wide before the change; no real phone was used. `display: contents` on the header is supported by every current browser, but it is the one new layout dependency in this cycle. Carried over: the real Solflare extension has still not been driven by hand.
 - README: the demo script now says where the underwriter's deposit is settled and what the row shows afterwards.
+
+### 2026-12-04 07:31 CST — Release: cycle 9 is live (Nathan approved: "Yes, deploy")
+- Pushed `e0e37b6..9af129d`. Site redeployed on Vercel (`airbag-e0odvn3et-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- **The phone header, measured on the live site at 375×812:** pinned bar 110px (was 228px, measured the same way before the change). At the top of the page the bar plus the cluster line and traction end at 174px; after scrolling 900px the bar is still at 110px with the tabs on screen, and the cluster line and traction have scrolled away. The header's "Connect Solflare" key is not shown at that width.
+- **Wide screen, same check:** the whole header still follows the scroll (ends at 97px), "Connect Solflare" is shown, `KEEPER LIVE`.
+- Also checked live: home 200 with the headline in the first response, three font preload tags, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200 (keeper tick 1 s old), traction `0 · 0 · $0 · $0`, no console errors at either size.
+- Not checked live: the **Claimed** row on Underwrite and the wick candle's position. Both need a wallet with a settled pool or a fresh touch, and buttons on the hosted site are not pressed by the agent; both are covered by the browser tests against the same code (three gate runs) and by the screenshots in `artifacts/screenshots/`.
