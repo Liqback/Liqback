@@ -10,6 +10,7 @@ import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigge
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { usePolicy } from "@/lib/use-policy";
+import { bringIntoView } from "@/lib/viewport";
 import { CoverCard } from "./CoverCard";
 import { MyPolicies } from "./MyPolicies";
 import { PositionCard, type WickOverlay } from "./PositionCard";
@@ -241,6 +242,11 @@ export function ProtectView() {
     const start = Date.now();
     setLockAt(null);
     setWickStart(start);
+    // On a phone the key that starts the wick sits a screen below the chart it plays on.
+    // A jump, not a glide: the candle is already falling, and the card changes under a glide.
+    // The browser's scroll anchoring is held off while the wick plays (see the effect below).
+    document.documentElement.style.overflowAnchor = "none";
+    bringIntoView(document.getElementById("wick-stage"), { jump: true });
     const proof = await policyView.simulateWick();
     if (!proof) {
       setWickStart(null);
@@ -284,6 +290,18 @@ export function ProtectView() {
     }, 40);
     return () => clearInterval(id);
   }, [wickStart, lockAt]);
+
+  // While the wick plays on a phone, its result is added under the chart. Scroll anchoring would
+  // answer each addition by pushing the page down by its height, and the chart under the pinned
+  // header (measured: 181px). Held off for the few seconds of the wick, then given back.
+  useEffect(() => {
+    if (!animating) return;
+    const root = document.documentElement;
+    root.style.overflowAnchor = "none";
+    return () => {
+      root.style.overflowAnchor = "";
+    };
+  }, [animating]);
 
   const wick = useMemo<WickOverlay | null>(() => {
     if (!policy) return null;

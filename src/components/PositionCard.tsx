@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
@@ -42,6 +42,21 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
+const NARROW = "(max-width: 639px)";
+
+/** True on a phone-width screen (below Tailwind's `sm`). False until the page is running in a browser. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW);
+    const sync = () => setNarrow(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  return narrow;
+}
+
 export function PositionCard(p: Props) {
   const { history, walletKind, burner, feed } = useApp();
   // Health of the feed this card is drawn from: the selected position's symbol, or SOL for the demo.
@@ -57,6 +72,39 @@ export function PositionCard(p: Props) {
   const [draft, setDraft] = useState(p.authority);
   const pos = p.position;
   const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx, atMs: p.wick.atMs } : null;
+  const narrow = useNarrow();
+  // What the wick did, then "payout locked" and the counter: over the chart's empty left half on a
+  // wide screen, under the chart on a phone.
+  const struck =
+    p.wick && p.wick.phase === 1 ? (
+      <div className="flash font-display mt-1 text-[22px] font-bold leading-tight text-red sm:text-[28px]">
+        {p.wick.movePct == null ? "POSITION LIQUIDATED" : `${p.wick.symbol} ${p.wick.side === "short" ? "+" : "−"}${p.wick.movePct}% WICK`}{" "}
+        <span className="mono">−{fmtUsd(p.wick.lossUsd, 0).replace("−", "")}</span>
+      </div>
+    ) : null;
+  const locked =
+    p.wick && p.wick.phase >= 2 ? (
+      <>
+        <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2">
+          <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">AIRBAG DEPLOYED — PAYOUT LOCKED</div>
+          <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
+            {p.wick.simulated ? "Demo trigger" : "Phoenix price trigger verified"}
+          </div>
+        </div>
+        {p.wick.phase >= 3 && (
+          <div className="flash rounded-lg border-[1.5px] border-green bg-green-tint px-3 py-2">
+            <div className="mono text-[26px] font-bold leading-none text-green sm:text-[34px]">
+              +{fmtUsd(p.wick.counterUsd)} <span className="text-[15px]">USDC</span>
+            </div>
+            {!p.wick.settled && (
+              <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-green">
+                {p.wick.simulated ? "Demo settlement · " : ""}claimable on-chain at expiry
+              </div>
+            )}
+          </div>
+        )}
+      </>
+    ) : null;
 
   return (
     <Card id="instrument" className="p-5 sm:p-7">
@@ -127,7 +175,7 @@ export function PositionCard(p: Props) {
         </p>
       )}
 
-      <div className="relative mt-5">
+      <div id="wick-stage" className="relative mt-5">
         {pos ? (
           <PriceChart
             symbol={pos.symbol}
@@ -151,41 +199,21 @@ export function PositionCard(p: Props) {
 
         {/* 3-second choreographed wick overlay (demo tool) */}
         {p.wick && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-start gap-2 p-4">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-start gap-2 p-4" data-part="wick-overlay">
             {p.wick.simulated && <span className="badge badge-red flash">Simulated wick</span>}
-            {p.wick.phase === 1 && (
-              <div className="flash font-display mt-1 text-[22px] font-bold leading-tight text-red sm:text-[28px]">
-                {p.wick.movePct == null
-                  ? "POSITION LIQUIDATED"
-                  : `${p.wick.symbol} ${p.wick.side === "short" ? "+" : "−"}${p.wick.movePct}% WICK`}{" "}
-                <span className="mono">−{fmtUsd(p.wick.lossUsd, 0).replace("−", "")}</span>
-              </div>
-            )}
-            {p.wick.phase >= 2 && (
-              <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2">
-                <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">
-                  AIRBAG DEPLOYED — PAYOUT LOCKED
-                </div>
-                <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
-                  {p.wick.simulated ? "Demo trigger" : "Phoenix price trigger verified"}
-                </div>
-              </div>
-            )}
-            {p.wick.phase >= 3 && (
-              <div className="flash rounded-lg border-[1.5px] border-green bg-green-tint px-3 py-2">
-                <div className="mono text-[26px] font-bold leading-none text-green sm:text-[34px]">
-                  +{fmtUsd(p.wick.counterUsd)} <span className="text-[15px]">USDC</span>
-                </div>
-                {!p.wick.settled && (
-                  <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-green">
-                    {p.wick.simulated ? "Demo settlement · " : ""}claimable on-chain at expiry
-                  </div>
-                )}
-              </div>
-            )}
+            {!narrow && struck}
+            {!narrow && locked}
           </div>
         )}
       </div>
+      {/* Phone: the chart is as wide as the screen, so the result goes under it and the candle,
+          the strike and the cushion it is about stay in sight. */}
+      {narrow && (struck || locked) && (
+        <div className="mt-3 flex flex-col gap-2 px-3" data-part="wick-result">
+          {struck}
+          {locked}
+        </div>
+      )}
 
       <hr className="rule mx-3 mt-5" />
 

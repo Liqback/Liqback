@@ -45,7 +45,9 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
   triggered is marked **Touched**, with no yield estimate, because it is about to pay you. Deposit $50 to see the
   underwriter's side, and come back to **Claim** when the countdown ends. The deposit is then settled under
   **Your settled pools → Claim residuals**; once it is, the row reads **Claimed** and offers nothing more to press.
-- On a phone the quote and the one tap follow you in a bar at the bottom of the screen.
+- On a phone the quote and the one tap follow you in a bar at the bottom of the screen. Once a policy is armed the
+  same bar carries its status and countdown, then the **Claim** itself when it opens. Tapping the wick takes the page
+  to the chart, and the result is shown under the chart instead of over it.
 
 ## The 2-minute judge walkthrough
 

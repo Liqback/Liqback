@@ -44,6 +44,17 @@ async function downloadShareCard(page: Page, info: TestInfo) {
   return file;
 }
 
+/** Phone layout: "payout locked" and the counter sit under the chart, so the candle and the strike stay in sight. */
+async function expectResultUnderChart(page: Page) {
+  const chart = await page.locator("#wick-stage").boundingBox();
+  const result = await page.locator("[data-part='wick-result']").boundingBox();
+  expect(chart, "the chart is drawn").not.toBeNull();
+  expect(result, "the result is drawn under the chart").not.toBeNull();
+  expect(result!.y, "the result starts where the chart ends").toBeGreaterThanOrEqual(chart!.y + chart!.height - 1);
+  await expect(page.locator("[data-part='wick-result']")).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+  await expect(page.locator("[data-part='wick-overlay']")).not.toContainText("PAYOUT LOCKED");
+}
+
 /**
  * Minutes after a demo wick, its candle sits to the left of the live price, at the time of the touch.
  * The candle is only drawn for ten minutes after a touch, so a slow keeper can leave nothing to
@@ -113,11 +124,16 @@ test.describe("judge path", () => {
     await expect(counter).toHaveCSS("color", GREEN);
     // The counter finishes on exactly what the policy holds: $1.00 per YES in the wallet.
     await expect(counter).toHaveText(`+${heldText} USDC`, { timeout: 15_000 });
+    // On a wide screen the result sits over the chart's empty left half: nothing is added under the chart.
+    await expect(page.locator("[data-part='wick-result']")).toHaveCount(0);
+    await expect(page.locator("[data-part='wick-overlay']")).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+    // And the policy is beside the chart, so there is no fixed bar to bring it within reach.
+    await expect(page.getByRole("region", { name: "Policy status" })).toHaveCount(0);
 
     // Honest settlement: payout is locked, the on-chain claim opens at expiry.
     await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
     await expect(page.getByText(/Demo settlement · the on-chain claim opens at expiry/i)).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Claim at \d+:\d{2}$/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Claim in \d+:\d{2}$/ })).toBeDisabled();
     await expect(page.getByRole("link", { name: /^cover tx / })).toHaveAttribute("href", coverTx);
 
     await downloadShareCard(page, info);
@@ -347,6 +363,79 @@ test.describe("judge path", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
+  test("a wick on a phone plays on screen and leaves the chart in sight @mobile-only", async ({ page }, info) => {
+    test.setTimeout(6 * 60_000);
+    const errors = trackPageErrors(page);
+    await openDemoInstrument(page);
+    await pickCheapestCover(page);
+    await activate(page);
+
+    // The policy is a screen and a half down the page. Out of sight, a fixed bar says what it is doing
+    // and leads back to it; with the policy on screen the bar steps aside.
+    const status = page.getByRole("region", { name: "Policy status" });
+    const sim = page.getByRole("button", { name: /Simulate -4% Scam Wick/ });
+    await page.getByText("AIRBAG ARMED", { exact: true }).scrollIntoViewIfNeeded();
+    await expect(status).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(status).toBeVisible();
+    await expect(status).toContainText(/^Armed · pays \$\d[\d,]*\.\d{2}if SOL touches \$\d+\.\d{2} · \d{2}:\d{2} left/);
+    await expect(status).toBeInViewport();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "policy-bar", { viewport: true });
+    await status.getByRole("button", { name: "Show my policy" }).click();
+    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeInViewport();
+    await expect(status).toHaveCount(0);
+
+    const held = page.getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+    await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+    const heldText = ((await held.textContent()) ?? "").trim();
+
+    // The key that starts the wick is a screen below the chart the wick plays on.
+    const stage = page.locator("#wick-stage");
+    await sim.scrollIntoViewIfNeeded();
+    await expect(stage).not.toBeInViewport({ ratio: 0.5 });
+    await sim.click();
+    // The page goes to the chart, under the pinned bar, and the wick plays there.
+    await expect(stage).toBeInViewport({ ratio: 1, timeout: 5_000 });
+    const instrument = page.locator("#instrument");
+    const banner = instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+    await expect(banner).toBeVisible({ timeout: 60_000 });
+    await expect(banner).toBeInViewport();
+    const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
+    await expect(counter).toBeVisible({ timeout: 20_000 });
+    await expect(counter).toBeInViewport();
+    // The counter finishes on exactly what the policy holds (and the picture below is taken after it has).
+    await expect(counter).toHaveText(`+${heldText} USDC`, { timeout: 15_000 });
+    const chart = (await stage.boundingBox())!;
+    const pinned = (await page.locator("[data-part='top-bar']").boundingBox())!;
+    expect(chart.y, "the chart is clear of the pinned bar").toBeGreaterThanOrEqual(pinned.y + pinned.height);
+    // The candle is drawn, and once "position liquidated" has flashed past only the badge is left over the chart.
+    await expect(page.locator("[data-part='wick-candle']")).toHaveCount(1);
+    await expect(page.locator("[data-part='wick-overlay']")).toHaveText(/^Simulated wick$/i, { timeout: 10_000 });
+    await expectResultUnderChart(page);
+    await shot(page, info, "protect-wick", { viewport: true });
+
+    // A countdown, not a clock time.
+    await expect(page.getByRole("button", { name: /^Claim in \d+:\d{2}$/ })).toBeDisabled();
+    // With the policy below the fold again, the bar carries the locked payout and when the claim opens.
+    await expect(status).toBeVisible({ timeout: 10_000 });
+    await expect(status).toContainText(/^Payout locked · \+\$\d[\d,]*\.\d{2}claim opens in \d{2}:\d{2}/);
+
+    // My policies on a phone: status and countdown on one row, the policy on its own full-width row under it.
+    const row = page.getByRole("region", { name: "My policies" }).getByRole("listitem").filter({ hasText: "Payout locked" }).first();
+    await row.scrollIntoViewIfNeeded();
+    const badge = (await row.locator(".badge").first().boundingBox())!;
+    const name = (await row.locator("[data-part='policy-name']").boundingBox())!;
+    const rowBox = (await row.boundingBox())!;
+    expect(name.y, "the policy sits under its status, not squeezed beside it").toBeGreaterThanOrEqual(badge.y + badge.height - 1);
+    expect(name.width).toBeGreaterThan(rowBox.width - 2);
+    await expect(row).toContainText(/claim opens in \d{2}:\d{2}/);
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "my-policies", { viewport: true });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
   test("the paid-out receipt and share card on a phone @mobile-only", async ({ browser, baseURL }, info) => {
     // Re-opens the policy the desktop run bought, wicked and claimed on-chain.
     const context = await browser.newContext({
@@ -369,6 +458,11 @@ test.describe("judge path", () => {
     const instrument = page.locator("#instrument");
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 30_000 });
     await expect(instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first()).toBeVisible();
+    // On a phone the result is under the chart, not over it.
+    await expectResultUnderChart(page);
+    // Nothing is left to wait for or to press on a claimed policy: no fixed bar.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(page.getByRole("region", { name: "Policy status" })).toHaveCount(0);
     await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible();
     await downloadShareCard(page, info);
     await expectNoHorizontalOverflow(page);

@@ -239,7 +239,7 @@ export default function PolicyPage() {
                     )}
                     {(v.status === "triggered" || (v.status === "settling" && touch)) && (
                       <button type="button" className="key key-outline w-full py-3.5 text-[15px]" disabled>
-                        <span className="mono">{left > 0 ? `Claim at ${fmtCountdown(left)}` : "Keeper is resolving…"}</span>
+                        <span className="mono">{left > 0 ? `Claim in ${fmtCountdown(left)}` : "Keeper is resolving…"}</span>
                       </button>
                     )}
                     {(v.status === "active" || v.status === "triggered") && left > 20 && v.ownsWallet && (

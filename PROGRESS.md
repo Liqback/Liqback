@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 08:17 CST
+- Last update: 2026-12-04 09:09 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 261/261
-- playwright: 49/49 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 273/273
+- playwright: 50/50 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -65,7 +65,7 @@
 - Added Playwright (`playwright.config.ts`, `e2e/`). It builds the app, runs `next start` on :3100 and drives a real browser against real devnet and the hosted keeper. Nothing is stubbed. Uses Playwright's Chromium when installed, otherwise the system Edge/Chrome (no browser download needed on this machine).
 - One funded devnet burner is created by a setup project (official Predict faucet) and reused from the git-ignored `.data/e2e/`, so a faucet rate limit cannot block later runs.
 - Suites, each at 1440×900 and 390×844 unless tagged:
-  - **Judge path** (desktop): hero → `Try the demo — no wallet needed` → 25x Long SOL `SIMULATED · DEMO` → real `quoteSwap` quote → Activate (real swap) → `AIRBAG ARMED` → Simulate wick → `AIRBAG DEPLOYED — PAYOUT LOCKED` + emerald counter → `Demo settlement` + disabled `Claim at m:ss` → Download PNG → keeper resolves on-chain → real claim → `Claimed` in My policies. Then a reload check.
+  - **Judge path** (desktop): hero → `Try the demo — no wallet needed` → 25x Long SOL `SIMULATED · DEMO` → real `quoteSwap` quote → Activate (real swap) → `AIRBAG ARMED` → Simulate wick → `AIRBAG DEPLOYED — PAYOUT LOCKED` + emerald counter → `Demo settlement` + disabled `Claim in m:ss` → Download PNG → keeper resolves on-chain → real claim → `Claimed` in My policies. Then a reload check.
   - **Share card file**: real PNG, exactly 1200×675, bone-paper corner pixel, mean brightness > 0.7 (never a dark canvas), orange and emerald pixels present.
   - **Phone**: real cover buy to `AIRBAG ARMED`, then the paid-out receipt + share card re-opened from the desktop run's claimed policy.
   - **Phoenix lookup**: five malformed addresses refused in the browser with zero requests sent; a real mainnet trader shows rows, the `ON-CHAIN · MAINNET READ` badge, a disabled Liquidation pill where there is no usable liquidation price, and a priced quote.
@@ -381,3 +381,27 @@
 - The same page showed both new edges at once, because that old position's line has since been crossed: liquidation price `$65.84 · crossed · liquidated`, margin `$500.00 · uPnL −$500.00`.
 - Also checked live: home 200 with the headline in the first response, three font preload tags, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200 (keeper tick current), traction `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
 - Not checked live: a policy bought after this release being drawn against the entry its own receipt recorded (that needs a purchase, which the agent does not make on the hosted site). The main demo path in the browser tests checks exactly that against the same code.
+
+### 2026-12-04 09:09 CST — Phase 8, cycle 11 (the whole demo walked by hand at phone size; on a phone the wick played where nobody was looking)
+- **Audit → backlog picked:** "no real phone has been used" has been carried since cycle 8, and every hand walk so far was at desktop width. This one was done at 390×844 in the browser pane, against a local production build of the deployed commit (`8d13477`), the hosted keeper and devnet, with the browser tests' own wallet (excluded from traction). Still an emulated phone, not a real one.
+- **Walked, start to finish, all real devnet transactions:** hero → demo → quote → **Arm now** from the bottom bar (armed about 12 s after the tap) → demo wick → receipt and share card → Underwrite (the touched pool, a $50 deposit) → wallet menu → back to Protect → **Claim $500.42** (wallet 930.97 → 1,431.39 mUSDC) → Underwrite → **Claim residuals** (1,431.39 → 1,481.39, the $50.00 back) → the policy page. Everything worked. What follows is what a person holding a phone would have tripped on.
+- **Found and fixed:**
+  1. **The wick played off screen.** On a phone the key that starts it sits a full screen below the chart it plays on. The trader tapped, and saw only the policy card change its label; the candle, "position liquidated" and the counter ran above the fold. The tap now takes the page to the chart, under the pinned bar (`bringIntoView`, `src/lib/viewport.ts`).
+  2. **Getting there took three tries, each seen on the page before the next.** A smooth scroll ended 181px off, the chart half under the pinned bar. A direct jump landed on the spot, and was then pushed the same 181px down as the result appeared: the browser's scroll anchoring was still holding the policy card the trader had been looking at, and answered each block added above it by moving the page. Anchoring is now held off for the seconds the wick plays and given back when it ends (also when the wick fails). Measured after: chart top 122px, 12px under the 110px bar, and it stays there.
+  3. **The result covered the chart it was about.** At phone width the badge, the two-line "payout locked" banner and the counter filled most of the 300px chart: no candle, no strike line, no cushion. On a phone the result (and "position liquidated" before it) now sits under the chart, full width; over the chart only the "Simulated wick" badge is left. From `sm` up nothing changes: the result stays over the chart's empty left half.
+  4. **A policy out of sight was out of mind.** Coming back to Protect, or reloading, put a trader with a locked payout on the hero, a screen and a half above the policy and its claim. While the policy is off screen on a phone, a fixed bar (the same place as the "Arm now" bar) now says what it is doing: `Armed · pays $X · if SOL touches $S · mm:ss left`, then `Payout locked · +$X · claim opens in mm:ss`, then **Claim $X** itself. A claim made from the bar is confirmed in the bar for eight seconds (`+$X claimed · paid to your wallet`), and a failed one shows its error there. No bar on a claimed, expired or exited policy, none from `lg` up (the policy is beside the chart), none while the wick plays. Claimed by hand from the hero: 1,472.86 → 1,722.99 mUSDC.
+  5. **"Claim at 04:55" read as a clock time.** It is a countdown: "Claim in 04:55", on the policy card and the policy page.
+  6. **My policies rows were squeezed.** The status badge and the policy name shared a 318px row, so the name wrapped mid-phrase. On a phone the status and countdown now share the first row, the policy gets the full width under it, the actions the row after. One row from `sm` up, as before.
+- **Tests added:**
+  - `tests/phone-layout.test.ts` (12): when a box counts as off screen (above, under the pinned bar, cut by the bottom edge); where the page is sent, including room for the result under the chart; every state of the bar, among them that an untouched policy whose window has closed promises no amount, that another wallet's cover gets no claim button, and that the "claimed" confirmation only follows a claim made there.
+  - `e2e/judge-path.spec.ts`, new phone test "a wick on a phone plays on screen and leaves the chart in sight": real cover, real demo wick. The bar appears with the policy off screen, leads back to it, and steps aside; before the tap the chart is off screen, after it the whole chart is on screen and clear of the pinned bar; the candle is drawn; only the badge is left over the chart and the result is under it; the counter finishes on exactly what the policy holds; the countdown reads "Claim in"; the bar then carries the locked payout; the My policies row has the policy under its status at full width. Pictures: `mobile-policy-bar.png`, `mobile-protect-wick.png`, `mobile-my-policies.png`.
+  - Desktop demo path: the result is still over the chart, nothing is added under it, and there is no bar. The phone receipt test: result under the chart, and no bar on a claimed policy.
+- Tests run: tsc pass · lint pass · vitest 273/273 (20 files) · playwright 50/50 (10.8 min) · build pass. **Two gate runs.** The first passed as well, but the new test took its picture while the counter was still counting ($197.20 on the way to $250.24), which read like a wrong payout; the test now waits for the final figure, and the second run is on that final code. Smoke not re-run (no keeper or devnet path changed).
+- **Traction after the runs: `0 · 0 · $0 · $0`.**
+- Noticed, not changed:
+  - "Residuals claimed" does not say how much came back. The wallet pill moved by exactly $50.00.
+  - "Your settled pools" keeps one card per pool for ever; four on this wallet already.
+  - The feed line for a purchase and the My policies row for the same purchase differ by two cents ($10.79 premium, $10.81 cost). Not looked into.
+  - Carried over: after a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position. The candle sliding under the banner as it ages is now a desktop-only matter; on a phone the banner is no longer over the chart.
+- Left on the test wallet in the browser pane: one more demo policy from the last hand check, payout locked ($250.09), pool since expired, not claimed.
+- Remaining risks: not deployed. An emulated phone is not a phone: touch scrolling, the on-screen browser bars and iOS Safari's own scroll behaviour have not been seen. The real Solflare extension has still not been driven by hand.

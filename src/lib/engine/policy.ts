@@ -32,6 +32,51 @@ export const STATUS_LABEL: Record<PolicyStatus, string> = {
   exited: "EXITED EARLY",
 };
 
+export interface PolicyBar {
+  headline: string;
+  sub: string;
+  /** "claim" puts the claim itself in the bar; "view" takes the reader to the policy. */
+  action: "claim" | "view";
+}
+
+/**
+ * What the phone's fixed bar says about a policy that is still in play, or null
+ * when there is nothing left to wait for or to press (claimed, expired, exited).
+ * Amounts, prices and the countdown arrive already formatted.
+ */
+export function policyBar(
+  status: PolicyStatus,
+  p: {
+    payout: string;
+    symbol: string;
+    strike: string;
+    countdown: string;
+    touched: boolean;
+    ownsWallet: boolean;
+    /** The claim was just made from the bar itself: say that it landed before stepping aside. */
+    justClaimed?: boolean;
+  },
+): PolicyBar | null {
+  switch (status) {
+    case "claimed":
+      return p.justClaimed ? { headline: `+${p.payout} claimed`, sub: "paid to your wallet", action: "view" } : null;
+    case "active":
+      return { headline: `Armed · pays ${p.payout}`, sub: `if ${p.symbol} touches ${p.strike} · ${p.countdown} left`, action: "view" };
+    case "triggered":
+      return { headline: `Payout locked · +${p.payout}`, sub: `claim opens in ${p.countdown}`, action: "view" };
+    case "settling":
+      return p.touched
+        ? { headline: `Payout locked · +${p.payout}`, sub: "keeper is resolving on-chain…", action: "view" }
+        : { headline: "Window closed", sub: "keeper is resolving on-chain…", action: "view" };
+    case "claimable":
+      return p.ownsWallet
+        ? { headline: `+${p.payout} ready`, sub: "resolved YES on-chain", action: "claim" }
+        : { headline: `+${p.payout} ready`, sub: "another wallet holds this cover", action: "view" };
+    default:
+      return null;
+  }
+}
+
 /** Seconds until the keeper can resolve (endTs + 2s grace), never negative. */
 export const secondsToSettlement = (endTs: number, now: number): number =>
   Math.max(0, endTs + 2 - now);

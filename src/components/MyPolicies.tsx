@@ -58,9 +58,11 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/12 py-3 last:border-0">
-      <span className={`badge ${TONE[v.status]} w-[112px] justify-center`}>{SHORT_STATUS[v.status]}</span>
+      {/* Phone: status and countdown share the first row, the policy gets the full width under them,
+          the actions the row after. From `sm` up it is one row in reading order. */}
+      <span className={`badge ${TONE[v.status]} order-1 w-[112px] justify-center sm:order-none`}>{SHORT_STATUS[v.status]}</span>
 
-      <div className="min-w-[180px] flex-1">
+      <div className="order-3 w-full sm:order-none sm:w-auto sm:min-w-[180px] sm:flex-1" data-part="policy-name">
         <div className="font-display text-[15px] font-bold leading-tight text-ink">
           {policy.symbol} {policy.side === "long" ? "↓" : "↑"} <span className="mono">{fmtPrice(policy.symbol, policy.strike)}</span>
           <span className="mono ml-2 text-[11px] font-medium text-ink-3">
@@ -73,7 +75,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
         </div>
       </div>
 
-      <div className="mono text-[12px] text-ink-2">
+      <div className="mono order-2 ml-auto text-right text-[12px] text-ink-2 sm:order-none sm:ml-0 sm:text-left">
         {v.status === "active" && <>closes in {fmtCountdown(v.secondsLeft)}</>}
         {v.status === "triggered" && <>claim opens in {fmtCountdown(v.secondsLeft)}</>}
         {v.status === "settling" && <>keeper is resolving…</>}
@@ -83,7 +85,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
         {v.status === "claimable" && !v.ownsWallet && <>another wallet holds this cover</>}
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="order-4 ml-auto flex items-center gap-2 sm:order-none">
         {/* Bought with Solflare, and a reload put the page back on the burner: offer the way back. */}
         {!v.ownsWallet && v.status !== "claimed" && v.status !== "expired" && v.status !== "exited" && <SolflareReconnect wallet={policy.wallet} />}
         {v.status === "claimable" && v.ownsWallet && (
@@ -104,7 +106,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
         </Link>
       </div>
       {v.error && (
-        <p role="alert" className="w-full text-[12.5px] text-red">
+        <p role="alert" className="order-5 w-full text-[12.5px] text-red sm:order-none">
           {v.error}
         </p>
       )}

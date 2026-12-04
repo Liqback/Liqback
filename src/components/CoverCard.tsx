@@ -5,12 +5,13 @@ import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
-import { STATUS_LABEL } from "@/lib/engine/policy";
+import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt } from "@/lib/types";
 import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
+import { bringIntoView } from "@/lib/viewport";
 import { AirbagLogo } from "./AirbagLogo";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { Card, Pills, TxLink } from "./ui";
@@ -307,6 +308,36 @@ function useQuickBar(): boolean {
   return show;
 }
 
+/**
+ * True while the element with this id exists and no part of it is on screen
+ * (and the footer's protocol line is not, either: the bar never sits on it).
+ */
+function useOffScreen(id: string): boolean {
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      const el = document.getElementById(id);
+      // From `lg` up the policy sits beside the chart: nothing to bring within reach.
+      if (!el || window.matchMedia("(min-width: 1024px)").matches) return setOff(false);
+      const r = el.getBoundingClientRect();
+      const visible = r.top < window.innerHeight - 8 && r.bottom > 72;
+      const footer = document.querySelector("footer");
+      const atFooter = footer ? footer.getBoundingClientRect().top < window.innerHeight : false;
+      setOff(!visible && !atFooter);
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    const timer = setInterval(check, 1000); // layout also moves when rows and receipts arrive
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+      clearInterval(timer);
+    };
+  }, [id]);
+  return off;
+}
+
 function PolicyPanel({
   policy,
   policyView: v,
@@ -327,12 +358,67 @@ function PolicyPanel({
   const simulated = Boolean(v.touch?.simulated);
   const touched = Boolean(v.touch);
   const canSimulate = policy.demo && v.status === "active" && Boolean(keeper?.demoSimEnabled);
+  const barOn = useOffScreen("policy-actions");
+  // A claim made from the bar is confirmed in the bar for a few seconds: the policy itself is off screen.
+  const [claimedHere, setClaimedHere] = useState<string | null>(null);
+  useEffect(() => {
+    if (claimedHere == null) return;
+    const timer = setTimeout(() => setClaimedHere(null), 8000);
+    return () => clearTimeout(timer);
+  }, [claimedHere]);
+  const bar = policyBar(v.status, {
+    payout: fmtUsd(v.payoutUsdc),
+    symbol: policy.symbol,
+    strike: fmtPrice(policy.symbol, policy.strike),
+    countdown: fmtCountdown(v.secondsLeft),
+    touched,
+    ownsWallet: v.ownsWallet,
+    justClaimed: claimedHere === policy.id,
+  });
 
   return (
     <>
+      {/* Phone: the policy sits a screen and a half down the page. While it is out of sight, what it is
+          doing, and the claim once there is one, stay within thumb reach. Not during the wick itself. */}
+      {barOn && bar && !wickPlaying && (
+        <div role="region" aria-label="Policy status" className="fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-ink bg-bone px-4 py-3 lg:hidden">
+          <div className="mx-auto flex max-w-[640px] items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="mono truncate text-[15px] font-bold leading-none text-ink">{bar.headline}</div>
+              {v.error ? (
+                <div role="alert" className="mt-1 line-clamp-2 text-[11px] leading-tight text-red">
+                  {v.error}
+                </div>
+              ) : (
+                <div className="mono mt-1 truncate text-[10.5px] text-ink-2">{bar.sub}</div>
+              )}
+            </div>
+            {bar.action === "claim" ? (
+              <button
+                type="button"
+                className="key key-primary shrink-0 px-4 py-3 text-[14px]"
+                onClick={() => void v.claim().then((ok) => ok && setClaimedHere(policy.id))}
+                disabled={v.busy !== null}
+              >
+                {v.busy === "claim" ? "Claiming…" : `Claim ${fmtUsd(v.payoutUsdc)}`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="key key-outline shrink-0 px-4 py-3 text-[14px]"
+                onClick={() => bringIntoView(document.getElementById("policy-top"))}
+                aria-label="Show my policy"
+              >
+                View
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Label and link share the first row; the status gets the full width under them, so the
           longest one ("AIRBAG DEPLOYED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
-      <header className="px-3">
+      <header className="px-3" id="policy-top">
         <div className="flex items-center justify-between gap-3">
           <span className="label">Your policy</span>
           <Link
@@ -379,7 +465,7 @@ function PolicyPanel({
 
       <hr className="rule mx-3 mt-5" />
 
-      <div className="mt-5 px-3" aria-live="polite">
+      <div className="mt-5 px-3" aria-live="polite" id="policy-actions">
         {v.status === "active" && (
           <p className="text-[13.5px] leading-snug text-ink-2">
             Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
@@ -412,7 +498,7 @@ function PolicyPanel({
               <span className="mono">{fmtClock(v.touch!.ts)}</span>. Your payout is locked.
             </p>
             <button type="button" className="key key-outline mt-3 w-full py-3.5 text-[15px]" disabled>
-              <span className="mono">{v.secondsLeft > 0 ? `Claim at ${fmtCountdown(v.secondsLeft)}` : "Keeper is resolving on-chain…"}</span>
+              <span className="mono">{v.secondsLeft > 0 ? `Claim in ${fmtCountdown(v.secondsLeft)}` : "Keeper is resolving on-chain…"}</span>
             </button>
             {simulated && <p className="mono mt-2 text-[10.5px] uppercase tracking-wider text-ink-3">Demo settlement · the on-chain claim opens at expiry</p>}
           </>
