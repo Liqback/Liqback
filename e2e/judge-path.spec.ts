@@ -11,6 +11,7 @@ import {
   expectOptionD,
   openDemoInstrument,
   pickCheapestCover,
+  pills,
   pngPixels,
   pngSize,
   shot,
@@ -42,9 +43,33 @@ async function downloadShareCard(page: Page, info: TestInfo) {
   return file;
 }
 
+/**
+ * Minutes after a demo wick, its candle sits to the left of the live price, at the time of the touch.
+ * The candle is only drawn for ten minutes after a touch, so a slow keeper can leave nothing to
+ * measure: that is recorded on the run, not passed off as a check.
+ */
+async function expectWickAtItsTime(page: Page, info: TestInfo, waitMs = 0): Promise<number | null> {
+  const candle = page.locator("[data-part='wick-candle']");
+  // On a fresh load the chart starts from one price and fills in its last 30 minutes a moment later;
+  // until then the touch is older than anything drawn, and no candle is the right answer.
+  if (waitMs > 0) await candle.waitFor({ state: "attached", timeout: waitMs }).catch(() => undefined);
+  if ((await candle.count()) === 0) {
+    console.log("    wick position: not measured (candle no longer drawn)");
+    info.annotations.push({ type: "wick position", description: "not measured: the candle was no longer drawn (touch older than 10 minutes)" });
+    return null;
+  }
+  const candleAt = Number(await candle.getAttribute("data-x"));
+  const liveAt = Number(await page.locator("[data-part='live-dot']").getAttribute("data-x"));
+  expect(Number.isFinite(candleAt) && Number.isFinite(liveAt)).toBe(true);
+  expect(candleAt, `wick candle at x=${candleAt}, live price at x=${liveAt}`).toBeLessThan(liveAt - 10);
+  console.log(`    wick position: candle ${Math.round(liveAt - candleAt)}px left of the live price`);
+  info.annotations.push({ type: "wick position", description: `candle ${Math.round(liveAt - candleAt)}px left of the live price` });
+  return liveAt - candleAt;
+}
+
 test.describe("judge path", () => {
   test("zero-wallet demo: activate, wick, share card, on-chain claim @desktop-only", async ({ page }, info) => {
-    test.setTimeout(12 * 60_000);
+    test.setTimeout(15 * 60_000);
     const errors = trackPageErrors(page);
 
     await openDemoInstrument(page);
@@ -131,6 +156,14 @@ test.describe("judge path", () => {
     await expect(touchedPool.getByText(/It resolves YES at expiry and its collateral pays the\s+policyholders/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "underwrite-touched");
+
+    // The demo script's next step: back this pool with $50, as an underwriter would. A real devnet deposit.
+    await pills(page, "Deposit size").getByRole("button", { name: "$50", exact: true }).click();
+    const lpDeposit = touchedPool.getByRole("button", { name: "Deposit $50 USDC" });
+    await expect(lpDeposit).toBeEnabled({ timeout: 60_000 });
+    await lpDeposit.click();
+    await expect(touchedPool.getByText("Deposit confirmed")).toBeVisible({ timeout: 150_000 });
+    info.annotations.push({ type: "lp deposit tx", description: (await touchedPool.getByRole("link", { name: "tx ↗" }).getAttribute("href")) as string });
     await mode.getByRole("button", { name: "Protect" }).click();
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 30_000 });
 
@@ -148,6 +181,36 @@ test.describe("judge path", () => {
     await expect(mine.getByText("Claimed", { exact: true }).first()).toBeVisible();
     await shot(page, info, "protect-claimed");
 
+    // The wick belongs to the minute it happened. It used to ride along at "now", minutes after the touch.
+    await expectWickAtItsTime(page, info);
+
+    // The underwriter's side settles too. The $50 put into the touched pool comes back through
+    // "Claim residuals" (two more real transactions), and once it has, there is nothing left to press.
+    await mode.getByRole("button", { name: "Underwrite" }).click();
+    const settledRow = page.locator("li.card").filter({ hasText: `SOL ↓ ${strikeText}` }).first();
+    await expect(settledRow).toBeVisible({ timeout: 60_000 });
+    await expect(settledRow.getByText("resolved YES · touched · collateral paid policyholders")).toBeVisible();
+    const claimLp = settledRow.getByRole("button", { name: "Claim residuals" });
+    await expect(claimLp).toBeEnabled({ timeout: 60_000 });
+    const beforeLpClaim = (await walletBalance(page)) ?? 0;
+    await claimLp.click();
+    await expect(settledRow.getByText("Residuals claimed")).toBeVisible({ timeout: 150_000 });
+    const lpClaimTx = settledRow.getByRole("link", { name: "tx ↗" });
+    await expect(lpClaimTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    info.annotations.push({ type: "lp claim tx", description: (await lpClaimTx.getAttribute("href")) as string });
+    await expect(settledRow.getByRole("button")).toHaveCount(0);
+    // Money came back to the wallet. How much is the pool's business (a late deposit into a touched
+    // pool has returned its principal every time it was tried), so only "at least a dollar" is required.
+    await expect.poll(async () => ((await walletBalance(page)) ?? 0) - beforeLpClaim, { timeout: 60_000 }).toBeGreaterThan(1);
+    info.annotations.push({ type: "lp claim returned", description: `$${(((await walletBalance(page)) ?? 0) - beforeLpClaim).toFixed(2)} of $50.00` });
+    // A reload forgets the receipt; the row must then read the chain and still offer nothing to press.
+    await page.reload();
+    await mode.getByRole("button", { name: "Underwrite" }).click();
+    await expect(settledRow.getByText("Claimed", { exact: true })).toBeVisible({ timeout: 90_000 });
+    await expect(settledRow.getByRole("button")).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "underwrite-settled");
+
     expect(errors, "uncaught page errors").toEqual([]);
     fs.mkdirSync(path.dirname(AFTER_JUDGE_STATE), { recursive: true });
     await page.context().storageState({ path: AFTER_JUDGE_STATE });
@@ -160,6 +223,15 @@ test.describe("judge path", () => {
     const mine = page.getByRole("region", { name: "My policies" });
     await expect(mine.getByText("Claimed", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
     await expect(mine.getByText(/^PAID OUT/i).first()).toBeVisible();
+    // After a reload the wick is still drawn where it happened, not at the live price.
+    await expect(page.locator("[data-part='live-dot']")).toBeVisible({ timeout: 60_000 });
+    const behind = await expectWickAtItsTime(page, test.info(), 30_000);
+    if (behind != null) {
+      // …and it keeps falling behind as the chart moves on: 20 seconds is about 5px of a 30-minute chart.
+      await page.waitForTimeout(20_000);
+      const later = await expectWickAtItsTime(page, test.info());
+      if (later != null) expect(later, "the candle moves into the past with time").toBeGreaterThanOrEqual(behind + 3);
+    }
     await context.close();
   });
 

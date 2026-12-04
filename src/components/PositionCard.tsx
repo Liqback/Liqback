@@ -23,6 +23,8 @@ export interface WickOverlay {
   settled: boolean;
   /** Draw the crimson candle (only right after a demo wick, not for an old touch). */
   showCandle: boolean;
+  /** When the touch was recorded (ms); null until the keeper has recorded it. */
+  atMs: number | null;
 }
 
 interface Props {
@@ -54,7 +56,7 @@ export function PositionCard(p: Props) {
   const connected = walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null;
   const [draft, setDraft] = useState(p.authority);
   const pos = p.position;
-  const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx } : null;
+  const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx, atMs: p.wick.atMs } : null;
 
   return (
     <Card id="instrument" className="p-5 sm:p-7">

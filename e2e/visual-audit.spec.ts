@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   BONE,
+  CLUSTER_LABEL,
   CTA,
   HEADLINE,
   HONEST_LINE,
@@ -93,6 +94,51 @@ test.describe("Option D visual audit", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
     await expectOptionD(page);
     await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(250, 248, 243)");
+  });
+
+  test("what follows the scroll leaves the screen to the page", async ({ page }, info) => {
+    const phone = info.project.name === "mobile";
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
+    const bar = page.locator("[data-part='top-bar']");
+    const strip = page.locator("[data-part='status-strip']");
+    const tabs = page.getByRole("navigation", { name: "Mode" });
+    const label = page.getByText(CLUSTER_LABEL);
+    const bottom = async (l: typeof bar) => {
+      const box = await l.boundingBox();
+      expect(box, "the element is drawn").not.toBeNull();
+      return Math.round(box!.y + box!.height);
+    };
+    const screen = page.viewportSize()!.height;
+
+    // At the top of the page everything is there: logo, wallet, tabs, where the cover lives, traction.
+    await expect(tabs).toBeInViewport();
+    await expect(label).toBeInViewport();
+    await expect(page.locator("header").getByText("POLICIES")).toBeInViewport();
+    // The header's own Solflare key is for wide screens; a phone connects from the wallet menu.
+    // (It used to show on phones too, and pushed the wallet onto a row of its own.)
+    const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });
+    if (phone) await expect(headerSolflare).toBeHidden();
+    else await expect(headerSolflare).toBeVisible();
+    const top = await bottom(strip);
+    expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.22 : 0.13);
+
+    await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+    await expect(tabs).toBeInViewport();
+    await expect(page.locator("header button[aria-haspopup='dialog']")).toBeInViewport();
+    if (phone) {
+      // On a phone only the logo, wallet and tabs follow: two rows. It was 228px of 844 (27%).
+      await expect(label).not.toBeInViewport();
+      const pinned = await bottom(bar);
+      expect(pinned / screen, `pinned bar on a phone: ${pinned}px of ${screen}px`).toBeLessThan(0.15);
+      await shot(page, info, "scrolled-header", { viewport: true });
+    } else {
+      // On a wide screen the whole header follows, as before.
+      await expect(label).toBeInViewport();
+      expect((await bottom(strip)) / screen).toBeLessThan(0.13);
+    }
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
   });
 
   test("keyboard: the demo CTA is reachable by Tab, with an orange focus ring @desktop-only", async ({ page }) => {

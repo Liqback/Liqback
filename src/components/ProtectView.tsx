@@ -311,6 +311,7 @@ export function ProtectView() {
         simulated: true,
         settled,
         showCandle: true,
+        atMs: touch ? touch.ts * 1000 : null,
       };
     }
     const locked = ["triggered", "settling", "claimable", "claimed"].includes(policyView.status) && touch;
@@ -324,6 +325,7 @@ export function ProtectView() {
       simulated: touch.simulated,
       settled,
       showCandle: touch.simulated && now - touch.ts < 600,
+      atMs: touch.ts * 1000,
     };
   }, [policy, policyView.touch, policyView.status, wickStart, lockAt, clock, now, position?.markPrice]);
 

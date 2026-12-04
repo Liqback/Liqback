@@ -43,7 +43,8 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
   a half minutes (a 5-minute pool runs 5 min 25 s).
 - Activate → Simulate Wick → Download PNG. Then open **Underwrite** while the pool runs out: the pool you just
   triggered is marked **Touched**, with no yield estimate, because it is about to pay you. Deposit $50 to see the
-  underwriter's side, and come back to **Claim** when the countdown ends.
+  underwriter's side, and come back to **Claim** when the countdown ends. The deposit is then settled under
+  **Your settled pools → Claim residuals**; once it is, the row reads **Claimed** and offers nothing more to press.
 - On a phone the quote and the one tap follow you in a bar at the bottom of the screen.
 
 ## The 2-minute judge walkthrough

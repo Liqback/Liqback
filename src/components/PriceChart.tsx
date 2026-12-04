@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryPoint } from "@/lib/app-context";
+import { candleX as placeCandle, markAt } from "@/lib/chart";
 import { fmtPrice } from "@/lib/format";
 import type { Side, Sym } from "@/lib/types";
 
@@ -9,6 +10,8 @@ export interface WickView {
   /** 1 = candle, 2 = cushion deployed, 3 = payout counter. */
   phase: 1 | 2 | 3;
   lowPx: number;
+  /** When the touch happened (ms). Null while it is happening: the candle is drawn at the live price. */
+  atMs: number | null;
 }
 
 interface Props {
@@ -82,6 +85,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
     };
 
     const last = pts[pts.length - 1];
+    // The wick belongs to the moment of the touch, not to "now": it stays put as the chart moves on.
+    const touch = wick ? markAt(pts, wick.atMs) : null;
     const ticks = Array.from({ length: 4 }, (_, i) => lo + ((hi - lo) * (i + 0.5)) / 4);
     return {
       x,
@@ -92,6 +97,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
       last,
       lastX: x(last.t),
       lastY: y(last.mark),
+      touchX: touch ? x(touch.t) : null,
+      touchY: touch ? y(touch.mark) : null,
       markPath: path((p) => p.mark),
       oraclePath: path((p) => p.oracle),
       ticks,
@@ -113,7 +120,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const zoneY = zoneEdge != null ? y(zoneEdge) : null;
   const liqY = liqPrice != null ? y(liqPrice) : null;
   const strikeY = strike != null ? y(strike) : null;
-  const candleX = lastX + Math.min(22, model.gutter * 0.45);
+  const { touchX, touchY } = model;
+  const candleX = touchX != null ? placeCandle(touchX, lastX, Math.min(22, model.gutter * 0.45)) : null;
   const wickY = wick ? y(wick.lowPx) : null;
   const markX = right - 16;
   const labelX = right + 6;
@@ -189,11 +197,11 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           <path d={model.markPath} fill="none" stroke="#111111" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
           {/* demo wick: crimson candle through the dashed liq line */}
-          {wick && wickY != null && (
-            <g>
+          {wick && wickY != null && candleX != null && touchX != null && touchY != null && (
+            <g data-part="wick-candle" data-x={candleX.toFixed(1)}>
               <line
-                x1={lastX}
-                y1={lastY}
+                x1={touchX}
+                y1={touchY}
                 x2={candleX}
                 y2={wickY}
                 stroke="#DC2626"
@@ -204,9 +212,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
               />
               <rect
                 x={candleX - 5}
-                y={Math.min(lastY, wickY)}
+                y={Math.min(touchY, wickY)}
                 width="10"
-                height={Math.max(2, Math.abs(wickY - lastY))}
+                height={Math.max(2, Math.abs(wickY - touchY))}
                 fill="#DC2626"
                 className="flash"
               />
@@ -215,7 +223,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         </g>
 
         {/* live price dot + tag */}
-        <circle cx={lastX} cy={lastY} r="4" fill="#111111" />
+        <circle cx={lastX} cy={lastY} r="4" fill="#111111" data-part="live-dot" data-x={lastX.toFixed(1)} />
         <circle cx={lastX} cy={lastY} r="7" fill="none" stroke="#111111" strokeOpacity="0.25" className="pulse-dot" />
 
         {/* armed mark: Logo #4's cushion circle sitting on K */}
@@ -226,8 +234,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <circle r="3.4" fill="none" stroke="#FF4D00" strokeWidth="1.6" />
           </g>
         )}
-        {wick && wick.phase >= 2 && strikeY != null && (
-          <g transform={`translate(${Math.min(candleX, right - 40)} ${strikeY})`}>
+        {wick && wick.phase >= 2 && strikeY != null && candleX != null && (
+          <g transform={`translate(${Math.max(PAD.l + 36, Math.min(candleX, right - 40))} ${strikeY})`}>
             <g className="cushion" style={{ transformOrigin: "0px 0px", transformBox: "fill-box" as const }}>
               <circle r="34" fill="#FF4D00" stroke="#111111" strokeWidth="1.5" />
               <circle r="21" fill="#FFFFFF" />
