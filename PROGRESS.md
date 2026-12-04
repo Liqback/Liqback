@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 13:20 CST
+- Last update: 2026-12-04 13:50 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -645,3 +645,10 @@
   - For one render between "Confirming…" and the armed panel (5–8 ms) the key reads "Activate Airbag" again.
   - A tab that was hidden for a minute shows "Price delayed · Phoenix last answered 60s ago" for the tenth of a second before its first new price arrives.
 - Remaining risks: not deployed; the live site still says `LIVE` at any balance until it is. The 0.0278 SOL figure is today's rent for today's account sizes, a measurement and not a constant. One run each for the first-visit and wick timings; two for the tap. Carried over: no real phone; the real Solflare extension not driven by hand.
+
+### 2026-12-04 13:50 CST — Release: cycle 18 is live (Nathan approved: "Yes, deploy")
+- Pushed `cd50717..e656cfb`. **CI on the pushed commit: green.**
+- **Site:** deployed to Vercel (`airbag-e1lujuhtl-…`, Ready, aliased to https://airbag-seven.vercel.app). **Keeper: not redeployed** (nothing under `keeper/` changed).
+- **Checked on the live site** (reading only; nothing bought or signed, no answer edited): home 200; at 1280 wide the header's keeper status is the new element and reads `LIVE` with the green pulsing dot and no hover text, which is right for a keeper holding 0.876 SOL; the demo quotes "$19.01 · 3.8% of margin · $500.00 · 26.3x payout"; the key reads "Activate Airbag"; no horizontal overflow; no console errors. Keeper `/health` → `{"ok":true,"lastTickAgeSecs":0}`.
+- **Not seen live:** `LOW ON SOL` and `OUT OF SOL`. The keeper is above both floors, and answers are not edited on the hosted site. Both were seen on the local build and in the browser tests.
+- **Traction: `0 · 0 · $0 · $0`** (pools 110). **Keeper SOL: 0.876, still to be topped up** (`solana airdrop 2 DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn --url devnet`, or https://faucet.solana.com).
