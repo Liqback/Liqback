@@ -40,6 +40,8 @@ interface Props {
   onAuthority: (a: string) => void;
   livePositions: PerpPosition[] | null;
   liveError: string | null;
+  /** Phoenix asked us to wait and the page is asking again by itself: a status, not an error. */
+  liveNote: string | null;
   liveLoading: boolean;
   onSelect: (id: string) => void;
 }
@@ -318,6 +320,11 @@ export function PositionCard(p: Props) {
             </p>
 
             {p.liveLoading && <p className="mono mt-3 text-[12px] text-ink-3">Reading Phoenix…</p>}
+            {p.liveNote && !p.liveLoading && (
+              <p className="mono mt-3 text-[12px] text-ink-3" role="status" data-part="live-retrying">
+                {p.liveNote}
+              </p>
+            )}
             {p.liveError && <p className="mt-3 text-[13px] text-red">{p.liveError}</p>}
             {p.livePositions && !p.liveLoading && !p.liveError && p.livePositions.length === 0 && p.authority && (
               <p className="mt-3 text-[13px] text-ink-2">

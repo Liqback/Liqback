@@ -18,6 +18,16 @@ export type MarketSource = "listed" | "found" | "looking" | "unknown" | "unavail
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
+/**
+ * A pool that has not resolved is read again every 15 seconds; a resolved one never changes.
+ * Declared here, once: SWR restarts its timer whenever the function it is given changes identity,
+ * and a function written inline is a new one on every render, so its interval was never reached.
+ */
+const refreshWhileOpen = (latest: KeeperMarket | null | undefined): number =>
+  // Not answered yet counts as open: SWR asks for the interval before the first answer is in, and a
+  // zero then would mean no timer at all. A pool the keeper does not know (null) is not asked for again.
+  latest === undefined || (latest != null && !latest.resolved) ? 15_000 : 0;
+
 export async function fetchPool(pda: string): Promise<KeeperMarket | null> {
   const res = await fetch(`/api/keeper/market?pda=${pda}`, { cache: "no-store" });
   const reply = asPoolLookup<KeeperMarket>(await res.json().catch(() => null));
@@ -40,7 +50,7 @@ export function useMarket(pda: string | null | undefined): { market: KeeperMarke
   const { data, error } = useSWR<KeeperMarket | null>(ask ? ["keeper-market", pda] : null, () => fetchPool(pda as string), {
     revalidateOnFocus: false,
     dedupingInterval: 10_000,
-    refreshInterval: (latest) => (latest && !latest.resolved ? 15_000 : 0),
+    refreshInterval: refreshWhileOpen,
   });
 
   if (listed) return { market: listed, source: "listed" };

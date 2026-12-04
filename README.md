@@ -80,6 +80,8 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
   Every open SOL / BTC / ETH perp can be covered; the app starts each one on the trigger that fits it.
   A policy stays beside the position it was bought for, through a reload too. If Phoenix stops listing that
   position (closed, or liquidated), the card shows it as recorded at purchase and says so.
+  Phoenix's public API allows only two to three requests a second per address, so the three prices travel in
+  one request, and when Phoenix says "wait" the page says so and reads again by itself in a few seconds.
 - **Stay covered.** Auto-renew rebuys the same cover each time a window closes untouched (3 or 10 windows), while
   the tab is open, and never pays more than 1.5x the first premium.
 - **My policies.** Every policy bought in this browser with its live status, a one-tap claim, and premiums paid

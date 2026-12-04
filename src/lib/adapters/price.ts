@@ -8,7 +8,7 @@
  */
 import type { PriceTick, Sym } from "../types";
 import { SYMBOLS } from "../types";
-import { fetchStats, PhoenixHttpError } from "./phoenix";
+import { fetchAllStats, fetchStats, PhoenixHttpError } from "./phoenix";
 
 const PHOENIX_URL = process.env.NEXT_PUBLIC_PHOENIX_API_URL || "https://perp-api.phoenix.trade";
 const CACHE_MS = 1000;
@@ -31,6 +31,10 @@ interface FeedState {
   history: Record<Sym, ServerTick[]>;
   backoffUntil: number;
   pyth: { at: number; data: Partial<Record<Sym, { price: number; conf: number }>> };
+  /** The one-call read of every symbol, while it is in flight. */
+  inflightAll?: Promise<boolean>;
+  /** Set when that call failed for a reason other than a rate limit: not tried again before this. */
+  allDownUntil?: number;
 }
 
 // Survive Next dev hot-reloads.
@@ -120,6 +124,75 @@ export async function getTicks(symbols: Sym[]): Promise<Partial<Record<Sym, Serv
     const t = ticks[i];
     if (t) out[s] = t;
   });
+  return out;
+}
+
+/** After the one-call read fails for a reason other than a rate limit, it is left alone this long. */
+const ALL_STATS_RETRY_MS = 60_000;
+
+const isFresh = (s: Sym): boolean => Boolean(feed.last[s]) && Date.now() - (feed.fetchedAt[s] ?? 0) < CACHE_MS;
+
+/** One upstream request for every symbol. True when Phoenix answered or said "slow down"; false when the call itself is not usable. */
+async function loadAll(): Promise<boolean> {
+  try {
+    const [all] = await Promise.all([fetchAllStats(PHOENIX_URL), refreshPyth()]);
+    let got = 0;
+    for (const s of all.markets ?? []) {
+      const symbol = SYMBOLS.find((x) => x === s.symbol);
+      if (!symbol) continue;
+      const mark = Number(s.mark_price);
+      const oracle = Number(s.oracle_price);
+      if (!(mark > 0) || !(oracle > 0)) continue;
+      const tick: ServerTick = { symbol, mark, oracle, ts: Date.now() };
+      const py = feed.pyth.data[symbol];
+      if (pythEnabled() && py && Date.now() - feed.pyth.at < 10_000) {
+        tick.pyth = py.price;
+        tick.pythConf = py.conf;
+      }
+      feed.last[symbol] = tick;
+      feed.fetchedAt[symbol] = Date.now();
+      const h = feed.history[symbol];
+      h.push(tick);
+      if (h.length > HISTORY_MAX) h.splice(0, h.length - HISTORY_MAX);
+      got++;
+    }
+    return got > 0;
+  } catch (e) {
+    if (e instanceof PhoenixHttpError && e.status === 429) {
+      feed.backoffUntil = Date.now() + (e.retryAfterSecs ?? 5) * 1000;
+      return true;
+    }
+    return false;
+  }
+}
+
+/**
+ * Several symbols for the price of one upstream request, for the web routes.
+ *
+ * Phoenix allows roughly two to three requests a second per address (measured 2026-12-04: at 3 a
+ * second it refused within three seconds, with Retry-After 1 to 2). Asked one symbol at a time, an
+ * open page spent 1.5 of those every second on prices alone, and a wallet read on top was refused
+ * often enough to be the first thing a visitor saw. One request now carries all three.
+ *
+ * If that request cannot be used (not a rate limit: a rate limit means wait), each symbol still
+ * missing is asked for on its own, as before, and the one-call read is left alone for a minute.
+ * The keeper keeps using `getTick` / `getTicks`: nothing here changes what it reads.
+ */
+export async function getTicksTogether(symbols: Sym[]): Promise<Partial<Record<Sym, ServerTick>>> {
+  if (symbols.length < 2) return getTicks(symbols);
+  if (!symbols.every(isFresh) && Date.now() >= feed.backoffUntil && Date.now() >= (feed.allDownUntil ?? 0)) {
+    const running = (feed.inflightAll ??= loadAll().finally(() => {
+      delete feed.inflightAll;
+    }));
+    if (!(await running)) feed.allDownUntil = Date.now() + ALL_STATS_RETRY_MS;
+  }
+  const missing = symbols.filter((s) => !isFresh(s));
+  if (missing.length > 0 && Date.now() >= feed.backoffUntil) await Promise.all(missing.map((s) => getTick(s)));
+  const out: Partial<Record<Sym, ServerTick>> = {};
+  for (const s of symbols) {
+    const t = feed.last[s];
+    if (t) out[s] = t;
+  }
   return out;
 }
 

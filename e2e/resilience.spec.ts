@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { expectNoHorizontalOverflow, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
+import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 
 /**
  * Resilience: this is the only suite that injects faults. It breaks one
@@ -415,6 +416,72 @@ test.describe("resilience", () => {
     await page.goto(`/cover/${made}`);
     await expect(page.locator("main").getByText("Unknown pool")).toBeVisible({ timeout: 30_000 });
     expect(lookups).toContain(made);
+    expect(errors, "uncaught page errors").toEqual([]);
+    // The list is polled every three seconds through the route above. One caught mid-flight when the
+    // test ends would be reported as an error in whichever test runs next.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("Phoenix turns a wallet read away: the page says it is reading again, and does, with no second tap", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    // Exactly what the route answers when Phoenix says "slow down" and there is no earlier read to show.
+    const busy = {
+      status: 429,
+      headers: { "retry-after": "1" },
+      json: { ok: false, authority: PHOENIX_FIXTURE_AUTHORITY, error: "Phoenix is busy. Reading again in a few seconds.", retrying: true, retryInSecs: 1 },
+    };
+    let refuse = 2;
+    const refusedAt: number[] = [];
+    await page.route("**/api/phoenix/position**", (route) => {
+      if (refuse <= 0) return route.continue();
+      refuse--;
+      refusedAt.push(Date.now());
+      return route.fulfill(busy);
+    });
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "Paste Phoenix wallet" }).click();
+    await page.getByRole("textbox", { name: "Phoenix trader wallet address" }).fill(PHOENIX_FIXTURE_AUTHORITY);
+    const read = page.getByRole("button", { name: "Read" });
+    await read.click();
+
+    const instrument = page.locator("#instrument");
+    const waiting = instrument.locator("[data-part='live-retrying']");
+    // A wait, said as one: a status line, not the red of a failure, and no instruction to try again.
+    await expect(waiting).toHaveText("Phoenix is busy. Reading again in a few seconds.");
+    await expect(waiting).toHaveAttribute("role", "status");
+    await expect(waiting).not.toHaveClass(/text-red/);
+    await expect(instrument.getByText(/try again|could not read/i)).toHaveCount(0);
+    await shot(page, info, "resilience-phoenix-busy");
+
+    // Nobody taps anything from here on.
+    const rows = instrument.getByRole("listitem");
+    const none = instrument.getByText(/^No open SOL, BTC or ETH perps on /);
+    await expect(rows.first().or(none)).toBeVisible({ timeout: 60_000 });
+    await expect(waiting).toHaveCount(0);
+    expect(refusedAt.length, "both refusals were served").toBe(2);
+    // Asked again in about three seconds, not on the usual ten-second round.
+    const gap = refusedAt[1] - refusedAt[0];
+    expect(gap).toBeGreaterThanOrEqual(2500);
+    expect(gap).toBeLessThan(8000);
+
+    // With a list on screen, a poll that is turned away changes nothing the trader can see.
+    const count = await rows.count();
+    if (count > 0) {
+      await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible();
+      const heading = ((await instrument.getByRole("heading", { level: 2 }).textContent()) ?? "").trim();
+      refusedAt.length = 0;
+      refuse = 3;
+      await expect.poll(() => refusedAt.length, { timeout: 45_000 }).toBe(3);
+      await expect(rows).toHaveCount(count);
+      await expect(waiting).toHaveCount(0);
+      await expect(instrument.getByText(/could not read|Phoenix is busy/i)).toHaveCount(0);
+      await expect(instrument.getByRole("heading", { level: 2 })).toHaveText(heading);
+      await expect(instrument.getByRole("heading", { name: "No position selected" })).toHaveCount(0);
+    } else {
+      info.annotations.push({ type: "phoenix busy", description: "the fixture trader has no open position: the kept-list half was not exercised" });
+    }
+    await expectNoHorizontalOverflow(page);
     expect(errors, "uncaught page errors").toEqual([]);
   });
 });

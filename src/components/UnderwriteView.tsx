@@ -27,6 +27,14 @@ const CHIPS: { value: Chip; label: string }[] = [
   { value: 250, label: "$250" },
   { value: "max", label: "Max" },
 ];
+/**
+ * Older pools are read again every 15 seconds while one of them is still open. Declared here, once:
+ * SWR restarts its timer whenever this function changes identity, and an inline one never got there.
+ */
+const refreshWhileAnyOpen = (latest: (KeeperMarket | null)[] | undefined): number =>
+  // Not answered yet counts as open: SWR asks for the interval before the first answer is in.
+  latest === undefined || latest.some((m) => m && !m.resolved) ? 15_000 : 0;
+
 const CLAIMED = "Residuals claimed";
 const WITHDRAWN = "Withdrawn to wallet";
 
@@ -105,7 +113,7 @@ export function UnderwriteView() {
       revalidateOnFocus: false,
       dedupingInterval: 60_000,
       keepPreviousData: true,
-      refreshInterval: (latest) => (latest?.some((m) => m && !m.resolved) ? 15_000 : 0),
+      refreshInterval: refreshWhileAnyOpen,
     },
   );
   const known = useMemo(() => withUnlisted(keeper?.markets ?? [], older ?? []), [keeper?.markets, older]);

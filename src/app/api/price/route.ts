@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getHistory, getTicks, pythEnabled } from "@/lib/adapters/price";
+import { getHistory, getTicksTogether, pythEnabled } from "@/lib/adapters/price";
 import { fetchCandles } from "@/lib/adapters/phoenix";
 import { SYMBOLS, type Sym } from "@/lib/types";
 
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
     .filter((s): s is Sym => (SYMBOLS as string[]).includes(s));
   const symbols = asked.length > 0 ? [...new Set(asked)] : (["SOL"] as Sym[]);
 
-  const ticks = await getTicks(symbols);
+  const ticks = await getTicksTogether(symbols);
   const body: Record<string, unknown> = {
     ok: Object.keys(ticks).length > 0,
     ticks,

@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { anchorIsStale, demoPosition, policyPosition, withTick, type DemoAnchor } from "@/lib/engine/liq";
+import { isRetrying, nextReadMs, positionsInHand, READ_EVERY_MS, type KeptRead, type LiveRead } from "@/lib/engine/live-read";
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
@@ -29,14 +30,6 @@ interface RenewPlan {
   left: number;
   /** Set from the first premium paid under this plan. */
   maxPremiumUsdc: number | null;
-}
-
-interface LiveResponse {
-  ok: boolean;
-  /** The wallet this answer is for. */
-  authority?: string;
-  positions?: PerpPosition[];
-  error?: string;
 }
 
 const readJson = <T,>(key: string): T | null => {
@@ -110,18 +103,41 @@ export function ProtectView() {
   }, [restored, sol, anchor, policy, now]);
 
   // ---- live Phoenix positions (read-only) ---------------------------------
-  const { data: live, isLoading: liveLoading } = useSWR<LiveResponse>(
+  const {
+    data: live,
+    isLoading: liveLoading,
+    mutate: readLiveAgain,
+  } = useSWR<LiveRead>(
     // A malformed address never leaves the browser.
     mode === "live" && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
-    (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveResponse>),
-    { refreshInterval: 10_000, keepPreviousData: true },
+    (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveRead>),
+    { refreshInterval: READ_EVERY_MS, keepPreviousData: true },
   );
+  /** The last good read, so one poll that Phoenix turns away does not blank the list being chosen from. */
+  const [kept, setKept] = useState<KeptRead | null>(null);
+  useEffect(() => {
+    if (live?.ok && live.authority) setKept({ authority: live.authority, positions: live.positions ?? [], at: Date.now() });
+  }, [live]);
   const livePositions = useMemo(
     // The answer in hand must be for the wallet now asked about: the previous wallet's answer stays
     // in hand while the next one loads.
-    () => (isSolanaAddress(authority) && live?.ok && (live.authority ?? authority) === authority ? (live.positions ?? []) : null),
-    [live, authority],
+    () => (isSolanaAddress(authority) ? positionsInHand(live, authority, kept, Date.now()) : null),
+    [live, authority, kept],
   );
+  const liveWaiting = isSolanaAddress(authority) && isRetrying(live, authority);
+  // "Phoenix is busy" is answered by asking again in a few seconds: not in ten, and not by the
+  // visitor. A timer of our own, because SWR's polling takes its interval when the wallet is first
+  // asked about and after each poll of its own: a first read that was turned away would still wait
+  // the full ten seconds. (A function given to `refreshInterval` inline is worse: SWR restarts its
+  // timer whenever that value changes identity, and this view renders more often than any interval.)
+  const retryMs = liveWaiting ? nextReadMs(live) : 0;
+  useEffect(() => {
+    if (!retryMs) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void readLiveAgain();
+    }, retryMs);
+    return () => clearInterval(t);
+  }, [retryMs, readLiveAgain]);
   useEffect(() => {
     if (mode !== "live" || !livePositions || policy) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
@@ -427,10 +443,12 @@ export function ProtectView() {
             liveError={
               authority && !isSolanaAddress(authority)
                 ? "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader."
-                : live && !live.ok
+                : live && !live.ok && !liveWaiting
                   ? (live.error ?? "Could not read Phoenix.")
                   : null
             }
+            // Said only while there is nothing to show: with the last read still up, the wait is not news.
+            liveNote={liveWaiting && !livePositions ? (live?.error ?? "Phoenix is busy. Reading again in a few seconds.") : null}
             liveLoading={liveLoading}
             onSelect={onSelect}
           />

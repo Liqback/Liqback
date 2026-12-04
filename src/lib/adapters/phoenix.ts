@@ -173,6 +173,10 @@ export async function phoenixGet<T>(baseUrl: string, path: string, timeoutMs = 8
 export const fetchStats = (baseUrl: string, symbol: Sym) =>
   phoenixGet<PhoenixStats>(baseUrl, `/v1/market/${symbol}/stats/latest`);
 
+/** Every market's latest stats in one request (about 44 KB, 10 KB on the wire): same fields as `stats/latest`. */
+export const fetchAllStats = (baseUrl: string) =>
+  phoenixGet<{ markets?: PhoenixStats[] }>(baseUrl, `/v1/markets/stats/latest`);
+
 export const fetchTraderState = (baseUrl: string, authority: string) =>
   phoenixGet<PhoenixTraderState>(
     baseUrl,
