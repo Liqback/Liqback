@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-03 20:04 CST
+- Last update: 2026-12-03 20:11 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -232,3 +232,11 @@
 - Tests run: tsc pass · lint pass · vitest 195/195 · playwright 37/37 (9.7 min) · build pass. Smoke not re-run (no keeper or devnet path changed).
 - Process notes: one build failed fetching Google Fonts ("An error occurred in next/font") and passed on retry. Two temporary working copies under `E:\Claude\worktrees\AirBag\` were created for the comparison and removed afterwards.
 - Remaining risks: `inlineCss` is an experimental Next.js flag (15.5.29 here); the browser suite covers colours, layout and the full buy/claim path with it on. Not deployed yet. Blocking time (about 500 ms on a throttled phone) is mostly React itself plus the wallet libraries and is unchanged.
+
+### 2026-12-03 20:11 CST — Release: cycle 5 is live (Nathan approved: "Yes, deploy")
+- Pushed `446f06e..d1aa674`. Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- Checked on the live site:
+  - `/` → 200; the HTML carries one inline `<style>` and no stylesheet link, the headline is in the first response, and that response is 16.7 kB over the wire (Brotli).
+  - `/api/price?symbols=SOL`, `/api/keeper/state`, `/api/keeper/market?pda=FDjQLV…8mfS`, `/opengraph-image` → 200.
+  - In a real browser: bone background, ink headline in Space Grotesk, orange call-to-action, JetBrains Mono labels, no sideways scroll, traction bar `0 · 0 · $0 · $0`, `KEEPER LIVE`, no console errors.
+- Not measured: page speed against the live URL. The before/after numbers above are from local builds under throttling; the live site sits behind Vercel's network, so its absolute times will differ.
