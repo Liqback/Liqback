@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 15:40 CST
+- Last update: 2026-12-04 16:45 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -13,7 +13,7 @@
 - vitest: 357/357
 - playwright: 55/55 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
-- smoke-devnet: GREEN 2026-12-03 18:10 CST (full log: `artifacts/smoke-latest.log`)
+- smoke-devnet: GREEN 2026-12-04 16:45 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
@@ -750,3 +750,18 @@
 - Pushed `63896cf..0920acc` (two commits: `PROGRESS.md` and one README bullet). No redeploy: nothing the site runs changed.
 - **CI: not run, marked failed**, with the same answer as before: GitHub did not start the job because of the account's Actions billing. Not re-run this time. Locally on this commit: the two README guard files 17/17; the last full gate is cycle 18's.
 - Keeper SOL 0.852. Traction `0 · 0 · $0 · $0`.
+
+### 2026-12-04 16:45 CST — Phase 8, cycle 21 (the devnet smoke test again, keeper restart included)
+- **Why:** the smoke test was last green on 3 Dec at 18:10, before fifteen cycles of changes, and it is the only check of a keeper restart in the middle of a policy window. The keeper was topped up today (Nathan: 0.85 → 10.85 SOL), so the run could be afforded.
+- **Result: SMOKE GREEN, exit 0, 18 checks.** `npm run smoke`, nothing stubbed. Log: `artifacts/smoke-latest.log`.
+  - Phoenix: stats for SOL, BTC and ETH, and the fixture trader's state parsed (3 positions).
+  - Keeper opened `ABG:SOL:DN:58.8400:1796424254:D` with a 5,000 mUSDC seed at 3.00%.
+  - Buyer: test wallet #454 of the keeper's family (left out of traction). The faucet sent it no SOL; the keeper sponsored its fees. Paid $8.53 for $250.00 of cover at 29.3x; filled 250.086097 YES.
+  - Demo wick recorded a touch at $58.1184. **Keeper restart mid-window: the touch and the running min/max (58.1184 / 60.67) were read back from disk.**
+  - Keeper resolved YES after the window with no human; the resolve transaction is on record and is this pool's `ResolveMarket`. Concurrent and repeated ticks did not resolve again; the resolution survived another restart.
+  - Hosted keeper `/tick`, twice at once, then a third: all 200, nothing resolved twice.
+  - Buyer claimed: 1000.00 → 1241.55 mUSDC, exactly the expected +241.55. Test mUSDC returned to the keeper.
+- **Seen in the run, not a failure:** the RPC answered **429 "Too Many Requests" 64 times** in seven minutes; web3.js retried each and every step passed. Part of that load is this PC's own stale keeper record (it "recovered" the resolution signatures of 51 old pools it had never recorded), which the hosted keeper does not share. It is still a count worth having next to the open item "the site and keeper run on a rate-limited public RPC".
+- Keeper afterwards: 10.81 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 111).
+- Tests run: the smoke test only. No file under `src/`, `e2e/`, `keeper/` or `tests/` changed, so no gate.
+- Remaining risks: unchanged from cycle 20's list, less the keeper's SOL. CI still does not run (Nathan: "use local"; the local gate is the check of record). Not pushed.
