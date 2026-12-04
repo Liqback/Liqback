@@ -44,38 +44,55 @@ test.describe("Underwrite tab", () => {
 
     // A pool whose barrier has already been touched pays its policyholders at expiry: it must say so
     // and show no yield figure. Every other open pool shows an estimate for the chosen size.
+    //
+    // The cards are read once, each with the pool it is (the address its policy-page link carries),
+    // and from then on a card is found by that address. Not by its Deposit key being enabled, which
+    // is rightly disabled while a transaction is in flight or the wallet tops up, and not by its
+    // strike line: that line changes from "touches $X" to "barrier $X touched" if the market really
+    // falls through the barrier while this test runs. It did on 4 Dec 2026 (SOL mark $55.48 to
+    // $53.71 in two minutes), in the second this test's withdrawal landed.
     const depositable = page.locator("section.card").filter({ has: deposit });
-    const touched = depositable.filter({ hasText: /barrier \$[\d,.]+ touched/ });
-    const untouched = depositable.filter({ hasText: /touches \$[\d,.]+/ });
-    for (const card of await touched.all()) {
-      await expect(card.getByText("Touched", { exact: true })).toBeVisible();
-      await expect(card.getByText("touched · no estimate")).toBeVisible();
-      await expect(card.getByText(/^on \$50 · /)).toHaveCount(0);
+    const pools = await depositable.evaluateAll((cards) =>
+      cards.map((c) => {
+        const text = c.textContent ?? "";
+        return {
+          href: c.querySelector("a[href^='/cover/']")?.getAttribute("href") ?? "",
+          touched: /barrier \$[\d,.]+ touched/.test(text),
+          strike: text.match(/(?:touches|barrier) \$[\d,]+(?:\.\d+)?/)?.[0] ?? "",
+        };
+      }),
+    );
+    expect(pools.length, "at least one pool takes a deposit").toBeGreaterThan(0);
+    for (const p of pools) {
+      expect(p.href, "the pool card links to its policy page").toMatch(/^\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+      expect(p.strike, "the pool card names its strike").not.toBe("");
     }
-    const untouchedCount = await untouched.count();
-    if (untouchedCount > 0) {
-      await expect(untouched.first().getByText(/^on \$50 · (next 24h|this window)$/)).toBeVisible({ timeout: 30_000 });
+    const cardOf = (href: string) => page.locator("section.card").filter({ has: page.locator(`a[href="${href}"]`) }).first();
+    const touchedLine = (href: string) => cardOf(href).getByText("touched · no estimate");
+    for (const p of pools.filter((x) => x.touched)) {
+      await expect(cardOf(p.href).getByText("Touched", { exact: true })).toBeVisible();
+      await expect(touchedLine(p.href)).toBeVisible();
+      await expect(cardOf(p.href).getByText(/^on \$50 · /)).toHaveCount(0);
     }
-    info.annotations.push({ type: "pools", description: `${untouchedCount} untouched, ${await touched.count()} touched` });
+    const untouched = pools.filter((x) => !x.touched);
+    if (untouched.length > 0) {
+      const href = untouched[0].href;
+      const estimate = cardOf(href).getByText(/^on \$50 · (next 24h|this window)$/);
+      await expect(estimate.or(touchedLine(href)).first()).toBeVisible({ timeout: 30_000 });
+      if (!(await estimate.isVisible())) {
+        // No estimate because the card now says touched: that is only right if the keeper says so too.
+        const state = (await (await page.request.get("/api/keeper/state")).json()) as { markets: Array<{ pda: string; touch: unknown }> };
+        const pool = state.markets.find((m) => `/cover/${m.pda}` === href);
+        expect(pool?.touch, `${href} reads "touched" on the card; the keeper must have a touch on record for it`).toBeTruthy();
+        info.annotations.push({ type: "market moved", description: `${href} was touched between the reading and the estimate check` });
+      }
+    }
+    info.annotations.push({ type: "pools", description: `${untouched.length} untouched, ${pools.length - untouched.length} touched` });
 
     // Deposit $50, see it on the card, take it back out. Two real devnet transactions.
-    const open = (untouchedCount > 0 ? untouched : depositable).first();
-    const title = (await open.getByRole("heading", { level: 3 }).textContent()) ?? "";
+    const card = cardOf((untouched[0] ?? pools[0]).href);
+    const title = (await card.getByRole("heading", { level: 3 }).textContent()) ?? "";
     expect(title).toMatch(/^(SOL|BTC|ETH) (crash|squeeze) cover$/);
-    const strike = ((await open.textContent()) ?? "").match(/(?:touches|barrier) \$[\d,]+(?:\.\d+)?/)?.[0] ?? "";
-    expect(strike, "the pool card names its strike").not.toBe("");
-    // From here on the card is found by which pool it is (the address its policy-page link carries),
-    // not by its Deposit key being enabled, which is rightly disabled while a transaction is in flight
-    // or the wallet tops up, and not by its strike line either: that line changes from "touches $X"
-    // to "barrier $X touched" if the market really falls through the barrier while this test runs.
-    // It did on 4 Dec 2026 (SOL mark $55.48 to $53.71 in two minutes), in the second the withdrawal landed.
-    const poolHref = (await open.locator("a[href^='/cover/']").first().getAttribute("href")) ?? "";
-    expect(poolHref, "the pool card links to its policy page").toMatch(/^\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
-    const card = page
-      .locator("section.card")
-      .filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) })
-      .filter({ has: page.locator(`a[href="${poolHref}"]`) })
-      .first();
     const beforeDeposit = (await walletBalance(page)) ?? 0;
     await card.getByRole("button", { name: "Deposit $50 USDC" }).click();
     await expect(card.getByText("Deposit confirmed")).toBeVisible({ timeout: 150_000 });

@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 17:39 CST
+- Last update: 2026-12-04 17:56 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -784,3 +784,12 @@
 - **Checked on the live site, read-only:** the feed's three rows each carry **TEST WALLET · NOT COUNTED** with the explaining title, under a bar reading WALLETS 0 · POLICIES 0 · KEEPER LIVE. This is the check cycle 22 left open: the tag against a keeper that sets the flag itself. The smoke pool's policy page (`/cover/9LfX…k3bM`) now reads PATH MIN $58.1184, the same as its touch.
 - Keeper afterwards: 10.52 SOL. **Traction `0 · 0 · $0 · $0`** (pools 121).
 - Remaining risks: unchanged from cycle 22's list, less the deploy.
+
+### 2026-12-04 17:56 CST — Phase 8, cycle 23 (which other tests would a real barrier touch break?)
+- **Why:** cycle 22's gate lost a run to a real market move. SOL was falling fast, and a second lost run close to the deadline costs fifteen minutes. Read every e2e test that mentions a touch, an armed policy or a pool's strike line.
+- **One more wording-dependent spot, in the same Underwrite test.** It sorted the pool cards into touched and untouched by their text and then looked them up again by that text, so a pool crossing its barrier between the two steps would have lost the card. It now reads every card once (pool address, touched or not, strike line) and finds each by its address from then on. If a pool is touched between that reading and the yield-estimate check, the "touched" line is accepted only when the keeper's own state has a touch on record for that pool, and the test notes it.
+- **Everything else that is touch-sensitive depends on a real change of state, not on wording,** and was left alone: buy → ARMED → early exit (phone burner, Solflare), buy → ARMED → demo wick (desktop and phone judge paths), ARMED on a real trader's position. If the market really crosses the barrier in those seconds the policy rightly becomes PAYOUT LOCKED, the early exit and the demo wick are rightly gone, and the scenario cannot go on. No locator fixes that. What would: re-running a failed test once, and only when the keeper recorded a real (not simulated) touch during it. That changes what a green gate means, so it is Nathan's decision and was not done.
+- **How often:** of the keeper's newest 80 pools (since 3 Dec 18:07), 2 were really touched, both in one six-minute fall today (17:03–17:09), 130 s and 199 s after they opened. 46 were demo wicks, 32 never touched.
+- Tests run: tsc pass · lint pass · vitest 363/363 · **playwright 57/57** (12.4 min, first run) · build pass. No smoke: nothing under `keeper/` or `src/` changed, only `e2e/underwrite.spec.ts`.
+- Keeper afterwards: 10.41 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 125).
+- Remaining risks: a real touch inside one of the buy → ARMED windows still fails that test, correctly reported as a failure; the answer today is to run the gate again. Committed locally, not pushed.
