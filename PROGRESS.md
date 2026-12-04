@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 09:09 CST
+- Last update: 2026-12-04 09:11 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -405,3 +405,10 @@
   - Carried over: after a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position. The candle sliding under the banner as it ages is now a desktop-only matter; on a phone the banner is no longer over the chart.
 - Left on the test wallet in the browser pane: one more demo policy from the last hand check, payout locked ($250.09), pool since expired, not claimed.
 - Remaining risks: not deployed. An emulated phone is not a phone: touch scrolling, the on-screen browser bars and iOS Safari's own scroll behaviour have not been seen. The real Solflare extension has still not been driven by hand.
+
+### 2026-12-04 09:11 CST — Release: cycle 11 is live (Nathan approved: "Yes, deploy")
+- Pushed `8d13477..c619031`. Site redeployed on Vercel (`airbag-9jsfc9l8p-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
+- **CI on the pushed commit: green.**
+- **Seen on the live site at phone width** (reading only; nothing was bought or signed): the My policies rows on the browser pane's own test wallet have the policy on a full-width row under its status (name starts 34px below the badge, 301px wide in a 301px row); the chart carries the new `wick-stage` anchor the wick tap scrolls to; no status bar is shown for that wallet's expired policy, as intended; no console errors.
+- Also checked live: home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200 with the keeper configured, traction `0 · 0 · $0 · $0`.
+- Not checked live: the wick landing on the chart, the result under it, the status bar in its armed, locked and claim states, and "Claim in mm:ss". All four need a purchase, which the agent does not make on the hosted site. They were seen by hand on the local build of the same code and are covered by the new phone browser test (two gate runs).
