@@ -983,6 +983,19 @@
 - Remaining risks: fill rows are not unique traders (the page says so; `txs` is the closer count). A very busy day could exhaust the 80-request budget (shown as "≥"). Phoenix's rate limits are unpublished. The job runs only on the worker; the in-process fallback shows "unavailable".
 - **Final state (2026-12-05 15:45 CST), rebased onto main `ea23b16` (Block B):** the job now runs only in the keeper that holds Block B's tick lease (`leaseHeldByMe` in `keeper/tape.ts`; a keeper without it looks again every minute and never takes the lease itself), because it writes the whole store file and a second process on the same volume would write its stale copy over the holder's. The smoke's direct `runTapeJob()` call is unchanged. tsc pass · lint pass · **vitest 579/579** (tape 33) · build pass. e2e and smoke were not rerun here: session 1 runs one full gate and smoke on the integration branch.
 
+### 2026-12-05 14:26 CST — Yield Y1: the Safe/Boost waterfall as a pure module (session yield-waterfall, `f9085a2`)
+- `src/lib/yield/waterfall.ts`, with no I/O. `epochClose` runs YIELD_SPEC §2.2 in order: rent from the project share, Safe coupon first, Boost residual, Sdebt repayment, then reserve, Boost, Safe. Then pending deposits activate and eligible withdrawals pay at the post-waterfall share price, at most 50% of a tranche's NAV per close (§2.5). Also here:
+  - capacity, seed room and the Safe deposit gate (§2.4);
+  - the Y2 ledger types;
+  - canonical JSON for record and state hashes;
+  - `replayLedger`, which rebuilds the book from genesis plus the records.
+- **Tests** (`tests/yield-waterfall.test.ts`):
+  - T-U1..T-U7 with the spec's numbers;
+  - P-W1..P-W9 at 10,000 fast-check runs each;
+  - T-GOLD: all 8 golden cases match the reference waterfall to 1e-6.
+  - fast-check is a new devDependency.
+- **Open for Nathan:** P-W8 conflicts with the tranche-wide seniority invariant P-W2 (notes `yield-y1-waterfall.md`). Decide before Y4 (deposits) is turned on. Y4 stays off behind its flag.
+
 ### 2026-12-05 15:10 CST — Release label, P0-2 keeper health (Block F), two phone fixes and Block B (the resolver), in one gate
 - **Release label and polish** (`07acdd4`, merged as `dfebc8e`): "Public Beta · Devnet" with "Mainnet coming soon" (no date). It sits beside the logo from lg up, and in the status strip below that. The footer line reads "Devnet test funds only — no real money." "Demo" now names only the wick button's badge and the demo position preset. From Nathan's screenshots:
   - The nav is 16 px and centred on the wordmark.
@@ -1024,6 +1037,34 @@
   - A pool whose first or last minute crosses K is held for a look. There is no operator override yet; roughly 1–3% of pools without a live receipt.
 - **Merge order from here:** C (pull-on-touch and halt zone) rebased on B, then D, then E, each gated once on the one before. Feature and yield gates wait until all four are on main.
 
+### 2026-12-05 15:39 CST — Yield Y3: the Earn Yield panel and calculator (session yield-panel, `ea55f36`)
+- The top of `/earn` is the tranche panel from YIELD_SPEC §4.1. Every figure is computed from `public/yield/backtest.json` (a copy of yield-backtest.json), never typed in. It has:
+  - the Safe and Boost cards: backtest estimate, range, worst window, max loss;
+  - a greyed token-boost row;
+  - the calculator (§4.2): 10–10,000 USDC, Safe/Boost, Typical/Stress, and a disabled lock "Coming with token launch". Safe, $1,000, Typical reads $378 – $396 before pool rent;
+  - "How the split works";
+  - nine market chips with window returns, never annualised;
+  - the live house book from `/api/yield/state`, reading "unavailable" on a failed read, never zeros;
+  - the §1.5 caveats.
+- Deposit keys are disabled: tranche deposits (Y4) are off in this beta. The direct per-pool deposit moves under a collapsed "Advanced: back one pool directly (no tranche, pro-rata)". Its fee copy says direct LPs get no creator-fee share.
+- The §4.3 copy is used word for word. There is no APY badge, and the page never says "guaranteed", "risk-free" or "stable". Nathan's h1 and subtitle stay. In integration the panel's own "Earn Yield" heading became a screen-reader heading (73c635f), so the promise is said once.
+
+### 2026-12-05 15:42 CST — P0-7: "Airbag for Phoenix", the Arm → Wick → Paid first screen, private until launch (session brand-hero, `a5edd3e`)
+- "Airbag for Phoenix" is in the title, OG and Twitter cards, manifest, footer and README H1. The on-page H1 stays the locked tagline.
+- **Hero:** the plain sentence, then a three-step Arm → Wick → Paid strip. It carries the honest qualifier: the payout locks at the touch, and cash is claimable at expiry, from 5 minutes.
+- **How it works:** "Both sides of the market: get covered or earn yield." comes first. One revenue line is marked Planned (no fee in the beta). The pm-AMM comparison and the L·√(T−t) math sit in one collapsed "For nerds" disclosure.
+- **Sponsors:** one strip per page, with Phoenix linked. "Built on Predict's pm-AMM — no new on-chain trust".
+- **One launch switch:** `src/config/launch.ts` `SEARCH_INDEXING = false` sets noindex/nofollow meta, an X-Robots-Tag on every response, and robots.txt `Disallow: /`. **Set it to true, commit and redeploy after submission on Tuesday.**
+- **Tests:** `tests/brand.test.ts` (13) and `e2e/brand.spec.ts` (5 per project).
+
+### 2026-12-05 15:42 CST — P0-6: the instant judge path, 25x Short SOL end to end, "Try a real trader" (session judge-path, `2ca56db`)
+- **"Try a real trader":** the server walks a short list of public Phoenix mainnet authorities (`src/config/real-traders.ts`) and opens the first position with a real liquidation price in front of the mark. It is badged ON-CHAIN · MAINNET READ. If there's nothing open or Phoenix is down, the demo stays and a calm note says why.
+- **The payout locks the moment the keeper answers the wick:** the stamp and the amount show together, with "Claim opens at expiry". The count-up is gone.
+- **25x Short SOL demo preset beside Long** (Long stays the default and the video's path): "Simulate +4% Scam Wick" draws an up-candle, and the strike is an UP barrier.
+- **Calm, branded retry notices** for: Phoenix stale or down, the keeper unreachable, a rate-limited RPC on Activate, and the faucet refusing.
+- **Tests:** vitest +21. `e2e/judge-instant.spec.ts` runs the short judge path from a cold browser at both viewports, timed from load to PAYOUT LOCKED, and claims on-chain at expiry on desktop.
+- **Open for Nathan:** `chooseStrike` takes the qualifying K *closest* to liquidation (the highest K ≤ 0.995 P_liq for a short). The P0-6 text says "lowest K ≤ 0.995 P_liq", which would take the furthest one. Pinned as built in `tests/short-side.test.ts`.
+
 ### 2026-12-05 15:45 CST — Differentiator F4: Proof of Solvency + Crash Test (`/safety`) — session 2, branch `claude/wick-tape-safety-d7e8f1`
 - **Asked for (DIFFERENTIATORS F4):** a public ledger showing, pool by pool, that every open cover pool holds the mUSDC its token holders would be paid, with Solscan links to check it; a crash test on the live pool state; the keeper's capital and SOL runway; the backtest numbers. The badge is never green by default.
 - **Backing rule, checked on chain first (probe V1, `scripts/probe-v1.ts`, read-only):** pm-AMM pool reserves are virtual, so every YES and NO token that exists is held outside the pool, and the vault holds one mUSDC per complete set (`withdraw_liquidity` and `claim_lp_residuals` mint tokens; `deposit_liquidity` mints none). A pool is backed when its vault covers every token outside it, whichever way it settles: open, vault ≥ max(YES supply, NO supply) (I2); resolved, vault ≥ the winning side's supply (I1; losing tokens nobody burned are worth nothing). The first pass read the 80 pools the keeper listed at the time; the rerun at 15:41 CST: **I1 holds on 21 of 21** pools the live keeper lists.
@@ -1050,6 +1091,70 @@
 - **For session 1 to wire in:** proof strip "Solvency ledger" → `/safety`; a link from `/stats`; `scripts/stress-sim.ts` imports `crashTest` from `src/lib/safety/crash.ts` and should give `expectedCrash` on `tests/fixtures/safety/pools.json`; when pull-halt's 40% per-asset cap is merged, pass it as `assetCapFrac` in `src/app/api/safety/route.ts` and `scripts/safety-check.ts` (the caps note then says it is enforced); regime and halt reason show once `/health` sets them (P0-3).
 - Remaining risks: the runway reads "unavailable" until the deployed keeper has 6 h of samples. Free mUSDC (and so capital) is "unavailable" while the deployed keeper's `/health` is the old one. The crash path is a straight line over one hour, not a wick model; the page says so.
 
+### 2026-12-05 15:45 CST — P0-5: devnet proof strip, public /stats, traction bar (session proof-stats, `b837863`)
+- [x] Proof strip right after the hero, live from `/api/stats` (never hard-coded): pools created 212 · settled 21 (of the last 22) · average settle lag 14.6 s · keeper SOL 7.62. Four devnet Solscan links from pool `FxDE9m…Dv8Y`, each checked on chain: create `YhtmeuVj…`, touch memo `4nW7EPrf…`, resolve `25LfEZuJ…`, claim `5PrJMGHw…`. Grey skeletons, never "—"; loaded in about 1.0 s at both viewports. Above the fold at 1440×900; at 390×844 it follows the hero (the CTA keeps the first screen) and the header traction row is above the fold.
+- [x] The live feed lists recently settled pools with devnet Solscan links even with no policy; demo pools say SIMULATED · DEMO.
+- [x] Traction bar: "unique wallets (devnet)" (WALLETS (DEVNET) on a phone), linked to /stats, R-TRACT-1 exclusions (demo pools, keeper, keeper-derived test wallets and TRACTION_EXCLUDE_WALLETS, over-insured). Reads 0 · 0 · $0 · $0, shown as zeros. "unavailable" on a failed read.
+- [x] /stats (public): every number linked to its Solscan source or list; the exclusion rule stated; a pm-AMM section (markets 212, swaps 0, fees $0 counted; 13 swaps / $117.93 / $2.37 of our own tests shown separately, not as traction); footer link "ON-CHAIN STATS". No "Verify it yourself" link: there is no verify script yet.
+- [~] "A fresh burner's purchase shows up within one refresh": proven by unit test (a fresh live-pool wallet counts; a demo-pool buy does not) and smoke step 8b, not by funding a fake user.
+- [ ] Playwright `/stats` and strip at 390×844 and 1440×900: `e2e/stats.spec.ts` runs in the integration gate.
+- Checks: typecheck, lint, vitest 518/518 (18 new), build. 0 SOL spent. Screenshots: `artifacts/screenshots/proof-strip-{desktop,mobile,mobile-first-screen}.png`, `stats-{desktop,mobile}.png`.
+
+### 2026-12-05 15:46 CST — F2 Cash-Out Now (session 4): cover value meter and sell back; pull-to-par stays off (probe V7 failed)
+- **Asked for:** DIFFERENTIATORS.md §4 F2, handed to session 4 by session 1: run probe V7 first, then (a) a cover value meter, (b) sell back, (c) pull-to-par on a touch only if V7 passes. Mid-task, session 1 relayed Nathan's new priority (REAL_MONEY_TEST_PLAN.md): the keeper will withdraw all its liquidity from a pool on a touch and when spot nears the strike, so a sale back to that pool fails with InsufficientLiquidity (6004). F2 must not offer sell-back on a touched or halted pool, must say it pays at expiry instead, and must word a 6004 plainly.
+- **Probe V7 (devnet, 12:58–13:09 CST): FAIL.** `scripts/probe-v7.ts` runs the keeper in-process with a throwaway store. Non-demo SOL 5m pool `HkkGkGDE6DuWpDWoqUnAa4P89VpF8KNbR5R7QXyvhVR5`, seed 50 mUSDC at 300 bps; test wallet #110 (keeper-derived family, out of traction) bought 25.04 YES for 2.25 mUSDC; touch forced and published with `sim=1`.
+  - Pull-to-par under the spec caps (97% of the YES held outside the pool, vault headroom, keeper floor): the cap bound at 24.29 mUSDC and the price went **17.73% → 82.31%**. Reaching 95% would have needed 41.60 mUSDC. A second call skipped (`already-done`).
+  - The holder sold everything for **16.28 mUSDC = 65.0% of the 25.04 payout** (pass: 90%). The sale took the price back to 47.96%.
+  - Keeper, summed over every transaction on the pool: net −14.45 mUSDC, against −22.81 with no par buy and no early sale: **+8.36 mUSDC = +33.4% of the payout** (pass: −2% or better). The vault invariant held at every step (supply only, supply + reserves, and the strict form); the pool resolved YES.
+  - A simulation before the run predicted this: under these caps the holder gets 16–66% of the payout, because the pool is shallow and the holder's own sale walks the price back down.
+  - Run 1 lost one RPC fetch after the pool resolved. The accounting and the return of the test wallet's mUSDC were finished with a one-off script (same arithmetic, not committed); the probe now retries its post-resolution reads.
+  - Signatures: create `8ykVM8S2zSidmK1CChPuq7UXprGKdatTaktWRTmVBBTYFtcBEqeePx4FQUsgLmFE9kTBVrjDSQiqJ3Rcg7pL2JX` · buy `615iFtCZHKehdYftRCmsoWSqhXfVGB1eFskMFMvxBJq7HTetfJTK99JtDnrx3QCZQj2YByA4zVQhB9LgVHVwDTWD` · touch memo `24yZjPGQWQyFKxE28ZkDznzcJbE4Uor4H7AfrbG5ChAB9AYqLESWopEWeNQNttaVpeRgYaeToTaKJeh5BrEiE2z2` · par buy `RJZGUPyYYsgCSCQvMjd9NDLC8Wti3BTRxAxp8EhBnAaLGt2LgcmpQ1oJfbnQEpmwM48miFaTY4ZoHNvsCvSSB2N` · holder sale `5PdkPe8i3UarmxNmmqbYQFGjstG6xrU1rGJ8pz47d1HJZCt7iUsB1ZucSoe6hnwh9AdQbsv1fWGW45T7Z4xaaCPe` · test funds back `3tzXoiZc1TbFPkCbfkDhgdcM5PHe7rFhhpQaHQsMzbbFzxd3zKq57Fq9R31e2ykmrqHvkFqKDvNjCDX7pTTZ9F7s`. The resolution and the keeper's claims were sent by the production keeper (same key), which adopts every keeper pool.
+- **Built:**
+  - **(c) off.** `src/config/cashout.ts` sets `TOUCH_PAR_ENABLED: false`; no copy mentions par. The pure planner (`src/lib/engine/touch-par.ts`) and the executor (`keeper/touch-par.ts`, `keeper/touch-par-state.ts`: idempotent by `marketPda:endTs`, record flushed before the send, never on `:D` pools) stay as the V7 harness. Nothing is wired into the keeper loop.
+  - **(a) Cover value meter** (`src/components/CashOutPanel.tsx`, mounted in `CoverCard`'s policy panel): "Cover value now", exactly `quoteSwap(yesToUsdc).out` for the policy's YES to the cent, "What the pool would pay you today.", the market-implied touch chance, the 2% fee inside the quote, and the payout. The pool is re-read every 15 s and the quote recomputed every second; a failed read shows "unavailable".
+  - **(b) Sell back** on an armed policy whose pool still trades: "Changed your mind? Sell this cover back to the pool." A two-step confirm shows the exact quote and the 1% slippage floor before anything is sent; "Keep it" backs out. A keeper-wide sales halt or regime (P0-3 fields, read with safe defaults) adds a note and does not close it.
+  - **Touched or pulled pools (wired to pull-halt):** no sell-back. After a touch the panel says the pool stops trading, that $1.00 per YES is claimable at expiry, and counts down to the claim. On a pool the keeper pulled its liquidity from (pull-halt's `pull` on the market: halt zone, crisis, kill switch, or a pull still landing after a touch) it says selling back is paused and the cover stays armed; the card's pool-closed line from pull-halt says why. A sale refused with 6004 says "The pool stopped buying cover back: the keeper withdrew its liquidity. Nothing was sold, and your cover stays armed." (`use-policy.ts` `exit()`, also used by the policy page) and the panel switches to paused. A crisis pause on the policy's asset (`risk[symbol].crisis`) only adds a note while the pool still trades. Both are read in one place, `src/lib/engine/cover-value.ts` (`readPoolTrading`, `readRiskSignals`), without depending on pull-halt's types.
+- Tests added: vitest `tests/touch-par.test.ts` +17 (curve agreement, target and caps, keeper floor, idempotency, demo and simulated touches, the off switch), `tests/cover-value.test.ts` +15 (meter equals `quoteSwap` to the raw unit, floor equals the exit path's, gate open only while the pool trades, regimes do not close it, pull-halt's `pull` for every reason and a pending pull, the crisis pause per asset, 6004 copy, copy rules). Playwright `e2e/cashout.spec.ts` +2, desktop only: arm, meter shown and moving, confirm shows quote and floor, both themes, sell back, EXITED EARLY, wallet credited; and arm, simulated wick, no sell-back, claim at expiry shown.
+- Tests run: on a scratch merge of main `ea23b16` + pull-halt WIP `7c4c1fd` + F2 + F5: tsc pass · lint pass · **vitest 582/582** · build pass. F2 alone on main: tsc pass, lint pass, its 32 unit tests pass. Playwright: the cash-out spec passed 13:36–13:42 CST (4 passed in 5.7 min: setup, the two tests, teardown); the full gate before the rebase (21.1 min) had vitest 460/460 and Playwright 69 passed, 2 failed, both mobile visual-audit checks broken on main by the release-label row and fixed there by `d104c4d`. No e2e since the rebase onto `ea23b16` and the pull-halt wiring: it runs in session 1's integration gate. Smoke not run: nothing the keeper runs changed.
+- Screenshots: `artifacts/screenshots/desktop-cashout-meter.png`, `desktop-dark-cashout-meter.png`, `desktop-cashout-touched.png`, `desktop-cashout-exited.png`.
+- Keeper: 8.77 SOL before probe V7, 8.70 after; 8.39 before the cash-out spec, 8.36 after; 8.36 before the full gate, 8.19 after.
+- Remaining risks: wired to pull-halt's WIP (`7c4c1fd`); if its squash renames `pull` or `risk[symbol].crisis`, `readPoolTrading` / `readRiskSignals` are the only places to change, and a 6004 is handled either way. The cash-out spec has not run against pull-halt (its wick now waits up to 12 s for the pull before the touch is published). Not live; committed locally on `claude/cashout-guardian-b91d07`, not pushed, not merged.
+
+### 2026-12-05 15:46 CST — F5 Guardian (session 4): automatic cover for every position, while the tab is open
+- **Asked for:** DIFFERENTIATORS.md §4 F5, handed to session 4 by session 1 once F2's spec run was green: a Guardian switch on Get Covered that buys cover by itself, within hard caps, and a DEMO TOOL to show it on a simulated position. Built on top of F2; nothing merges or deploys before the real-money fixes.
+- **Built:**
+  - **Switch** (`src/components/GuardianPanel.tsx`, on Get Covered above My policies) when a wallet is loaded (the sample position, or a Phoenix account). Off by default. Before it is turned on the panel says what it does (cover on each new position, and on any position without cover that comes within 5% of its liquidation price; a 1h window on 80% of the margin, paid from this browser's wallet, at the same quote as Activate; only while the tab stays open) and lists the caps.
+  - **Loop** (`src/lib/guardian/use-guardian.ts`): every 15 s and at once when the watched set changes, only in a visible tab. Live positions come from `/api/phoenix/position` (server-side Phoenix read, cached); demo positions are the DEMO TOOL's. `positionKey = authority:symbol:side:entryRounded`; a position open when Guardian was turned on is not "new" but is still covered if it is risky.
+  - **Buy** (`src/lib/guardian/buy.ts`): the same steps and rules as Activate. `/api/cover/market` finds or opens the pool (for a live position it sends the Phoenix account, so the keeper re-reads the position and runs its margin and liquidation checks; it never offers a pool it has pulled, and opens none on an asset in a crisis pause). Then pull-halt's two page checks run exactly as Activate runs them (`src/lib/engine/model-floor.ts`): a pool the keeper closed is not bought from, and a fresh quote priced under the model floor (touch probability at the live price and the keeper's σ_eff) is refused. The burner signs one swap, and a lost confirmation is recovered from the wallet. There is no HMAC `/api/cover/quote` route, so none is used. Any refusal is logged as "Skipped: …" with the reason and that position is tried again after 5 minutes; a crisis pause on the position's asset is skipped the same way before anything is sent.
+  - **Caps** (`src/config/guardian.ts`, decisions in `src/lib/guardian/engine.ts`, pure): ≤3 covers an hour and ≤5 a day per wallet; ≤ $25 of premium a day (`GUARDIAN_MAX_PREMIUM_USD_DAY`), checked against the fresh quote before signing; never more than 1.5× a position's first premium; one cover per position per window; holds under $5 mUSDC, while new cover is paused, and in any published regime other than NORMAL (none is published yet, so that check waits for P0-3); skips a position on an asset in pull-halt's crisis pause; off by itself after 24 hours.
+  - **Two tabs:** state lives in localStorage, so every tab sees the same caps and log; a 20 s lease renewed every 5 s means only one tab buys. The other says "Running in another tab: this tab only watches." A hidden or closed tab lets the lease go.
+  - **While on:** the strip "GUARDIAN ARMED · watching N position(s) · tab must stay open" with Stop Guardian, the watched positions with how far each is from liquidation, "Cover all N positions" (at most 3, one at a time, same checks), and a log of each action (time, position, premium, window, transaction link). Each action is also an on-page alert, and a system notification when alerts are on.
+  - **DEMO TOOL:** "Simulate: open a 25x SOL long" adds a simulated position (badge `SIMULATED · DEMO`, at most 3) at the current mark; Guardian arms it through a real devnet buy on a demo pool.
+- Tests added: vitest `tests/guardian.test.ts` +21 (position key, new vs baseline, risky line, covered by Guardian or by a policy, idempotency, closest first, skip retry, cover-all max 3, each cap: hour, day, $25 budget, 1.5×; each hold: balance, paused sales, regime, a crisis pause on one asset only; on/off and 24 h expiry; log length; the two-tab lease; storage sanitizing). Playwright `e2e/guardian.spec.ts` +1, desktop only, two tabs: off by default with its caps shown; on, the strip in both tabs; a new simulated position is being covered within 20 s and armed with a premium and a devnet tx, the same log and alert in both tabs, exactly one buy, the other tab only watches, the premium left the wallet once; both themes; Stop turns it off in both; after Stop a new simulated position is only watched through a full poll. Written, not run yet: it runs in session 1's integration gate.
+- Tests run: on a scratch merge of main `ea23b16` + pull-halt WIP `7c4c1fd` + F2 + F5: tsc pass · lint pass · **vitest 582/582** · build pass. Playwright not run (session 1's integration gate runs `e2e/guardian.spec.ts`).
+- Screenshots: `artifacts/screenshots/desktop-guardian-armed.png`, `desktop-dark-guardian-armed.png` (written by the spec when the integration gate runs it; not in the commit).
+- Remaining risks: needs pull-halt (imports `src/lib/engine/model-floor.ts`), so it merges after it. If an older 1h demo pool has drifted under the model floor, Guardian logs a skip instead of arming (the same as Activate refusing). It only runs while a tab is open and visible (said on the strip). A 1h demo pool seeds at the 3% floor, so one cover on the sample position costs about $12–14 and the $25 daily budget allows one or two. A tab closed in the middle of a buy can lose the log entry for a swap that landed (the same as closing the tab during Activate). Not live; committed locally on `claude/cashout-guardian-b91d07`, not pushed, not merged.
+
+### 2026-12-05 15:50 CST — F1 Airbag Replay and F6 Airbag as a URL (session 3, branch `claude/replay-embed-b0284b`)
+- **F1, Airbag Replay** (`b8843f9`): `/replay` and `/replay?wallet=<Phoenix wallet>` show the wallet's recent Phoenix liquidations (mainnet, read-only). Each one sits beside an Airbag cover struck 0.5% before its liquidation price: what that cover pays up to (capped at 500) and what it is modelled to cost, two ways (rolling 1 h windows, and one 24 h window).
+  - The copy says "pays up to" and never "would have saved you". Rows carry the MODELLED and PHOENIX MAINNET DATA badges, and the honesty block is on screen at 390 px before any number.
+  - `GET /api/replay`: zod wallet check, 10 lookups/min/IP on the P0-1 limiter, 60 s cache with in-flight dedupe, and the last answer while Phoenix is busy. Invalid → 400; over the limit or Phoenix busy → 429 with `retryAfter`; unavailable → 502.
+  - The side comes from `positions[].side`, never the event side (the probe found the event side always says LONG). A liquidation is matched to its fill by slot, else within 120 s (in the probe, all 7 matched on the same slot). "User/Trader not found" means no account, not an error.
+  - The share card uses the 1200×675 frame, now factored out of `lib/share-card.ts` as `drawCardFrame`. Its data has no wallet field.
+- **F6, Airbag as a URL** (`6676399`):
+  - **Cover link** `/?wallet=…&symbol=SOL`: a cold load opens the paste flow on that wallet (read-only), selects the position and brings the quote on screen. `&autostart=1` only focuses the Activate key once it is enabled; the link never buys. A single hook drives ProtectView's own setters, so an open policy still refuses it, and `/` stays static.
+  - **`/embed?wallet=&symbol=[&theme=dark]`**: a 360×220 card, served by a route handler as a whole HTML document outside the root layout. It has no app JS, no burner, no browser storage and no script at all.
+    - It shows side, leverage and distance to liquidation, then "Cover this for $P → pays up to $Y (1h window)": an indicative quote at the liquidation strike (keeper strike rounding, the pool's open price, the 2% fee, payout capped at 500), labelled "estimate; final quote on Airbag".
+    - "Get cover on Airbag" opens the cover link with `autostart=1` in a new tab (`rel=noopener`).
+    - Calm states: invalid wallet, no account, no position, liquidation `-1`, liquidation too far or too close, Phoenix busy, over the limit.
+    - Limits: 30 lookups/min/IP on the P0-1 limiter, and good reads cached 30 s.
+  - **Framing:** `/embed` alone gets `frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'`. Every other path, `/embed/docs` included, gets `frame-ancestors 'none'` and `X-Frame-Options: DENY`. The two header rules never overlap, and a unit test checks that.
+  - **`/embed/docs`**: "Add Airbag cover to any perp UI with one URL.", the iframe and link-button snippets with this site's origin, the parameters, and a live preview at 360×220.
+- **Tests run** on the branch rebased onto `ea23b16`: tsc pass · lint pass · **vitest 556/556** (500 + 28 replay + 28 embed) · build pass. **e2e not run**, per session 1: `e2e/replay.spec.ts` (6 tests) and `e2e/embed.spec.ts` (5 tests) are written for the integration gate, and its screenshots will come from that run. `scripts/smoke-replay.ts` (live response shapes) is written but has not been run.
+- **Incident:** two dev checks of F6 (ports 3121 and 3122) opened app pages in the built-in browser, which funded pane burners `5ttPb1…` and `4E6KAn…`. Both are excluded from traction (`3c821eb`). The rule is now in memory: app pages are checked only in the gate or in a script that blocks the fee grant and the faucet. `/embed` itself runs no app JS and is safe to open. This session ran no keeper jobs.
+- **Wiring for session 1:** add `{ href: "/replay", label: "Replay" }` to the TopBar nav, and link `/embed/docs` from the footer or nav if wanted. The ProtectView mount is one hook line plus `id="cover-quote"` on the CoverCard wrapper. Deploy: site only; the keeper is unchanged.
+- **Not built:** `scripts/find-liquidated-traders.ts`. The replay examples are fixed wallets in `src/config/replayExamples.ts`.
+
 ### 2026-12-05 15:54 CST — Block C: the keeper pulls its liquidity on a touch, in the halt zone and in a crisis
 - **Why** (real-money plan §1.1 and §1.2, session pull-halt): pm-AMM keeps selling YES at the last traded price until endTs, so a touched pool, or one whose spot is next to the strike, could be bought at a stale price. The keeper now takes its own liquidity out first; a buyer's swap then fails with InsufficientLiquidity (6004). Cover already sold still pays.
 - **Pull on touch** (`keeper/pull.ts`): every keeper LP share is withdrawn in one priority-fee transaction (1.4M CU, the SDK's figure), then the YES+NO pairs are redeemed for mUSDC. Each pass pre-builds the withdraw for open pools and keeps a recent blockhash, so a touch only signs and sends. The pending pull and its attempt count are on disk before any send. A failed first send is retried at once; a pull still not landed is retried every pass and alerts once 10 s late. The touch receipt (memo and `/state`) goes out only after the withdraw lands.
@@ -1074,6 +1179,46 @@
 - **Verifier dry run against the live keeper** (15:43 CST, read-only, with the scheduling that rides with Block D): 10 pools resolved in the last hour, 0 mismatches, 3 NOs confirmed by candles, 5 YESes with receipts, and 2 unknown: the demo pools of D3 runs 4 and 5, whose simulated-wick receipts sit in the test keeper's store, not the live one's.
 - Keeper SOL 8.03 → 7.57 (six D3 runs, one smoke, one e2e run).
 - **Follow-ups:** the keeper process has no handler for an unhandled promise rejection (the devnet timeout that ended run 5 could restart it); test wallets #96, #394, #279 and #282 still hold their mUSDC and about 0.012 SOL each (runs 2 and 5 died before handing funds back; keeper-derived, can be swept); the per-side cap is Block E's.
+
+### 2026-12-05 16:01 CST — Yield Y2: the house book on the devnet keeper
+- **Y2** (`86e7cf8`, session yield-ledger; on Y1 `f9085a2` with main `50e9cea` merged under it), YIELD_SPEC §2.2, §2.4, §2.6:
+  - Genesis: the keeper's mUSDC plus its seed still in open pools, at cost, becomes the house book, ⅔ Safe and ⅓ Boost, owner "house".
+  - A scan of the book wallet files every transaction once: seed, recovered liquidity (including Block C's pull and redeem), creator fee, rent, house top-up or withdrawal, stray, or our own memo.
+  - A resolved and recycled pool settles with inc = net premium × lpShare + 0.8 × creator fee and pnl = recovered − seed + 0.8 × fee; Y1's waterfall takes owe = inc − pnl.
+  - Closes run at 00:00 UTC, each exactly once, with missed ones caught up. The close is on disk before its memo, `ABG-EPOCH v1 book= close= sha256=`, sent under Block B's lease.
+  - `GET /api/yield/state` is read-only and cached 15 s. It answers 503 with the reason, never zeros. The seed caps (global and per asset) use the book's capacity when that is lower than the wallet.
+- **Measured differently from §2.6:**
+  - Rent is the keeper's lamports spent on the create transaction beyond its fee, priced at the SOL mark when the scan reads it. The gas log tracks only burner grants.
+  - lpShare = seed / (seed + other LPs' indexed deposits).
+  - The net premium uses the creator fee measured in the same transaction, or the nominal 2% when none was read. It is raised to the measured P&L if the indexer missed a swap.
+  - Fees a genesis pool earned before genesis are not in its inc.
+  - House top-ups go ⅔ Safe only as far as the Safe gate allows, so Boost drifts above ⅓. The house has no minimum deposit.
+  - A ledger that exists but can't be read gives capacity 0, so no new pool opens.
+- **Tests run:** tsc pass · lint pass · **vitest 598/598** (yield-ledger 29: T-I3 over 300 random weeks and >1000 closes within $0.01, idempotent closes, catch-up, persistence and replay, T-I4 tamper check, T-U6 for both caps, the route) · build pass.
+- **Devnet dry run, no pool opened** (2026-12-05 ~14:33 CST): book `7e53cf06f7cf14ba` (wallet 40,144.56 + 2 open pools at cost), forced test close memo `5bZCQ8B6rjqvUGx4ujNRHr4iyP2rb8RjWUnxZh7PaE7nH1CGuk4UZikworKVaCjmWZ52D1kqYVGT8rUQbJgfau3N`. T-I3 diff 0.000000, T-I4 hash match and replay equal, 5,000 lamports.
+- **On a pool (integration smoke):** T-I2 with the wick, T-I1 with one `--no-wick` run (one extra pool).
+
+### 2026-12-05 16:27 CST — P0-3: risk rules, freshness, signed margin quote
+- **Surfaced:** `/state` and `/health` carry `regime` (worst asset; per asset with a reason and the feed age), `utilization` (deployed seed ÷ cap, null when unknown) and `haltReason`. A CRISIS asset turns health amber.
+- **On Get Covered:**
+  - a Risk rules panel: max payout, seed per pool, utilization, regime per asset, pause, and the five sale rules. A failed read says "unavailable"; null says "not measured".
+  - the COVER PAUSED — MARKET VOLATILITY banner (orange hatch). Covers already bought keep tracking and settling.
+  - the parametric line by Activate.
+- **Regime:**
+  - CRISIS on a price older than 30 s, Block C's 2.5%/5-min move, or realized σ over 2.5× base (5 calm minutes to leave).
+  - ELEVATED over 1.5× base, display only.
+- **Sale rules** (keeper POST /market and the buy page): none on a price older than 10 s, none in a pool's last 60 s, none on an asset in CRISIS. An existing pool re-runs the halt-zone check at sale time.
+- **Signed quote:** `POST /api/cover/quote` reads the Phoenix position server-side. It needs:
+  - an open position on the matching side
+  - a real liquidation price
+  - at least $10 collateral
+  - a liquidation price at least 1% from mark
+  - a payout of at most 1.0×margin and $500
+- It signs an HMAC quote (20 s, bound to buyer, account, pool and payout), keyed from KEEPER_PROXY_SECRET with a domain label. The keeper refuses a live sale without a valid quote (409, before any network call). The simulated preset is exempt and badged.
+- **Bug fixed:** an in-process keeper's price log only refreshes while /state is polled. POST /market now logs its own fresh tick, so a quiet spell no longer reads as a stale-price CRISIS.
+- **Changed:** a Phoenix row with no liquidation price now gets no cover (it was price-move cover). README and the row label say so.
+- Tests: tsc pass · lint pass · vitest 596/596 (+65: risk-regime, risk-panel, quote-token, margin, quote-check, risk-sale) · build pass · e2e `risk-rules.spec.ts` written for the gate, not run here.
+- Not built: U7 capacity search, U10 pool utilization stop, U11 divergence quarantine, U15 over-insured flag, I1–I6 smoke invariants, the ELEVATED ×1.5 distance, a rate limit on /api/cover/quote, single-use quotes.
 
 ### 2026-12-05 16:30 CST — Block D: a touch needs the Phoenix mark, or two feeds within 0.3%, over two samples 2 s apart
 - **Why** (real-money plan §1.5, session touch-rule): a touch fired on one sample of any feed (the lowest of mark, oracle and Pyth for a down barrier), with Pyth used up to a 2% confidence ratio and no age check. One bad print on one feed paid every pool on that side.
