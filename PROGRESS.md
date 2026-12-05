@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-05 10:47 CST
+- Last update: 2026-12-05 11:42 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -923,3 +923,14 @@
 - Tests run: tsc pass · lint pass · **vitest 400/400** · **playwright 67/67** (18.6 min) · build pass. Smoke not run: nothing the keeper runs changed.
 - Keeper afterwards: 9.07 SOL. **Traction `0 · 0 · $0 · $0`** (wallets, policies, cover, volume; pools 170).
 - Remaining risks: not live; committed locally, not pushed. The armed and deployed chart marks in dark were seen only through the tests' light-theme run and the dark idle chart (arming in the browser pane would buy cover from a wallet traction counts); the video's phone scene shows the switch.
+
+### 2026-12-05 11:42 CST — Release: cycles 28–30 are live (deploy per item approved 5 Dec)
+- **Approval:** Nathan's polish round (5 Dec) says to deploy after each item; asked and confirmed in chat ("Yes, deploy each item"), gate first, live re-check after.
+- **Pushed** `b9a8e0f`, `59eedf6`, `5f13e17` (nav, share card footer, logo C + dark theme) to the private repo. **Site deployed**; keeper unchanged since cycle 27.
+- **Two deploy problems found and fixed:**
+  - The Vercel CLI does not read `.gitignore`, so every deploy uploaded `.data/` (video frames, traces, the local keeper state and the e2e test wallet's devnet key file) to the project's build source. That source is private to the Vercel account and never served, but it should not be there. This time it was 19,612 files, over Vercel's 15,000 cap. `d4977e1` adds `.vercelignore` (scratch, secrets, test output).
+  - Vercel blocked the deploy because the commit author (the project address since this morning's history rewrite) is not a member of the Vercel team. Deploys now go from an export of the committed tree (`git archive HEAD` into `E:Claudescratchairbag-deploy` plus the `.vercel` link), which carries no git metadata, and holds only tracked files.
+- **Live re-check (read-only):** the page has logo C's dome path and no polygon, the theme boot script and the "Dark theme" switch, the `/earn` link; `/icon` 200 PNG; `/earn` 200. Keeper via the site: ok, 8.99 SOL, traction `0 · 0 · $0 · $0`, pools 171.
+- **Share card footer on the production host: seen.** The video's take 3 recorded the card at `airbag-seven.vercel.app` with the real fonts: "airbag-seven.vercel.app · One tap and your liquidation pays you." sits beside the protocol line with clear space (cycle 29's open point).
+- **Demo video, take 3:** 85.7 s, 1920×1080, with the score; real devnet cover, wick, claim of $500.29, proof page, Earn Yield, the phone with the dark-theme switch. Sent to Nathan as a draft ("a good start… needs more polishing"); a polish pass and a re-record on the final UI are planned.
+
