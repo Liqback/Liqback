@@ -39,16 +39,16 @@ import { keeperEnv } from "./env";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
+  capShrink,
   deployRefusal,
   firstBreach,
   forgetEvent,
-  GLOBAL_SEED_CAP_FRAC,
   KEEPER_MIN_SOL,
-  PER_ASSET_SEED_CAP_FRAC,
   poolLimits,
   pruneRateLog,
   recordEvent,
   seedCapBreach,
+  seedCapFracs,
   secretMatches,
   simLimits,
   TICK_COALESCE_SECS,
@@ -508,12 +508,13 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
 
 /**
  * Seed in open pools against the global seed cap, from balances read at `b` (null when never read).
- * The cap is the tighter of the fixed one and the profile's GLOBAL_DEPLOYED_PCT (./profile).
+ * The cap is the one a new live pool meets: the tighter of the fixed one, the profile's
+ * GLOBAL_DEPLOYED_PCT (./profile) and REGIME_BACKTEST §5 item 6's 60% (./limits `seedCapFracs`).
  */
 function deployedNow(b: { at: number; usdc: number } | null): { seededOpenUsdc: number; capUsdc: number } | null {
   if (b == null || !(b.at > 0)) return null;
   const seededOpen = deployedSeeds().reduce((sum, x) => sum + x.seedUsdc, 0);
-  const frac = Math.min(GLOBAL_SEED_CAP_FRAC, keeperEnv().caps.globalDeployedFrac);
+  const frac = seedCapFracs(keeperEnv().caps, false).globalFrac;
   return { seededOpenUsdc: seededOpen, capUsdc: frac * (b.usdc + seededOpen) };
 }
 
@@ -673,7 +674,8 @@ export async function getState(): Promise<KeeperState> {
     markets,
     events,
     traction: traction(),
-    maxPayoutUsdc: env.maxPayoutUsdc,
+    // The live per-policy cap, shrunk with the seed when the seed is over the side cap's share of capital (§5 item 6).
+    maxPayoutUsdc: livePayoutCap(b),
     keeperSol: b?.sol,
     tape: d.tape ?? null,
     solBurn: solBurn(d.solLog, now),
@@ -716,7 +718,7 @@ export async function getStats(): Promise<PublicStats> {
  */
 export function getMarket(pda: unknown): { market: KeeperMarket; now: number; maxPayoutUsdc: number } | null {
   const market = lookupMarket(loadStore().markets, pda);
-  return market ? { market, now: nowSecs(), maxPayoutUsdc: keeperEnv().maxPayoutUsdc } : null;
+  return market ? { market, now: nowSecs(), maxPayoutUsdc: livePayoutCap(rt.balances ?? null) } : null;
 }
 
 // ---- find-or-create a cover pool -------------------------------------------
@@ -785,6 +787,30 @@ function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; 
 const seedFor = (usdc: number): number => Math.floor(Math.min(keeperEnv().seedUsdc, usdc * 0.5));
 
 /**
+ * REGIME_BACKTEST §5 item 6's shrink factor from balances `b`: min(1, side cap × capital / the
+ * configured seed), capital as the seed caps take it (free + seeded, or the house book's capacity
+ * when lower). 1 while the balances were never read; createPool and a live sale read them first.
+ */
+function capShrinkNow(b: { at: number; usdc: number } | null): number {
+  if (b == null || !(b.at > 0)) return 1;
+  const env = keeperEnv();
+  const seeded = deployedSeeds().reduce((sum, d) => sum + d.seedUsdc, 0);
+  const capital = capitalUsdc({ freeUsdc: b.usdc, seededOpenUsdc: seeded, capacityUsdc: houseCapacityUsdc() });
+  return capShrink({ seedPerPoolUsdc: env.seedUsdc, capitalUsdc: capital, perSideFrac: seedCapFracs(env.caps, false).perSideFrac });
+}
+
+/** The seed a new pool gets from balances `b`: seedFor, and for a live pool at most the configured seed × the §5 item 6 shrink. */
+function newSeedUsdc(b: { at: number; usdc: number }, demo: boolean): number {
+  const base = seedFor(b.usdc);
+  return demo ? base : Math.min(base, Math.floor(keeperEnv().seedUsdc * capShrinkNow(b)));
+}
+
+/** The most one live cover pays from balances `b`: the per-policy cap × the §5 item 6 shrink, to the cent. */
+function livePayoutCap(b: { at: number; usdc: number } | null): number {
+  return Math.floor(keeperEnv().maxPayoutUsdc * capShrinkNow(b) * 100) / 100;
+}
+
+/**
  * mUSDC the keeper still has in open pools, per pool (pools from before the seed was recorded count
  * at the configured seed). A pool the keeper has pulled its liquidity from no longer counts.
  */
@@ -830,20 +856,23 @@ async function createPool(
   const authority = keeperPubkey()!;
   const b = await balances(true);
   if (b.sol < KEEPER_MIN_SOL) throw new Underfunded(`keeper is low on devnet SOL (${b.sol.toFixed(3)})`);
-  const seed = Math.min(seedFor(b.usdc), opts.seedUsdc ?? Infinity);
+  // A live pool's seed shrinks with the max payout when the seed is over the side cap's share of
+  // capital (REGIME_BACKTEST §5 item 6).
+  const seed = Math.min(newSeedUsdc(b, demo), opts.seedUsdc ?? Infinity);
   if (seed < MIN_SEED_USDC) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
   // Capital for the caps is the house book's capacity when that is lower than the wallet (§2.4).
-  // The profile (PER_ASSET_PCT, GLOBAL_DEPLOYED_PCT) may tighten the fixed seed caps, never loosen them.
+  // Each cap is the tighter of the fixed one, the profile's and, for a live pool, §5 item 6's
+  // (60% overall, 40% per side): ./limits `seedCapFracs`, never looser than any of them.
   const caps = keeperEnv().caps;
-  const perAssetFrac = Math.min(PER_ASSET_SEED_CAP_FRAC, caps.perAssetFrac);
-  const globalFrac = Math.min(GLOBAL_SEED_CAP_FRAC, caps.globalDeployedFrac);
+  const { globalFrac, perAssetFrac, perSideFrac } = seedCapFracs(caps, demo);
+  const capacityUsdc = houseCapacityUsdc();
   const breach = seedCapBreach({
     freeUsdc: b.usdc,
     deployed: deployedSeeds(),
     next: { symbol, seedUsdc: seed },
     globalFrac,
     perAssetFrac,
-    capacityUsdc: houseCapacityUsdc(),
+    capacityUsdc,
   });
   if (breach === "global") throw new Underfunded("keeper mUSDC is at its seed cap");
   if (breach === "asset") {
@@ -857,7 +886,13 @@ async function createPool(
   const open = Object.values(loadStore().markets)
     .filter((m) => !m.resolved)
     .map((m) => ({ symbol: m.symbol, dir: m.dir, seedUsdc: keeperLiquidityIn(m) ? (m.seedUsdc ?? fallback) : 0 }));
-  const capped = deployRefusal({ freeUsdc: b.usdc, open, next: { symbol, dir: dirForSide(side), seedUsdc: seed }, caps: keeperEnv().caps });
+  const capped = deployRefusal({
+    freeUsdc: b.usdc,
+    open,
+    next: { symbol, dir: dirForSide(side), seedUsdc: seed },
+    caps: { ...caps, globalDeployedFrac: globalFrac, perSideFrac },
+    capacityUsdc,
+  });
   if (capped) throw new Underfunded(capped);
   if (killActive()) throw new Error(KILL_MESSAGE);
   // REGIME_BACKTEST §5 item 4: live 24 h pools hold at most 25% of capital, and none opens while ELEVATED.
@@ -954,6 +989,16 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     const capped = saleGate(req, nowSecs());
     if (capped) return { ok: false, code: "capped", error: capped };
   }
+  // REGIME_BACKTEST §5 item 6: a live sale's payout also meets the per-policy cap shrunk with the seed
+  // (from balances the keeper has read; the cheap check above runs first, before any network call).
+  if (!req.findOnly && !req.demo && env.keypair) {
+    const cap = livePayoutCap(await balances());
+    if (!(cap > 0)) return { ok: false, code: "capped", error: "The keeper has no mUSDC to back new cover right now. Try again later." };
+    if (cap < env.maxPayoutUsdc) {
+      const shrunk = checkSaleQuote(req, env.proxySecret, nowSecs(), cap);
+      if (!shrunk.ok) return { ok: false, code: "quote", error: shrunk.error };
+    }
+  }
   const tick = await getTick(req.symbol);
   // A pool is never opened or matched against a missing or stale price.
   const feed = feedHealth(tick?.ts, Date.now());
@@ -1020,7 +1065,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
       strike: choice.strike,
       spot,
       seedBps,
-      seedUsdc: b ? seedFor(b.usdc) : env.seedUsdc,
+      seedUsdc: b ? newSeedUsdc(b, demo) : env.seedUsdc,
     };
   }
   if (!env.keypair) {

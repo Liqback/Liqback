@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getHealth, getState } from "@keeper/core";
 import { withRpc } from "@keeper/chain";
 import { keeperEnv } from "@keeper/env";
-import { GLOBAL_SEED_CAP_FRAC, PER_ASSET_SEED_CAP_FRAC } from "@keeper/limits";
+import { liveSeedCaps } from "@keeper/limits";
 import { redactError } from "@keeper/public";
 import { getTicksTogether } from "@/lib/adapters/price";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
@@ -49,9 +49,9 @@ function build(): Promise<SafetyReport> {
       return out;
     },
     now: () => Math.floor(Date.now() / 1000),
-    globalCapFrac: GLOBAL_SEED_CAP_FRAC,
-    // Block C enforces the per-asset cap (keeper/limits.ts seedCapBreach); no per-side cap exists yet.
-    assetCapFrac: PER_ASSET_SEED_CAP_FRAC,
+    // The seed caps a new live pool meets (keeper/limits.ts seedCapFracs): 60% overall and 40% per side
+    // (REGIME_BACKTEST §5 item 6), 40% per asset (Block C), or the profile's where tighter.
+    ...liveSeedCaps(keeperEnv().caps),
   }).then((r) => ({ ...r, errors: r.errors.map(redactError) }));
 }
 

@@ -35,14 +35,18 @@ export function fmtEnds(endTs: number, now: number): string {
   return `${weekday} ${fmtCst(endTs)}`;
 }
 
-/** Which of the real-money plan's per-asset (40%) and per-side (50%) caps the keeper enforces, from the report. */
+/**
+ * Which seed caps the keeper enforces besides the global one, from the report: the per-asset cap
+ * (Block C) and the per-side cap on live pools (REGIME_BACKTEST §5 item 6, 40%). One the report does
+ * not pass in is named at the real-money plan's figure (40% per asset, 50% per side) as not enforced.
+ */
 export function capsNote(assetCapFrac: number | null | undefined, sideCapFrac: number | null | undefined): string {
   const on: string[] = [];
   const off: string[] = [];
   const set = (x: number | null | undefined): x is number => typeof x === "number" && Number.isFinite(x);
   if (set(assetCapFrac)) on.push(`the ${pct(assetCapFrac, 0)} per-asset cap`);
   else off.push("the 40% per-asset cap");
-  if (set(sideCapFrac)) on.push(`the ${pct(sideCapFrac, 0)} per-side cap`);
+  if (set(sideCapFrac)) on.push(`the ${pct(sideCapFrac, 0)} per-side cap on live pools`);
   else off.push("the 50% per-side cap");
   const enforced = ["the global seed cap above", ...on].join(on.length > 1 ? ", " : " and ").replace(/, (?=[^,]*$)/, " and ");
   const rest = off.length ? ` The real-money plan's ${off.map((s) => s.replace(/^the /, "")).join(" and ")} ${off.length > 1 ? "are" : "is"} not enforced yet.` : "";
@@ -223,7 +227,7 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
         <div className="flex justify-between gap-3">
           <dt className="text-ink-3">Seeded in open pools</dt>
           <dd>
-            {money(k.deployedUsd)} · {pct(k.deployedShare)} of capital (cap {pct(k.globalCapFrac, 0)})
+            {money(k.deployedUsd)} · {pct(k.deployedShare)} of capital (cap {pct(k.globalCapFrac, 0)} for a new live pool)
           </dd>
         </div>
         <div className="flex justify-between gap-3">

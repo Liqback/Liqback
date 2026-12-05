@@ -117,11 +117,14 @@ test.describe("/safety", () => {
       expect(href).toMatch(/^https:\/\/solscan\.io\/account\/[1-9A-HJ-NP-Za-km-z]{32,44}\?cluster=devnet$/);
     }
     expect(await root.innerText()).not.toMatch(/NaN|undefined/);
-    // Block C's per-asset cap is enforced and the page says so; the per-side cap is not, and it says that too.
+    // Block C's per-asset cap and REGIME_BACKTEST §5 item 6's caps on live pools (60% overall, 40% per
+    // side) are enforced, and the page says so.
     expect(api.keeper.assetCapFrac).toBe(0.4);
+    expect(api.keeper.sideCapFrac).toBe(0.4);
+    expect(api.keeper.globalCapFrac).toBeLessThanOrEqual(0.6);
     if (api.keeper.sides.length > 0) {
       await expect(page.locator('[data-part="safety-caps"]')).toHaveText(
-        "The keeper enforces the global seed cap above and the 40% per-asset cap. The real-money plan's 50% per-side cap is not enforced yet.",
+        "The keeper enforces the global seed cap above, the 40% per-asset cap and the 40% per-side cap on live pools.",
       );
     }
 

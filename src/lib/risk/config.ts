@@ -37,6 +37,20 @@ export const RISK = Object.freeze({
   /** Seed in unresolved live 24h pools, plus a new one, stays within this share of the keeper's capital. */
   MAX_24H_SEED_FRAC: 0.25,
 
+  // ---- seed caps (§5 item 6) -----------------------------------------------------------------------
+  /**
+   * Seed in open pools, plus a new live pool's, stays within this share of capital (was 0.80). The
+   * keeper takes the tighter of this, keeper/limits.ts GLOBAL_SEED_CAP_FRAC and the profile's
+   * GLOBAL_DEPLOYED_PCT (keeper/limits.ts `seedCapFracs`); demo pools keep the other two.
+   */
+  GLOBAL_SEED_CAP_FRAC: 0.6,
+  /**
+   * ...and on one side (every DN pool, or every UP pool) this share (was 0.50, and off on the devnet
+   * profile). When the configured seed is over this share of capital, a live pool's seed and the max
+   * payout per cover shrink by the same factor (keeper/limits.ts `capShrink`).
+   */
+  SIDE_SEED_CAP_FRAC: 0.4,
+
   // ---- cover sizing (R-GAME-1/2/3) -------------------------------------------------------------
   /** A cover pays at most this share of the verified Phoenix margin. */
   ALPHA_MAX: 1.0,

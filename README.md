@@ -152,27 +152,37 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   transaction, prepared in advance, and redeems the YES+NO pairs. A later buy fails with InsufficientLiquidity
   (6004), and cover already sold still pays. The touch memo goes out only after the withdraw lands. On devnet, a
   script tried to buy at +1 s, +5 s and +30 s after a touch: on the final code every buy it sent failed with 6004.
-- **Halt zone.** A pool stops selling within min(1%, half the strike's opening distance) of the strike, measured
-  from the price feed furthest from it, so no pool opens already halted.
-- **Crisis pause.** If any feed moves 2.5% or more within 5 minutes, the keeper pulls every pool on that asset and
-  opens none there until 15 calm minutes have passed. An asset is also in CRISIS when its newest price is older than
-  30 s or its realized σ is over 2.5× the base σ. Get Covered then shows **COVER PAUSED — MARKET VOLATILITY**, and
-  covers already bought keep tracking and settle as usual.
+- **Halt zone.** A live pool stops selling, and the keeper pulls its liquidity, once the price is within 1% of the
+  strike, measured from the price feed furthest from it. A new live pool's trigger sits more than 1% from the price
+  (at least 1.5% for a 5-minute window), so no pool opens already halted; the ±0.25% 5-minute trigger is for the
+  simulated preset only. A simulated pool halts within min(1%, half the strike's opening distance).
+- **Crisis pause.** If any feed ranges 1.5% or more within 5 minutes, or 4% within 60 minutes (high to low), the
+  keeper pulls every pool on that asset and opens none there until 20 calm minutes have passed. An asset is also in
+  CRISIS when its newest price is older than 30 s, or when its realized σ is over 2× the base σ: then the keeper pulls
+  its liquidity from every live pool on it, and the pause ends after 20 minutes in a row back under 1.5× the base σ.
+  Get Covered then shows **COVER PAUSED — MARKET VOLATILITY**, and covers already bought keep tracking and settle as
+  usual. Between 1.5× and 2× (ELEVATED) no live 24 h cover is sold.
 - **Sale rules.** A cover for a real position needs a quote the server signs after reading the position from Phoenix
   itself: an open position on that side, a real liquidation price at least 1% from the mark, at least $10 of
   collateral, and a payout of at most the margin and $500. The quote is good for 20 s, is bound to the buyer, the
   account, the pool and the payout, and is limited to 20 a minute per visitor; the keeper refuses a live sale without
   one. Nothing sells on a price older than 10 s, in a pool's last 60 s, or on an asset in CRISIS. The simulated
   preset is exempt, and badged so.
-- **Price floor.** New pools are seeded at σ_eff = max(base σ, 1.25 × 15-minute realized σ), never under a 3%
-  price, and the buy page refuses a price under the touch probability at σ_eff.
+- **Price floor.** A live pool is seeded at 1.3 × the touch probability at σ_eff = max(base σ, 1.25 × 15-minute
+  realized σ), never under a 3% or over a 95% price, and the buy page refuses a live pool priced under 0.85 × 1.3 =
+  1.105 × that probability. Both rise with the **busy-side surcharge**, min(3, 1 + imbalance + 0.5 × the last hour's
+  move toward the side's trigger in %), where imbalance is how far cover sold on one side of an asset outweighs the
+  other. The quote breakdown shows it. Simulated pools are seeded at the touch probability itself.
 - **Caps.** One policy pays at most $500. A pool's seed is up to $5,000 or half the keeper's mUSDC, whichever is
-  less. Seed in open pools stays within 80% of the keeper's mUSDC overall and 40% per asset. Open pools are capped
-  (`KEEPER_MAX_OPEN_MARKETS`, default 16, never over 40). These are the devnet profile's values, the one the public
-  beta runs; it sets no per-side cap (`/safety` says so) and no per-wallet cap. `PROFILE=mainnet-beta` requires
-  every cap, per side and per wallet included, with no defaults, refuses a share above 80% overall, 40% per asset or
-  50% per side, and will not start with the wick simulator, burner fee grants or the faucet on. The keeper still
-  refuses a mainnet RPC under either profile, so today that profile is a rehearsal on devnet.
+  less. Seed in open pools stays within 80% of the keeper's mUSDC overall and 40% per asset, and a new live pool
+  also needs it within 60% overall and 40% on its side (every DN pool, or every UP pool). If the seed would be more
+  than 40% of the keeper's mUSDC, a live pool's seed and the $500 cap shrink in proportion. Live 24 h pools hold at
+  most 25% of it. Open pools are capped (`KEEPER_MAX_OPEN_MARKETS`, default 16, never over 40). These are the devnet
+  profile's values, the one the public beta runs; it sets no per-wallet cap. `PROFILE=mainnet-beta` requires every
+  cap, per side and per wallet included, with no defaults, refuses a share above 80% overall, 40% per asset or 50%
+  per side (the 60% and 40% above still apply), and will not start with the wick simulator, burner fee grants or the
+  faucet on. The keeper still refuses a mainnet RPC under either profile, so today that profile is a rehearsal on
+  devnet.
 - **Kill switch.** `ADMIN_KILL=1`, `POST /admin/kill` (the admin token, from an allow-listed IP, rate-limited) or a
   daily loss stop (`DAILY_LOSS_STOP_PCT`, off on the devnet profile unless set) turns it on. The keeper then opens no
   pool, sells no cover, refuses the simulated wick and pulls its own liquidity from every open pool; resolution, touch
@@ -216,6 +226,15 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   only to wallets that already hold faucet mUSDC and are out of SOL: once per wallet per hour and at most 5 times per
   wallet ever, at most 60 grants an hour in total, within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and
   never below the keeper's own 1 SOL reserve.
+
+**Survives crashes and pumps.** We replayed Airbag's pool math against real Binance SOL 1-minute prices from nine
+market regimes: the FTX collapse (−62% in 9 days), the Aug 5 2024 flash crash, the Jan 2025 run to $295, an +80% bull
+grind, a choppy sideways month, two bear markets and the last 30 days (−38%). Across 42,048 simulated runs, no pool
+ever owed more than the collateral in its own vault, because every cover is fully backed in its own pm-AMM vault. With
+our hardened risk rules (volatility pauses, a 1% no-sale zone near strikes, 24h exposure caps and busy-side pricing),
+the underwriting pool's worst result in any regime was −6.3%, with a worst drawdown of 11%. Cover sales paused
+automatically for 76% of the FTX window, so new covers weren't sold into the crash. Backtest on assumed buyer demand.
+It is not a guarantee, and underwriters can lose their deposit.
 
 ## What is real and what is simulated
 
@@ -311,8 +330,6 @@ the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`
 
 ## What's next
 
-- **Finish the hardening in flight:** the published regime risk rules, and a per-side cap on the public beta (today
-  only the mainnet-beta profile requires one).
 - **Mainnet, in this order:**
   1. **Audit first**, of the keeper and of how it uses pm-AMM.
   2. **A mainnet beta with tiny caps**, on its own deployment and a fresh keeper key: a wallet adapter only (no
