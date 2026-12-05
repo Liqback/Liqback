@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSolanaAddress } from "../engine/guards";
 import { MOVE_OPTIONS } from "../engine/strikes";
 
 /** Largest request body the API reads (bytes). Anything larger is refused with 413. */
@@ -37,3 +38,17 @@ export const simWickSchema = z.object({
 export const gasSchema = z.object({
   wallet: address,
 });
+
+/**
+ * GET /api/replay: the one wallet the read is about, from the query string. Nothing else in the query
+ * is read: prices always come from Phoenix on the server.
+ */
+export const walletQuerySchema = z.object({
+  wallet: z.string().trim().pipe(address.refine(isSolanaAddress, { message: "not a Solana address" })),
+});
+
+/** The wallet from a query string, or null when it is missing or not a Solana address. */
+export function walletFromQuery(params: URLSearchParams): string | null {
+  const parsed = walletQuerySchema.safeParse({ wallet: params.get("wallet") ?? "" });
+  return parsed.success ? parsed.data.wallet : null;
+}

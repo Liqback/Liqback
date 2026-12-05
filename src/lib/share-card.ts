@@ -207,56 +207,10 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   canvas.height = CARD_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const { display, sans, mono } = d.fonts;
-
-  // paper + faint grid
-  ctx.fillStyle = C.bone;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
-  ctx.strokeStyle = C.grid;
-  ctx.lineWidth = 1;
-  for (let gx = 24; gx < CARD_W; gx += 24) {
-    ctx.beginPath();
-    ctx.moveTo(gx + 0.5, 0);
-    ctx.lineTo(gx + 0.5, CARD_H);
-    ctx.stroke();
-  }
-  for (let gy = 24; gy < CARD_H; gy += 24) {
-    ctx.beginPath();
-    ctx.moveTo(0, gy + 0.5);
-    ctx.lineTo(CARD_W, gy + 0.5);
-    ctx.stroke();
-  }
-
-  // ink frame, inset 24px, with corner crosshairs
-  const F = 24;
-  ctx.fillStyle = C.card;
-  ctx.beginPath();
-  ctx.roundRect(F, F, CARD_W - F * 2, CARD_H - F * 2, 18);
-  ctx.fill();
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.lineWidth = 2.5;
-  const ci = F + 26;
-  crosshair(ctx, ci, ci);
-  crosshair(ctx, CARD_W - ci, ci);
-  crosshair(ctx, ci, CARD_H - ci);
-  crosshair(ctx, CARD_W - ci, CARD_H - ci);
-
-  const L = 88;
-  const R = CARD_W - 88;
-
-  // lockup
-  drawLogo(ctx, L, 76, 68);
-  ctx.fillStyle = C.ink;
-  ctx.font = `700 40px ${display}`;
-  ctx.textAlign = "left";
-  const word = "AIRBAG";
-  let wx = L + 68 + 20;
-  for (const ch of word) {
-    ctx.fillText(ch, wx, 124);
-    wx += ctx.measureText(ch).width + 40 * 0.08;
-  }
+  const { display, mono } = d.fonts;
+  drawCardFrame(ctx, d);
+  const L = CARD_L;
+  const R = CARD_R;
 
   // mode badge + serial (top right)
   pill(ctx, d.mode, R, 76, `500 17px ${mono}`, { stroke: C.ink, color: C.ink, alignRight: true });
@@ -310,6 +264,68 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   ctx.fillStyle = C.orange;
   ctx.textAlign = "left";
   ctx.fillText(`AIRBAG STRIKE $${d.strike.toFixed(2)}`, sx, 488);
+}
+
+/** Left and right edges of the card's content column. */
+export const CARD_L = 88;
+export const CARD_R = CARD_W - 88;
+export { C as CARD_COLORS, money as cardMoney, pill as cardPill };
+
+/**
+ * What every Airbag card shares: bone paper with a faint grid, the inset ink frame with corner
+ * crosshairs, the logo lockup top left, and the footer (host · tagline, protocol line).
+ */
+export function drawCardFrame(ctx: CanvasRenderingContext2D, d: Pick<ShareCardData, "fonts" | "host">): void {
+  const { display, sans, mono } = d.fonts;
+
+  // paper + faint grid
+  ctx.fillStyle = C.bone;
+  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.strokeStyle = C.grid;
+  ctx.lineWidth = 1;
+  for (let gx = 24; gx < CARD_W; gx += 24) {
+    ctx.beginPath();
+    ctx.moveTo(gx + 0.5, 0);
+    ctx.lineTo(gx + 0.5, CARD_H);
+    ctx.stroke();
+  }
+  for (let gy = 24; gy < CARD_H; gy += 24) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy + 0.5);
+    ctx.lineTo(CARD_W, gy + 0.5);
+    ctx.stroke();
+  }
+
+  // ink frame, inset 24px, with corner crosshairs
+  const F = 24;
+  ctx.fillStyle = C.card;
+  ctx.beginPath();
+  ctx.roundRect(F, F, CARD_W - F * 2, CARD_H - F * 2, 18);
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  const ci = F + 26;
+  crosshair(ctx, ci, ci);
+  crosshair(ctx, CARD_W - ci, ci);
+  crosshair(ctx, ci, CARD_H - ci);
+  crosshair(ctx, CARD_W - ci, CARD_H - ci);
+
+  const L = CARD_L;
+  const R = CARD_R;
+
+  // lockup
+  drawLogo(ctx, L, 76, 68);
+  ctx.fillStyle = C.ink;
+  ctx.font = `700 40px ${display}`;
+  ctx.textAlign = "left";
+  const word = "AIRBAG";
+  let wx = L + 68 + 20;
+  for (const ch of word) {
+    ctx.fillText(ch, wx, 124);
+    wx += ctx.measureText(ch).width + 40 * 0.08;
+  }
 
   // footer
   ctx.strokeStyle = C.ink;
