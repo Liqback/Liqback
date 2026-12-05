@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 22:13 CST
+- Last update: 2026-12-04 22:15 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -873,3 +873,8 @@
 - **Site (Vercel): not deployed.** `vercel deploy --prod` failed twice with `fetch failed`. The network here was degraded at the time: a connection to `api.vercel.com` did not complete within 25 s, GitHub's API took 13 s for its TLS handshake (so the repo's visibility could not be re-checked this time), and the live site took about 6 s to answer. Not retried further.
 - **Live site:** still cycle 26 (`airbag-6ygoy2x3o-…`), answering 200. Cycle 27 changes nothing a visitor sees until `NEXT_PUBLIC_SOURCE_URL` is set, so nothing is lost meanwhile; the README changes are on GitHub with the push.
 - To do: deploy when the connection is back.
+
+### 2026-12-04 22:15 CST — Release: cycle 27 is live, site only (same approval)
+- The connection came back minutes later (`api.vercel.com` answering in 0.28 s), so the deploy was run once more: `airbag-dou2oclas-…`, READY, aliased to https://airbag-seven.vercel.app.
+- **Checked, read-only:** home 200 in 0.46 s with the footer strip and no source link (`NEXT_PUBLIC_SOURCE_URL` is not set); price 200 in 0.40 s; a `findOnly` lookup 200. The repo is still private (checked: `PRIVATE`).
+- Keeper: 9.55 SOL. **Traction `0 · 0 · $0 · $0`** (pools 153).
