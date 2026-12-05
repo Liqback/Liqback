@@ -330,11 +330,33 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.fillStyle = C.ink3;
-  ctx.font = `500 20px ${sans}`;
+  ctx.font = `500 15px ${mono}`;
+  const room = R - L - ctx.measureText(FOOTER_RIGHT).width - FOOTER_GAP;
+  const left = fitFooterLeft(d.host, room, (text, px) => {
+    ctx.font = `500 ${px}px ${sans}`;
+    return ctx.measureText(text).width;
+  });
+  ctx.font = `500 ${left.px}px ${sans}`;
   ctx.textAlign = "left";
-  ctx.fillText(`${d.host} · ${TAGLINE}`, L, 592);
+  ctx.fillText(left.text, L, 592);
   ctx.font = `500 15px ${mono}`;
   ctx.textAlign = "right";
-  ctx.fillText("AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM", R, 592);
+  ctx.fillText(FOOTER_RIGHT, R, 592);
   ctx.textAlign = "left";
+}
+
+export const FOOTER_RIGHT = "AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM";
+/** Clear space between the footer's two texts, in card px. */
+export const FOOTER_GAP = 28;
+
+/**
+ * The footer's left text: "<host> · <tagline>" at 20 px when it fits beside the
+ * protocol line. A long host (the production one is 23 characters) shrinks it to
+ * 16 px at most, then drops the tagline, so the two texts never run into each other.
+ */
+export function fitFooterLeft(host: string, room: number, measure: (text: string, px: number) => number): { text: string; px: number } {
+  for (const text of [`${host} · ${TAGLINE}`, host]) {
+    for (let px = 20; px >= 16; px--) if (measure(text, px) <= room) return { text, px };
+  }
+  return { text: host, px: 16 };
 }

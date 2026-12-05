@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-05 09:30 CST
+- Last update: 2026-12-05 10:02 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 385/385
+- vitest: 390/390
 - playwright: 65/65 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
@@ -905,4 +905,11 @@
 - **First gate run: 1 failure, not from this change.** The desktop judge path stopped at the demo instrument because Phoenix's price was not answering at that moment; the page said so ("Phoenix is not answering. Retrying every 2 seconds…"), and the mobile tests, which run after desktop, did not start. Phoenix was answering again a few minutes later; the gate was run again with nothing changed.
 - Tests run: tsc pass · lint pass · **vitest 385/385** · **playwright 65/65** (13.0 min) · build pass. Smoke not run: nothing the keeper runs changed.
 - Keeper afterwards: 9.36 SOL. **Traction `0 · $0 · $0`** (policies, cover, volume; pools 160).
+- Remaining risks: not live; committed locally, not pushed.
+
+### 2026-12-05 10:02 CST — Phase 8, cycle 29 (the share card's footer ran into itself on the live site)
+- **Found while recording the demo video:** the share card's bottom line is "<host> · One tap and your liquidation pays you." on the left and "AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM" on the right. With the production host (`airbag-seven.vercel.app`, 23 characters) the left text ran into the right one, on the card in the page and in the PNG people download and post. On `localhost` it fitted, so no test had seen it.
+- **Fix:** the left text is measured against the room the right one leaves (28 px clear): it stays at 20 px when it fits, shrinks a pixel at a time to 16 px, and only then drops the tagline, never the host. Seen in the browser with the real fonts and the production host: the two texts sit apart.
+- Tests added: `tests/share-card.test.ts` +5 (a short host keeps the tagline at full size; the production host's old layout overlapped and the new one fits; a very long preview host drops the tagline, not the host; for any host the text fits whenever the host alone can; the card draws its footer through the fit, never at a fixed size).
+- Tests run: tsc pass · lint pass · **vitest 390/390** · **playwright 65/65** (14.2 min) · build pass. Smoke not run: nothing the keeper runs changed.
 - Remaining risks: not live; committed locally, not pushed.
