@@ -14,6 +14,9 @@ primary_region = "iad"
   KEEPER_STORE_PATH = "/data/keeper-store.json"
   NEXT_PUBLIC_SOLANA_CLUSTER = "devnet"
   DEMO_SIM_ENABLED = "true"
+  # Standing pools (keeper/standing.ts): one 24 h pool per asset and side at a 5% move, sized to the
+  # keeper's SOL budget until the end of judging. Off until the halt zone shipped (Block C, Dec 5).
+  KEEPER_STANDING_POOLS = "true"
   # Our own test wallets (public addresses, not secrets): left out of the traction
   # bar so test runs do not read as adoption. As of 2026-12-03 these are every
   # wallet that had bought cover: the browser-test wallet (AetV…), four early
@@ -43,12 +46,15 @@ primary_region = "iad"
 
 # Reported by `fly checks list`. Deliberately not a service check: a keeper
 # that is slow because devnet RPC is throttling should stay reachable.
+# Liveness only (/live: a pass in the last 60 s). /health answers 503 on any red
+# alert (a buy after a touch, low SOL…), which a restart cannot fix; with it here,
+# `fly deploy` timed out waiting on the check (Dec 5, 15:25 CST).
 [checks]
   [checks.keeper]
     type = "http"
     port = 8080
     method = "get"
-    path = "/health"
+    path = "/live"
     interval = "30s"
     timeout = "5s"
     grace_period = "45s"

@@ -20,7 +20,7 @@ export const maxDuration = 60;
 export async function GET() {
   if (hasWorker()) {
     // Liveness only (is the loop running?): the full health answer is GET /api/health.
-    const r = await forward("/health");
+    const r = await forward("/live");
     const j = (r.json ?? {}) as { ok?: unknown; lastTickAgeSecs?: unknown };
     if (r.status !== 200 && r.status !== 503) return jsonAnswer(r.json, r.status);
     return jsonAnswer({ ok: j.ok === true, lastTickAgeSecs: j.lastTickAgeSecs ?? null }, j.ok === true ? 200 : 503);

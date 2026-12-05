@@ -54,6 +54,15 @@ describe("compareOutcome and the run", () => {
     expect(compareOutcome(pool({ resolved: null }), { verdict: "no", reason: "" })).toBe("unknown");
   });
 
+  it("cannot check a demo pool's YES without a receipt here (a simulated wick), but checks its NO and every real pool", () => {
+    const yes = { side: "yes" as const, sig: "s", ts: 0 };
+    expect(compareOutcome(pool({ demo: true, resolved: yes }), { verdict: "no", reason: "" })).toBe("unknown");
+    expect(compareOutcome(pool({ demo: false, resolved: yes }), { verdict: "no", reason: "" })).toBe("mismatch");
+    expect(compareOutcome(pool({ resolved: yes }), { verdict: "no", reason: "" })).toBe("mismatch");
+    expect(compareOutcome(pool({ demo: true }), { verdict: "yes", reason: "" })).toBe("mismatch");
+    expect(compareOutcome(pool({ demo: true, touch, resolved: yes }), { verdict: "yes", reason: "" })).toBe("match");
+  });
+
   it("checks pools resolved in the last hour, asks for [createdAt−60, endTs+60], and skips the read when a receipt decides", async () => {
     const now = T0 + 1000;
     const due = poolsToVerify([pool({ pda: "a" }), pool({ pda: "old", endTs: T0 - 4000, resolved: { side: "no", sig: "s", ts: T0 - 3998 } }), pool({ pda: "open", resolved: null })], now);

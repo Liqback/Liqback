@@ -91,7 +91,8 @@ import { checkSaleQuote, quoteFitsPool } from "./quote-check";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
-import { applySimWick, sampleOpenMarkets } from "./watcher";
+import { applySimWick, fetchCandles, sampleOpenMarkets } from "./watcher";
+import { poolsToVerify, VERIFY_EVERY_MS, verifyPools } from "./verifier";
 import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
 import { solBurn } from "../src/lib/safety/runway";
 import { tapeHealth } from "../src/lib/tape/tape";
@@ -138,8 +139,10 @@ interface Runtime {
   /** pm-AMM against the pinned build (./program-watch). */
   program: ProgramCheck | null;
   programBusy: boolean;
-  /** The resolution verifier's last run (./verifier). */
+  /** The resolution verifier's last run (./verifier), when the last one started, and one running now. */
   verifier: KeeperHealth["verifier"];
+  lastVerifyMs: number;
+  verifierBusy: boolean;
 }
 const g = globalThis as unknown as { __airbagKeeper?: Runtime };
 const rt: Runtime = (g.__airbagKeeper ??= {
@@ -156,6 +159,8 @@ const rt: Runtime = (g.__airbagKeeper ??= {
   program: null,
   programBusy: false,
   verifier: null,
+  lastVerifyMs: 0,
+  verifierBusy: false,
 });
 // A runtime from before this build (Next dev reloads keep globalThis) lacks the newer fields.
 rt.lastStandingMs ??= 0;
@@ -166,6 +171,8 @@ rt.lastHealth ??= null;
 rt.program ??= null;
 rt.programBusy ??= false;
 rt.verifier ??= null;
+rt.lastVerifyMs ??= 0;
+rt.verifierBusy ??= false;
 
 export interface TickResult {
   ok: boolean;
@@ -383,6 +390,8 @@ async function runTick(): Promise<TickResult> {
 
   // 7. the house book (YIELD_SPEC Y2): scan, settle, epoch closes, memos, in the background (./yield/epoch)
   void yieldStep();
+  // 8. recent resolutions re-checked against Phoenix candles (in the background; see ./verifier)
+  checkResolutions(markets, now);
 
   d.lastTickTs = now;
   markDirty();
@@ -528,6 +537,39 @@ function checkProgram(): void {
     })
     .finally(() => {
       rt.programBusy = false;
+    });
+}
+
+/**
+ * Resolution verifier (./verifier): every VERIFY_EVERY_MS, each pool resolved in the last hour is
+ * re-derived from Phoenix candles, one pool at a time. A mismatch is logged on stderr and pages
+ * through /health; the run never changes a pool.
+ */
+function checkResolutions(markets: StoredMarket[], now: number): void {
+  if (rt.verifierBusy || Date.now() - rt.lastVerifyMs < VERIFY_EVERY_MS) return;
+  rt.verifierBusy = true;
+  rt.lastVerifyMs = Date.now();
+  const pools = poolsToVerify(markets, now);
+  const symbolOf = new Map(pools.map((m) => [m.pda, m.symbol]));
+  verifyPools(
+    pools,
+    (pool, startSec, endSec) => {
+      const sym = symbolOf.get(pool.pda);
+      return sym ? fetchCandles(sym, startSec, endSec) : Promise.reject(new Error("unknown pool"));
+    },
+    now,
+  )
+    .then((run) => {
+      for (const m of run.details) {
+        console.error(`[keeper] RESOLUTION MISMATCH ${m.name}: resolved ${m.resolved}, candles say ${m.expected} (${m.reason})`);
+      }
+      rt.verifier = { lastRunTs: run.lastRunTs, checked: run.checked, mismatches: run.mismatches, unknown: run.unknown };
+    })
+    .catch((e: unknown) => {
+      rt.lastError = `verifier: ${redactError((e as Error).message)}`;
+    })
+    .finally(() => {
+      rt.verifierBusy = false;
     });
 }
 

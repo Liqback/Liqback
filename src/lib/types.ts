@@ -65,10 +65,18 @@ export interface PriceTick {
 
 export type PriceSource = "phoenix-mark" | "phoenix-oracle" | "pyth" | "demo-sim";
 
+/**
+ * Which live touch rule fired: "mark" when the Phoenix mark (what Phoenix liquidates on) held at or through K,
+ * "2of3" when two of mark, oracle and Pyth held there within 0.3% of each other. Either way over two samples
+ * at least 2 s apart.
+ */
+export type TouchRule = "mark" | "2of3";
+
 /** Proof receipt stamped by the keeper the first time a path touches K. */
 export interface TouchProof {
   price: number;
   source: PriceSource;
+  /** Keeper clock (unix s) at the first sample of the touch. */
   ts: number;
   mark: number;
   oracle: number;
@@ -79,6 +87,20 @@ export interface TouchProof {
   simulated: boolean;
   /** Devnet memo transaction that publishes this receipt on-chain. */
   memoSig?: string;
+  // The fields below are optional: receipts from before the two-sample rule, demo wicks and touches read
+  // from 1-minute mark candles do not have them, and every reader must accept a receipt without them.
+  /** The live rule that fired. */
+  rule?: TouchRule;
+  /** Keeper clock (unix s) at the sample that confirmed the touch. */
+  confirmTs?: number;
+  /** The deciding feed's price at that confirming sample. */
+  confirmPx?: number;
+  /** Phoenix's own time (unix s) for the mark at the first sample. */
+  markTs?: number;
+  /** Phoenix's own time (unix s) for the oracle at the first sample. */
+  oracleTs?: number;
+  /** Pyth's publish_time (unix s) at the first sample, when Pyth counted. */
+  pythTs?: number;
 }
 
 export interface KeeperMarket {

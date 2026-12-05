@@ -1074,3 +1074,34 @@
 - **Verifier dry run against the live keeper** (15:43 CST, read-only, with the scheduling that rides with Block D): 10 pools resolved in the last hour, 0 mismatches, 3 NOs confirmed by candles, 5 YESes with receipts, and 2 unknown: the demo pools of D3 runs 4 and 5, whose simulated-wick receipts sit in the test keeper's store, not the live one's.
 - Keeper SOL 8.03 → 7.57 (six D3 runs, one smoke, one e2e run).
 - **Follow-ups:** the keeper process has no handler for an unhandled promise rejection (the devnet timeout that ended run 5 could restart it); test wallets #96, #394, #279 and #282 still hold their mUSDC and about 0.012 SOL each (runs 2 and 5 died before handing funds back; keeper-derived, can be swept); the per-side cap is Block E's.
+
+### 2026-12-05 16:30 CST — Block D: a touch needs the Phoenix mark, or two feeds within 0.3%, over two samples 2 s apart
+- **Why** (real-money plan §1.5, session touch-rule): a touch fired on one sample of any feed (the lowest of mark, oracle and Pyth for a down barrier), with Pyth used up to a 2% confidence ratio and no age check. One bad print on one feed paid every pool on that side.
+- **The rule** (`src/lib/engine/barrier.ts`, `checkTouch` + `stepTouch`):
+  - A sample qualifies when the Phoenix mark is at or through K, or two of mark, oracle and Pyth are there within 0.3% of each other.
+  - A touch needs the same rule to hold in consecutive samples at least 2 s apart. Samples are told apart by Phoenix's own snapshot time (`timestamp_ms`, now `ServerTick.sourceMs`), so a re-served snapshot is not a second sample. Samples more than 90 s apart are not consecutive.
+  - Pyth counts only with `publish_time` within 10 s and conf/price ≤ 0.5%.
+  - An open cross is kept on the stored market (`StoredMarket.cross`), so a restart mid-cross keeps it.
+  - The live keeper runs without Pyth, so there the rule is: the mark through K in two samples 2 s apart.
+- **Latency:** a touch is recorded about one keeper poll (~2 s) after the first print through K. With Block C the pull still comes on the first sample when mark and oracle are both inside the halt zone; only a mark wick with the oracle outside the zone waits for the touch, ~2 s later than Block C alone.
+- **Receipts:** new optional `TouchProof` fields `rule`, `confirmTs`, `confirmPx`, `markTs`, `oracleTs`, `pythTs`. The memo appends them after `sim` only when present; old memos, the payout page and share cards read old receipts unchanged. A typical SOL receipt grows 128 → 193 bytes (touch transaction 421 → 486 of 1232). With every field filled, the smoke simulated a 216-byte receipt in a 509-byte transaction (91,356 CU of 150,000). Demo wicks and candle back-fills are unchanged.
+- **Bug fixed on the way** (`src/lib/adapters/price.ts`): Pyth stayed attached while a refresh had been *tried* in the last 10 s, so a Hermes failing every second kept a price of any age in the rule. It now needs a `publish_time` within 10 s.
+- **Copy:** the README touch-rule and memo lines, the policy page and the "why" card describe the new rule.
+- **Tests:** new `tests/touch-rule.test.ts` (24: U5, U6, U7, the receipt in the real transaction shape, the price feed's source times and Pyth freshness, P4 with 400 random three-feed paths per property). Mutation-checked: firing on one sample fails 14 tests, letting any single feed qualify 11, dropping the Pyth age check 4. `tests/barrier.test.ts`, `tests/gates.test.ts` and `tests/readme-claims.test.ts` asserted the retired single-print, any-feed rule and now assert this one. Block C's U8 (`tests/pull-halt.test.ts`): the price fake now carries Phoenix's snapshot time, one per keeper tick; four tests take a second tick, three of them moving only the mark (oracle outside the halt zone) so they still test the pull a touch triggers; one new test covers both feeds through K (halt-zone pull first, receipt after the touch).
+- **Verifier** (`keeper/verifier.ts`): no change. Like the resolver, it counts a receipt or a whole mark candle through K as YES, and neither source changes here.
+- **Rides with it, as separate commits:** session 1's `/live` liveness route for Fly's machine check (`5c4db15`, from `69bcb4b`) and the verifier scheduled every 5 minutes in the keeper pass (`1f0481e`, from `41babdb`).
+- **Tests run** on `1f0481e` (main `50e9cea` + D + both): tsc pass · lint pass · **vitest 564/564** · **playwright 69/69** (13.9 min, port 3100) · build pass · smoke: first run **MISMATCH** on the fill check only (249.7727 YES against the $250.00 target after ~7.5 s of devnet 429 retries between quote and swap; payout exact, +241.24); second run **GREEN**, expected net 241.55, got 241.55, the pull landed before the receipt, Phoenix's sample time 0.4 s old, all 6 of the pool's minutes found on live Phoenix.
+  - Pool: `ABG:SOL:DN:55.2800:1796509601:D`
+  - create `5g1mRZJ2…N8kC`
+  - swap `3jKbcRKR…zQtW`
+  - pull `2WrTXMFW…4m64`
+  - proof `62GWaZ8H…TFR4`
+  - resolve YES `5VPos5r5…dN9f`
+  - claim `22mgPuYJ…kuDC`
+- Keeper SOL 7.57 → 7.34 (one e2e run, two smokes, and the live keeper's own activity in the same 30 minutes).
+- **Wallet `E94G…TM7v` on the traction bar is not from this gate.** Both Playwright projects load the saved burner (`AetV…`), and the Solflare stand-in signs as it too. The one clean-browser test (16:07, desktop) refuses the faucet. This run's Earn Yield deposit and withdrawal on `2kH6…` were AetV's (16:11:57–16:12:09), and its last browser test ended at 16:12:24, before E94G's LP deposit at 16:12:43.
+- **Open decisions (Nathan):**
+  - Whole candles: at expiry, with no receipt, a one-minute mark candle through K still resolves YES (resolver and verifier agree), even when the live rule saw a single print there and refused it.
+  - Optional: also pull on the first sample through K when the oracle is outside the halt zone (`m.cross` set). That removes the ~2 s in the mark-wick case, at the cost of pulling (and closing the pool) on one-sample glitches.
+- **Remaining risks:** the smoke's fill check (±0.005 YES) can fail when the RPC rate-limits between the quote and the swap; the payout check still holds.
+- **Deploys needed:** keeper (rule, price feed, store, `/live` with its `fly.toml` check, the verifier schedule) and site (policy page, "why" card, `/api/keeper/tick`).

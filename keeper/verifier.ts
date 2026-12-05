@@ -12,6 +12,10 @@
  *
  * A mismatch is a resolved side that contradicts a "yes" or "no" verdict. "unknown" is never
  * counted as a mismatch, and never as a match.
+ *
+ * A demo pool (":D") may resolve YES on a simulated wick (the badged DEMO TOOL), whose receipt is
+ * kept by the keeper that ran it. A demo YES with no receipt in this store cannot be checked
+ * against candles, so it counts as unknown. A demo NO is checked like any other pool.
  */
 import type { PhoenixCandle } from "../src/lib/adapters/phoenix";
 import type { KeeperMarket } from "../src/lib/types";
@@ -23,7 +27,8 @@ const MINUTE = 60;
 
 export type Verdict = "yes" | "no" | "unknown";
 export type VerifierCandle = Pick<PhoenixCandle, "time" | "markLow" | "markHigh">;
-export type VerifyPool = Pick<KeeperMarket, "pda" | "name" | "dir" | "strike" | "createdAt" | "endTs" | "touch" | "resolved">;
+export type VerifyPool = Pick<KeeperMarket, "pda" | "name" | "dir" | "strike" | "createdAt" | "endTs" | "touch" | "resolved"> &
+  Partial<Pick<KeeperMarket, "demo">>;
 
 export interface PoolVerdict {
   verdict: Verdict;
@@ -59,6 +64,7 @@ export type Comparison = "match" | "mismatch" | "unknown";
 
 export function compareOutcome(pool: VerifyPool, expected: PoolVerdict): Comparison {
   if (!pool.resolved || expected.verdict === "unknown") return "unknown";
+  if (pool.demo && !pool.touch && pool.resolved.side === "yes") return "unknown";
   return pool.resolved.side === expected.verdict ? "match" : "mismatch";
 }
 

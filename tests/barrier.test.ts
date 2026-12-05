@@ -39,28 +39,40 @@ describe("touch probability (reflection principle)", () => {
   });
 });
 
-describe("touch rule (conservative, protects the insured)", () => {
-  it("DN touches on the LOWEST of mark/oracle", () => {
-    const r = checkTouch("DN", 68, { mark: 67.99, oracle: 68.4 })!;
-    expect(r.touched).toBe(true);
+// The touch rule used to fire on ONE sample of ANY feed (the lowest of mark/oracle/Pyth for DN, the highest
+// for UP). REAL_MONEY_TEST_PLAN §1.5 replaced it: the mark alone, or two feeds that agree within 0.3%, and
+// either way held over two samples 2 s apart (see tests/touch-rule.test.ts). The single-sample cases below
+// now ask whether a sample qualifies, and a lone oracle print through K no longer does.
+const NOW_MS = 2_000_000_000_000;
+
+describe("touch rule: one sample", () => {
+  it("DN: the mark at or below K qualifies; the oracle alone does not", () => {
+    const r = checkTouch("DN", 68, { mark: 67.99, oracle: 68.4 }, NOW_MS)!;
+    expect(r.mark).toBe(true);
+    expect(r.crossed).toBe(true);
     expect(r.source).toBe("phoenix-mark");
-    expect(checkTouch("DN", 68, { mark: 68.2, oracle: 67.9 })!.source).toBe("phoenix-oracle");
-    expect(checkTouch("DN", 68, { mark: 68.01, oracle: 68.4 })!.touched).toBe(false);
+    const oracleOnly = checkTouch("DN", 68, { mark: 68.2, oracle: 67.9 }, NOW_MS)!;
+    expect(oracleOnly.source).toBe("phoenix-oracle"); // still the sample's extreme, for the path low
+    expect(oracleOnly.crossed).toBe(false); // was a touch under the single-feed rule
+    expect(checkTouch("DN", 68, { mark: 68.01, oracle: 68.4 }, NOW_MS)!.crossed).toBe(false);
   });
 
-  it("UP touches on the HIGHEST of mark/oracle", () => {
-    expect(checkTouch("UP", 75, { mark: 74.2, oracle: 75 })!.touched).toBe(true);
-    expect(checkTouch("UP", 75, { mark: 74.2, oracle: 74.99 })!.touched).toBe(false);
+  it("UP: the mark at or above K qualifies; the oracle alone does not", () => {
+    expect(checkTouch("UP", 75, { mark: 75, oracle: 74.2 }, NOW_MS)!.crossed).toBe(true);
+    expect(checkTouch("UP", 75, { mark: 74.2, oracle: 75 }, NOW_MS)!.crossed).toBe(false); // was a touch
+    expect(checkTouch("UP", 75, { mark: 74.2, oracle: 74.99 }, NOW_MS)!.crossed).toBe(false);
   });
 
-  it("uses Pyth when present, but skips a tick whose conf/price exceeds 2%", () => {
-    expect(checkTouch("DN", 68, { mark: 68.5, oracle: 68.5, pyth: 67.9, pythConf: 0.05 })!.source).toBe("pyth");
-    const wide = checkTouch("DN", 68, { mark: 68.5, oracle: 68.5, pyth: 60, pythConf: 3 })!;
-    expect(wide.touched).toBe(false);
+  it("uses a fresh, tight Pyth price, but skips one whose conf/price exceeds 0.5%", () => {
+    const fresh = { pythMs: NOW_MS - 1000 };
+    expect(checkTouch("DN", 68, { mark: 68.5, oracle: 68.5, pyth: 67.9, pythConf: 0.05, ...fresh }, NOW_MS)!.source).toBe("pyth");
+    const wide = checkTouch("DN", 68, { mark: 68.5, oracle: 68.5, pyth: 60, pythConf: 3, ...fresh }, NOW_MS)!;
+    expect(wide.crossed).toBe(false);
+    expect(wide.sampleMin).toBe(68.5); // a Pyth price that does not count does not move the path either
   });
 
   it("returns null with no usable price", () => {
-    expect(checkTouch("DN", 68, { mark: NaN, oracle: 0 })).toBeNull();
+    expect(checkTouch("DN", 68, { mark: NaN, oracle: 0 }, NOW_MS)).toBeNull();
   });
 
   it("tracks running extremes", () => {
@@ -90,16 +102,24 @@ const market = (over: Partial<StoredMarket> = {}): StoredMarket => ({
 });
 
 describe("watcher", () => {
-  it("stamps exactly one proof, on the first touching sample", () => {
+  it("stamps exactly one proof, once the cross has held for two samples 2 s apart", () => {
+    // Under the single-print rule the 67.95 sample alone stamped the proof. It now opens a cross, and the
+    // next sample still through K (2 s later) confirms it; the receipt keeps the first sample's price and time.
     const m = market();
-    const tick = (mark: number) => ({ symbol: "SOL" as const, mark, oracle: mark + 0.02, ts: Date.now() });
-    expect(applySample(m, tick(70), 2_000_000_010)).toBeNull();
-    const proof = applySample(m, tick(67.95), 2_000_000_020)!;
+    const tick = (mark: number, secs: number) => ({ symbol: "SOL" as const, mark, oracle: mark + 0.02, ts: secs * 1000 });
+    expect(applySample(m, tick(70, 2_000_000_010), 2_000_000_010)).toBeNull();
+    expect(applySample(m, tick(67.95, 2_000_000_020), 2_000_000_020)).toBeNull();
+    expect(m.touch).toBeNull();
+    const proof = applySample(m, tick(67.97, 2_000_000_022), 2_000_000_022)!;
     expect(proof.price).toBe(67.95);
+    expect(proof.ts).toBe(2_000_000_020);
+    expect(proof.confirmTs).toBe(2_000_000_022);
+    expect(proof.confirmPx).toBe(67.97);
+    expect(proof.rule).toBe("mark");
     expect(proof.simulated).toBe(false);
     expect(proof.min).toBe(67.95);
     expect(proof.max).toBe(70.02);
-    expect(applySample(m, tick(66), 2_000_000_030)).toBeNull(); // already locked
+    expect(applySample(m, tick(66, 2_000_000_030), 2_000_000_030)).toBeNull(); // already locked
     expect(m.touch).toBe(proof);
     expect(m.minPx).toBe(66);
   });
@@ -178,6 +198,41 @@ describe("touch proof memo", () => {
     const decoded = decodeTouchMemo(`[${memo.length}] ${memo}`)!;
     expect(decoded.name).toBe(m.name);
     expect(decoded.proof).toEqual({ ...proof, pyth: undefined });
+  });
+
+  it("round-trips a two-sample receipt with its rule and source times", () => {
+    const m = market();
+    const proof = {
+      price: 67.95,
+      source: "phoenix-mark" as const,
+      ts: 2_000_000_020,
+      mark: 67.95,
+      oracle: 68.01,
+      pyth: 67.96,
+      min: 67.95,
+      max: 70.02,
+      simulated: false,
+      rule: "mark" as const,
+      confirmTs: 2_000_000_022,
+      confirmPx: 67.97,
+      markTs: 2_000_000_019,
+      oracleTs: 2_000_000_019,
+      pythTs: 2_000_000_018,
+    };
+    const memo = encodeTouchMemo(m, proof);
+    expect(decodeTouchMemo(`[${memo.length}] ${memo}`)!.proof).toEqual(proof);
+  });
+
+  it("reads a receipt written before the two-sample rule: no rule, no source times", () => {
+    const old = "ABG-TOUCH/1|ABG:SOL:DN:68.0000:2000000300:D|px=67.95|src=phoenix-oracle|ts=2000000020|mark=68.2|oracle=67.95|min=67.95|max=70.02|sim=0";
+    const d = decodeTouchMemo(old)!;
+    expect(d.proof.price).toBe(67.95);
+    expect(d.proof.source).toBe("phoenix-oracle");
+    expect(d.proof.rule).toBeUndefined();
+    expect(d.proof.confirmTs).toBeUndefined();
+    expect(d.proof.markTs).toBeUndefined();
+    // and an unknown rule value is dropped rather than trusted
+    expect(decodeTouchMemo(`${old}|rule=any`)!.proof.rule).toBeUndefined();
   });
 
   it("keeps the simulated flag and rejects unrelated memos", () => {

@@ -6,9 +6,10 @@
  * A short in-process cache keeps us polite to Phoenix when many browsers and
  * the keeper ask at once, and a ring buffer backs the chart's first paint.
  */
+import { PYTH_MAX_AGE_MS } from "../engine/barrier";
 import type { PriceTick, Sym } from "../types";
 import { SYMBOLS } from "../types";
-import { fetchAllStats, fetchStats, PhoenixHttpError } from "./phoenix";
+import { fetchAllStats, fetchStats, PhoenixHttpError, type PhoenixStats } from "./phoenix";
 
 const PHOENIX_URL = process.env.NEXT_PUBLIC_PHOENIX_API_URL || "https://perp-api.phoenix.trade";
 const CACHE_MS = 1000;
@@ -22,6 +23,10 @@ export const PYTH_FEED_IDS: Record<Sym, string> = {
 
 export interface ServerTick extends PriceTick {
   pythConf?: number;
+  /** Pyth's publish_time for `pyth`, unix ms. */
+  pythMs?: number;
+  /** Phoenix's own time for this mark and oracle (`timestamp_ms`, unix ms), when it gave a sane one. */
+  sourceMs?: number;
 }
 
 interface FeedState {
@@ -30,7 +35,7 @@ interface FeedState {
   inflight: Partial<Record<Sym, Promise<ServerTick | null>>>;
   history: Record<Sym, ServerTick[]>;
   backoffUntil: number;
-  pyth: { at: number; data: Partial<Record<Sym, { price: number; conf: number }>> };
+  pyth: { at: number; data: Partial<Record<Sym, { price: number; conf: number; publishMs?: number }>> };
   /** The one-call read of every symbol, while it is in flight. */
   inflightAll?: Promise<boolean>;
   /** Set when that call failed for a reason other than a rate limit: not tried again before this. */
@@ -65,37 +70,62 @@ async function refreshPyth(): Promise<void> {
     });
     if (!res.ok) return;
     const body = (await res.json()) as {
-      parsed?: { id: string; price: { price: string; conf: string; expo: number } }[];
+      parsed?: { id: string; price: { price: string; conf: string; expo: number; publish_time?: number } }[];
     };
     for (const p of body.parsed ?? []) {
       const sym = SYMBOLS.find((s) => PYTH_FEED_IDS[s] === p.id.replace(/^0x/, ""));
       if (!sym) continue;
       const scale = 10 ** p.price.expo;
-      feed.pyth.data[sym] = { price: Number(p.price.price) * scale, conf: Number(p.price.conf) * scale };
+      const published = Number(p.price.publish_time);
+      feed.pyth.data[sym] = {
+        price: Number(p.price.price) * scale,
+        conf: Number(p.price.conf) * scale,
+        publishMs: Number.isFinite(published) && published > 0 ? published * 1000 : undefined,
+      };
     }
   } catch {
     // Pyth is an enhancement; Phoenix alone is the intended default.
   }
 }
 
+/** Phoenix's snapshot time is used only when it is within this of our clock (a unit or clock mistake is ignored). */
+const SOURCE_TS_SANE_MS = 10 * 60_000;
+
+/** A tick from one market's stats, or null when Phoenix gave no usable mark and oracle. */
+function makeTick(symbol: Sym, s: PhoenixStats): ServerTick | null {
+  const mark = Number(s.mark_price);
+  const oracle = Number(s.oracle_price);
+  if (!(mark > 0) || !(oracle > 0)) return null;
+  const now = Date.now();
+  const tick: ServerTick = { symbol, mark, oracle, ts: now };
+  const src = Number(s.timestamp_ms);
+  if (Number.isFinite(src) && src > 0 && Math.abs(now - src) < SOURCE_TS_SANE_MS) tick.sourceMs = src;
+  // Pyth is attached only with a publish time inside PYTH_MAX_AGE_MS. (It used to be attached whenever a
+  // refresh had been tried in the last 10 s, so a Hermes that kept failing left an old price attached.)
+  const py = feed.pyth.data[symbol];
+  if (pythEnabled() && py && py.publishMs != null && Math.abs(now - py.publishMs) <= PYTH_MAX_AGE_MS) {
+    tick.pyth = py.price;
+    tick.pythConf = py.conf;
+    tick.pythMs = py.publishMs;
+  }
+  return tick;
+}
+
+function record(tick: ServerTick): void {
+  feed.last[tick.symbol] = tick;
+  feed.fetchedAt[tick.symbol] = Date.now();
+  const h = feed.history[tick.symbol];
+  h.push(tick);
+  if (h.length > HISTORY_MAX) h.splice(0, h.length - HISTORY_MAX);
+}
+
 async function loadTick(symbol: Sym): Promise<ServerTick | null> {
   if (Date.now() < feed.backoffUntil) return feed.last[symbol] ?? null;
   try {
     const [s] = await Promise.all([fetchStats(PHOENIX_URL, symbol), refreshPyth()]);
-    const mark = Number(s.mark_price);
-    const oracle = Number(s.oracle_price);
-    if (!(mark > 0) || !(oracle > 0)) return feed.last[symbol] ?? null;
-    const tick: ServerTick = { symbol, mark, oracle, ts: Date.now() };
-    const py = feed.pyth.data[symbol];
-    if (pythEnabled() && py && Date.now() - feed.pyth.at < 10_000) {
-      tick.pyth = py.price;
-      tick.pythConf = py.conf;
-    }
-    feed.last[symbol] = tick;
-    feed.fetchedAt[symbol] = Date.now();
-    const h = feed.history[symbol];
-    h.push(tick);
-    if (h.length > HISTORY_MAX) h.splice(0, h.length - HISTORY_MAX);
+    const tick = makeTick(symbol, s);
+    if (!tick) return feed.last[symbol] ?? null;
+    record(tick);
     return tick;
   } catch (e) {
     if (e instanceof PhoenixHttpError && e.status === 429) {
@@ -140,20 +170,9 @@ async function loadAll(): Promise<boolean> {
     for (const s of all.markets ?? []) {
       const symbol = SYMBOLS.find((x) => x === s.symbol);
       if (!symbol) continue;
-      const mark = Number(s.mark_price);
-      const oracle = Number(s.oracle_price);
-      if (!(mark > 0) || !(oracle > 0)) continue;
-      const tick: ServerTick = { symbol, mark, oracle, ts: Date.now() };
-      const py = feed.pyth.data[symbol];
-      if (pythEnabled() && py && Date.now() - feed.pyth.at < 10_000) {
-        tick.pyth = py.price;
-        tick.pythConf = py.conf;
-      }
-      feed.last[symbol] = tick;
-      feed.fetchedAt[symbol] = Date.now();
-      const h = feed.history[symbol];
-      h.push(tick);
-      if (h.length > HISTORY_MAX) h.splice(0, h.length - HISTORY_MAX);
+      const tick = makeTick(symbol, s);
+      if (!tick) continue;
+      record(tick);
       got++;
     }
     return got > 0;

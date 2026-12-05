@@ -173,69 +173,98 @@ describe("one-touch barrier", () => {
     resolved: null,
     ...over,
   });
-  const tick = (mark: number, oracle = mark) => ({ symbol: "SOL" as const, mark, oracle, ts: 0 });
+  // Each tick is read at the keeper second it is applied at (ms), so consecutive samples are told apart.
+  const tick = (mark: number, atSecs: number, oracle = mark) => ({ symbol: "SOL" as const, mark, oracle, ts: atSecs * 1000 });
+  const MS = NOW * 1000;
+  const fresh = { pythMs: MS - 1000 };
 
-  it("an exact touch counts: price === K triggers for longs and for shorts", () => {
-    expect(checkTouch("DN", 68, { mark: 68, oracle: 68.4 })!.touched).toBe(true);
-    expect(checkTouch("DN", 68, { mark: 68.01, oracle: 68.01 })!.touched).toBe(false);
-    expect(checkTouch("UP", 72, { mark: 71.5, oracle: 72 })!.touched).toBe(true);
-    expect(checkTouch("UP", 72, { mark: 71.99, oracle: 71.99 })!.touched).toBe(false);
+  // Since REAL_MONEY_TEST_PLAN §1.5 a touch is the Phoenix mark (or two feeds within 0.3% of each other) at or
+  // through K in two consecutive samples at least 2 s apart. These gates used to assert that ANY single feed,
+  // for a single sample, was a touch; that is exactly the rule §1.5 retired, so they now assert the new one.
+  it("an exact touch counts: mark === K qualifies for longs and for shorts", () => {
+    expect(checkTouch("DN", 68, { mark: 68, oracle: 68.4 }, MS)!.crossed).toBe(true);
+    expect(checkTouch("DN", 68, { mark: 68.01, oracle: 68.01 }, MS)!.crossed).toBe(false);
+    expect(checkTouch("UP", 72, { mark: 72, oracle: 71.5 }, MS)!.crossed).toBe(true);
+    expect(checkTouch("UP", 72, { mark: 71.99, oracle: 71.99 }, MS)!.crossed).toBe(false);
+    // two feeds exactly at K and agreeing count too
+    expect(checkTouch("UP", 72, { mark: 71, oracle: 72, pyth: 72, pythConf: 0.01, ...fresh }, MS)!.agree).not.toBeNull();
   });
 
-  it("longs trigger when EITHER mark or oracle (or Pyth) is at or below K", () => {
-    expect(checkTouch("DN", 68, { mark: 69, oracle: 67.9 })!.source).toBe("phoenix-oracle");
-    expect(checkTouch("DN", 68, { mark: 67.9, oracle: 69 })!.source).toBe("phoenix-mark");
-    expect(checkTouch("DN", 68, { mark: 69, oracle: 69, pyth: 67.5, pythConf: 0.01 })!.touched).toBe(true);
+  it("longs: the mark at or below K qualifies; the oracle or Pyth alone do not, the two together within 0.3% do", () => {
+    expect(checkTouch("DN", 68, { mark: 67.9, oracle: 69 }, MS)!.mark).toBe(true);
+    expect(checkTouch("DN", 68, { mark: 69, oracle: 67.9 }, MS)!.crossed).toBe(false);
+    expect(checkTouch("DN", 68, { mark: 69, oracle: 69, pyth: 67.5, pythConf: 0.01, ...fresh }, MS)!.crossed).toBe(false);
+    const both = checkTouch("DN", 68, { mark: 69, oracle: 67.9, pyth: 67.95, pythConf: 0.01, ...fresh }, MS)!;
+    expect(both.agree).toEqual({ source: "phoenix-oracle", price: 67.9 });
+    expect(checkTouch("DN", 68, { mark: 69, oracle: 67.9, pyth: 67.5, pythConf: 0.01, ...fresh }, MS)!.crossed).toBe(false); // 0.59% apart
   });
 
-  it("shorts trigger when EITHER mark or oracle (or Pyth) is at or above K", () => {
-    expect(checkTouch("UP", 72, { mark: 70, oracle: 72.3 })!.source).toBe("phoenix-oracle");
-    expect(checkTouch("UP", 72, { mark: 72.3, oracle: 70 })!.source).toBe("phoenix-mark");
-    expect(checkTouch("UP", 72, { mark: 70, oracle: 70, pyth: 72.4, pythConf: 0.01 })!.touched).toBe(true);
+  it("shorts: the mark at or above K qualifies; the oracle or Pyth alone do not, the two together within 0.3% do", () => {
+    expect(checkTouch("UP", 72, { mark: 72.3, oracle: 70 }, MS)!.mark).toBe(true);
+    expect(checkTouch("UP", 72, { mark: 70, oracle: 72.3 }, MS)!.crossed).toBe(false);
+    expect(checkTouch("UP", 72, { mark: 70, oracle: 70, pyth: 72.4, pythConf: 0.01, ...fresh }, MS)!.crossed).toBe(false);
+    expect(checkTouch("UP", 72, { mark: 70, oracle: 72.3, pyth: 72.4, pythConf: 0.01, ...fresh }, MS)!.agree).toEqual({ source: "pyth", price: 72.4 });
   });
 
-  it("a wick through K that recovers still pays: the touch and the running low persist", () => {
+  it("a wick through K that holds two samples and then recovers still pays: the touch and the running low persist", () => {
     const m = market();
-    expect(applySample(m, tick(70), NOW + 10)).toBeNull();
-    const proof = applySample(m, tick(67.4), NOW + 20);
+    expect(applySample(m, tick(70, NOW + 10), NOW + 10)).toBeNull();
+    expect(applySample(m, tick(67.4, NOW + 20), NOW + 20)).toBeNull(); // one sample is not yet a touch
+    const proof = applySample(m, tick(67.6, NOW + 22), NOW + 22);
     expect(proof).not.toBeNull();
     // full recovery, well above the strike
-    expect(applySample(m, tick(71), NOW + 30)).toBeNull();
-    expect(applySample(m, tick(72), NOW + 40)).toBeNull();
+    expect(applySample(m, tick(71, NOW + 30), NOW + 30)).toBeNull();
+    expect(applySample(m, tick(72, NOW + 40), NOW + 40)).toBeNull();
     expect(m.touch).toBe(proof);
     expect(m.touch!.price).toBe(67.4);
     expect(m.minPx).toBe(67.4);
     expect(m.maxPx).toBe(72);
   });
 
-  it("a restart loses nothing: the stored market is the whole state", () => {
+  it("a one-sample wick through K that recovers does not pay", () => {
     const m = market();
-    applySample(m, tick(69), NOW + 10);
-    applySample(m, tick(67.9), NOW + 20);
-    const reloaded = JSON.parse(JSON.stringify(m)) as StoredMarket;
+    applySample(m, tick(70, NOW + 10), NOW + 10);
+    expect(applySample(m, tick(67.4, NOW + 20), NOW + 20)).toBeNull();
+    expect(applySample(m, tick(71, NOW + 22), NOW + 22)).toBeNull();
+    expect(applySample(m, tick(67.5, NOW + 24), NOW + 24)).toBeNull(); // a new cross starts over
+    expect(m.touch).toBeNull();
+    expect(m.minPx).toBe(67.4); // the path still shows the print
+  });
+
+  it("a restart loses nothing: the stored market is the whole state, an open cross included", () => {
+    const m = market();
+    applySample(m, tick(69, NOW + 10), NOW + 10);
+    applySample(m, tick(67.9, NOW + 20), NOW + 20);
+    expect(m.touch).toBeNull();
+    // restart mid-cross: the next sample through K still confirms it
+    const mid = JSON.parse(JSON.stringify(m)) as StoredMarket;
+    expect(mid.cross?.mark?.price).toBe(67.9);
+    expect(applySample(mid, tick(67.8, NOW + 22), NOW + 22)!.price).toBe(67.9);
+    const reloaded = JSON.parse(JSON.stringify(mid)) as StoredMarket;
     expect(reloaded.touch!.price).toBe(67.9);
-    expect(reloaded.minPx).toBe(67.9);
+    expect(reloaded.minPx).toBe(67.8);
+    expect(reloaded.cross).toBeUndefined();
     // the reloaded keeper does not stamp a second proof
-    expect(applySample(reloaded, tick(66), NOW + 30)).toBeNull();
+    expect(applySample(reloaded, tick(66, NOW + 30), NOW + 30)).toBeNull();
     expect(reloaded.touch!.price).toBe(67.9);
     expect(reloaded.minPx).toBe(66);
   });
 
   it("a path that stays strictly on the safe side never touches", () => {
     const dn = market();
-    for (const px of [70, 69.2, 68.5, 68.01, 68.3, 70.4]) expect(applySample(dn, tick(px), NOW + 10)).toBeNull();
+    [70, 69.2, 68.5, 68.01, 68.3, 70.4].forEach((px, i) => expect(applySample(dn, tick(px, NOW + 10 + 2 * i), NOW + 10 + 2 * i)).toBeNull());
     expect(dn.touch).toBeNull();
     expect(dn.minPx).toBe(68.01);
     const up = market({ dir: "UP", strike: 72, name: "ABG:SOL:UP:72.0000:2000000300" });
-    for (const px of [70, 71, 71.99, 71.2]) expect(applySample(up, tick(px), NOW + 10)).toBeNull();
+    [70, 71, 71.99, 71.2].forEach((px, i) => expect(applySample(up, tick(px, NOW + 10 + 2 * i), NOW + 10 + 2 * i)).toBeNull());
     expect(up.touch).toBeNull();
   });
 
-  it("an untrustworthy Pyth tick (conf/price > 2%) is skipped and Phoenix is still used", () => {
-    const wide = { mark: 69, oracle: 69, pyth: 60, pythConf: 1.5 }; // 2.5% wide
-    expect(checkTouch("DN", 68, wide)!.touched).toBe(false);
-    expect(checkTouch("DN", 68, { ...wide, mark: 67.9 })!.source).toBe("phoenix-mark");
-    expect(checkTouch("DN", 68, { mark: 69, oracle: 69, pyth: 67, pythConf: 1.34 })!.touched).toBe(true); // exactly 2%
+  it("an untrustworthy Pyth price (conf/price > 0.5%) is skipped and Phoenix is still used", () => {
+    const wide = { mark: 69, oracle: 67.9, pyth: 67.95, pythConf: 0.4, ...fresh }; // 0.59% wide
+    expect(checkTouch("DN", 68, wide, MS)!.crossed).toBe(false); // the oracle is left alone
+    expect(checkTouch("DN", 68, { ...wide, mark: 67.9 }, MS)!.source).toBe("phoenix-mark");
+    expect(checkTouch("DN", 68, { ...wide, pythConf: 0.33975 }, MS)!.agree).not.toBeNull(); // exactly 0.5%
   });
 });
 
