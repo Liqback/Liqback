@@ -365,4 +365,13 @@ describe("keeper HTTP edges (the real server, under tsx as in production)", () =
     const again = (await (await fetch(`${base}/tick`, { method: "POST" })).json()) as { coalesced?: boolean };
     expect(again.coalesced).toBe(true);
   });
+
+  it("GET /live is liveness only: the tick age, never the alerts, and 503 exactly when not ok", async () => {
+    const r = await fetch(`${base}/live`);
+    const body = (await r.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["lastTickAgeSecs", "ok"]);
+    expect(typeof body.ok).toBe("boolean");
+    expect(r.status).toBe(body.ok ? 200 : 503);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  });
 });

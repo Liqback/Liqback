@@ -7,6 +7,8 @@ import {
   buildVersion,
   healthHttpStatus,
   healthOf,
+  liveness,
+  LIVE_TICK_SECS,
   overdueResolves,
   PAGE_TICK_SECS,
   swapsAfterTouch,
@@ -285,5 +287,23 @@ describe("/state carries open and recent pools only", () => {
     const one = stateMarkets({ a: { ...km(0, { standing: true }), lastIndexMs: 5 } as KeeperMarket }, [], NOW);
     expect(one[0].standing).toBe(true);
     expect(one[0]).not.toHaveProperty("lastIndexMs");
+  });
+});
+
+describe("liveness (Fly's machine check and GET /api/keeper/tick)", () => {
+  const now = 1_796_500_000;
+  it("is ok only for a pass inside the last minute", () => {
+    expect(liveness(now - 5, now)).toEqual({ status: 200, body: { ok: true, lastTickAgeSecs: 5 } });
+    expect(liveness(now - (LIVE_TICK_SECS - 1), now).status).toBe(200);
+    expect(liveness(now - LIVE_TICK_SECS, now)).toEqual({ status: 503, body: { ok: false, lastTickAgeSecs: LIVE_TICK_SECS } });
+  });
+  it("is down, not zero, before the first pass or on a bad timestamp", () => {
+    expect(liveness(null, now)).toEqual({ status: 503, body: { ok: false, lastTickAgeSecs: null } });
+    expect(liveness(undefined, now).body.lastTickAgeSecs).toBeNull();
+    expect(liveness(Number.NaN, now).status).toBe(503);
+  });
+  it("stays up while health is red for a reason a restart cannot fix", () => {
+    // A buy after a touch makes /health red (503) — liveness only asks whether the loop runs.
+    expect(liveness(now - 2, now).status).toBe(200);
   });
 });

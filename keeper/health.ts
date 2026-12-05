@@ -233,3 +233,17 @@ export function swapsAfterTouch(
 
 /** HTTP status for a health answer: uptime monitors key on it. */
 export const healthHttpStatus = (h: KeeperHealth): number => (h.status === "red" ? 503 : 200);
+
+/** A pass older than this means the loop has stopped (the site's GET /api/keeper/tick says the same). */
+export const LIVE_TICK_SECS = 60;
+
+/**
+ * Liveness only, for Fly's machine check and GET /api/keeper/tick: is the loop running? Red health
+ * (a buy after a touch, low SOL…) is for people to look at; it must not make Fly call the machine
+ * unhealthy, or every deploy waits on an alert that a restart cannot fix.
+ */
+export function liveness(lastTickTs: number | null | undefined, now: number): { status: number; body: { ok: boolean; lastTickAgeSecs: number | null } } {
+  const age = lastTickTs != null && Number.isFinite(lastTickTs) ? Math.max(0, now - lastTickTs) : null;
+  const ok = age != null && age < LIVE_TICK_SECS;
+  return { status: ok ? 200 : 503, body: { ok, lastTickAgeSecs: age } };
+}

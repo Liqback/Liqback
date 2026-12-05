@@ -43,12 +43,15 @@ primary_region = "iad"
 
 # Reported by `fly checks list`. Deliberately not a service check: a keeper
 # that is slow because devnet RPC is throttling should stay reachable.
+# Liveness only (/live: a pass in the last 60 s). /health answers 503 on any red
+# alert (a buy after a touch, low SOL…), which a restart cannot fix; with it here,
+# `fly deploy` timed out waiting on the check (Dec 5, 15:25 CST).
 [checks]
   [checks.keeper]
     type = "http"
     port = 8080
     method = "get"
-    path = "/health"
+    path = "/live"
     interval = "30s"
     timeout = "5s"
     grace_period = "45s"
