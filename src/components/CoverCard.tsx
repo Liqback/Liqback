@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
@@ -14,6 +15,7 @@ import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
 import { AirbagLogo } from "./AirbagLogo";
+import { CalmNotice } from "./CalmNotice";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { Card, Pills, TxLink } from "./ui";
 
@@ -64,8 +66,21 @@ interface Props {
 }
 
 export function CoverCard(p: Props) {
+  const { keeperUnreachable, refreshKeeper } = useApp();
   return (
     <Card className="flex w-full flex-1 flex-col p-5 sm:p-7">
+      {keeperUnreachable && (
+        // The last good state stays on screen; this says it is not current, and asks again now on a tap.
+        <CalmNotice
+          title="The keeper is not answering right now."
+          onRetry={refreshKeeper}
+          retryLabel="Retry now"
+          part="keeper-notice"
+          className="mx-3 mb-5"
+        >
+          The page keeps its last state and asks again every 3 seconds. A new cover pool can only be opened once it answers.
+        </CalmNotice>
+      )}
       {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} />}
     </Card>
   );
@@ -73,7 +88,7 @@ export function CoverCard(p: Props) {
 
 function QuotePanel(p: Props) {
   const { position, cover, duration, onDuration, coverPct, onCoverPct, onActivate, trigger, onTrigger } = p;
-  const { burner, keeper, now } = useApp();
+  const { burner, keeper, now, retryFunding } = useApp();
   const q = cover.quote;
   // How old the on-chain pool read behind this quote is. The price itself re-computes every second.
   const readAge = cover.poolReadAt != null ? Math.max(0, now - cover.poolReadAt) : null;
@@ -231,20 +246,30 @@ function QuotePanel(p: Props) {
           <AirbagLogo size={22} title="" />
           {funding ? "Funding wallet…" : cover.requote && !busy ? `Accept ${fmtUsd(q?.premiumUsdc)} and arm` : STAGE_LABEL[cover.stage]}
         </button>
-        {cover.error && (
-          <p role="alert" className="mt-3 text-[13px] leading-snug text-red">
-            {cover.error}
-          </p>
-        )}
+        {cover.error &&
+          (retryableError(cover.error) ? (
+            // A rate-limited or slow devnet: nothing to fix but the timing, so a calm line and the same tap again.
+            <CalmNotice title={cover.error} onRetry={onActivate} busy={busy} alert part="activate-retry" className="mt-3" />
+          ) : (
+            <p role="alert" className="mt-3 text-[13px] leading-snug text-red">
+              {cover.error}
+            </p>
+          ))}
         {keeperDown && (
           <p className="mt-3 text-[12.5px] leading-snug text-ink-2">
             The keeper wallet is not configured on this deployment, so cover pools cannot be opened yet.
           </p>
         )}
         {burner.status === "error" && !keeperDown && (
-          <p className="mt-3 text-[12.5px] leading-snug text-red">
-            The wallet is not ready: {(burner.error ?? "funding did not complete").replace(/\.$/, "")}. Open the wallet pill to retry.
-          </p>
+          <CalmNotice
+            title={`The wallet is not ready: ${(burner.error ?? "funding did not complete").replace(/\.$/, "")}.`}
+            onRetry={retryFunding}
+            retryLabel="Retry funding"
+            part="wallet-not-ready"
+            className="mt-3"
+          >
+            Open the wallet pill to retry.
+          </CalmNotice>
         )}
         <p className="mt-4 text-[12px] leading-snug text-ink-3">
           {coverPaysLine(cover.coverBaseKind)}
@@ -436,6 +461,15 @@ function PolicyPanel({
         <div className={`font-display mt-2 inline-block rounded-lg border-[1.5px] px-3 py-1.5 text-[17px] font-bold leading-tight ${tone}`}>
           {STATUS_LABEL[v.status]}
         </div>
+        {/* Locked: the amount sits with the status the moment the touch is in, the claim in small type. */}
+        {touched && (v.status === "triggered" || v.status === "settling") && (
+          <div className="mt-2" data-part="locked-amount">
+            <div className="mono text-[24px] font-bold leading-none text-green">+{fmtUsd(v.payoutUsdc)} USDC</div>
+            <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-ink-3">
+              {v.secondsLeft > 0 ? `Claim opens at expiry · ${fmtCountdown(v.secondsLeft)}` : "Claim opens once the keeper resolves"}
+            </div>
+          </div>
+        )}
       </header>
 
       <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">

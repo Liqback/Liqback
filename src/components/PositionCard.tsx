@@ -5,7 +5,9 @@ import { Search } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
+import { CalmNotice } from "./CalmNotice";
 import { PriceChart, type WickView } from "./PriceChart";
+import type { PositionMode, RealTraderNote } from "./ProtectView";
 import { Card, Stat } from "./ui";
 
 export interface WickOverlay {
@@ -32,8 +34,16 @@ interface Props {
   strike: number | null;
   armed: boolean;
   wick: WickOverlay | null;
-  mode: "demo" | "live";
-  onMode: (m: "demo" | "live") => void;
+  mode: PositionMode;
+  onMode: (m: PositionMode) => void;
+  /** Side of the simulated position (Long by default). */
+  demoSide: Side;
+  onDemoSide: (s: Side) => void;
+  /** "Try a real trader" is asking the server which account to open. */
+  realBusy: boolean;
+  /** Why "Try a real trader" left the simulated position on the card, if it did. */
+  realNote: RealTraderNote | null;
+  onRetryReal: () => void;
   /** An open policy that has not finished: the position shown is the one it covers, and stays. */
   sourceLocked: boolean;
   authority: string;
@@ -62,15 +72,21 @@ function useNarrow(): boolean {
 }
 
 export function PositionCard(p: Props) {
-  const { history, walletKind, burner, feed } = useApp();
+  const { history, walletKind, burner, feed, refreshPrices } = useApp();
   // Health of the feed this card is drawn from: the selected position's symbol, or SOL for the demo.
   const health = feed[p.position?.symbol ?? "SOL"];
-  const feedNote =
+  const feedNote: { title: string; body: string } | null =
     health.state === "stale"
-      ? `Price delayed · Phoenix last answered ${health.ageSecs}s ago. Nothing is priced or armed until it is live again.`
+      ? { title: `Price delayed · Phoenix last answered ${health.ageSecs}s ago.`, body: "Nothing is priced or armed until it is live again." }
       : health.state === "down"
-        ? "Phoenix is not answering. Retrying every 2 seconds; nothing is priced or armed until it does."
+        ? { title: "Phoenix is not answering. Retrying every 2 seconds;", body: "nothing is priced or armed until it does." }
         : null;
+  const feedNotice = feedNote && (
+    <CalmNotice title={feedNote.title} onRetry={refreshPrices} retryLabel="Retry now" part="feed-notice">
+      {feedNote.body}
+    </CalmNotice>
+  );
+  const demoName = `25x ${sideLabel(p.demoSide)} SOL`;
   // A connected Solflare wallet is a real mainnet address: its Phoenix perps can be read directly.
   const connected = walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null;
   const [draft, setDraft] = useState(p.authority);
@@ -92,27 +108,26 @@ export function PositionCard(p: Props) {
         <span className="mono">−{fmtUsd(p.wick.lossUsd, 0).replace("−", "")}</span>
       </div>
     ) : null;
+  // The moment the keeper has the touch: the stamp and the amount together, the claim in small type.
   const locked =
     p.wick && p.wick.phase >= 2 ? (
       <>
-        <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2">
+        <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2" data-part="payout-locked">
           <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">AIRBAG DEPLOYED — PAYOUT LOCKED</div>
           <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
             {p.wick.simulated ? "Simulated trigger" : "Phoenix price trigger verified"}
           </div>
         </div>
-        {p.wick.phase >= 3 && (
-          <div className="flash rounded-lg border-[1.5px] border-green bg-green-tint px-3 py-2">
-            <div className="mono text-[26px] font-bold leading-none text-green sm:text-[34px]">
-              +{fmtUsd(p.wick.counterUsd)} <span className="text-[15px]">USDC</span>
-            </div>
-            {!p.wick.settled && (
-              <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-green">
-                {p.wick.simulated ? "Simulated wick · " : ""}claimable on-chain at expiry
-              </div>
-            )}
+        <div className="flash rounded-lg border-[1.5px] border-green bg-green-tint px-3 py-2" data-part="payout-amount">
+          <div className="mono text-[26px] font-bold leading-none text-green sm:text-[34px]">
+            +{fmtUsd(p.wick.counterUsd)} <span className="text-[15px]">USDC</span>
           </div>
-        )}
+          {!p.wick.settled && (
+            <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-green">
+              {p.wick.simulated ? "Simulated wick · " : ""}Claim opens at expiry
+            </div>
+          )}
+        </div>
       </>
     ) : null;
 
@@ -141,8 +156,10 @@ export function PositionCard(p: Props) {
               ? // On shared collateral a position has no leverage of its own: the account's is on the badge.
                 `${cross ? "" : `${fmtLeverage(pos.leverage)} `}${sideLabel(pos.side)} ${pos.symbol}`
               : p.mode === "demo"
-                ? "25x Long SOL"
-                : "No position selected"}
+                ? demoName
+                : p.mode === "real" && p.realBusy
+                  ? "Finding a real trader…"
+                  : "No position selected"}
           </h2>
         </div>
         {pos && <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>}
@@ -217,11 +234,7 @@ export function PositionCard(p: Props) {
         </div>
       )}
 
-      {pos && feedNote && (
-        <p role="status" className="mono mx-3 mt-4 rounded-lg border-[1.5px] border-red px-3 py-2 text-[11.5px] leading-snug text-red">
-          {feedNote}
-        </p>
-      )}
+      {pos && feedNotice && <div className="mx-3 mt-4">{feedNotice}</div>}
 
       {/* The chart takes whatever height the row has spare, so this card ends level with the cover card. */}
       <div id="wick-stage" className="relative mt-5 flex min-h-[300px] flex-1 flex-col">
@@ -239,11 +252,19 @@ export function PositionCard(p: Props) {
           />
         ) : (
           <div className="flex min-h-[300px] flex-1 items-center justify-center">
-            <span className="mono max-w-[44ch] px-4 text-center text-[12px] text-ink-3">
-              {p.mode !== "demo"
-                ? "Paste a Phoenix wallet, or switch back to the demo position."
-                : (feedNote ?? "Waiting for the Phoenix price…")}
-            </span>
+            {p.mode === "demo" && feedNotice ? (
+              <div className="max-w-[52ch] px-4">{feedNotice}</div>
+            ) : (
+              <span className="mono max-w-[44ch] px-4 text-center text-[12px] text-ink-3">
+                {p.mode === "real"
+                  ? p.realBusy
+                    ? "Reading a public Phoenix trader's open position from mainnet…"
+                    : "Reading Phoenix…"
+                  : p.mode !== "demo"
+                    ? "Paste a Phoenix wallet, or switch back to the demo position."
+                    : "Waiting for the Phoenix price…"}
+              </span>
+            )}
           </div>
         )}
 
@@ -273,6 +294,16 @@ export function PositionCard(p: Props) {
           <button type="button" className="pill" aria-pressed={p.mode === "demo"} disabled={p.sourceLocked} onClick={() => p.onMode("demo")}>
             Demo position
           </button>
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={p.mode === "real"}
+            disabled={p.sourceLocked || p.realBusy}
+            onClick={() => p.onMode("real")}
+            title="Reads a public Phoenix mainnet trader with an open SOL, BTC or ETH perp. Read-only."
+          >
+            Try a real trader
+          </button>
           <button type="button" className="pill" aria-pressed={p.mode === "live"} disabled={p.sourceLocked} onClick={() => p.onMode("live")}>
             Paste Phoenix wallet
           </button>
@@ -283,7 +314,37 @@ export function PositionCard(p: Props) {
           </p>
         )}
 
-        {p.mode === "live" && !p.sourceLocked && (
+        {p.mode === "demo" && !p.sourceLocked && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="label">Demo side</span>
+            <div className="pill-group" role="group" aria-label="Demo side">
+              {(["long", "short"] as const).map((s) => (
+                <button key={s} type="button" className="pill" aria-pressed={p.demoSide === s} onClick={() => p.onDemoSide(s)}>
+                  25x {sideLabel(s)} SOL
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {p.mode === "demo" && p.realNote && (
+          <CalmNotice title={p.realNote.text} onRetry={p.onRetryReal} busy={p.realBusy} part="real-trader-note" />
+        )}
+
+        {p.mode === "real" && !p.sourceLocked && p.realBusy && (
+          <p className="mono text-[12px] text-ink-3" role="status" data-part="real-trader-finding">
+            Finding a public Phoenix trader with an open SOL, BTC or ETH perp…
+          </p>
+        )}
+        {p.mode === "real" && !p.sourceLocked && !p.realBusy && p.authority && (
+          <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
+            A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. Picked from a
+            short list because it holds an open perp with a liquidation price right now. Read-only: nothing here is simulated or
+            touched.
+          </p>
+        )}
+
+        {p.mode !== "demo" && !p.sourceLocked && !(p.mode === "real" && p.realBusy) && (
           <div>
             <form
               className="flex gap-2"

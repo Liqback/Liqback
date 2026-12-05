@@ -8,7 +8,7 @@ import { anchorIsStale, demoPosition, policyPosition, withTick, type DemoAnchor 
 import { isRetrying, nextReadMs, positionsInHand, READ_EVERY_MS, type KeptRead, type LiveRead } from "@/lib/engine/live-read";
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
-import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
+import type { CoverPct, DurationPreset, PerpPosition, Side } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
@@ -32,6 +32,18 @@ interface RenewPlan {
   maxPremiumUsdc: number | null;
 }
 
+/** Where the position on the card comes from: the simulated perp, a public Phoenix trader, or a pasted wallet. */
+export type PositionMode = "demo" | "real" | "live";
+
+/** "Try a real trader" found nothing to open: said calmly, and the simulated position stays. */
+export interface RealTraderNote {
+  reason: "none-open" | "phoenix-down";
+  text: string;
+}
+const REAL_NONE_OPEN =
+  "None of the public Phoenix traders on our short list has an open SOL, BTC or ETH perp with a liquidation price right now, so you are on the simulated position.";
+const REAL_PHOENIX_DOWN = "Phoenix is not answering right now, so you are on the simulated position. Nothing was made up in its place.";
+
 const readJson = <T,>(key: string): T | null => {
   try {
     const raw = localStorage.getItem(key);
@@ -43,7 +55,11 @@ const readJson = <T,>(key: string): T | null => {
 
 export function ProtectView() {
   const { prices, policies, setHistorySymbol, now, burner } = useApp();
-  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [mode, setMode] = useState<PositionMode>("demo");
+  /** Side of the simulated position. Long is the default and the demo video's path. */
+  const [demoSide, setDemoSide] = useState<Side>("long");
+  const [realBusy, setRealBusy] = useState(false);
+  const [realNote, setRealNote] = useState<RealTraderNote | null>(null);
   const [authority, setAuthority] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [duration, setDuration] = useState<DurationPreset>("5m");
@@ -91,7 +107,7 @@ export function ProtectView() {
     // with a price already in hand: deciding then, on the empty first render, re-opened the position
     // at the current price each time and moved the liquidation line under an armed policy.
     if (!restored || !sol || policy) return;
-    if (anchorIsStale(anchor, sol.mark, now)) {
+    if (anchorIsStale(anchor, sol.mark, now, demoSide)) {
       const next = { entryPrice: sol.mark, openedAt: now };
       setAnchor(next);
       try {
@@ -100,7 +116,7 @@ export function ProtectView() {
         // non-fatal
       }
     }
-  }, [restored, sol, anchor, policy, now]);
+  }, [restored, sol, anchor, policy, now, demoSide]);
 
   // ---- live Phoenix positions (read-only) ---------------------------------
   const {
@@ -109,7 +125,7 @@ export function ProtectView() {
     mutate: readLiveAgain,
   } = useSWR<LiveRead>(
     // A malformed address never leaves the browser.
-    mode === "live" && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
+    mode !== "demo" && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
     (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveRead>),
     { refreshInterval: READ_EVERY_MS, keepPreviousData: true },
   );
@@ -139,7 +155,7 @@ export function ProtectView() {
     return () => clearInterval(t);
   }, [retryMs, readLiveAgain]);
   useEffect(() => {
-    if (mode !== "live" || !livePositions || policy) return;
+    if (mode === "demo" || !livePositions || policy) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
       setSelectedId(livePositions[0]?.id ?? null);
     }
@@ -153,6 +169,7 @@ export function ProtectView() {
     if (!policy) return;
     if (policy.positionSource === "simulated") {
       setMode("demo");
+      setDemoSide(policy.side);
       return;
     }
     setMode("live");
@@ -167,15 +184,15 @@ export function ProtectView() {
       return policyPosition({
         policy,
         // Only a read of the policy's own wallet can say its position is gone.
-        live: policy.positionAuthority && policy.positionAuthority === authority && mode === "live" ? livePositions : null,
+        live: policy.positionAuthority && policy.positionAuthority === authority && mode !== "demo" ? livePositions : null,
         tick: prices[policy.symbol],
         anchor,
       });
     }
-    if (mode === "demo") return sol && anchor ? demoPosition(anchor, sol.mark, sol.oracle) : null;
+    if (mode === "demo") return sol && anchor ? demoPosition(anchor, sol.mark, sol.oracle, demoSide) : null;
     const lp = livePositions?.find((x) => x.id === selectedId) ?? null;
     return lp ? withTick(lp, prices[lp.symbol]) : null;
-  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority]);
+  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority, demoSide]);
 
   useEffect(() => {
     if (position) setHistorySymbol(position.symbol);
@@ -308,17 +325,66 @@ export function ProtectView() {
     setLockAt(null);
     return true;
   }, [policy, policyDone, setCurrent]);
+  // "Try a real trader": the short list (src/config/real-traders.ts) is walked on the server, one
+  // shared, cached answer; the account it names is then read like any pasted wallet. When there is
+  // nothing to open, the simulated position stays and the card says why.
+  const realAsk = useRef(0);
+  const tryRealTrader = useCallback(async () => {
+    if (!leavePolicy()) return;
+    const ask = ++realAsk.current;
+    setRealNote(null);
+    setRealBusy(true);
+    setMode("real");
+    let note: RealTraderNote | null = null;
+    try {
+      const res = await fetch("/api/phoenix/real-trader", { cache: "no-store" });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; authority?: string | null; positionId?: string } | null;
+      if (ask !== realAsk.current) return;
+      if (body?.ok && body.authority && isSolanaAddress(body.authority)) {
+        setAuthority(body.authority);
+        if (body.positionId) setSelectedId(body.positionId);
+        return;
+      }
+      note = body?.ok ? { reason: "none-open", text: REAL_NONE_OPEN } : { reason: "phoenix-down", text: REAL_PHOENIX_DOWN };
+    } catch {
+      note = { reason: "phoenix-down", text: REAL_PHOENIX_DOWN };
+    } finally {
+      if (ask === realAsk.current) setRealBusy(false);
+    }
+    if (ask !== realAsk.current) return;
+    setRealNote(note);
+    setMode("demo");
+  }, [leavePolicy]);
+
   const onMode = useCallback(
-    (m: "demo" | "live") => {
-      if (m !== mode && leavePolicy()) setMode(m);
+    (m: PositionMode) => {
+      if (m === "real") {
+        void tryRealTrader();
+        return;
+      }
+      if (m !== mode && leavePolicy()) {
+        realAsk.current++; // a real-trader answer still on its way no longer applies
+        setRealBusy(false);
+        setRealNote(null);
+        setMode(m);
+      }
     },
-    [mode, leavePolicy],
+    [mode, leavePolicy, tryRealTrader],
   );
   const onAuthority = useCallback(
     (a: string) => {
-      if (leavePolicy()) setAuthority(a);
+      if (!leavePolicy()) return;
+      setAuthority(a);
+      // A wallet typed over the real trader's is the visitor's own lookup.
+      if (mode === "real" && a !== authority) setMode("live");
     },
-    [leavePolicy],
+    [leavePolicy, mode, authority],
+  );
+  const onDemoSide = useCallback(
+    (s: Side) => {
+      if (s !== demoSide && leavePolicy()) setDemoSide(s);
+    },
+    [demoSide, leavePolicy],
   );
   const onSelect = useCallback(
     (id: string) => {
@@ -394,13 +460,13 @@ export function ProtectView() {
     if (wickStart != null) {
       const el = lockAt == null ? -1 : clock - lockAt;
       const phase: 1 | 2 | 3 = el < 0 ? 1 : el < 800 ? 2 : 3;
-      const k = Math.min(1, Math.max(0, (el - 800) / 800));
       return {
         ...base,
         phase,
         lowPx: touch?.price ?? fallbackLow,
         payoutUsd,
-        counterUsd: payoutUsd * (1 - Math.pow(1 - k, 3)),
+        // The amount is there the moment the payout locks: no count-up to wait through.
+        counterUsd: payoutUsd,
         simulated: true,
         settled,
         showCandle: true,
@@ -436,6 +502,11 @@ export function ProtectView() {
             wick={wick}
             mode={mode}
             onMode={onMode}
+            demoSide={demoSide}
+            onDemoSide={onDemoSide}
+            realBusy={realBusy}
+            realNote={realNote}
+            onRetryReal={() => void tryRealTrader()}
             sourceLocked={sourceLocked}
             authority={authority}
             onAuthority={onAuthority}

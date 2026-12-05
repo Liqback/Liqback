@@ -1,0 +1,323 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Response, type TestInfo } from "@playwright/test";
+import { REAL_TRADERS } from "../src/config/real-traders";
+import { BURNER_STATE, SCREENSHOT_DIR } from "./paths";
+import {
+  CTA,
+  HEADLINE,
+  SOLSCAN_DEVNET_TX,
+  activate,
+  expectNoHorizontalOverflow,
+  pickCheapestCover,
+  pills,
+  positionStat,
+  trackPageErrors,
+  waitForFundedWallet,
+} from "./helpers";
+
+/**
+ * P0-6, the instant judge path. A judge opens the page cold, takes the 25x Short SOL demo, arms a cover
+ * and fires the up-wick: the payout locks the moment the keeper has the touch, and on a wide screen the
+ * test stays to claim it on-chain at expiry. Every run is timed from page load to PAYOUT LOCKED.
+ *
+ * "Cold" means a fresh browser context: no cache, no saved demo position, no open policy. Only the
+ * shared test wallet comes along (never a fresh one: it would show up as traction), so no faucet call.
+ */
+
+const ARTIFACTS = path.resolve(__dirname, "..", "artifacts");
+
+/** A judge's browser: the shared test wallet and nothing else the page could remember. */
+async function coldContext(browser: Browser, baseURL: string, info: TestInfo): Promise<BrowserContext> {
+  const saved = JSON.parse(fs.readFileSync(BURNER_STATE, "utf8")) as {
+    origins: { origin: string; localStorage: { name: string; value: string }[] }[];
+  };
+  const origin = new URL(baseURL).origin;
+  const origins = saved.origins
+    .filter((o) => o.origin === origin)
+    .map((o) => ({ origin: o.origin, localStorage: o.localStorage.filter((e) => e.name === "airbag") }))
+    .filter((o) => o.localStorage.length > 0);
+  // Without it the page would make a wallet of its own and the faucet would fund it: a stray wallet.
+  expect(origins.length, `the shared test wallet is saved for ${origin}`).toBe(1);
+  const use = info.project.use;
+  const context = await browser.newContext({
+    baseURL,
+    storageState: { cookies: [], origins },
+    viewport: use.viewport,
+    deviceScaleFactor: use.deviceScaleFactor,
+    isMobile: use.isMobile,
+    hasTouch: use.hasTouch,
+    acceptDownloads: true,
+  });
+  // The shared wallet holds mUSDC and never needs the faucet. A faucet call here means the page made a
+  // wallet of its own: refuse it, so the run fails instead of funding a stray wallet.
+  await context.route(/pm-amm-devnet\.vercel\.app\/api\/faucet/, (route) => route.abort());
+  return context;
+}
+
+/** Screenshots for the P0-6 report: artifacts/screenshots/judge-{project}-{name}.png. */
+async function judgeShot(page: Page, info: TestInfo, name: string): Promise<void> {
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, `judge-${info.project.name}-${name}.png`), animations: "disabled" });
+}
+
+const dollars = (s: string | null): number => Number((s ?? "").replace(/[^\d.]/g, ""));
+
+interface Timing {
+  project: string;
+  side: "short";
+  viewport: string;
+  browser: string;
+  poolCreated: boolean | null;
+  marks: Record<string, number>;
+  pageToLockedMs: number | null;
+  keeperToLockedMs: number | null;
+  sigs: Record<string, string>;
+}
+
+/** The chart, read in one go: the hatch, the strike, the liquidation line and the live price (SVG y grows downwards). */
+async function chartGeometry(page: Page) {
+  return page.evaluate(() => {
+    const num = (sel: string, attr: string) => {
+      const el = document.querySelector(`#instrument ${sel}`);
+      return el ? Number(el.getAttribute(attr)) : null;
+    };
+    const zone = document.querySelector("#instrument [data-part='payout-zone']");
+    return {
+      zoneSide: zone?.getAttribute("data-side") ?? null,
+      zoneTop: num("[data-part='payout-zone']", "y"),
+      zoneHeight: num("[data-part='payout-zone']", "height"),
+      strikeY: num("[data-part='strike-line']", "y1"),
+      liqY: num("[data-part='liq-line']", "y1"),
+      liveY: num("[data-part='live-dot']", "cy"),
+    };
+  });
+}
+
+test.describe("instant judge path", () => {
+  for (const variant of [
+    { tag: "@desktop-only", claim: true, timeout: 15 * 60_000 },
+    { tag: "@mobile-only", claim: false, timeout: 6 * 60_000 },
+  ]) {
+    test(`cold start, 25x Short SOL: armed, up-wick, payout locked at once${variant.claim ? ", claimed on-chain at expiry" : ""} ${variant.tag}`, async ({
+      browser,
+      baseURL,
+    }, info) => {
+      test.setTimeout(variant.timeout);
+      const context = await coldContext(browser, baseURL!, info);
+      const page = await context.newPage();
+      const errors = trackPageErrors(page);
+      const timing: Timing = {
+        project: info.project.name,
+        side: "short",
+        viewport: `${info.project.use.viewport?.width}x${info.project.use.viewport?.height}`,
+        browser: `${browser.browserType().name()} ${browser.version()} (${info.project.use.channel ?? "bundled"}, headless)`,
+        poolCreated: null,
+        marks: {},
+        pageToLockedMs: null,
+        keeperToLockedMs: null,
+        sigs: {},
+      };
+      // The pool behind the cover: was it opened for this run, or joined? Only the buying POST counts.
+      page.on("response", async (r: Response) => {
+        if (!r.url().endsWith("/api/cover/market") || r.request().method() !== "POST") return;
+        if ((r.request().postData() ?? "").includes("findOnly")) return;
+        const body = (await r.json().catch(() => null)) as { ok?: boolean; created?: boolean } | null;
+        if (body?.ok) timing.poolCreated = Boolean(body.created);
+      });
+
+      const t0 = Date.now();
+      const mark = (name: string) => (timing.marks[name] = Date.now() - t0);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
+      mark("page");
+      await page.getByRole("button", { name: CTA }).click();
+      const instrument = page.locator("#instrument");
+      await expect(instrument).toBeInViewport();
+      await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
+
+      // The short preset sits beside the long one; Long stays the default.
+      const sides = pills(page, "Demo side");
+      await expect(sides.getByRole("button", { name: "25x Long SOL" })).toHaveAttribute("aria-pressed", "true");
+      await sides.getByRole("button", { name: "25x Short SOL" }).click();
+      await expect(instrument.getByRole("heading", { name: "25x Short SOL" })).toBeVisible();
+      await expect(sides.getByRole("button", { name: "25x Short SOL" })).toHaveAttribute("aria-pressed", "true");
+      await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+      mark("short");
+
+      // A short is liquidated above its entry: 4% at 25x.
+      await expect(positionStat(page, "Mark")).toHaveText(/^\$\d+\.\d{2}$/, { timeout: 60_000 });
+      const entry = dollars(await positionStat(page, "Entry").textContent());
+      const liq = dollars(await positionStat(page, "Liq price").textContent());
+      expect(liq / entry).toBeGreaterThan(1.039);
+      expect(liq / entry).toBeLessThan(1.041);
+
+      await waitForFundedWallet(page);
+      mark("funded");
+      const { payout } = await pickCheapestCover(page);
+      mark("quote");
+
+      // The hatch is above the strike, the liquidation line inside it, the price under both.
+      const g = await chartGeometry(page);
+      expect(g.zoneSide).toBe("short");
+      expect(g.strikeY, "the strike is drawn").not.toBeNull();
+      expect(g.liqY, "the liquidation line is drawn").not.toBeNull();
+      expect(g.zoneTop! + g.zoneHeight!, "the hatch ends at the strike").toBeCloseTo(g.strikeY!, 0);
+      expect(g.liqY!, "liquidation sits inside the hatch, above the strike").toBeLessThan(g.strikeY!);
+      expect(g.liqY!).toBeGreaterThanOrEqual(g.zoneTop!);
+      expect(g.liveY!, "the price is under the strike").toBeGreaterThan(g.strikeY!);
+      await expectNoHorizontalOverflow(page);
+      await judgeShot(page, info, "short-quote");
+
+      const coverTx = await activate(page);
+      mark("armed");
+      timing.sigs.cover = coverTx;
+      info.annotations.push({ type: "cover tx", description: coverTx });
+      await expect(page.getByRole("link", { name: /^cover tx / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+
+      // An up barrier: strike above the price, at or under 0.995 x the liquidation price.
+      const strike = dollars(await page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]").textContent());
+      const markNow = dollars(await positionStat(page, "Mark").textContent());
+      expect(strike, `strike ${strike} vs liq ${liq}`).toBeLessThanOrEqual(0.995 * liq + 0.005);
+      expect(strike, `strike ${strike} vs mark ${markNow}`).toBeGreaterThan(markNow);
+      info.annotations.push({ type: "short strike", description: `K $${strike} · liq $${liq} (K/liq ${(strike / liq).toFixed(4)}) · entry $${entry}` });
+      const held = page.getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+      await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      const heldText = ((await held.textContent()) ?? "").trim();
+      expect(dollars(heldText)).toBeGreaterThanOrEqual(payout * 0.97);
+      await judgeShot(page, info, "short-armed");
+
+      // The wick goes up, through the strike.
+      const sim = page.getByRole("button", { name: "Simulate +4% Scam Wick" });
+      await expect(sim).toBeVisible();
+      await expect(page.getByText("Demo tool", { exact: true })).toBeVisible();
+      const keeperAnswer = page.waitForResponse((r) => r.url().endsWith("/api/sim/wick") && r.request().method() === "POST", { timeout: 90_000 });
+      await sim.click();
+      const answer = await keeperAnswer;
+      expect(answer.status(), "the keeper took the wick").toBe(200);
+      mark("keeper");
+
+      // Locked at once: the stamp, the amount and the policy's own status, from the keeper's answer.
+      const stamp = instrument.locator("[data-part='payout-locked']");
+      const amount = instrument.locator("[data-part='payout-amount']");
+      const lockedAmount = page.locator("[data-part='locked-amount']");
+      await expect(stamp).toBeVisible({ timeout: 2_500 });
+      await expect(amount).toBeVisible({ timeout: 500 });
+      await expect(lockedAmount).toBeVisible({ timeout: 500 });
+      mark("locked");
+      timing.pageToLockedMs = timing.marks.locked;
+      timing.keeperToLockedMs = timing.marks.locked - timing.marks.keeper;
+      await expect(stamp).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+      await expect(stamp).toContainText("Simulated trigger");
+      await expect(amount).toContainText(`+${heldText} USDC`);
+      await expect(lockedAmount).toContainText(`+${heldText} USDC`);
+      await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED", { exact: true }).last()).toBeVisible();
+      await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+
+      // "Claim opens at expiry" is there, in smaller type than the amount.
+      const claimLine = amount.getByText(/Claim opens at expiry$/);
+      await expect(claimLine).toHaveText("Simulated wick · Claim opens at expiry");
+      const size = async (l: Locator) => parseFloat(await l.evaluate((el) => getComputedStyle(el).fontSize));
+      expect(await size(claimLine)).toBeLessThan((await size(amount.locator("div").first())) / 2);
+      await expect(lockedAmount.getByText(/^Claim opens at expiry · \d+:\d{2}$/)).toBeVisible();
+
+      // The candle on the chart goes up, through the strike.
+      const candle = instrument.locator("[data-part='wick-candle'] line");
+      await expect(candle).toHaveCount(1);
+      const [y1, y2] = await candle.evaluate((el) => [Number(el.getAttribute("y1")), Number(el.getAttribute("y2"))]);
+      expect(y2, "the wick is drawn upwards").toBeLessThan(y1);
+      const after = await chartGeometry(page);
+      expect(y2, "the wick reaches the strike").toBeLessThanOrEqual(after.strikeY! + 0.5);
+      await expectNoHorizontalOverflow(page);
+      await judgeShot(page, info, "short-locked");
+
+      // The share card says it was a short.
+      const card = page.getByRole("region", { name: "Payout share card" });
+      await expect(card).toBeVisible({ timeout: 20_000 });
+      await expect(card.getByRole("img", { name: /^Airbag payout card: plus \d+\.\d{2} USDC on a 25x SOL short$/ })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Download PNG" })).toBeEnabled({ timeout: 30_000 });
+      await card.scrollIntoViewIfNeeded();
+      await judgeShot(page, info, "short-share");
+
+      const pda = ((await page.getByRole("link", { name: /Policy page/ }).getAttribute("href")) ?? "").split("/").pop() as string;
+      info.annotations.push({
+        type: "cold start",
+        description: `page load → PAYOUT LOCKED ${(timing.pageToLockedMs / 1000).toFixed(1)} s (keeper answer → locked ${timing.keeperToLockedMs} ms) · pool ${timing.poolCreated ? "opened for this run" : timing.poolCreated === false ? "joined, already open" : "unknown"} · ${JSON.stringify(timing.marks)}`,
+      });
+      console.log(`    cold start (${timing.viewport}, short): page load → PAYOUT LOCKED ${(timing.pageToLockedMs / 1000).toFixed(1)} s, pool created: ${timing.poolCreated}`);
+
+      if (variant.claim) {
+        // The keeper resolves the pool YES at expiry; the claim is a real transaction.
+        const claim = page.locator("section.card").getByRole("button", { name: /^Claim \$[\d,.]+$/ }).first();
+        await expect(claim).toBeEnabled({ timeout: 9 * 60_000 });
+        const resolution = page.getByRole("link", { name: /^keeper resolution / });
+        await expect(resolution).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+        timing.sigs.resolution = (await resolution.getAttribute("href")) as string;
+        await claim.click();
+        await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible({ timeout: 120_000 });
+        const claimTx = page.getByRole("link", { name: /^claim tx / });
+        await expect(claimTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+        timing.sigs.claim = (await claimTx.getAttribute("href")) as string;
+        const proof = page.getByRole("link", { name: /^proof receipt / });
+        if ((await proof.count()) > 0) timing.sigs.proof = (await proof.getAttribute("href")) as string;
+        // What the keeper recorded: an up barrier, touched at or above its strike, resolved YES.
+        const pool = (await (await page.request.get(`/api/keeper/market?pda=${pda}`)).json()) as {
+          market?: { dir: string; strike: number; touch?: { price: number; simulated?: boolean } | null; resolved?: { side: string; sig: string | null } | null };
+        };
+        expect(pool.market?.dir).toBe("UP");
+        expect(pool.market?.resolved?.side).toBe("yes");
+        expect(pool.market?.touch?.price ?? 0).toBeGreaterThanOrEqual(pool.market?.strike ?? Infinity);
+        info.annotations.push({ type: "short resolution", description: `pool ${pda} · UP K $${pool.market?.strike} · touched $${pool.market?.touch?.price} · resolved ${pool.market?.resolved?.side}` });
+        for (const [k, v] of Object.entries(timing.sigs)) info.annotations.push({ type: `${k} tx`, description: v });
+        console.log(`    short resolved YES on an up-wick: ${JSON.stringify(timing.sigs)}`);
+        await judgeShot(page, info, "short-claimed");
+      }
+
+      fs.mkdirSync(ARTIFACTS, { recursive: true });
+      fs.writeFileSync(path.join(ARTIFACTS, `judge-timing-${info.project.name}-short.json`), JSON.stringify({ ...timing, pool: pda, at: new Date().toISOString() }, null, 2));
+      expect(errors, "uncaught page errors").toEqual([]);
+      await context.close();
+    });
+  }
+
+  test("Try a real trader: a public Phoenix account read live, or the demo with a calm word", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/");
+    const instrument = page.locator("#instrument");
+    await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
+    const source = pills(page, "Position source");
+    const answered = page.waitForResponse((r) => r.url().includes("/api/phoenix/real-trader"), { timeout: 90_000 });
+    await source.getByRole("button", { name: "Try a real trader" }).click();
+    const res = await answered;
+    const body = (await res.json()) as { ok: boolean; authority?: string | null; positionId?: string; tier?: number; reason?: string };
+
+    if (body.ok && body.authority) {
+      // One of the listed accounts, read like a pasted wallet: never a made-up position.
+      expect(REAL_TRADERS).toContain(body.authority);
+      await expect(source.getByRole("button", { name: "Try a real trader" })).toHaveAttribute("aria-pressed", "true");
+      await expect(instrument.locator("[data-part='real-trader']")).toContainText(/^A public Phoenix trader, \S+, read live from mainnet\./, { timeout: 60_000 });
+      await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
+      await expect(instrument.getByText(/simulated · demo/i)).toHaveCount(0);
+      await expect(instrument.getByRole("heading", { level: 2 })).toHaveText(/^((<0\.1|\d+(\.\d)?)x )?(Long|Short) (SOL|BTC|ETH)$/);
+      await expect(positionStat(page, "Entry")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      const margin = (await instrument.getByText("Margin", { exact: true }).count()) > 0 ? "Margin" : "Position value";
+      await expect(positionStat(page, margin)).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      info.annotations.push({
+        type: "real trader",
+        description: `${body.authority} · ${body.positionId} · tier ${body.tier} · ${await instrument.getByRole("heading", { level: 2 }).textContent()} · entry ${await positionStat(page, "Entry").textContent()} · liq ${await positionStat(page, "Liq price").textContent()} · ${margin.toLowerCase()} ${await positionStat(page, margin).textContent()}`,
+      });
+    } else {
+      // Nothing open on the list right now (or Phoenix is not answering): the demo stays, and the card says why.
+      await expect(instrument.locator("[data-part='real-trader-note']")).toBeVisible();
+      await expect(instrument.locator("[data-part='real-trader-note']").getByRole("button")).toBeVisible();
+      await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
+      await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+      info.annotations.push({ type: "real trader", description: `none picked (${body.reason ?? res.status()}): the demo stayed, with the calm note` });
+    }
+    await expectNoHorizontalOverflow(page);
+    await instrument.scrollIntoViewIfNeeded();
+    await judgeShot(page, info, "real-trader");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+});

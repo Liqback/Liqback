@@ -205,6 +205,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
               width={model.plotW}
               height={Math.max(0, side === "long" ? bottom - zoneY : zoneY - PAD.t)}
               fill="url(#airbag-hatch)"
+              data-part="payout-zone"
+              data-side={side}
             />
           )}
           {zoneY != null && (
@@ -220,9 +222,11 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             </text>
           )}
 
-          {strikeY != null && <line x1={PAD.l} x2={right} y1={strikeY} y2={strikeY} className="stroke-orange" strokeWidth="1.5" />}
+          {strikeY != null && (
+            <line x1={PAD.l} x2={right} y1={strikeY} y2={strikeY} className="stroke-orange" strokeWidth="1.5" data-part="strike-line" />
+          )}
           {liqY != null && (
-            <line x1={PAD.l} x2={right} y1={liqY} y2={liqY} className="stroke-red" strokeWidth="1.5" strokeDasharray="7 5" />
+            <line x1={PAD.l} x2={right} y1={liqY} y2={liqY} className="stroke-red" strokeWidth="1.5" strokeDasharray="7 5" data-part="liq-line" />
           )}
 
           <path d={model.oraclePath} fill="none" className="stroke-ink-3" strokeWidth="1" strokeLinejoin="round" />
