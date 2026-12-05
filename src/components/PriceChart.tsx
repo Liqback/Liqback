@@ -168,7 +168,10 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
 
   return (
     <div ref={wrap} className={`${box} ${wick?.phase === 1 ? "shake" : ""}`.trim() || undefined}>
-      <svg width={width} height={height} role="img" aria-label={`${symbol} mark price against the liquidation line`}>
+      {/* max-w-full: the width state starts at 640 and follows the box, but a 640 px svg would also
+          hold its box (a grid or flex item) open at 640, so the box never shrinks to a phone. A
+          percentage max-width lets the box shrink; the observer then redraws at the real width. */}
+      <svg width={width} height={height} className="max-w-full" role="img" aria-label={`${symbol} mark price against the liquidation line`}>
         <defs>
           <pattern id="airbag-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="9" height="9" fill="rgba(255, 77, 0, 0.06)" />
