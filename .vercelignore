@@ -1,0 +1,18 @@
+# What `vercel deploy` must never upload. The CLI does not read .gitignore, so the
+# scratch and secret patterns from there are repeated here.
+
+# keeper runtime state, test wallets, video scratch (git-ignored)
+/.data
+
+# secrets
+.env
+.env.local
+.env.*.local
+*-wallet.json
+keeper-keypair.json
+
+# test output and local tooling
+/test-results
+/artifacts
+/.claude
+*.tsbuildinfo
