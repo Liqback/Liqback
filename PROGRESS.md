@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 20:20 CST
+- Last update: 2026-12-04 20:27 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -829,3 +829,10 @@
 - Tests run: tsc pass · lint pass · **vitest 377/377** · **playwright 63/63** (14.3 min) · build pass. Smoke not run: nothing under `keeper/` changed.
 - Keeper afterwards: 9.78 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 145).
 - Remaining risks: not live; committed locally, not pushed. Site-only change (no keeper deploy needed).
+
+### 2026-12-04 20:27 CST — Release: cycle 25 is live, site only (Nathan approved: "Yes, deploy")
+- Pushed `c54a3d7..3f1605c`. The repo is still private (checked: `PRIVATE`). CI not waited on (Actions billing; the local gate is the check of record).
+- **Keeper:** not redeployed; nothing under `keeper/` changed in cycle 25.
+- **Site (Vercel):** `airbag-92szuyb7o-…`, READY, aliased to https://airbag-seven.vercel.app. The served scripts carry the new copy: the no-new-pool notice, the Underwrite reason and "indicative: pool just opened, reading it".
+- **Checked on the live site, read-only:** home 200; `/favicon.ico` 200 `image/png`; a `findOnly` lookup (24h, 2% move) answers 200 "no pool yet" with its seed. The page in the browser pane's existing tab (its wallet already existed, so no new wallet, faucet claim or fee grant): KEEPER LIVE, a quote showing, no console errors, every API call 200. The notice itself is not visible live because the keeper has 9.78 SOL, far above the 0.08 floor; the e2e test covers it.
+- Keeper afterwards: 9.78 SOL. **Traction `0 · 0 · $0 · $0`** (pools 145).
