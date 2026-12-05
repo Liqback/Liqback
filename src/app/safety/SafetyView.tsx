@@ -27,6 +27,14 @@ const pct = (x: number | null | undefined, d = 1) => (x == null || !Number.isFin
 const money = (x: number | null | undefined) => (x == null ? "unavailable" : fmtUsd(x));
 const signed = (x: number | null | undefined) => (x == null ? "unavailable" : `${x > 0 ? "+" : ""}${fmtUsd(x)}`);
 
+const cstDay = (tsSecs: number) => new Date(tsSecs * 1000).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+/** A pool's end time in CST, with its weekday when that is not today (a 24 h pool ends tomorrow). */
+export function fmtEnds(endTs: number, now: number): string {
+  if (cstDay(endTs) === cstDay(now)) return fmtCst(endTs);
+  const weekday = new Date(endTs * 1000).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short" });
+  return `${weekday} ${fmtCst(endTs)}`;
+}
+
 /** Which of the real-money plan's per-asset (40%) and per-side (50%) caps the keeper enforces, from the report. */
 export function capsNote(assetCapFrac: number | null | undefined, sideCapFrac: number | null | undefined): string {
   const on: string[] = [];
@@ -90,7 +98,7 @@ function PoolTitle({ p, now }: { p: LedgerPool; now: number }) {
         <span className="ml-1.5 text-ink-3">{p.dir === "DN" ? "long cover" : "short cover"}</span>
       </div>
       <div className="mono mt-0.5 flex flex-wrap gap-x-2 text-[10.5px] text-ink-3">
-        <span>{p.ended ? "ended · resolving" : `ends ${fmtCst(p.endTs)} (${fmtCountdown(p.endTs - now)})`}</span>
+        <span>{p.ended ? "ended · resolving" : `ends ${fmtEnds(p.endTs, now)} (${fmtCountdown(p.endTs - now)})`}</span>
         {p.touched && <span className="text-red">touched · settles YES</span>}
         {p.pulled && <span>LP liquidity pulled</span>}
         {p.demo && <span>sandbox pool</span>}

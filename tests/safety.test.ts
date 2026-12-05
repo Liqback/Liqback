@@ -16,7 +16,7 @@ import { backingStatus, fmtGap, keeperCapital, ledgerBadge, ledgerPool, ledgerTo
 import { buildSafetyReport, type SafetySources } from "@/lib/safety/report";
 import { addSolSample, runwayDays, SOL_BURN_MIN_SECS, solBurn, solSampleDueInMs, type SolSample } from "@/lib/safety/runway";
 import type { KeeperMarket, KeeperState, Sym } from "@/lib/types";
-import { capsNote, crashPools, SafetyView } from "@/app/safety/SafetyView";
+import { capsNote, crashPools, fmtEnds, SafetyView } from "@/app/safety/SafetyView";
 
 type Key = (typeof fx.pools)[number]["key"];
 const NOW = fx.now;
@@ -603,5 +603,18 @@ describe("the /safety page", () => {
     expect(shown).toEqual(backtestItems(html({ report: r, now: NOW, regimeRulesShipped: REGIME_RULES_SHIPPED })).items);
     expect(shown).toHaveLength(REGIME_RULES_SHIPPED ? 3 : 1);
     expect(REGIME_RULES_SHIPPED).toBe(false); // flip this with the keeper change that ships REGIME_BACKTEST §5
+  });
+});
+
+describe("/safety: a pool's end time", () => {
+  // 2026-12-05 17:19 CST (Saturday).
+  const now = 1796512740;
+  it("is the CST time alone when the pool ends today", () => {
+    expect(fmtEnds(now + 300, now)).toBe("5:24 PM CST");
+    // 05:30 UTC on the 6th is still the 5th in Chicago: no weekday.
+    expect(fmtEnds(1796535000, now)).toBe("11:30 PM CST");
+  });
+  it("names the weekday when a 24 h pool ends tomorrow, so it never reads as already ended", () => {
+    expect(fmtEnds(1796596620, now)).toBe("Sun 4:37 PM CST");
   });
 });
