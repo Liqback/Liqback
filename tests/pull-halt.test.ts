@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { ASSOCIATED_TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ServerTick } from "../src/lib/adapters/price";
 import type { Sym } from "../src/lib/types";
@@ -21,7 +22,11 @@ import type { Sym } from "../src/lib/types";
 /** Everything the fake chain sees and answers, shared with the mocked modules below. */
 const fake = vi.hoisted(() => ({
   /** Every send, in order: what kind of transaction, whether it carried a priority fee, and how it was sent. */
-  sends: [] as { kind: string; pda: string | null; priority: boolean; via: "raw" | "ixs" }[],
+  sends: [] as { kind: string; pda: string | null; priority: boolean; via: "raw" | "ixs"; amount?: string }[],
+  /** Token balances per account address (raw amount, "missing" or "error"); others answer `balance`. */
+  balances: new Map<string, string>(),
+  /** Token supply per mint address (raw). */
+  supply: new Map<string, string>(),
   /** What getSignatureStatuses answers per raw-sent signature: null while it has not landed. */
   statuses: new Map<string, { err: unknown; confirmationStatus: string } | null>(),
   /** Raw withdraws land with this error: a custom program code, or an instruction error by name; null = none. */
@@ -50,12 +55,16 @@ const AMM = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
 const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 const YES = Keypair.generate().publicKey;
 const NO = Keypair.generate().publicKey;
+const VAULT = Keypair.generate().publicKey;
 
 const tag = (kind: string, pda: PublicKey) =>
   new TransactionInstruction({ programId: AMM, keys: [{ pubkey: pda, isSigner: false, isWritable: true }], data: Buffer.from(kind) });
 
-function classify(ixs: TransactionInstruction[]): { kind: string; pda: string | null; priority: boolean } {
+function classify(ixs: TransactionInstruction[]): { kind: string; pda: string | null; priority: boolean; amount?: string } {
   const priority = ixs.some((ix) => ix.programId.equals(ComputeBudgetProgram.programId) && ix.data[0] === 3);
+  // SPL Token Burn (instruction 8): account, mint, owner; u64 amount after the tag.
+  const burn = ixs.find((ix) => ix.programId.equals(TOKEN_PROGRAM_ID) && ix.data[0] === 8);
+  if (burn) return { kind: "burn", pda: null, priority, amount: burn.data.readBigUInt64LE(1).toString() };
   if (ixs.some((ix) => ix.programId.equals(MEMO))) {
     // The reference instruction carries the market as its last key.
     const ref = ixs.find((ix) => !ix.programId.equals(MEMO) && !ix.programId.equals(ComputeBudgetProgram.programId));
@@ -68,6 +77,18 @@ function classify(ixs: TransactionInstruction[]): { kind: string; pda: string | 
 const fakeClient = {
   yesMint: () => YES,
   noMint: () => NO,
+  marketVault: () => VAULT,
+  /** The SDK's one-call sends recycleSeed uses. */
+  send: {
+    claimWinnings: async (pda: PublicKey) => {
+      fake.sends.push({ kind: "claimWinnings", pda: pda.toBase58(), priority: false, via: "ixs" });
+      return `sig-claimWinnings-${++fake.sigN}`;
+    },
+    claimLpResiduals: async (pda: PublicKey) => {
+      fake.sends.push({ kind: "claimLpResiduals", pda: pda.toBase58(), priority: false, via: "ixs" });
+      return `sig-claimLpResiduals-${++fake.sigN}`;
+    },
+  },
   fetchLpPosition: async (pda: PublicKey) => {
     const key = pda.toBase58();
     fake.lpReads.set(key, (fake.lpReads.get(key) ?? 0) + 1);
@@ -77,6 +98,9 @@ const fakeClient = {
   ix: {
     withdrawLiquidity: async ({ market }: { market: PublicKey }) => tag("withdraw", market),
     redeemPair: async ({ market }: { market: PublicKey }) => tag("redeem", market),
+    // The claims block E's recycle (keeper/recycle-chain.ts) builds and sends itself.
+    claimWinnings: async ({ market }: { market: PublicKey }) => tag("claimWinnings", market),
+    claimLpResiduals: async ({ market }: { market: PublicKey }) => tag("claimLpResiduals", market),
   },
   /** The SDK's send: preflight, then a confirmed signature or a throw. */
   sendIxs: async (ixs: TransactionInstruction[]) => {
@@ -92,6 +116,20 @@ const fakeClient = {
         throw new Error("confirmation timed out");
       }
     }
+    // Token effects block E's recycle verifies on chain (I10): a burn takes from the burned account; a
+    // claim of winnings burns the keeper's YES and NO (the token accounts its transaction creates).
+    if (c.kind === "burn") {
+      const ix = ixs.find((i) => i.programId.equals(TOKEN_PROGRAM_ID))!;
+      const acct = ix.keys[0].pubkey.toBase58();
+      fake.balances.set(acct, String(BigInt(fake.balances.get(acct) ?? fake.balance) - BigInt(c.amount!)));
+    }
+    if (c.kind === "claimWinnings") {
+      for (const ix of ixs) {
+        if (ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM_ID) && (ix.keys[3].pubkey.equals(YES) || ix.keys[3].pubkey.equals(NO))) {
+          fake.balances.set(ix.keys[1].pubkey.toBase58(), "0");
+        }
+      }
+    }
     fake.sends.push(c);
     fake.sigN += 1;
     return `sig-${c.kind}-${fake.sigN}`;
@@ -99,11 +137,15 @@ const fakeClient = {
 };
 const BLOCKHASH = Keypair.generate().publicKey.toBase58();
 const fakeConnection = {
-  getTokenAccountBalance: async () => {
-    if (fake.balance === "missing") throw new Error("failed to get token account balance: Invalid param: could not find account");
-    if (fake.balance === "error") throw new Error("503 Service Unavailable");
-    return { value: { amount: fake.balance } };
+  getTokenAccountBalance: async (account: PublicKey) => {
+    const b = fake.balances.get(account.toBase58()) ?? fake.balance;
+    if (b === "missing") throw new Error("failed to get token account balance: Invalid param: could not find account");
+    if (b === "error") throw new Error("503 Service Unavailable");
+    return { value: { amount: b } };
   },
+  getTokenSupply: async (mint: PublicKey) => ({ value: { amount: fake.supply.get(mint.toBase58()) ?? "0" } }),
+  /** Block E's recycle simulates each claim before it sends it. */
+  simulateTransaction: async () => ({ value: { err: null, logs: [] } }),
   getSignaturesForAddress: async () => [],
   getParsedTransaction: async () => null,
   getLatestBlockhash: async () => ({ blockhash: BLOCKHASH, lastValidBlockHeight: 1_000 }),
@@ -151,6 +193,7 @@ vi.mock("@pm-amm/sdk", () => {
   ]);
   return {
     PmAmmClient: class {},
+    CU: { HEAVY: 400_000 },
     mapAnchorError: (e: unknown) => {
       const msg = e instanceof Error ? e.message : String(e);
       const hex = msg.match(/custom program error: 0x([0-9a-fA-F]+)/);
@@ -219,6 +262,9 @@ const { loadStore, upsertMarket } = await import("../keeper/store");
 const { toPublic } = await import("../keeper/public");
 const { crisisBlock, keeperLiquidityIn, pullPrepared, recycleSteps, riskView, PULL_ALERT_SECS } = await import("../keeper/pull");
 const { unpulledTouchedPools } = await import("../keeper/health");
+const { recycleSeed } = await import("../keeper/resolver");
+const { claimableWinnings, unbackedWinnings } = await import("../keeper/claim-guard");
+const { keeperPubkey } = await import("../keeper/chain");
 const { poolClosedText } = await import("../src/lib/engine/model-floor");
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
@@ -536,5 +582,97 @@ describe("recycleSeed after a pull", () => {
     expect(await recycleSteps(m)).toEqual(["claimLpResiduals", "claimWinnings"]);
     m.pull = { state: "expired", reason: "touch", requestedAt: nowSecs(), landedAt: null, withdrawSig: null, redeemSig: null, redeemedUsdc: null, attempts: 3 };
     expect(await recycleSteps(m)).toEqual(["claimLpResiduals", "claimWinnings"]);
+  });
+});
+
+/**
+ * Pool 2kH6QH… (ABG:SOL:DN:55.4000:1796509040:D) on devnet, 5 Dec 16:13 CST, touched and pulled:
+ * vault 500.285176 mUSDC, YES supply 500.285295 (the buyer 500.285174 and 121 µ elsewhere), NO
+ * supply 500.285174. Whoever holds the 121 µYES can be paid only 2 µ of it once the buyer is paid.
+ * The keeper must never be the one that takes it from the buyer.
+ */
+describe("claim guard: the keeper never claims winnings ahead of a buyer", () => {
+  const VAULT_RAW = 500_285_176n;
+  const YES_SUPPLY = 500_285_295n;
+  const BUYER_YES = 500_285_174n;
+  const NO_SUPPLY = 500_285_174n;
+
+  it("with the measured numbers: of 121 µYES the keeper may claim 2 µ; the buyer stays covered", () => {
+    const side = { vaultRaw: VAULT_RAW, supplyRaw: YES_SUPPLY, keeperRaw: 121n };
+    expect(unbackedWinnings(side)).toBe(119n);
+    expect(claimableWinnings(side)).toBe(2n);
+    // After the keeper burns 119 µ and claims 2 µ, the vault still pays the buyer in full.
+    expect(VAULT_RAW - claimableWinnings(side)).toBe(BUYER_YES);
+    expect(VAULT_RAW - claimableWinnings(side) >= YES_SUPPLY - 121n).toBe(true);
+    // What the chain showed for the keeper after its pull: no YES (its redeem took every pair).
+    expect(unbackedWinnings({ ...side, keeperRaw: 0n })).toBe(0n);
+    // The NO side of the same pool is backed (2 µ to spare): a keeper holding NO there burns nothing.
+    expect(unbackedWinnings({ vaultRaw: VAULT_RAW, supplyRaw: NO_SUPPLY, keeperRaw: NO_SUPPLY })).toBe(0n);
+    // A shortfall larger than what the keeper holds: it gives up all of it and claims nothing.
+    expect(claimableWinnings({ vaultRaw: 100n, supplyRaw: 500n, keeperRaw: 50n })).toBe(0n);
+  });
+
+  const resolvedYes = (i: number) => {
+    const m = openPool(i);
+    m.pull = { state: "landed", reason: "touch", requestedAt: nowSecs() - 400, landedAt: nowSecs() - 399, withdrawSig: "w", redeemSig: "r", redeemedUsdc: 4518.365839, attempts: 1 };
+    // The landed withdraw burnt every keeper share, as the chain shows it to block E's recycle (I10).
+    fake.shares.set(m.pda, 0);
+    m.resolved = { side: "yes", sig: null, ts: nowSecs() };
+    return m;
+  };
+  const keeperYesAta = () => getAssociatedTokenAddressSync(YES, keeperPubkey()!).toBase58();
+
+  it("recycleSeed burns the 119 µ the vault cannot back, then claims: the buyer can still be paid in full", async () => {
+    const m = resolvedYes(21);
+    fake.balances.set(keeperYesAta(), "121");
+    fake.balances.set(VAULT.toBase58(), String(VAULT_RAW));
+    fake.supply.set(YES.toBase58(), String(YES_SUPPLY));
+    const logs = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const before = fake.sends.length;
+      await recycleSeed(m);
+      const sent = fake.sends.slice(before);
+      expect(sent.map((s) => s.kind)).toEqual(["burn", "claimWinnings"]);
+      expect(sent[0].amount).toBe("119");
+      expect(m.residualsClaimed).toBe(true);
+    } finally {
+      logs.mockRestore();
+      fake.balances.clear();
+      fake.supply.clear();
+    }
+  });
+
+  it("burns nothing when the vault covers every holder, and claims", async () => {
+    const m = resolvedYes(22);
+    fake.balances.set(keeperYesAta(), "121");
+    fake.balances.set(VAULT.toBase58(), String(YES_SUPPLY));
+    fake.supply.set(YES.toBase58(), String(YES_SUPPLY));
+    try {
+      const before = fake.sends.length;
+      await recycleSeed(m);
+      expect(fake.sends.slice(before).map((s) => s.kind)).toEqual(["claimWinnings"]);
+    } finally {
+      fake.balances.clear();
+      fake.supply.clear();
+    }
+  });
+
+  it("claims nothing when the vault cannot be read, and tries again later", async () => {
+    const m = resolvedYes(23);
+    fake.balances.set(keeperYesAta(), "121");
+    fake.balances.set(VAULT.toBase58(), "error");
+    fake.supply.set(YES.toBase58(), String(YES_SUPPLY));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const before = fake.sends.length;
+      await recycleSeed(m);
+      expect(fake.sends.slice(before)).toEqual([]);
+      expect(m.residualsClaimed).toBeFalsy();
+      expect(errors.mock.calls.some((c) => String(c[0]).includes("the vault could not be checked"))).toBe(true);
+    } finally {
+      errors.mockRestore();
+      fake.balances.clear();
+      fake.supply.clear();
+    }
   });
 });

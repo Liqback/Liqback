@@ -4,7 +4,8 @@
  * the IDEMPOTENT associated-token-account instruction, so a missing account can never make a claim
  * fail with AccountNotInitialized, and an account that already exists costs nothing.
  *
- * Reads throw when the RPC cannot answer: a failed read is "unavailable", never zero.
+ * Reads throw when the RPC cannot answer: a failed read is "unavailable", never zero. A token account
+ * that does not exist reads 0.
  */
 import {
   PublicKey,
@@ -14,10 +15,10 @@ import {
 } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
+  createBurnInstruction,
   getAssociatedTokenAddressSync,
-  unpackAccount,
 } from "@solana/spl-token";
-import { CU, deriveMarketVault, type PmAmmClient } from "@pm-amm/sdk";
+import { CU, type PmAmmClient } from "@pm-amm/sdk";
 import { chain, cuIx, keeperPubkey, withRpc } from "./chain";
 
 type Shares = Parameters<PmAmmClient["ix"]["withdrawLiquidity"]>[0]["sharesToBurn"];
@@ -48,6 +49,10 @@ export interface RecycleChain {
   tokens(pda: string): Promise<{ yes: bigint; no: bigint }>;
   /** The pool's USDC vault (raw). */
   vault(pda: string): Promise<bigint>;
+  /** Every token of `side` in existence (raw). pm-AMM keeps its reserves as numbers, so all of them are held outside the pool. */
+  winningSupply(pda: string, side: "yes" | "no"): Promise<bigint>;
+  /** Burn `amount` raw of the keeper's own `side` tokens (the claim guard, ./claim-guard). */
+  burn(pda: string, side: "yes" | "no", amount: bigint): Promise<ClaimResult>;
   withdrawAll(pda: string, lp: LpView, simulate: boolean): Promise<ClaimResult>;
   claimResiduals(pda: string, simulate: boolean): Promise<ClaimResult>;
   claimWinnings(pda: string, simulate: boolean): Promise<ClaimResult>;
@@ -69,6 +74,19 @@ export function customCode(err: unknown): number | null {
 }
 
 const errMessage = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e)).slice(0, 300);
+
+/** Raw token balance of one account: a missing account is 0, any other failure throws (never read as 0). */
+async function tokenBalance(account: PublicKey): Promise<bigint> {
+  return withRpc(({ connection }) =>
+    connection.getTokenAccountBalance(account, "confirmed").then(
+      (b) => BigInt(b.value.amount),
+      (e: unknown) => {
+        if (/could not find account|Invalid param: could not find/i.test(errMessage(e))) return 0n;
+        throw e;
+      },
+    ),
+  );
+}
 
 /** Idempotent create of the keeper's associated token accounts for these mints. */
 export function ataIxs(owner: PublicKey, mints: PublicKey[]): TransactionInstruction[] {
@@ -100,6 +118,9 @@ export async function claimIxs(
   ];
 }
 
+/** A token burn is one SPL instruction: the compute limit block C's guard sends it with. */
+const BURN_CU = 50_000;
+
 /** Any valid blockhash: the simulation replaces it. */
 const PLACEHOLDER_BLOCKHASH = "11111111111111111111111111111111";
 
@@ -127,6 +148,10 @@ export function liveRecycleChain(): RecycleChain {
     return pk;
   };
   const usdcMint = () => new PublicKey(keeperEnv().usdcMint);
+  const sideMint = (pda: string, side: "yes" | "no"): PublicKey => {
+    const { client } = chain();
+    return side === "yes" ? client.yesMint(new PublicKey(pda)) : client.noMint(new PublicKey(pda));
+  };
   const claim = async (kind: "withdraw" | "residuals" | "winnings", pda: string, simulate: boolean, shares?: unknown) => {
     const ixs = await claimIxs(chain().client, kind, { signer: signer(), market: new PublicKey(pda), usdcMint: usdcMint(), shares });
     return run(ixs, signer(), simulate);
@@ -144,18 +169,19 @@ export function liveRecycleChain(): RecycleChain {
     async tokens(pda) {
       const { client } = chain();
       const market = new PublicKey(pda);
-      const atas = [client.yesMint(market), client.noMint(market)].map((mint) => getAssociatedTokenAddressSync(mint, signer()));
-      const infos = await withRpc(({ connection }) => connection.getMultipleAccountsInfo(atas, "confirmed"));
-      const amount = (i: number) => {
-        const info = infos[i];
-        return info ? unpackAccount(atas[i], info).amount : 0n;
-      };
-      return { yes: amount(0), no: amount(1) };
+      const [yes, no] = await Promise.all([client.yesMint(market), client.noMint(market)].map((mint) => tokenBalance(getAssociatedTokenAddressSync(mint, signer()))));
+      return { yes, no };
     },
-    async vault(pda) {
-      const vault = deriveMarketVault(new PublicKey(keeperEnv().programId), new PublicKey(pda));
-      const info = await withRpc(({ connection }) => connection.getAccountInfo(vault, "confirmed"));
-      return info ? unpackAccount(vault, info).amount : 0n;
+    vault: (pda) => tokenBalance(chain().client.marketVault(new PublicKey(pda))),
+    async winningSupply(pda, side) {
+      const mint = sideMint(pda, side);
+      const s = await withRpc(({ connection }) => connection.getTokenSupply(mint, "confirmed"));
+      return BigInt(s.value.amount);
+    },
+    async burn(pda, side, amount) {
+      const mint = sideMint(pda, side);
+      const ix = createBurnInstruction(getAssociatedTokenAddressSync(mint, signer()), mint, signer(), amount);
+      return run([cuIx(BURN_CU), ix], signer(), false);
     },
     withdrawAll: (pda, lp, simulate) => claim("withdraw", pda, simulate, lp.sharesRaw),
     claimResiduals: (pda, simulate) => claim("residuals", pda, simulate),

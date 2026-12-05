@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { PmAmmClient } from "@pm-amm/sdk";
@@ -70,9 +70,11 @@ interface SimPool {
   tokens: { yes: bigint; no: bigint };
   vault: bigint;
   side: "yes" | "no";
+  /** Tokens other wallets (buyers, other LPs) hold, per side: with the keeper's, the supply. */
+  others: { yes: bigint; no: bigint };
 }
 
-type Method = "withdrawAll" | "claimResiduals" | "claimWinnings";
+type Method = "withdrawAll" | "claimResiduals" | "claimWinnings" | "burn";
 
 /** A simulated chain: claims move tokens the way pm-AMM does; failures can be queued per method. */
 class FakeChain implements RecycleChain {
@@ -82,7 +84,7 @@ class FakeChain implements RecycleChain {
   readsFail = false;
 
   add(pda: string, p: Partial<SimPool> = {}): SimPool {
-    const pool: SimPool = { reserveYes: 0n, reserveNo: 0n, lp: { shares: 1000n, excessYes: 0n, excessNo: 0n }, pendingYes: 0n, pendingNo: 0n, tokens: { yes: 0n, no: 0n }, vault: 10_000_000n, side: "no", ...p };
+    const pool: SimPool = { reserveYes: 0n, reserveNo: 0n, lp: { shares: 1000n, excessYes: 0n, excessNo: 0n }, pendingYes: 0n, pendingNo: 0n, tokens: { yes: 0n, no: 0n }, vault: 10_000_000n, side: "no", others: { yes: 0n, no: 0n }, ...p };
     this.pools.set(pda, pool);
     return pool;
   }
@@ -110,6 +112,23 @@ class FakeChain implements RecycleChain {
   async vault(pda: string) {
     return this.p(pda).vault;
   }
+  supplyFails = false;
+  async winningSupply(pda: string, side: "yes" | "no") {
+    if (this.supplyFails) throw new Error("503 Service Unavailable");
+    const p = this.p(pda);
+    return p.tokens[side] + p.others[side];
+  }
+  async burn(pda: string, side: "yes" | "no", amount: bigint): Promise<ClaimResult> {
+    const forced = this.forced("burn");
+    if (forced) return forced;
+    const p = this.p(pda);
+    if (amount <= 0n || p.tokens[side] < amount) return { ok: false, code: 1, message: "insufficient funds" };
+    this.sent.push({ method: "burn", pda });
+    this.burned.push(amount);
+    p.tokens[side] -= amount;
+    return { ok: true, sig: "burn-sig" };
+  }
+  burned: bigint[] = [];
   async withdrawAll(pda: string, _lp: LpView, simulate: boolean): Promise<ClaimResult> {
     const forced = this.forced("withdrawAll");
     if (forced) return forced;
@@ -409,5 +428,67 @@ describe("the daily sweeper", () => {
     expect([a.recycle?.sweptMs, b.recycle?.sweptMs]).toEqual([NOW_MS, undefined]);
     await recycleTick([a, b], NOW_MS + 10_000, io);
     expect(b.recycle?.sweptMs).toBe(NOW_MS + 10_000);
+  });
+});
+
+/**
+ * Block C's claim guard inside the recycle (keeper/claim-guard.ts), with the pool C measured on devnet:
+ * 2kH6QH… held 500.285176 mUSDC against 500.285295 YES, the buyer's 500.285174 and 121 µ elsewhere.
+ */
+describe("the recycle never claims winnings ahead of a buyer", () => {
+  const VAULT_RAW = 500_285_176n;
+  const BUYER_YES = 500_285_174n;
+
+  it("burns the 119 µYES the vault cannot back, claims the rest, and the buyer is still covered (I10 holds)", async () => {
+    const io = new FakeChain();
+    const p = io.add("short", { lp: null, tokens: { yes: 121n, no: 0n }, vault: VAULT_RAW, side: "yes", others: { yes: BUYER_YES, no: 0n } });
+    const m = market("short", { resolved: { side: "yes", sig: "sig", ts: NOW - 500 } });
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      expect(await recycleSeed(m, io, { nowMs: NOW_MS })).toBe("done");
+    } finally {
+      log.mockRestore();
+    }
+    expect(io.sent.map((s) => s.method)).toEqual(["burn", "claimWinnings"]);
+    expect(io.burned).toEqual([119n]);
+    expect(p.vault).toBe(BUYER_YES);
+    expect(m.residualsClaimed).toBe(true);
+  });
+
+  it("burns nothing when the vault covers every holder, or when the keeper holds only the losing side", async () => {
+    const io = new FakeChain();
+    io.add("covered", { lp: null, tokens: { yes: 121n, no: 0n }, vault: BUYER_YES + 121n, side: "yes", others: { yes: BUYER_YES, no: 0n } });
+    io.add("losing", { lp: null, tokens: { yes: 0n, no: 4_518_365_839n }, vault: VAULT_RAW, side: "yes", others: { yes: BUYER_YES + 121n, no: 0n } });
+    const yes = { resolved: { side: "yes" as const, sig: "sig", ts: NOW - 500 } };
+    expect(await recycleSeed(market("covered", yes), io, { nowMs: NOW_MS })).toBe("done");
+    expect(await recycleSeed(market("losing", yes), io, { nowMs: NOW_MS })).toBe("done");
+    expect(io.sent.map((s) => s.method)).toEqual(["claimWinnings", "claimWinnings"]);
+  });
+
+  it("claims nothing when the supply cannot be read, and tries again later", async () => {
+    const io = new FakeChain();
+    io.add("unread", { lp: null, tokens: { yes: 121n, no: 0n }, vault: VAULT_RAW, side: "yes", others: { yes: BUYER_YES, no: 0n } });
+    io.supplyFails = true;
+    const m = market("unread", { resolved: { side: "yes", sig: "sig", ts: NOW - 500 } });
+    expect(await recycleSeed(m, io, { nowMs: NOW_MS })).toBe("retry");
+    expect(io.sent).toEqual([]);
+    expect(m.residualsClaimed).toBeFalsy();
+    expect(m.recycle?.lastError).toMatch(/the vault could not be checked/);
+  });
+
+  it("a burn that fails is retried later, and nothing is claimed past it", async () => {
+    const io = new FakeChain();
+    io.add("burnfail", { lp: null, tokens: { yes: 121n, no: 0n }, vault: VAULT_RAW, side: "yes", others: { yes: BUYER_YES, no: 0n } });
+    io.failures.burn = [{ ok: false, code: null, message: "blockhash not found" }];
+    const m = market("burnfail", { resolved: { side: "yes", sig: "sig", ts: NOW - 500 } });
+    expect(await recycleSeed(m, io, { nowMs: NOW_MS })).toBe("retry");
+    expect(io.sent).toEqual([]);
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      expect(await recycleSeed(m, io, { nowMs: NOW_MS + 120_000 })).toBe("done");
+    } finally {
+      log.mockRestore();
+    }
+    expect(io.burned).toEqual([119n]);
   });
 });

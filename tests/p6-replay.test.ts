@@ -264,6 +264,15 @@ class World {
       })(),
       tokens: (pda) => read(() => ({ ...this.pool(pda).tokens }))(),
       vault: (pda) => read(() => this.pool(pda).vault)(),
+      // Only the keeper holds pool tokens here, so the claim guard never finds anything unbacked.
+      winningSupply: (pda, side) => read(() => this.pool(pda).tokens[side])(),
+      burn: async (pda, side, amount) =>
+        this.send(() => {
+          const p = this.pool(pda);
+          if (p.tokens[side] < amount) return { ok: false as const, code: 1, message: "insufficient funds" };
+          p.tokens[side] -= amount;
+          return { ok: true as const, sig: this.sig("burn") };
+        }),
       withdrawAll: async (pda, _lp, simulate) => this.claim(simulate, () => this.withdraw(pda, simulate)),
       claimResiduals: async (pda, simulate) => this.claim(simulate, () => this.residuals(pda, simulate)),
       claimWinnings: async (pda, simulate) => this.claim(simulate, () => this.winnings(pda, simulate)),

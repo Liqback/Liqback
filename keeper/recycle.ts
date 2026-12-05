@@ -12,6 +12,9 @@
  *      pending residuals). Otherwise claim the pending residuals. Each is simulated first, so "nothing
  *      to claim" costs no fee.
  *   2. Tokens: any YES or NO the keeper holds → claimWinnings (burns both, pays the winning side).
+ *      Never ahead of a buyer (./claim-guard): first the keeper burns its winning tokens that the vault
+ *      cannot back once every other holder is paid. If the vault or the supply cannot be read, nothing
+ *      is claimed this time.
  *   3. Verify on chain, then record.
  *
  * A pool whose keeper liquidity was already pulled (pull-on-touch, halt zone, kill switch) has no
@@ -20,6 +23,7 @@
  * The daily sweeper: resolved pools older than 24 h whose vault still holds USDC are looked at again,
  * once a day each, one per tick, and anything the keeper still holds there is recycled.
  */
+import { unbackedWinnings } from "./claim-guard";
 import { flushStore, markDirty, type StoredMarket } from "./store";
 import { liveRecycleChain, type ClaimResult, type RecycleChain } from "./recycle-chain";
 
@@ -143,6 +147,23 @@ export async function recycleSeed(
     // 2. the keeper's tokens (from the LP step, or left over after a pull)
     const t = await io.tokens(m.pda);
     if (t.yes > 0n || t.no > 0n) {
+      // Never ahead of a buyer (./claim-guard): burn what the vault cannot back once every other holder
+      // of the winning side is paid, then claim. A burn that landed is not repeated: the supply drops.
+      const side = m.resolved.side;
+      const held = side === "yes" ? t.yes : t.no;
+      if (held > 0n) {
+        let excess: bigint;
+        try {
+          excess = unbackedWinnings({ vaultRaw: await io.vault(m.pda), supplyRaw: await io.winningSupply(m.pda, side), keeperRaw: held });
+        } catch (e) {
+          return failed(m, `winnings not claimed, the vault could not be checked: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        if (excess > 0n) {
+          const burnt = await io.burn(m.pda, side, excess);
+          if (!burnt.ok) return failed(m, `burn of ${excess} unbacked ${side.toUpperCase()}: ${burnt.message}`);
+          console.log(`[keeper] ${m.name}: burned ${excess} raw unbacked ${side.toUpperCase()} before claiming (${burnt.sig ?? "no signature"})`);
+        }
+      }
       const c = await claimStep(() => io.claimWinnings(m.pda, true), () => io.claimWinnings(m.pda, false));
       if (c !== true) return failed(m, `winnings: ${c}`);
     }
