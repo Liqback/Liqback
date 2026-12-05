@@ -442,6 +442,39 @@ describe("WickTapeView", () => {
     }
   });
 
+  it("three mounts: full by default, the stat line alone for the proof strip, the list alone lower down", () => {
+    const full = render({ tape: fixtureTape(), now: now + 60 });
+    expect(full).toContain('data-mode="full"');
+
+    const strip = render({ tape: fixtureTape(), now: now + 60, list: false });
+    expect(strip).toContain('data-mode="stat"');
+    expect(text(strip)).toContain("Phoenix liquidations, last 24h: 8 fills · $13.5K · SOL 1 · BTC 7 · ETH 0");
+    expect(text(strip)).toContain("PHOENIX MAINNET DATA · liquidation fills");
+    expect(text(strip)).toContain("as of 12:45 PM CST · 7 liquidation txs");
+    expect(strip).not.toContain('data-part="wick-tape-row"');
+    expect(text(strip)).not.toContain("Latest");
+
+    const lower = render({ tape: fixtureTape(), now: now + 60, stat: false });
+    expect(lower).toContain('data-mode="list"');
+    expect(text(lower)).toContain("Latest Phoenix liquidations");
+    expect(text(lower)).toContain("PHOENIX MAINNET DATA · liquidation fills");
+    expect(text(lower)).toContain("as of 12:45 PM CST · Solscan mainnet");
+    expect(lower.match(/data-part="wick-tape-row"/g)).toHaveLength(7);
+    expect(lower).not.toContain('data-part="wick-tape-stat"');
+    expect(text(lower)).not.toContain("last 24h");
+  });
+
+  it("the list alone says reading, unavailable or stale, never an empty card or a zero", () => {
+    expect(text(render({ tape: undefined, now, loading: true, stat: false }))).toContain("reading…");
+    const none = render({ tape: null, now, stat: false });
+    expect(none).toContain('data-state="unavailable"');
+    expect(text(none)).toContain("unavailable");
+    expect(none).not.toContain('data-part="wick-tape-latest"');
+    const stale = render({ tape: fixtureTape(), now: now + TAPE_STALE_SECS + 60, stat: false });
+    expect(stale).toContain('data-state="stale"');
+    expect(text(stale)).toMatch(/stale · last read 12:45 PM CST \(3\dm ago\) · Solscan mainnet/);
+  });
+
   it("loading before the keeper state answers", () => {
     expect(text(render({ tape: undefined, now, loading: true }))).toContain("last 24h: reading…");
   });

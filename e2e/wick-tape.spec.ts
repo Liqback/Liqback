@@ -7,11 +7,14 @@ import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 import { SCREENSHOT_DIR } from "./paths";
 
 /**
- * Wick Tape (F3) on the home page. The first test reads whatever the keeper serves
- * right now (a keeper that has not run the job yet must say "unavailable", never 0).
- * The other two replace only the `tape` field of the real keeper state at the
- * browser's network edge, with a snapshot built from the recorded Phoenix pages,
- * to check the fresh and stale renderings; everything else on the page is live.
+ * Wick Tape (F3) on the home page, in two mounts: the 24h stat line inside the
+ * proof strip (`data-mode="stat"`) and the latest liquidations lower down
+ * (`data-mode="list"`, in the `wick-tape-mount` card). The first test reads
+ * whatever the keeper serves right now (a keeper that has not run the job yet
+ * must say "unavailable", never 0). The other two replace only the `tape` field
+ * of the real keeper state at the browser's network edge, with a snapshot built
+ * from the recorded Phoenix pages, to check the fresh and stale renderings;
+ * everything else on the page is live.
  */
 
 const LABEL = "PHOENIX MAINNET DATA · liquidation fills";
@@ -43,59 +46,82 @@ async function withTape(page: Page, tape: (now: number) => TapeSnapshot | null) 
   });
 }
 
+/** The stat line in the proof strip, and the latest liquidations lower on the page. */
+const statMount = (page: Page) => page.locator('[data-part="proof-strip"] [data-part="wick-tape"][data-mode="stat"]');
+const listMount = (page: Page) => page.locator('[data-part="wick-tape-mount"] [data-part="wick-tape"][data-mode="list"]');
+
 async function openTape(page: Page) {
   await page.goto("/");
-  const tape = page.locator('[data-part="wick-tape"]');
-  await tape.scrollIntoViewIfNeeded();
-  await expect(tape).toBeVisible();
-  await expect(tape).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
-  return tape;
+  await expect(page.locator('[data-part="wick-tape"]')).toHaveCount(2);
+  const stat = statMount(page);
+  await expect(stat).toBeVisible();
+  await expect(stat).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
+  const list = listMount(page);
+  await list.scrollIntoViewIfNeeded();
+  await expect(list).toBeVisible();
+  await expect(list).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
+  return { stat, list };
 }
 
+/** Two shots per state: the proof strip with the stat line, and the latest-liquidations card. */
 async function snap(page: Page, name: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  const file = path.join(SCREENSHOT_DIR, `${test.info().project.name}-${name}.png`);
-  await page.locator('[data-part="wick-tape-mount"]').screenshot({ path: file, animations: "disabled" });
+  const file = (n: string) => path.join(SCREENSHOT_DIR, `${test.info().project.name}-${n}.png`);
+  await page.locator('[data-part="proof-strip"]').screenshot({ path: file(`${name}-strip`), animations: "disabled" });
+  await page.locator('[data-part="wick-tape-mount"]').screenshot({ path: file(name), animations: "disabled" });
 }
 
 test.describe("wick tape", () => {
   test("live keeper state: labelled, honest about its state, never a bare zero", async ({ page }) => {
     const errors = trackPageErrors(page);
-    const tape = await openTape(page);
-    await expect(tape.locator('[data-part="wick-tape-label"]')).toHaveText(LABEL);
-    const state = await tape.getAttribute("data-state");
+    const { stat, list } = await openTape(page);
+    await expect(stat.locator('[data-part="wick-tape-label"]')).toHaveText(LABEL);
+    await expect(list.locator('[data-part="wick-tape-label"]')).toHaveText(LABEL);
+    const state = await stat.getAttribute("data-state");
     expect(["fresh", "stale", "unavailable"]).toContain(state);
-    const stat = tape.locator('[data-part="wick-tape-stat"]');
+    await expect(list).toHaveAttribute("data-state", state!);
+    const line = stat.locator('[data-part="wick-tape-stat"]');
     if (state === "fresh") {
-      await expect(stat).toHaveText(/^Phoenix liquidations, last 24h: (≥ )?[\d,]+ fills · (≥ )?\$[\d.]+[KMB]? · SOL (≥ )?[\d,]+ · BTC (≥ )?[\d,]+ · ETH (≥ )?[\d,]+$/);
-      for (const href of await tape.locator('[data-part="wick-tape-tx"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+      await expect(line).toHaveText(/^Phoenix liquidations, last 24h: (≥ )?[\d,]+ fills · (≥ )?\$[\d.]+[KMB]? · SOL (≥ )?[\d,]+ · BTC (≥ )?[\d,]+ · ETH (≥ )?[\d,]+$/);
+      for (const href of await list.locator('[data-part="wick-tape-tx"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
         expect(href).toMatch(/^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]+$/);
       }
     } else if (state === "stale") {
-      await expect(stat).toHaveText(/^Phoenix liquidations, last 24h: stale · last read /);
+      await expect(line).toHaveText(/^Phoenix liquidations, last 24h: stale · last read /);
+      await expect(list.locator('[data-part="wick-tape-latest"]')).toContainText("stale · last read");
     } else {
-      await expect(stat).toHaveText("Phoenix liquidations, last 24h: unavailable");
+      await expect(line).toHaveText("Phoenix liquidations, last 24h: unavailable");
+      await expect(list.locator('[data-part="wick-tape-list-state"]')).toHaveText("unavailable");
+      await expect(list.locator('[data-part="wick-tape-latest"]')).toHaveCount(0);
     }
-    await expect(stat).not.toHaveText(/: 0 fills/);
+    await expect(line).not.toHaveText(/: 0 fills/);
+    // The stat line is said once on the page, the rows only in the lower card.
+    await expect(page.locator('[data-part="wick-tape-stat"]')).toHaveCount(1);
+    await expect(stat.locator('[data-part="wick-tape-row"]')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await snap(page, "wick-tape-live");
     expect(errors).toEqual([]);
   });
 
-  test("a fresh snapshot: the stat line, the latest liquidations and their Solscan mainnet links", async ({ page }) => {
+  test("a fresh snapshot: the stat line in the proof strip, the latest liquidations and their Solscan mainnet links below", async ({ page }) => {
     const errors = trackPageErrors(page);
     await withTape(page, (now) => fixtureTape(now - 120));
-    const tape = await openTape(page);
-    await expect(tape).toHaveAttribute("data-state", "fresh");
-    await expect(tape.locator('[data-part="wick-tape-stat"]')).toHaveText("Phoenix liquidations, last 24h: 8 fills · $13.5K · SOL 1 · BTC 7 · ETH 0");
-    await expect(tape.locator('[data-part="wick-tape-asof"]')).toContainText(/^as of \d{1,2}:\d{2} [AP]M C[SD]T · 7 liquidation txs/);
-    const rows = tape.locator('[data-part="wick-tape-row"]');
+    const { stat, list } = await openTape(page);
+    await expect(stat).toHaveAttribute("data-state", "fresh");
+    await expect(stat.locator('[data-part="wick-tape-stat"]')).toHaveText("Phoenix liquidations, last 24h: 8 fills · $13.5K · SOL 1 · BTC 7 · ETH 0");
+    await expect(stat.locator('[data-part="wick-tape-asof"]')).toContainText(/^as of \d{1,2}:\d{2} [AP]M C[SD]T · 7 liquidation txs/);
+    await expect(page.locator('[data-part="wick-tape-stat"]')).toHaveCount(1);
+    await expect(list).toHaveAttribute("data-state", "fresh");
+    await expect(list.locator('[data-part="wick-tape-latest"]')).toContainText(/as of \d{1,2}:\d{2} [AP]M C[SD]T · Solscan mainnet/);
+    const rows = list.locator('[data-part="wick-tape-row"]');
     await expect(rows).toHaveCount(7);
+    await expect(page.locator('[data-part="wick-tape-row"]')).toHaveCount(7);
     await expect(rows.first()).toContainText("SOL long liquidated");
     const link = rows.first().locator('[data-part="wick-tape-tx"]');
     await expect(link).toHaveAttribute("href", /^https:\/\/solscan\.io\/tx\/2NSW5Vy7ZmnK[1-9A-HJ-NP-Za-km-z]+$/);
     await expect(link).toHaveAttribute("target", "_blank");
-    expect(await tape.innerHTML()).not.toContain("cluster=devnet");
+    expect(await list.innerHTML()).not.toContain("cluster=devnet");
+    expect(await stat.innerHTML()).not.toContain("cluster=devnet");
     await expectNoHorizontalOverflow(page);
     await snap(page, "wick-tape-fresh-fixture");
     expect(errors).toEqual([]);
@@ -104,16 +130,20 @@ test.describe("wick tape", () => {
   test("a snapshot older than 30 minutes shows stale, not its number; none at all shows unavailable", async ({ page }) => {
     let mode: "stale" | "none" = "stale";
     await withTape(page, (now) => (mode === "stale" ? fixtureTape(now - TAPE_STALE_SECS - 60) : null));
-    const tape = await openTape(page);
-    await expect(tape).toHaveAttribute("data-state", "stale");
-    const stat = tape.locator('[data-part="wick-tape-stat"]');
-    await expect(stat).toHaveText(/^Phoenix liquidations, last 24h: stale · last read \d{1,2}:\d{2} [AP]M C[SD]T \(3\dm ago\)$/);
-    await expect(stat).not.toContainText("fills");
+    const { stat, list } = await openTape(page);
+    await expect(stat).toHaveAttribute("data-state", "stale");
+    const line = stat.locator('[data-part="wick-tape-stat"]');
+    await expect(line).toHaveText(/^Phoenix liquidations, last 24h: stale · last read \d{1,2}:\d{2} [AP]M C[SD]T \(3\dm ago\)$/);
+    await expect(line).not.toContainText("fills");
+    await expect(list).toHaveAttribute("data-state", "stale");
+    await expect(list.locator('[data-part="wick-tape-latest"]')).toContainText(/stale · last read \d{1,2}:\d{2} [AP]M C[SD]T/);
     await snap(page, "wick-tape-stale");
 
     mode = "none";
-    await expect(tape).toHaveAttribute("data-state", "unavailable", { timeout: 15_000 });
-    await expect(stat).toHaveText("Phoenix liquidations, last 24h: unavailable");
-    await expect(tape.locator('[data-part="wick-tape-latest"]')).toHaveCount(0);
+    await expect(stat).toHaveAttribute("data-state", "unavailable", { timeout: 15_000 });
+    await expect(line).toHaveText("Phoenix liquidations, last 24h: unavailable");
+    await expect(list).toHaveAttribute("data-state", "unavailable");
+    await expect(list.locator('[data-part="wick-tape-list-state"]')).toHaveText("unavailable");
+    await expect(list.locator('[data-part="wick-tape-latest"]')).toHaveCount(0);
   });
 });

@@ -107,6 +107,13 @@ test.describe("/safety", () => {
       expect(href).toMatch(/^https:\/\/solscan\.io\/account\/[1-9A-HJ-NP-Za-km-z]{32,44}\?cluster=devnet$/);
     }
     expect(await root.innerText()).not.toMatch(/NaN|undefined/);
+    // Block C's per-asset cap is enforced and the page says so; the per-side cap is not, and it says that too.
+    expect(api.keeper.assetCapFrac).toBe(0.4);
+    if (api.keeper.sides.length > 0) {
+      await expect(page.locator('[data-part="safety-caps"]')).toHaveText(
+        "The keeper enforces the global seed cap above and the 40% per-asset cap. The real-money plan's 50% per-side cap is not enforced yet.",
+      );
+    }
 
     await page.locator('[data-part="safety-shock"][data-shock="-30"]').click();
     const result = page.locator('[data-part="safety-crash-result"]');
@@ -121,11 +128,26 @@ test.describe("/safety", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the footer links to it from the home page", async ({ page }) => {
+  test("the proof strip, the footer and /stats link to it", async ({ page }) => {
     await page.goto("/");
-    const link = page.locator('[data-part="safety-link"]');
-    await expect(link).toHaveText("SOLVENCY LEDGER");
-    await link.click();
+    const strip = page.locator('[data-part="proof-strip"] [data-part="safety-strip-link"]');
+    await expect(strip).toHaveText("Solvency ledger →");
+    await expect(strip).toHaveAttribute("href", "/safety");
+    await expect(page.locator('[data-part="proof-strip"] [data-part="stats-link"]')).toHaveText("All stats →");
+    await strip.click();
+    await expect(page).toHaveURL(/\/safety$/);
+    await expect(page.locator('[data-part="safety"]')).toBeVisible();
+
+    await page.goto("/");
+    const footer = page.locator('[data-part="safety-link"]');
+    await expect(footer).toHaveText("SOLVENCY LEDGER");
+    await footer.click();
+    await expect(page).toHaveURL(/\/safety$/);
+
+    await page.goto("/stats");
+    const stats = page.locator('[data-part="safety-stats-link"]');
+    await expect(stats).toHaveText("Solvency ledger →");
+    await stats.click();
     await expect(page).toHaveURL(/\/safety$/);
     await expect(page.locator('[data-part="safety"]')).toBeVisible();
   });

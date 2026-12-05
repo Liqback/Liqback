@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getHealth, getState } from "@keeper/core";
 import { withRpc } from "@keeper/chain";
 import { keeperEnv } from "@keeper/env";
-import { GLOBAL_SEED_CAP_FRAC } from "@keeper/limits";
+import { GLOBAL_SEED_CAP_FRAC, PER_ASSET_SEED_CAP_FRAC } from "@keeper/limits";
 import { redactError } from "@keeper/public";
 import { getTicksTogether } from "@/lib/adapters/price";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
@@ -50,6 +50,8 @@ function build(): Promise<SafetyReport> {
     },
     now: () => Math.floor(Date.now() / 1000),
     globalCapFrac: GLOBAL_SEED_CAP_FRAC,
+    // Block C enforces the per-asset cap (keeper/limits.ts seedCapBreach); no per-side cap exists yet.
+    assetCapFrac: PER_ASSET_SEED_CAP_FRAC,
   }).then((r) => ({ ...r, errors: r.errors.map(redactError) }));
 }
 

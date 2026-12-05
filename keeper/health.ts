@@ -17,6 +17,7 @@ import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 import { KEEPER_MIN_SOL } from "./limits";
 import type { ProgramCheck } from "./program-watch";
 import { STANDING_SLOTS, type StandingStatus } from "./standing";
+import type { TapeHealth } from "../src/lib/tape/tape";
 
 /** P0-2: red once the last pass is older than this. */
 export const RED_TICK_SECS = 30;
@@ -71,6 +72,8 @@ export interface KeeperHealth {
   regime: string | null;
   /** Why the status is red. */
   haltReason?: string;
+  /** Wick Tape (F3): the keeper's 24h Phoenix liquidation snapshot, fresh / stale / unavailable. Informational: no alert. */
+  tape?: TapeHealth;
   alerts: HealthAlert[];
   version: string;
   now: number;

@@ -16,7 +16,8 @@
     "keeper": "tsx keeper/index.ts",
     "keeper:keygen": "tsx scripts/fund-keeper.ts",
     "seed": "tsx scripts/seed-markets.ts",
-    "smoke": "tsx scripts/smoke-devnet.ts"
+    "smoke": "tsx scripts/smoke-devnet.ts",
+    "stress": "tsx scripts/stress-sim.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.0.1",

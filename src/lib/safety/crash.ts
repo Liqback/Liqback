@@ -16,6 +16,7 @@
  * or the keeper would act during the move.
  */
 import type { Dir, Sym } from "../types";
+import type { LedgerPool } from "./ledger";
 
 export interface CrashPool {
   pda: string;
@@ -89,6 +90,22 @@ export interface CrashResult {
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
 /** When a straight-line move of `shockPct` over `duration` from `spot` first reaches `strike` (null: never). */
+/** The crash test's view of ledger pools (the /safety page, scripts/safety-check.ts and scripts/stress-sim.ts all use it). */
+export function crashPools(pools: LedgerPool[]): CrashPool[] {
+  return pools.map((p) => ({
+    pda: p.pda,
+    symbol: p.symbol,
+    dir: p.dir,
+    strike: p.strike,
+    endTs: p.endTs,
+    touched: p.touched,
+    vaultUsd: p.backingUsd,
+    owedUsd: p.owedUsd,
+    seedUsd: p.seedUsd,
+    keeperShare: p.keeperShare,
+  }));
+}
+
 export function touchTime(dir: Dir, strike: number, spot: number, shockPct: number, duration: number): number | null {
   if (!(spot > 0) || !(strike > 0) || !Number.isFinite(shockPct)) return null;
   if (dir === "DN" ? spot <= strike : spot >= strike) return 0;
