@@ -2,6 +2,7 @@
   "name": "airbag",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "One tap and your liquidation pays you. One-click liquidation insurance for Phoenix perps, priced by Predict's pm-AMM.",
   "scripts": {
     "dev": "next dev",

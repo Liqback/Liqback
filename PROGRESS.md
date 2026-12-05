@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 22:15 CST
+- Last update: 2026-12-04 22:18 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -878,3 +878,8 @@
 - The connection came back minutes later (`api.vercel.com` answering in 0.28 s), so the deploy was run once more: `airbag-dou2oclas-…`, READY, aliased to https://airbag-seven.vercel.app.
 - **Checked, read-only:** home 200 in 0.46 s with the footer strip and no source link (`NEXT_PUBLIC_SOURCE_URL` is not set); price 200 in 0.40 s; a `findOnly` lookup 200. The repo is still private (checked: `PRIVATE`).
 - Keeper: 9.55 SOL. **Traction `0 · 0 · $0 · $0`** (pools 153).
+
+### 2026-12-04 22:18 CST — Licence: MIT (Nathan: "yes add one")
+- `LICENSE`: MIT, copyright "Airbag contributors" (the holder can be changed to a person's name). Two parts are excluded and keep their own terms: `src/lib/pmamm-kit/`, copied unmodified from Predict's hackathon kit (no licence stated in those files; Predict's `@pm-amm/sdk` itself is MIT), and the fonts in `src/assets/` (SIL OFL 1.1, as their own `LICENSE.md` files say).
+- `package.json` and the lockfile's root entry say `"license": "MIT"`; the README has a short License section above the footer line.
+- Checks run: tsc pass · lint pass · **vitest 384/384**. No code changed, so the browser suite was not re-run. Committed locally, not pushed.
