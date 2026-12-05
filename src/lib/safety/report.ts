@@ -1,0 +1,146 @@
+/**
+ * Proof of Solvency (F4): the whole `/api/safety` answer, from injected sources
+ * so the unit tests can run it on fixtures and failures. The route wires the real
+ * keeper, chain and price reads (src/app/api/safety/route.ts).
+ */
+import { BACKING_RULE, SAFETY_MAX_POOLS } from "../../config/safety";
+import type { KeeperState, Sym } from "../types";
+import { keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type Badge, type LedgerPool, type LedgerTotals, type PoolMeta, type PoolRead, type SideShare } from "./ledger";
+import { runwayDays } from "./runway";
+
+/** The keeper health fields the report shows (a subset of keeper/health.ts KeeperHealth). */
+export interface HealthLike {
+  status?: string;
+  keeperSol?: number | null;
+  keeperUsdc?: number | null;
+  regime?: string | null;
+  haltReason?: string;
+}
+
+export interface SafetySources {
+  /** The keeper's state (pool list), or null when it could not be read. */
+  state(): Promise<KeeperState | null>;
+  health(): Promise<HealthLike | null>;
+  /** Chain reads for these pools, in the same order. May throw: every pool is then unknown. */
+  readPools(pdas: string[], keeper: string | null): Promise<PoolRead[]>;
+  spot(): Promise<Partial<Record<Sym, number>>>;
+  now(): number;
+  /** Seed cap: keeper/limits.ts GLOBAL_SEED_CAP_FRAC. */
+  globalCapFrac: number;
+  /** The per-asset and per-side seed caps, when keeper/limits.ts enforces them; absent = not enforced. */
+  assetCapFrac?: number | null;
+  sideCapFrac?: number | null;
+  ruleConfirmed?: boolean;
+}
+
+export interface SafetyReport {
+  ok: true;
+  asOf: number;
+  badge: Badge;
+  reason: string;
+  rule: { confirmed: boolean; checkedOn: string; text: string };
+  pools: LedgerPool[];
+  totals: LedgerTotals;
+  keeper: {
+    address: string | null;
+    sol: number | null;
+    usdc: number | null;
+    capitalUsd: number | null;
+    deployedUsd: number | null;
+    deployedShare: number | null;
+    globalCapFrac: number;
+    /** Enforced per-asset and per-side caps; null = not enforced by the keeper. */
+    assetCapFrac: number | null;
+    sideCapFrac: number | null;
+    sides: SideShare[];
+    /** SOL spent per day (null until the keeper has ~6 h of samples), and the hours it is measured over. */
+    burnPerDay: number | null;
+    burnHours: number | null;
+    /** Days of SOL at that burn; null when unknown or when nothing was spent. */
+    runwayDays: number | null;
+    regime: string | null;
+    haltReason: string | null;
+    health: string | null;
+  };
+  spot: Partial<Record<Sym, number>>;
+  errors: string[];
+}
+
+const settled = <T>(p: Promise<T>): Promise<{ ok: true; v: T } | { ok: false; e: string }> =>
+  p.then(
+    (v) => ({ ok: true as const, v }),
+    (e: unknown) => ({ ok: false as const, e: e instanceof Error ? e.message : String(e) }),
+  );
+
+const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+
+export async function buildSafetyReport(src: SafetySources): Promise<SafetyReport> {
+  const errors: string[] = [];
+  const [stateR, healthR, spotR] = await Promise.all([settled(src.state()), settled(src.health()), settled(src.spot())]);
+  const now = src.now();
+  const state = stateR.ok ? stateR.v : null;
+  const listOk = Boolean(state && Array.isArray(state.markets));
+  if (!listOk) errors.push("The keeper's pool list could not be read.");
+  const health = healthR.ok ? healthR.v : null;
+  if (!health) errors.push("The keeper's health could not be read.");
+  const spot = spotR.ok ? spotR.v : {};
+
+  const open: PoolMeta[] = (listOk ? state!.markets : [])
+    .filter((m) => !m.resolved && typeof m.name === "string" && m.name.startsWith("ABG:"))
+    .sort((a, b) => a.endTs - b.endTs)
+    .map((m) => ({ pda: m.pda, name: m.name, symbol: m.symbol, dir: m.dir, strike: m.strike, endTs: m.endTs, demo: m.demo, touched: Boolean(m.touch) }));
+  const metas = open.slice(0, SAFETY_MAX_POOLS);
+
+  let reads: PoolRead[];
+  const r = await settled(src.readPools(metas.map((m) => m.pda), state?.keeper ?? null));
+  if (r.ok && r.v.length === metas.length) reads = r.v;
+  else {
+    const why = r.ok ? "the chain read returned the wrong number of pools" : "the chain read failed";
+    errors.push(`Devnet: ${why}.`);
+    reads = metas.map(() => ({ ok: false, error: why }));
+  }
+  // The keeper lists it as open but chain says it resolved: it is settled, not open.
+  const pools: LedgerPool[] = metas
+    .map((m, i) => ({ m, read: reads[i] }))
+    .filter(({ read }) => !(read.ok && read.chain.resolved))
+    .map(({ m, read }) => ledgerPool(m, read, now));
+  for (const m of open.slice(SAFETY_MAX_POOLS)) pools.push(ledgerPool(m, { ok: false, error: "over the ledger's page size" }, now));
+
+  const ruleConfirmed = src.ruleConfirmed ?? BACKING_RULE.confirmed;
+  const { badge, reason } = ledgerBadge(pools, { listOk, ruleConfirmed });
+  const sol = num(health?.keeperSol) ?? num(state?.keeperSol);
+  const usdc = num(health?.keeperUsdc);
+  const cap = keeperCapital(pools, usdc);
+  const burn = state?.solBurn ?? null;
+  const days = runwayDays(sol, burn);
+
+  return {
+    ok: true,
+    asOf: now,
+    badge,
+    reason,
+    rule: { confirmed: ruleConfirmed, checkedOn: BACKING_RULE.checkedOn, text: BACKING_RULE.text },
+    pools,
+    totals: ledgerTotals(pools),
+    keeper: {
+      address: state?.keeper ?? null,
+      sol,
+      usdc,
+      capitalUsd: cap.capitalUsd,
+      deployedUsd: cap.deployedUsd,
+      deployedShare: cap.deployedShare,
+      globalCapFrac: src.globalCapFrac,
+      assetCapFrac: num(src.assetCapFrac),
+      sideCapFrac: num(src.sideCapFrac),
+      sides: cap.sides,
+      burnPerDay: burn?.perDay ?? null,
+      burnHours: burn ? burn.hours : null,
+      runwayDays: days != null && Number.isFinite(days) ? Math.round(days * 10) / 10 : null,
+      regime: health?.regime ?? null,
+      haltReason: health?.haltReason ?? null,
+      health: typeof health?.status === "string" ? health.status : null,
+    },
+    spot,
+    errors,
+  };
+}

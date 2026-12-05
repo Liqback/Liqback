@@ -86,6 +86,7 @@ import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, res
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, sampleOpenMarkets } from "./watcher";
 import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
+import { solBurn } from "../src/lib/safety/runway";
 import {
   STANDING_EVERY_MS,
   STANDING_OPEN_ROOM,
@@ -591,6 +592,8 @@ export async function getState(): Promise<KeeperState> {
     traction: traction(),
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
+    tape: d.tape ?? null,
+    solBurn: solBurn(d.solLog, now),
     error: rt.lastError ? redactError(rt.lastError) : undefined,
     risk: riskView(),
   };

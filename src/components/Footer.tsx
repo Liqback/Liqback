@@ -40,6 +40,9 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
             >
               ON-CHAIN STATS
             </Link>
+            <Link href="/safety" data-part="safety-link" className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange">
+              SOLVENCY LEDGER
+            </Link>
             {source && (
               <a
                 href={source}

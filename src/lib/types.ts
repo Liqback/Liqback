@@ -1,3 +1,6 @@
+import type { TapeSnapshot } from "./tape/tape";
+import type { SolBurn } from "./safety/runway";
+
 export type Sym = "SOL" | "BTC" | "ETH";
 export const SYMBOLS: Sym[] = ["SOL", "BTC", "ETH"];
 
@@ -188,6 +191,10 @@ export interface KeeperState {
   /** Server cap on a single policy's payout (COVER_MAX_PAYOUT_USDC). */
   maxPayoutUsdc: number;
   keeperSol?: number;
+  /** Wick Tape (F3): 24h Phoenix liquidation fills. null until the keeper's job has run; absent from an older keeper. */
+  tape?: TapeSnapshot | null;
+  /** /safety (F4): the keeper's SOL burn over its last 7 days of samples; absent from an older keeper. */
+  solBurn?: SolBurn;
   error?: string;
   /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
   risk?: Partial<Record<Sym, AssetRisk>>;

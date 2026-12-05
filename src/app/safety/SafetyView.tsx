@@ -1,0 +1,460 @@
+/**
+ * `/safety` (F4): the solvency ledger of every open pool, a crash test on the
+ * live pool state, and the backtest numbers. Takes the `/api/safety` report as a
+ * prop and holds no state of its own (./SafetyLive feeds it), so the tests can
+ * render every state.
+ */
+import { Card } from "@/components/ui";
+import { fmtCst } from "@/components/WickTapeView";
+import { solscanAccount } from "@/lib/config";
+import { fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { BACKTEST, CRASH_LABEL, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
+import { crashTest, type CrashPool, type CrashResult } from "@/lib/safety/crash";
+import type { Badge, LedgerPool } from "@/lib/safety/ledger";
+import type { SafetyReport } from "@/lib/safety/report";
+
+const BADGE_CLASS: Record<Badge, string> = {
+  "FULLY BACKED": "badge badge-green",
+  UNDERFUNDED: "badge badge-red",
+  UNKNOWN: "badge badge-muted",
+  "NO OPEN POOLS": "badge badge-muted",
+};
+
+const pct = (x: number | null | undefined, d = 1) => (x == null || !Number.isFinite(x) ? "unavailable" : `${(x * 100).toFixed(d)}%`);
+const money = (x: number | null | undefined) => (x == null ? "unavailable" : fmtUsd(x));
+const signed = (x: number | null | undefined) => (x == null ? "unavailable" : `${x > 0 ? "+" : ""}${fmtUsd(x)}`);
+
+/** Which of the real-money plan's per-asset (40%) and per-side (50%) caps the keeper enforces, from the report. */
+export function capsNote(assetCapFrac: number | null | undefined, sideCapFrac: number | null | undefined): string {
+  const on: string[] = [];
+  const off: string[] = [];
+  const set = (x: number | null | undefined): x is number => typeof x === "number" && Number.isFinite(x);
+  if (set(assetCapFrac)) on.push(`the ${pct(assetCapFrac, 0)} per-asset cap`);
+  else off.push("the 40% per-asset cap");
+  if (set(sideCapFrac)) on.push(`the ${pct(sideCapFrac, 0)} per-side cap`);
+  else off.push("the 50% per-side cap");
+  const enforced = ["the global seed cap above", ...on].join(on.length > 1 ? ", " : " and ").replace(/, (?=[^,]*$)/, " and ");
+  const rest = off.length ? ` The real-money plan's ${off.map((s) => s.replace(/^the /, "")).join(" and ")} ${off.length > 1 ? "are" : "is"} not enforced yet.` : "";
+  return `The keeper enforces ${enforced}.${rest}`;
+}
+
+function Acct({ addr, label }: { addr: string | null; label?: string }) {
+  if (!addr) return <span className="text-ink-3">unavailable</span>;
+  return (
+    <a
+      href={solscanAccount(addr)}
+      target="_blank"
+      rel="noreferrer"
+      data-part="safety-solscan"
+      className="mono text-[11.5px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
+    >
+      {label ?? shortAddr(addr)} ↗
+    </a>
+  );
+}
+
+function StatusTag({ p }: { p: LedgerPool }) {
+  if (p.status === "backed") return <span className="badge badge-green">BACKED</span>;
+  if (p.status === "underfunded") return <span className="badge badge-red">SHORT</span>;
+  return (
+    <span className="badge badge-muted" title={p.error}>
+      UNKNOWN
+    </span>
+  );
+}
+
+function PoolTitle({ p, now }: { p: LedgerPool; now: number }) {
+  return (
+    <div className="min-w-0">
+      <div className="mono text-[12px] font-medium text-ink">
+        {p.symbol} {p.dir === "DN" ? "↓" : "↑"} {fmtPrice(p.symbol, p.strike)}
+        <span className="ml-1.5 text-ink-3">{p.dir === "DN" ? "long cover" : "short cover"}</span>
+      </div>
+      <div className="mono mt-0.5 flex flex-wrap gap-x-2 text-[10.5px] text-ink-3">
+        <span>{p.ended ? "ended · resolving" : `ends ${fmtCst(p.endTs)} (${fmtCountdown(p.endTs - now)})`}</span>
+        {p.touched && <span className="text-red">touched · settles YES</span>}
+        {p.pulled && <span>LP liquidity pulled</span>}
+        {p.demo && <span>sandbox pool</span>}
+      </div>
+    </div>
+  );
+}
+
+function Ledger({ pools, now }: { pools: LedgerPool[]; now: number }) {
+  if (pools.length === 0) {
+    return <p className="mt-4 text-[13px] text-ink-2">No cover pool is open right now.</p>;
+  }
+  return (
+    <>
+      {/* Phones: one card per pool. */}
+      <ul className="mt-4 md:hidden" data-part="safety-cards">
+        {pools.map((p) => (
+          <li key={p.pda} className="border-t border-ink/15 py-3" data-part="safety-card">
+            <div className="flex items-start justify-between gap-3">
+              <PoolTitle p={p} now={now} />
+              <StatusTag p={p} />
+            </div>
+            <dl className="mono mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11.5px]">
+              <dt className="text-ink-3">Backing</dt>
+              <dd className="text-right">{money(p.backingUsd)}</dd>
+              <dt className="text-ink-3">Owed if touched</dt>
+              <dd className="text-right">{money(p.owedUsd)}</dd>
+              <dt className="text-ink-3">LP seed</dt>
+              <dd className="text-right">{money(p.seedUsd)}</dd>
+              <dt className="text-ink-3">LP if touched</dt>
+              <dd className="text-right">{signed(p.lpIfTouchedUsd)}</dd>
+            </dl>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+              <Acct addr={p.pda} label="pool" />
+              <Acct addr={p.vault} label="vault" />
+              <Acct addr={p.yesMint} label="YES mint" />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {/* Wider screens: the table. */}
+      <table className="mt-4 hidden w-full border-collapse text-left md:table" data-part="safety-table">
+        <thead>
+          <tr className="label border-b-[1.5px] border-ink text-[10.5px]">
+            <th className="py-2 pr-3 font-semibold">Pool</th>
+            <th className="py-2 pr-3 text-right font-semibold">Backing (vault)</th>
+            <th className="py-2 pr-3 text-right font-semibold">Owed if touched (YES)</th>
+            <th className="py-2 pr-3 text-right font-semibold">LP seed</th>
+            <th className="py-2 pr-3 text-right font-semibold">Premiums in</th>
+            <th className="py-2 pr-3 text-right font-semibold">LP if touched</th>
+            <th className="py-2 font-semibold">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pools.map((p) => (
+            <tr key={p.pda} className="border-b border-ink/12 align-top" data-part="safety-row">
+              <td className="py-2.5 pr-3">
+                <PoolTitle p={p} now={now} />
+                <div className="mt-1">
+                  <Acct addr={p.pda} label={`pool ${shortAddr(p.pda)}`} />
+                </div>
+              </td>
+              <td className="mono py-2.5 pr-3 text-right text-[12px]">
+                <div>{money(p.backingUsd)}</div>
+                <Acct addr={p.vault} label="vault" />
+              </td>
+              <td className="mono py-2.5 pr-3 text-right text-[12px]">
+                <div>{money(p.owedUsd)}</div>
+                <Acct addr={p.yesMint} label="YES mint" />
+              </td>
+              <td className="mono py-2.5 pr-3 text-right text-[12px]">{money(p.seedUsd)}</td>
+              <td className="mono py-2.5 pr-3 text-right text-[12px]">{money(p.premiumsUsd)}</td>
+              <td className={`mono py-2.5 pr-3 text-right text-[12px] ${p.lpIfTouchedUsd != null && p.lpIfTouchedUsd < 0 ? "text-red" : ""}`}>
+                {signed(p.lpIfTouchedUsd)}
+              </td>
+              <td className="py-2.5">
+                <StatusTag p={p} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function KeeperPanel({ r }: { r: SafetyReport }) {
+  const k = r.keeper;
+  const runway =
+    k.runwayDays != null
+      ? `${k.runwayDays.toLocaleString("en-US", { maximumFractionDigits: 1 })} days`
+      : k.burnPerDay === 0
+        ? "no SOL spent in the window"
+        : k.burnHours != null && k.burnHours > 0
+          ? `measuring (${k.burnHours} h of samples)`
+          : "unavailable";
+  return (
+    <Card className="mt-5 p-5" crosshairs={false}>
+      <div className="label">Keeper capital</div>
+      <dl className="mono mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2" data-part="safety-keeper">
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Keeper SOL</dt>
+          <dd>{k.sol == null ? "unavailable" : `${k.sol.toFixed(3)} SOL`}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Runway</dt>
+          <dd data-part="safety-runway">
+            {runway}
+            {k.burnPerDay != null && k.burnPerDay > 0 ? ` · ${k.burnPerDay.toFixed(3)} SOL/day over ${k.burnHours} h` : ""}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Free mUSDC</dt>
+          <dd>{money(k.usdc)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Capital (free + seeded)</dt>
+          <dd>{money(k.capitalUsd)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Seeded in open pools</dt>
+          <dd>
+            {money(k.deployedUsd)} · {pct(k.deployedShare)} of capital (cap {pct(k.globalCapFrac, 0)})
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Regime</dt>
+          <dd>{k.regime ?? "not measured yet"}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:col-span-2">
+          <dt className="text-ink-3">Halt reason</dt>
+          <dd className="text-right">{k.haltReason ?? (k.health ? `none (keeper health ${k.health})` : "unavailable")}</dd>
+        </div>
+      </dl>
+      {k.sides.length > 0 && (
+        <div className="mt-3">
+          <div className="label text-[10.5px]">Correlated sides (pools of one asset and direction touch together)</div>
+          <ul className="mono mt-1.5 grid gap-y-1 text-[12px]" data-part="safety-sides">
+            {k.sides.map((s) => (
+              <li key={s.side} className="flex justify-between gap-3">
+                <span>
+                  {s.side} · {s.pools} pool{s.pools === 1 ? "" : "s"}
+                </span>
+                <span>
+                  {money(s.seedUsd)} · {pct(s.share)} of capital
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-ink-3" data-part="safety-caps">
+            {capsNote(k.assetCapFrac, k.sideCapFrac)}
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function crashPools(pools: LedgerPool[]): CrashPool[] {
+  return pools.map((p) => ({
+    pda: p.pda,
+    symbol: p.symbol,
+    dir: p.dir,
+    strike: p.strike,
+    endTs: p.endTs,
+    touched: p.touched,
+    vaultUsd: p.backingUsd,
+    owedUsd: p.owedUsd,
+    seedUsd: p.seedUsd,
+    keeperShare: p.keeperShare,
+  }));
+}
+
+const shockLabel = (s: number) => `${s > 0 ? "+" : "−"}${Math.abs(s)}%`;
+
+function CrashResultView({ c, pools }: { c: CrashResult; pools: LedgerPool[] }) {
+  const byPda = new Map(pools.map((p) => [p.pda, p]));
+  const hit = c.pools.filter((p) => p.touches);
+  const covered = hit.length === 0 ? "nothing to pay" : c.allCovered == null ? "UNKNOWN" : c.allCovered ? "YES" : "NO";
+  return (
+    <div className="mt-4" data-part="safety-crash-result" data-shock={c.shockPct}>
+      <dl className="mono grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2">
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Pools touched</dt>
+          <dd data-part="safety-crash-touched">
+            {hit.length} of {c.pools.length}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Payouts</dt>
+          <dd>{money(c.payoutsUsd)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Every payout covered by its own vault</dt>
+          <dd data-part="safety-crash-covered" className={hit.length > 0 && c.allCovered ? "text-green" : c.allCovered === false ? "text-red" : ""}>
+            {covered}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-3">Underwriters lose</dt>
+          <dd>{money(c.lpLossUsd)}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:col-span-2">
+          <dt className="text-ink-3">Keeper capital left</dt>
+          <dd>{money(c.keeperCapitalLeftUsd)}</dd>
+        </div>
+      </dl>
+      {c.missingSpot.length > 0 && (
+        <p className="mt-2 text-[11.5px] text-ink-3">No live price for {c.missingSpot.join(", ")}: those pools are left out.</p>
+      )}
+      {hit.length > 0 && (
+        <ul className="mt-3 border-t border-ink/15" data-part="safety-crash-pools">
+          {hit.map((r) => {
+            const p = byPda.get(r.pda);
+            return (
+              <li key={r.pda} className="mono flex flex-wrap justify-between gap-x-3 gap-y-0.5 border-b border-ink/12 py-1.5 text-[11.5px]">
+                <span>
+                  {r.symbol} {r.dir === "DN" ? "↓" : "↑"} {fmtPrice(r.symbol, r.strike)}
+                  <span className="ml-1.5 text-ink-3">
+                    {p?.touched ? "already touched" : r.touchAtSecs != null ? `touches at +${fmtCountdown(r.touchAtSecs)}` : ""}
+                  </span>
+                </span>
+                <span>
+                  pays {money(r.payoutUsd)} · LP {signed(r.lpResultUsd)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {hit.length === 0 && <p className="mt-2 text-[12px] text-ink-2">No open pool&apos;s strike is inside this move before its end.</p>}
+    </div>
+  );
+}
+
+function CrashPanel({ r, shock, onShock, now }: { r: SafetyReport; shock: Shock | null; onShock?: (s: Shock) => void; now: number }) {
+  const result =
+    shock == null
+      ? null
+      : crashTest({ pools: crashPools(r.pools), spot: r.spot, shockPct: shock, durationSecs: SHOCK_SECS, now, keeperCapitalUsd: r.keeper.capitalUsd });
+  return (
+    <Card className="mt-5 p-5" crosshairs={false}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="label">Crash test</div>
+        <span className="badge badge-orange" data-part="safety-crash-label">
+          {CRASH_LABEL}
+        </span>
+      </div>
+      <p className="mt-2 text-[13px] text-ink-2">
+        SOL, BTC and ETH all move together in a straight line over one hour, from the live price. A pool touches if its strike is
+        inside the move before the pool ends; then every YES held outside it is paid 1 mUSDC from its own vault.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Crash test shock">
+        {SHOCKS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={`key ${shock === s ? "key-ink" : "key-outline"} px-3 py-1.5 text-[12px]`}
+            aria-pressed={shock === s}
+            data-part="safety-shock"
+            data-shock={s}
+            onClick={() => onShock?.(s)}
+          >
+            {shockLabel(s)} {s < 0 ? "long cover" : "short cover"}
+          </button>
+        ))}
+      </div>
+      {result ? (
+        <CrashResultView c={result} pools={r.pools} />
+      ) : (
+        <p className="mt-3 text-[12px] text-ink-3">Pick a move to run it on the pools above.</p>
+      )}
+    </Card>
+  );
+}
+
+function BacktestBox() {
+  return (
+    <Card className="mt-5 p-5" crosshairs={false}>
+      <div className="label">Backtested on real SOL data</div>
+      <ul className="mt-2 grid gap-1 text-[13px] text-ink-2" data-part="safety-backtest">
+        <li>
+          {BACKTEST.regimes} market regimes from real Binance SOL 1-minute prices, {BACKTEST.runs.toLocaleString("en-US")} simulated runs: no
+          pool ever owed more than the collateral in its own vault.
+        </li>
+        <li>
+          With the hardened risk rules, the underwriting pool&apos;s worst result in any regime was {BACKTEST.worstPoolResultPct}%, with a
+          worst drawdown of {BACKTEST.worstDrawdownPct}%.
+        </li>
+        <li>Cover sales paused automatically for {BACKTEST.ftxPausedPct}% of the FTX collapse window.</li>
+      </ul>
+      <p className="mt-2 text-[12px] font-semibold text-ink">{BACKTEST.note}</p>
+    </Card>
+  );
+}
+
+export interface SafetyViewProps {
+  report: SafetyReport | null;
+  /** True while the first answer is on its way. */
+  loading?: boolean;
+  /** The report could not be fetched at all. */
+  failed?: boolean;
+  shock?: Shock | null;
+  onShock?: (s: Shock) => void;
+  now: number;
+}
+
+export function SafetyView({ report, loading, failed, shock = null, onShock, now }: SafetyViewProps) {
+  const badge: Badge = report?.badge ?? "UNKNOWN";
+  const state = report ? "ready" : loading && !failed ? "loading" : "unavailable";
+  return (
+    <div data-part="safety" data-state={state} data-badge={report ? badge : undefined}>
+      <Card className="mt-6 p-5 sm:p-6">
+        <div className="label">Proof of solvency · devnet</div>
+        <h1 className="mt-2 font-display text-[26px] font-semibold leading-tight text-ink sm:text-[32px]">
+          Every cover is its own funded pool. Check it, then crash it.
+        </h1>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {report ? (
+            <span className={`${BADGE_CLASS[badge]} px-3 py-1.5 text-[13px]`} data-part="safety-badge">
+              {badge}
+            </span>
+          ) : (
+            <span className="badge badge-muted px-3 py-1.5 text-[13px]" data-part="safety-badge">
+              {state === "loading" ? "READING…" : "UNKNOWN"}
+            </span>
+          )}
+          <span className="text-[13px] text-ink-2" data-part="safety-reason">
+            {report ? report.reason : state === "loading" ? "Reading the open pools from devnet…" : "The ledger could not be read right now."}
+          </span>
+        </div>
+        {report && (
+          <p className="mono mt-2 text-[11px] text-ink-3" data-part="safety-asof">
+            as of {fmtCst(report.asOf)} · refreshes every 15 s · devnet accounts, Solscan links on every number
+          </p>
+        )}
+        <p className="mt-3 max-w-[92ch] text-[12.5px] leading-relaxed text-ink-2">
+          {report?.rule.text ?? "A pool is backed when the mUSDC in its own vault is at least the YES tokens held outside it."}{" "}
+          <span className="text-ink-3">
+            Rule {report?.rule.confirmed === false ? "not yet confirmed" : `checked on chain (probe V1, ${report?.rule.checkedOn ?? "2026-12-05"})`}. Owed
+            counts every token outside the pool, including any the keeper holds itself.
+          </span>
+        </p>
+        {report && (
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-ink/15 pt-4 sm:grid-cols-5" data-part="safety-totals">
+            <div>
+              <dt className="label text-[10.5px]">Open pools</dt>
+              <dd className="mono mt-1 text-[15px]">{report.totals.pools}</dd>
+            </div>
+            <div>
+              <dt className="label text-[10.5px]">Backing</dt>
+              <dd className="mono mt-1 text-[15px]">{money(report.totals.backingUsd)}</dd>
+            </div>
+            <div>
+              <dt className="label text-[10.5px]">Owed if all touch</dt>
+              <dd className="mono mt-1 text-[15px]">{money(report.totals.owedUsd)}</dd>
+            </div>
+            <div>
+              <dt className="label text-[10.5px]">LP seed</dt>
+              <dd className="mono mt-1 text-[15px]">{money(report.totals.seedUsd)}</dd>
+            </div>
+            <div>
+              <dt className="label text-[10.5px]">Max LP loss</dt>
+              <dd className="mono mt-1 text-[15px]">{money(report.totals.maxLpLossUsd)}</dd>
+            </div>
+          </dl>
+        )}
+        {report && <Ledger pools={report.pools} now={now} />}
+        {report && report.errors.length > 0 && (
+          <ul className="mt-3 text-[11.5px] text-ink-3" data-part="safety-errors">
+            {report.errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {report && <KeeperPanel r={report} />}
+      {report && <CrashPanel r={report} shock={shock} onShock={onShock} now={now} />}
+      <BacktestBox />
+      <p className="mt-5 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">
+        Devnet test funds only. The keeper is the market authority and still resolves each pool from recorded prices (see the trust
+        note below); this page shows that every payout is already in its pool&apos;s vault, not who decides the outcome.
+      </p>
+    </div>
+  );
+}

@@ -10,6 +10,13 @@
  * is stubbed):
  *   - Phoenix `stats/latest` for SOL/BTC/ETH and `trader/state` for a real
  *     mainnet authority return parseable bodies
+ *   - the Wick Tape job reads Phoenix's 24h liquidation fills inside its
+ *     request budget, its counts match an independent recount of the raw
+ *     pages, and the snapshot lands in the keeper store
+ *   - the /safety ledger's own chain read (src/lib/safety/read.ts) on this
+ *     pool: open, its vault covers every token outside it (I2: vault ≥
+ *     max(YES, NO) supply) and the buyer's YES count as owed; resolved and
+ *     claimed, the vault covers the winning side (I1)
  *   - the touch and running min/max survive a keeper restart (store re-read
  *     from disk)
  *   - tick() is idempotent: concurrent and repeated ticks after resolution do
@@ -47,6 +54,12 @@ import { forceClose, houseCapacityUsdc, ledgerFile, loadLedger, scanCaughtUp, yi
 import { hashRecord, memoHash, readLedgerFile, replayBook } from "../keeper/yield/ledger";
 import { LP_FEE_SHARE } from "../src/lib/yield/params";
 import { serializeState } from "../src/lib/yield/waterfall";
+import { TAPE_MAX_REQUESTS } from "../src/config/tape";
+import { runTapeJob } from "../keeper/tape";
+import { compareWithRecount, pagesInOrder, type Pages } from "./lib/tape-recount";
+import { PmAmmClient } from "@pm-amm/sdk";
+import { readPools } from "../src/lib/safety/read";
+import type { PoolChain } from "../src/lib/safety/ledger";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const step = (n: number | string, msg: string) => console.log(`\n[${n}] ${msg}`);
@@ -121,12 +134,52 @@ async function main() {
     `parsed ${livePositions.length} open SOL/BTC/ETH position(s): ${livePositions.map((p) => `${p.side} ${p.symbol} ${p.leverage.toFixed(2)}x liq ${p.liqPrice ?? "none"}`).join(" · ") || "none open"}`,
   );
 
+  step("2c", "Wick Tape: one keeper pass over Phoenix's live fills feed (24h, at most 80 requests)");
+  const tapePages: Pages = [];
+  const tapeRun = await runTapeJob({ onPage: (asset, page) => tapePages.push({ asset, page }) });
+  if (!tapeRun.ok) throw new Error(`tape pass failed: ${tapeRun.error}`);
+  const tape = tapeRun.tape;
+  check(tape.requests <= TAPE_MAX_REQUESTS, `${tape.requests} Phoenix requests (budget ${TAPE_MAX_REQUESTS})`);
+  const tapeOrder = pagesInOrder(tapePages);
+  for (const l of tapeOrder.lines) console.log(`    ${l}`);
+  check(tapeOrder.ok, "fills pages run newest → oldest without overlap");
+  const tapeCmp = compareWithRecount(tape, tapePages);
+  for (const l of tapeCmp.lines) console.log(`    ${l}`);
+  check(tapeCmp.ok, "tape counts match an independent recount of the raw pages (within 2%)");
+  check(loadStore().tape?.asOf === tape.asOf, "the snapshot is in the keeper store (served as `tape` by /state)");
+  if (!tape.total.complete) console.log("    NOTE: the request budget ran out before 24h; the page shows lower bounds");
+  const tapeLine = `${tape.total.fills} liquidation fills · ${tape.total.txs} txs · $${tape.total.notionalUsd.toFixed(2)} · ${tape.requests} requests`;
+
   step(3, "Find-or-create the 5m demo cover pool (keeper signs)");
   const found = await findOrCreateMarket({ symbol: "SOL", side: "long", liqPrice: liq, duration: "5m", demo: true }, OPERATOR);
   if (!found.ok) throw new Error(found.error);
   const m = found.market;
   console.log(`    ${m.name}  ${found.created ? "created" : "joined"}  ${m.pda}`);
   if (m.createSig) console.log(`    ${solscanTx(m.createSig)}`);
+
+  // /safety (F4): the ledger's own chain read on this pool, at each step.
+  const ledgerClient = PmAmmClient.readOnly(connection, new PublicKey(env.programId), new PublicKey(env.usdcMint));
+  const keeperId = env.keypair.publicKey.toBase58();
+  const backingLines: string[] = [];
+  const backing = async (label: string, winner: "yes" | "no" | null = null): Promise<PoolChain> => {
+    const [r] = await readPools(connection, ledgerClient, [m.pda], keeperId, { usdcMint: env.usdcMint, maxLpScans: 2 });
+    if (!r?.ok) throw new Error(`check failed: ledger read (${label}): ${r ? r.error : "no answer"}`);
+    const c = r.chain;
+    const usd = (raw: number) => (raw / 1e6).toFixed(6);
+    const owedRaw = winner === "yes" ? c.yesSupplyRaw : winner === "no" ? c.noSupplyRaw : Math.max(c.yesSupplyRaw, c.noSupplyRaw);
+    const rule = winner ? `I1 vault ≥ winning ${winner.toUpperCase()} supply` : "I2 vault ≥ max(YES, NO) supply";
+    check(
+      c.vaultRaw >= owedRaw,
+      `${label}: ${rule}: vault ${usd(c.vaultRaw)} · YES ${usd(c.yesSupplyRaw)} · NO ${usd(c.noSupplyRaw)} · LP seed ${c.lpDepositRaw == null ? "?" : usd(c.lpDepositRaw)}`,
+    );
+    backingLines.push(`${label}: vault ${usd(c.vaultRaw)} / YES ${usd(c.yesSupplyRaw)} / NO ${usd(c.noSupplyRaw)}`);
+    return c;
+  };
+  step("3s", "Solvency ledger: the pool's vault covers every token outside it");
+  const opened = await backing("open");
+  if (found.created) {
+    check(opened.yesSupplyRaw === 0 && opened.keeperDepositRaw > 0 && opened.lpDepositRaw === opened.keeperDepositRaw, "a new pool: nothing owed yet, the keeper is its only LP");
+  }
 
   step(4, "Fresh buyer wallet, funded by the Predict faucet");
   // Never used before, like a first-time visitor's, but taken from the test family the keeper
@@ -168,6 +221,12 @@ async function main() {
   const yesAta = getAssociatedTokenAddressSync(account.yesMint, buyer.publicKey);
   const yesHeld = Number((await connection.getTokenAccountBalance(yesAta, "confirmed")).value.amount) / 1e6;
   console.log(`    filled ${yesHeld.toFixed(6)} YES (quoted ${(q.outRaw / 1e6).toFixed(6)}, target $${q.payoutUsdc.toFixed(2)})`);
+
+  step("5s", "Solvency ledger after the buy: the buyer's YES are owed, and backed");
+  const bought = await backing("after the buy");
+  const yesHeldRaw = Math.round(yesHeld * 1e6);
+  check(bought.yesSupplyRaw >= yesHeldRaw, `the buyer's ${yesHeld.toFixed(6)} YES count as owed (${(bought.yesSupplyRaw / 1e6).toFixed(6)} YES outside the pool)`);
+  if (found.created) check(bought.yesSupplyRaw === yesHeldRaw, "on a new pool, owed YES is exactly the buyer's");
 
   if (wick) {
     step("5b", "One live keeper tick before the wick: a real sample goes into the path min/max");
@@ -278,6 +337,9 @@ async function main() {
   const onChain = await client.fetchMarket(pda);
   check(Boolean(onChain?.resolved) && (onChain!.winningSide === 1) === (first.side === "yes"), `on-chain: resolved ${first.side.toUpperCase()}`);
 
+  step("7s", "Solvency ledger after resolution: the vault covers the winning side");
+  await backing("resolved", first.side);
+
   const workerUrl = (process.env.NEXT_PUBLIC_KEEPER_URL || "").replace(/\/$/, "");
   if (workerUrl) {
     step("7c", `Hosted keeper HTTP /tick, twice at once (${workerUrl})`);
@@ -310,6 +372,7 @@ async function main() {
   await sleep(1500);
   const b1 = await getBalances(connection, buyer.publicKey);
   const delta = b1.usdc - b0.usdc;
+  await backing("after the claim", resolved.side);
   console.log(`    buyer mUSDC ${b0.usdc.toFixed(2)} → ${b1.usdc.toFixed(2)}  (${delta >= 0 ? "+" : ""}${delta.toFixed(2)})`);
 
   // The claim pays exactly $1.00 per YES actually held.
@@ -475,6 +538,8 @@ async function main() {
   console.log(
     `    keeper SOL    ${(lamports0 / 1e9).toFixed(6)} → ${(lamports1 / 1e9).toFixed(6)}  (${((lamports1 - lamports0) / 1e9).toFixed(6)}; the hosted keeper signs with the same key)`,
   );
+  console.log(`    wick tape     ${tapeLine}`);
+  for (const l of backingLines) console.log(`    backing       ${l}`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);
 }
