@@ -14,6 +14,9 @@ primary_region = "iad"
   KEEPER_STORE_PATH = "/data/keeper-store.json"
   NEXT_PUBLIC_SOLANA_CLUSTER = "devnet"
   DEMO_SIM_ENABLED = "true"
+  # Standing pools (keeper/standing.ts): one 24 h pool per asset and side at a 5% move, sized to the
+  # keeper's SOL budget until the end of judging. Off until the halt zone shipped (Block C, Dec 5).
+  KEEPER_STANDING_POOLS = "true"
   # Our own test wallets (public addresses, not secrets): left out of the traction
   # bar so test runs do not read as adoption. As of 2026-12-03 these are every
   # wallet that had bought cover: the browser-test wallet (AetV…), four early
