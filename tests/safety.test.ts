@@ -275,7 +275,9 @@ describe("report: the /api/safety answer", () => {
     expect(capsNote(asset.keeper.assetCapFrac, asset.keeper.sideCapFrac)).toBe(
       "The keeper enforces the global seed cap above and the 40% per-asset cap. The real-money plan's 50% per-side cap is not enforced yet.",
     );
-    expect(capsNote(0.4, 0.5)).toBe("The keeper enforces the global seed cap above, the 40% per-asset cap and the 50% per-side cap.");
+    expect(capsNote(0.4, 0.5)).toBe("The keeper enforces the global seed cap above, the 40% per-asset cap and the 50% per-side cap on live pools.");
+    // What /api/safety passes today (keeper/limits.ts liveSeedCaps): REGIME_BACKTEST §5 item 6's 40% per side.
+    expect(capsNote(0.4, 0.4)).toBe("The keeper enforces the global seed cap above, the 40% per-asset cap and the 40% per-side cap on live pools.");
     expect(capsNote(Number.NaN, null)).toContain("40% per-asset cap and 50% per-side cap are not enforced yet");
   });
 
@@ -597,12 +599,13 @@ describe("the /safety page", () => {
     for (const claim of ["hardened risk rules", "-6.3%", "drawdown", "11%", "FTX", "76%"]) expect(box).not.toContain(claim);
   });
 
-  it("the page follows the REGIME_RULES_SHIPPED switch, which is off while §5's rules are not live", async () => {
+  it("the page follows the REGIME_RULES_SHIPPED switch, which is on now that §5's rules are live", async () => {
     const r = await buildSafetyReport(sources(BACKED));
     const shown = backtestItems(html({ report: r, now: NOW })).items;
     expect(shown).toEqual(backtestItems(html({ report: r, now: NOW, regimeRulesShipped: REGIME_RULES_SHIPPED })).items);
     expect(shown).toHaveLength(REGIME_RULES_SHIPPED ? 3 : 1);
-    expect(REGIME_RULES_SHIPPED).toBe(false); // flip this with the keeper change that ships REGIME_BACKTEST §5
+    // Flipped with the keeper change that ships REGIME_BACKTEST §5 items 1-6 (was false).
+    expect(REGIME_RULES_SHIPPED).toBe(true);
   });
 });
 

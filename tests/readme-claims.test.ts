@@ -9,10 +9,20 @@ import {
   GAS_WALLET_LIFETIME,
   GAS_WINDOW_SECS,
 } from "../keeper/gas";
-import { KEEPER_MIN_SOL, POOL_LIMITS, SIM_PER_IP_PER_MINUTE, TICK_COALESCE_SECS, TICK_PER_IP_PER_MINUTE } from "../keeper/limits";
+import {
+  GLOBAL_SEED_CAP_FRAC,
+  KEEPER_MIN_SOL,
+  PER_ASSET_SEED_CAP_FRAC,
+  POOL_LIMITS,
+  SIM_PER_IP_PER_MINUTE,
+  TICK_COALESCE_SECS,
+  TICK_PER_IP_PER_MINUTE,
+} from "../keeper/limits";
 import { MAX_BODY_BYTES } from "../src/lib/server/schemas";
 import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, SETTLEMENT_LINE, sourceLink, TAGLINE } from "@/lib/config";
-import { AGREE_RATIO, PERSIST_MS, PYTH_MAX_AGE_MS, PYTH_MAX_CONF_RATIO, SEED_BPS_MIN } from "@/lib/engine/barrier";
+import { AGREE_RATIO, PERSIST_MS, PYTH_MAX_AGE_MS, PYTH_MAX_CONF_RATIO, SEED_BPS_MAX, SEED_BPS_MIN } from "@/lib/engine/barrier";
+import { BACKTEST, REGIME_RULES_SHIPPED } from "@/config/safety";
+import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { encodeTouchMemo } from "@/lib/engine/proof";
 import { LANDING_ALLOWANCE_SECS, MAX_FILL_IMPACT, quoteCover, SEARCH_STEPS, syntheticMarket } from "@/lib/engine/quote";
@@ -148,6 +158,37 @@ describe("README figures are the code's figures", () => {
     const env = readFileSync(join(root, "keeper/env.ts"), "utf8");
     expect(env).toMatch(/KEEPER_POLL_MS, 2000\)/);
     expect(prose).toContain("Every 2 seconds it samples Phoenix");
+  });
+
+  it("REGIME_BACKTEST §5's rules as the keeper runs them, and §6's paragraph only now that they ship", () => {
+    const pct = (frac: number) => Math.round(frac * 100);
+    expect(prose).toContain(`once the price is within ${RISK.HALT_ZONE_PCT}% of the strike`);
+    expect(prose).toContain(`(at least ${RISK.LIVE_5M_MIN_STRIKE_PCT}% for a 5-minute window)`);
+    expect(prose).toContain(
+      `If any feed ranges ${RISK.CRISIS_MOVE_5M_PCT}% or more within 5 minutes, or ${RISK.CRISIS_MOVE_60M_PCT}% within 60 minutes (high to low)`,
+    );
+    expect(prose).toContain(`until ${CRISIS_CLEAR_SECS / 60} calm minutes have passed`);
+    expect(prose).toContain(`its realized σ is over ${RISK.CRISIS_X}× the base σ`);
+    expect(prose).toContain(`after ${CRISIS_CLEAR_SECS / 60} minutes in a row back under ${RISK.ELEVATED_X}× the base σ`);
+    expect(prose).toContain(`A live pool is seeded at ${RISK.PRICE_MULT} × the touch probability`);
+    expect(prose).toContain(`never under a ${SEED_BPS_MIN / 100}% or over a ${SEED_BPS_MAX / 100}% price`);
+    expect(prose).toContain(`under ${RISK.MODEL_FLOOR_FRAC} × ${RISK.PRICE_MULT} = ${(RISK.MODEL_FLOOR_FRAC * RISK.PRICE_MULT).toFixed(3)} × that probability`);
+    expect(RISK.BUSY_IMBALANCE_WEIGHT).toBe(1);
+    expect(prose).toContain(`min(${RISK.BUSY_MAX_MULT}, 1 + imbalance + ${RISK.BUSY_MOVE_WEIGHT_PER_PCT} × the last hour's move`);
+    expect(prose).toContain(
+      `within ${pct(GLOBAL_SEED_CAP_FRAC)}% of the keeper's mUSDC overall and ${pct(PER_ASSET_SEED_CAP_FRAC)}% per asset, and a new live pool also needs it within ${pct(RISK.GLOBAL_SEED_CAP_FRAC)}% overall and ${pct(RISK.SIDE_SEED_CAP_FRAC)}% on its side`,
+    );
+    expect(prose).toContain(`more than ${pct(RISK.SIDE_SEED_CAP_FRAC)}% of the keeper's mUSDC, a live pool's seed and the $500 cap shrink in proportion`);
+    expect(prose).toContain(`Live 24 h pools hold at most ${pct(RISK.MAX_24H_SEED_FRAC)}% of it`);
+    // §6, with the numbers /safety shows from the same file.
+    expect(REGIME_RULES_SHIPPED).toBe(true);
+    expect(BACKTEST.regimes).toBe(9);
+    expect(prose).toContain("from nine market regimes");
+    expect(prose).toContain(`Across ${BACKTEST.runs.toLocaleString("en-US")} simulated runs, no pool ever owed more than the collateral in its own vault`);
+    expect(prose).toContain(`worst result in any regime was −${Math.abs(BACKTEST.worstPoolResultPct)}%, with a worst drawdown of ${BACKTEST.worstDrawdownPct}%`);
+    expect(prose).toContain(`Cover sales paused automatically for ${BACKTEST.ftxPausedPct}% of the FTX window`);
+    expect(prose).toContain("Backtest on assumed buyer demand. It is not a guarantee, and underwriters can lose their deposit.");
+    expect(prose).not.toMatch(/sets no per-side cap|per-side cap on the public beta/);
   });
 
   it("versions, addresses and when CI runs", () => {

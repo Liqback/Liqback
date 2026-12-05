@@ -48,14 +48,15 @@ export const DUST_CAUSE = "pm-AMM's withdraw rounding left an LP a few micro-tok
 /**
  * Have REGIME_BACKTEST.md §5's hardened risk rules shipped in the keeper? §6's pool-result,
  * drawdown and FTX-pause numbers were measured with those rules, so `/safety` shows them only
- * once they are live (Nathan's standing rule). Not yet, as of 2026-12-05:
- *   - CRISIS is still 2.5% in 5 minutes with no 60-minute rule (§5: 1.5% and 4%, 2.0x sigma);
- *   - the global seed cap is still 80% (§5: 60%);
- *   - PRICE_MULT 1.3, the 24 h seed limit and busy-side pricing are not built.
- * The session that ships §5 flips this. While false, the backtest card keeps only the
- * rule-independent fact (no pool ever owed more than its own vault) and the caveat.
+ * once they are live (Nathan's standing rule). They are, as of 2026-12-05 (live pools; demo pools
+ * are exempt): PRICE_MULT 1.3 and the 0.85 × 1.3 floor (item 1), the flat 1% halt zone and 1.5% live
+ * 5m strikes (2), CRISIS at 2.0x σ, 1.5%/5 min and 4%/60 min with 20 calm minutes and a pull (3),
+ * the 24 h seed limit and no 24 h sales in ELEVATED (4), busy-side pricing (5), and the 60% global
+ * and 40% per-side seed caps with the seed and max payout shrunk in proportion (6). While false,
+ * the backtest card kept only the rule-independent fact (no pool ever owed more than its own
+ * vault) and the caveat.
  */
-export const REGIME_RULES_SHIPPED = false;
+export const REGIME_RULES_SHIPPED = true;
 
 /** REGIME_BACKTEST.md §6, and only those numbers (the rules-dependent ones show only when REGIME_RULES_SHIPPED). */
 export const BACKTEST = {

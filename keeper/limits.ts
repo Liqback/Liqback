@@ -16,6 +16,7 @@
  * pools are not counted against visitors' hourly budget.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
+import { RISK } from "../src/lib/risk/config";
 
 /** Stored shape: limit key → unix seconds of each counted event. */
 export type RateLog = Record<string, number[]>;
@@ -198,16 +199,20 @@ export interface DeployCaps {
 
 /**
  * Why a new pool's seed may not go in, or null when it may. Capital is the keeper's free mUSDC plus
- * the seed already in open pools (the same base as seedCapAllows).
+ * the seed already in open pools (the same base as seedCapAllows), or the house book's tranche
+ * capacity when that is lower (`capacityUsdc`, as in seedCapBreach). Pass the fractions from
+ * `seedCapFracs`, so a live pool meets REGIME_BACKTEST §5 item 6's caps.
  */
-export function deployRefusal(a: { freeUsdc: number; open: PoolSeed[]; next: PoolSeed; caps: DeployCaps }): string | null {
+export function deployRefusal(a: { freeUsdc: number; open: PoolSeed[]; next: PoolSeed; caps: DeployCaps; capacityUsdc?: number | null }): string | null {
   const { caps, next } = a;
   const seed = toMicro(next.seedUsdc);
   if (!(seed > 0)) return "no seed to deploy";
   if (seed > toMicro(caps.seedPerPoolUsdc)) return "the seed is above the per-pool cap";
   if (a.open.length + 1 > caps.maxOpenPools) return "the open-pool cap is reached";
   const deployed = a.open.reduce((s, p) => s + toMicro(p.seedUsdc), 0);
-  const capital = toMicro(Math.max(0, a.freeUsdc)) + deployed;
+  const wallet = toMicro(Math.max(0, a.freeUsdc)) + deployed;
+  const book = a.capacityUsdc == null || !Number.isFinite(a.capacityUsdc) ? null : toMicro(Math.max(0, a.capacityUsdc));
+  const capital = book != null && book < wallet ? book : wallet;
   if (deployed + seed > fracOf(capital, caps.globalDeployedFrac)) return "keeper mUSDC is at its deployed cap";
   const side = a.open.filter((p) => p.dir === next.dir).reduce((s, p) => s + toMicro(p.seedUsdc), 0);
   if (side + seed > fracOf(capital, caps.perSideFrac)) return `keeper mUSDC is at its cap for ${next.dir} pools`;
@@ -319,6 +324,51 @@ export function seedCapAllows(a: { freeUsdc: number; seededOpenUsdc: number; new
  * reach that much of the book (REAL_MONEY_TEST_PLAN §1.2, invariant I7).
  */
 export const PER_ASSET_SEED_CAP_FRAC = 0.4;
+
+/** The seed-cap fractions a new pool is held to (of capital). */
+export interface SeedCapFracs {
+  globalFrac: number;
+  perAssetFrac: number;
+  perSideFrac: number;
+}
+
+/**
+ * The seed caps a new pool meets: always the tighter of the fixed caps here (Block C), the
+ * profile's (./profile: GLOBAL_DEPLOYED_PCT, PER_ASSET_PCT, PER_SIDE_PCT) and, for a live pool,
+ * REGIME_BACKTEST §5 item 6's (RISK.GLOBAL_SEED_CAP_FRAC 0.60 overall, RISK.SIDE_SEED_CAP_FRAC 0.40
+ * per side). A demo pool keeps the fixed and profile caps (§5 exempts demo pools). The one place the
+ * keeper's seed caps are combined: createPool and the utilization figure both read it.
+ */
+export function seedCapFracs(caps: { globalDeployedFrac: number; perAssetFrac: number; perSideFrac: number }, demo: boolean): SeedCapFracs {
+  const tightest = (...fracs: number[]): number => Math.min(...fracs.filter((f) => Number.isFinite(f) && f >= 0));
+  return {
+    globalFrac: tightest(GLOBAL_SEED_CAP_FRAC, caps.globalDeployedFrac, demo ? 1 : RISK.GLOBAL_SEED_CAP_FRAC),
+    perAssetFrac: tightest(PER_ASSET_SEED_CAP_FRAC, caps.perAssetFrac),
+    perSideFrac: tightest(1, caps.perSideFrac, demo ? 1 : RISK.SIDE_SEED_CAP_FRAC),
+  };
+}
+
+/** The seed caps a new live pool meets, as `/safety` reports them (a side cap of 1 is no side cap: null). */
+export function liveSeedCaps(caps: { globalDeployedFrac: number; perAssetFrac: number; perSideFrac: number }): {
+  globalCapFrac: number;
+  assetCapFrac: number;
+  sideCapFrac: number | null;
+} {
+  const f = seedCapFracs(caps, false);
+  return { globalCapFrac: f.globalFrac, assetCapFrac: f.perAssetFrac, sideCapFrac: f.perSideFrac < 1 ? f.perSideFrac : null };
+}
+
+/**
+ * REGIME_BACKTEST §5 item 6: when the configured seed is over the side cap's share of capital, a
+ * live pool's seed and the max payout per cover shrink by the same factor,
+ *     k = min(1, perSideFrac × capital / seedPerPoolUsdc)
+ * 1 when the seed fits (or no side cap is set); 0 with no capital.
+ */
+export function capShrink(a: { seedPerPoolUsdc: number; capitalUsdc: number; perSideFrac: number }): number {
+  if (!(a.seedPerPoolUsdc > 0) || !(a.perSideFrac < 1)) return 1;
+  const capital = Number.isFinite(a.capitalUsdc) ? Math.max(0, a.capitalUsdc) : 0;
+  return Math.max(0, Math.min(1, (Math.max(0, a.perSideFrac) * capital) / a.seedPerPoolUsdc));
+}
 
 /** Seed the keeper still has in one open pool. A pool it has pulled its liquidity from does not count. */
 export interface DeployedSeed {

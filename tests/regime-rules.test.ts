@@ -17,6 +17,8 @@ import {
   updateCrisis,
   type PriceSample,
 } from "../keeper/halt";
+import { capShrink, deployRefusal, GLOBAL_SEED_CAP_FRAC, liveSeedCaps, PER_ASSET_SEED_CAP_FRAC, seedCapBreach, seedCapFracs } from "../keeper/limits";
+import { readProfile } from "../keeper/profile";
 import { STANDING_SEED_USDC, STANDING_SLOTS } from "../keeper/standing";
 import { DEFAULT_VOL, SEED_BPS_MAX, SEED_BPS_MIN, seedPriceBps, touchProbability } from "../src/lib/engine/barrier";
 import { busyMultFrom, floorMultFrom, MODEL_FLOOR_TEXT, modelFloor, modelFloorRefusal } from "../src/lib/engine/model-floor";
@@ -350,6 +352,103 @@ describe("§5 item 5: busy = min(3, 1 + imbalance + 0.5 × towardMove60m%), the 
     expect(busySurchargeText(null)).toBeNull();
     expect(busySurchargeText(1.24)).toBe("busy-side surcharge ×1.24");
     expect(busySurchargeText(3)).toBe("busy-side surcharge ×3.00");
+  });
+});
+
+describe("§5 item 6: 60% overall and 40% per side for live pools, seed and max payout shrunk past the side cap", () => {
+  const devnet = readProfile({}).caps;
+
+  it("has the numbers", () => {
+    expect(RISK.GLOBAL_SEED_CAP_FRAC).toBe(0.6);
+    expect(RISK.SIDE_SEED_CAP_FRAC).toBe(0.4);
+    // Block C's fixed caps stay where they were; a live pool meets the tighter of both.
+    expect(GLOBAL_SEED_CAP_FRAC).toBe(0.8);
+    expect(PER_ASSET_SEED_CAP_FRAC).toBe(0.4);
+  });
+
+  it("a live pool meets 60% overall and 40% per side on the devnet profile; a demo pool keeps 80% and no side cap", () => {
+    expect(devnet.globalDeployedFrac).toBe(0.8);
+    expect(devnet.perSideFrac).toBe(1);
+    expect(seedCapFracs(devnet, false)).toEqual({ globalFrac: 0.6, perAssetFrac: 0.4, perSideFrac: 0.4 });
+    expect(seedCapFracs(devnet, true)).toEqual({ globalFrac: 0.8, perAssetFrac: 0.4, perSideFrac: 1 });
+  });
+
+  it("is never looser than a profile's own caps, and ignores a value that is not a number", () => {
+    const tight = { globalDeployedFrac: 0.5, perAssetFrac: 0.3, perSideFrac: 0.25 };
+    expect(seedCapFracs(tight, false)).toEqual({ globalFrac: 0.5, perAssetFrac: 0.3, perSideFrac: 0.25 });
+    expect(seedCapFracs(tight, true)).toEqual({ globalFrac: 0.5, perAssetFrac: 0.3, perSideFrac: 0.25 });
+    const loose = { globalDeployedFrac: 0.8, perAssetFrac: 0.4, perSideFrac: 0.5 };
+    expect(seedCapFracs(loose, false)).toEqual({ globalFrac: 0.6, perAssetFrac: 0.4, perSideFrac: 0.4 });
+    expect(seedCapFracs({ globalDeployedFrac: Number.NaN, perAssetFrac: Number.NaN, perSideFrac: Number.NaN }, false)).toEqual({ globalFrac: 0.6, perAssetFrac: 0.4, perSideFrac: 0.4 });
+    const mainnet = readProfile({
+      PROFILE: "mainnet-beta",
+      SEED_PER_POOL_USDC: "100",
+      MAX_PAYOUT_PER_POLICY: "10",
+      MAX_OPEN_PAYOUT_PER_WALLET: "20",
+      MAX_PAYOUT_PER_WALLET_24H: "40",
+      GLOBAL_DEPLOYED_PCT: "80",
+      PER_ASSET_PCT: "40",
+      PER_SIDE_PCT: "50",
+      MAX_OPEN_POOLS: "4",
+      DAILY_LOSS_STOP_PCT: "10",
+    }).caps;
+    expect(seedCapFracs(mainnet, false)).toEqual({ globalFrac: 0.6, perAssetFrac: 0.4, perSideFrac: 0.4 });
+  });
+
+  it("/safety reports the live caps: 60% overall, 40% per asset, 40% per side", () => {
+    expect(liveSeedCaps(devnet)).toEqual({ globalCapFrac: 0.6, assetCapFrac: 0.4, sideCapFrac: 0.4 });
+  });
+
+  it("the global cap at 60%: a live pool that brings the total to 60% goes in, one micro-mUSDC more is refused; demo still reaches 80%", () => {
+    // Capital 10,000: 5,000 free + 5,000 seeded.
+    const deployed = [{ symbol: "SOL", seedUsdc: 2000 }, { symbol: "BTC", seedUsdc: 3000 }];
+    const live = seedCapFracs(devnet, false);
+    const demo = seedCapFracs(devnet, true);
+    const breach = (seedUsdc: number, f: typeof live) =>
+      seedCapBreach({ freeUsdc: 5000, deployed, next: { symbol: "ETH", seedUsdc }, globalFrac: f.globalFrac, perAssetFrac: f.perAssetFrac });
+    expect(breach(1000, live)).toBeNull();
+    expect(breach(1000.000001, live)).toBe("global");
+    expect(breach(3000, live)).toBe("global");
+    expect(breach(3000, demo)).toBeNull();
+  });
+
+  it("the side cap at 40%: seed on one side (every DN pool, or every UP pool) plus the new pool's", () => {
+    const caps = { ...devnet };
+    const f = seedCapFracs(devnet, false);
+    const liveCaps = { ...caps, globalDeployedFrac: f.globalFrac, perSideFrac: f.perSideFrac };
+    // Capital 10,000: 7,000 free, 2,000 in SOL DN and 1,000 in ETH UP.
+    const open = [
+      { symbol: "SOL", dir: "DN" as const, seedUsdc: 2000 },
+      { symbol: "ETH", dir: "UP" as const, seedUsdc: 1000 },
+    ];
+    const refuse = (dir: "UP" | "DN", seedUsdc: number, c = liveCaps, capacityUsdc?: number) =>
+      deployRefusal({ freeUsdc: 7000, open, next: { symbol: "BTC", dir, seedUsdc }, caps: c, capacityUsdc });
+    expect(refuse("DN", 2000)).toBeNull();
+    expect(refuse("DN", 2000.000001)).toBe("keeper mUSDC is at its cap for DN pools");
+    // Up to 3,000 more fits on the UP side (1,000 + 3,000 = 40%), where the 60% overall cap also ends.
+    expect(refuse("UP", 3000)).toBeNull();
+    expect(refuse("UP", 3000.000001)).toBe("keeper mUSDC is at its deployed cap");
+    // The devnet profile alone sets no side cap: what a demo pool meets.
+    expect(refuse("DN", 3000, caps)).toBeNull();
+    // A house book smaller than the wallet is the capital (as in seedCapBreach): 40% of 6,000 is 2,400 per side.
+    expect(refuse("DN", 400, liveCaps, 6000)).toBeNull();
+    expect(refuse("DN", 400.000001, liveCaps, 6000)).toBe("keeper mUSDC is at its cap for DN pools");
+  });
+
+  it("past the side cap the seed and the max payout shrink in proportion: k = min(1, 0.40 × capital / seed)", () => {
+    // The backtest's Tier A: $250 of capital and a $125 seed shrink to $100 and a $10 max cover to $8.
+    const k = capShrink({ seedPerPoolUsdc: 125, capitalUsdc: 250, perSideFrac: RISK.SIDE_SEED_CAP_FRAC });
+    expect(k).toBeCloseTo(0.8, 12);
+    expect(125 * k).toBeCloseTo(100, 9);
+    expect(10 * k).toBeCloseTo(8, 9);
+    // The public beta: a $5,000 seed fits at 12,500 of capital or more.
+    expect(capShrink({ seedPerPoolUsdc: 5000, capitalUsdc: 56_000, perSideFrac: 0.4 })).toBe(1);
+    expect(capShrink({ seedPerPoolUsdc: 5000, capitalUsdc: 12_500, perSideFrac: 0.4 })).toBe(1);
+    expect(capShrink({ seedPerPoolUsdc: 5000, capitalUsdc: 10_000, perSideFrac: 0.4 })).toBeCloseTo(0.8, 12);
+    expect(capShrink({ seedPerPoolUsdc: 5000, capitalUsdc: 0, perSideFrac: 0.4 })).toBe(0);
+    expect(capShrink({ seedPerPoolUsdc: 5000, capitalUsdc: Number.NaN, perSideFrac: 0.4 })).toBe(0);
+    // No side cap (a demo pool): no shrink.
+    expect(capShrink({ seedPerPoolUsdc: 5000, capitalUsdc: 1000, perSideFrac: 1 })).toBe(1);
   });
 });
 
