@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 21:39 CST
+- Last update: 2026-12-04 22:08 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 382/382
+- vitest: 384/384
 - playwright: 63/63 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
@@ -18,7 +18,7 @@
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
 ## Standing notes
-- `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` live in Nathan's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them.
+- `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` lived in Nathan's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them. On 4 Dec 2026 (cycle 27) they were no longer there; §7 was taken from the copy read earlier in the session.
 - **Deliberate deviation from spec §5.3 ("skip rows with `liqPrice === null`").** Nathan approved price-move cover on 2026-12-03 after live mainnet reads showed real Phoenix accounts are cross-margin with no usable liquidation price. Such rows are never offered *liquidation* cover (that pill is disabled); they can buy cover on a 1–8% price move instead. Recorded in the README under "Deviations from the build spec".
 - Production: web https://airbag-seven.vercel.app (Vercel, manual CLI deploys), keeper https://airbag-keeper.fly.dev (Fly). RPC is the public devnet endpoint: no Helius / OrbitFlare URL has been provided, so neither is credited as a live integration.
 
@@ -853,3 +853,17 @@
 - **Checked on the live site, read-only:** three price reads 3 s apart, 200 in 0.26–0.50 s, every tick read 0 s before the answer (Phoenix well, so the cap did not come into play); home 200; a `findOnly` lookup 200 "no pool yet". The page in the browser pane's existing tab: KEEPER LIVE, a quote showing, no console errors, slowest price call 122 ms.
 - **Noted:** on that load the pane's wallet (`2sb7…LAik`, made in cycle 24's check) was below the 0.003 SOL low mark, so the page asked the keeper for a fee grant (`POST /api/cover/gas` → 200), as it does for any visitor. The keeper's reported balance was the same before and after (9.666 SOL), so whether a grant was actually sent is not confirmed. Nothing was bought; traction is unaffected.
 - Keeper afterwards: 9.67 SOL. **Traction `0 · 0 · $0 · $0`** (pools 149).
+
+### 2026-12-04 22:08 CST — Phase 8, cycle 27 (ready to submit? spec §7 checked item by item)
+- **Why:** submission is Tue 8 Dec, 1:30 PM CST, and needs a live public URL, a public GitHub repo and a demo video of two minutes or less. Feature freeze is Mon 7 Dec, 6 PM CST.
+- **README against §7's "must include":** all there. Locked headline, Why Solana, Why pm-AMM, the keeper-as-resolver trust note, how to demo (incognito, wait for the funded burner, 25x preset, Activate, Simulate Wick, Underwrite), Option D and Logo #4 with no dark theme, credits (Helius, OrbitFlare, Predict's `@pm-amm/sdk` and program `GV1FMG…N16y`, Phoenix, Pyth), cluster honesty, `.env.example` with no secrets, traction read from chain, mainnet cover and companion coin out of scope.
+- **§7's QA list, where each stands:** a fresh-profile load funds a burner (cycle 24's live check: 1,000 mUSDC); Activate makes a devnet transaction on Solscan (judge path, every gate); a 5-minute pool is resolved by the keeper after `endTs` and the claim pays $1.00 per YES (smoke, 18:37 today: +241.55 exactly); Simulate Wick is a badged demo tool that only acts on `:D` pools; a keeper restart mid-window keeps the touch and min/max (smoke); build clean and the cluster guard tested (every gate).
+- **Before the repo goes public:** every added line in all 67 commits was scanned for secret-shaped strings (keypair arrays, `SECRET_KEY=` values, API keys in URLs, GitHub/Fly/Vercel tokens, JWTs, PEM keys): none. No `.env`, `.data/` or key file was ever committed. No local paths in `artifacts/`. Two things for Nathan to decide, since a public repo shows them: every commit's author address is a personal mail address, and this log names him where it records his approvals. No licence file: without one the code is all rights reserved.
+- **Found:** the live site never linked to its source, so a judge on the URL could not reach the repo. **Fix:** the footer links to it (**SOURCE ON GITHUB ↗**, new tab) when `NEXT_PUBLIC_SOURCE_URL` is set to an https URL, and shows nothing when it is not: while the repo is private no visitor is sent to a 404, and the link follows the repo if it moves. Documented in the README's deploy table and `.env.example`. Seen in a scratch production build with it set (funding calls blocked, so the fresh browser cost the keeper nothing): in the footer strip at 1440 and 390 wide, no sideways scroll.
+- **Found:** the README said CI runs on every push. GitHub has not started those runs on this repo since 4 Dec (a GitHub account setting, per the earlier note), so a judge would see red or missing checks. The README now says so and points to the local gate in this log.
+- **Checked, left alone:** link previews are complete (absolute 1200×630 image, title, description, large card). `og:url` is missing, but set in the root layout it would give every policy page the home page's URL.
+- Tests added: `tests/readme-claims.test.ts` +2 (the source link: unset, blank, http, `javascript:`, junk and a bare host give no link, a padded https URL is trimmed; the footer, config, `.env.example` and README carry it, and the README explains the missing CI checks).
+- Tests run: tsc pass · lint pass · **vitest 384/384** · **playwright 63/63** (13.1 min) · build pass. Smoke not run: nothing the keeper runs changed.
+- Keeper afterwards: 9.55 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 153).
+- **Left for Nathan:** make the repo public (or move it), then set `NEXT_PUBLIC_SOURCE_URL` on Vercel and redeploy; record the video; decide on a licence and the two items above. Tuesday's buffer (§6.2) stays: 8 AM production smoke, 10 AM code freeze, 11 AM keeper health with ≥ 1 SOL, 1:30 PM submit, keeper left running through judging.
+- Remaining risks: not live; committed locally, not pushed. Site-only change.

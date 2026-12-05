@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GAS_TOTAL_GRANTS, GAS_WALLET_GRANTS, GAS_WINDOW_SECS } from "../keeper/gas";
-import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, SETTLEMENT_LINE, TAGLINE } from "@/lib/config";
+import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, SETTLEMENT_LINE, sourceLink, TAGLINE } from "@/lib/config";
 import { PYTH_MAX_CONF_RATIO, SEED_BPS_MIN } from "@/lib/engine/barrier";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { encodeTouchMemo } from "@/lib/engine/proof";
@@ -131,5 +131,30 @@ describe("README figures are the code's figures", () => {
     const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8").replace(/\r\n/g, "\n");
     expect(ci).toMatch(/on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:/);
     expect(prose).toContain("on every push to `main` and on every pull request");
+  });
+});
+
+describe("what a judge finds from the live site (spec §7: live URL, public repo)", () => {
+  it("the footer links to the source only when it is set, and only over https", () => {
+    expect(sourceLink(undefined)).toBeNull();
+    expect(sourceLink("")).toBeNull();
+    expect(sourceLink("   ")).toBeNull();
+    expect(sourceLink("http://github.com/x/y")).toBeNull();
+    expect(sourceLink("javascript:alert(1)")).toBeNull();
+    expect(sourceLink("not a url")).toBeNull();
+    expect(sourceLink("https://localhost/x")).toBeNull();
+    expect(sourceLink(" https://github.com/someone/AirBag ")).toBe("https://github.com/someone/AirBag");
+  });
+
+  it("the footer, .env.example and the README all carry it, and the README says why CI checks are missing", () => {
+    const footer = readFileSync(join(root, "src/components/Footer.tsx"), "utf8");
+    expect(footer).toContain("const source = config.sourceUrl;");
+    expect(footer).toContain("{source && (");
+    const config = readFileSync(join(root, "src/lib/config.ts"), "utf8");
+    expect(config).toContain("sourceUrl: process.env.NEXT_PUBLIC_SOURCE_URL,");
+    expect(config).toContain("sourceUrl: sourceLink(env.sourceUrl),");
+    expect(readFileSync(join(root, ".env.example"), "utf8")).toMatch(/^NEXT_PUBLIC_SOURCE_URL=$/m);
+    expect(prose).toContain("| `NEXT_PUBLIC_SOURCE_URL` | the public repository's URL;");
+    expect(prose).toContain("GitHub stopped starting those runs on this repository");
   });
 });

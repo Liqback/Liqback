@@ -280,6 +280,7 @@ Import the GitHub repo (framework: Next.js, no build settings to change) and set
 | `NEXT_PUBLIC_RPC_URL` | a devnet Helius / OrbitFlare URL (it is shipped to the browser, so restrict it to your domain) |
 | `NEXT_PUBLIC_SOLANA_CLUSTER` | `devnet` |
 | `NEXT_PUBLIC_APP_URL` | only for a custom domain; on Vercel the production URL is picked up automatically |
+| `NEXT_PUBLIC_SOURCE_URL` | the public repository's URL; the footer then links to it (**SOURCE ON GITHUB ↗**). Leave it empty while the repository is private: no link is shown |
 
 Do **not** put `KEEPER_SECRET_KEY` on Vercel when a worker is running. Without a worker (leave
 `NEXT_PUBLIC_KEEPER_URL` empty and set `KEEPER_SECRET_KEY` + `SOLANA_RPC_URL` on Vercel instead) the keeper runs
@@ -298,7 +299,9 @@ chain memos at resolve time, but pools resolve late.
   your laptop does not act as a second keeper on the same key.
 
 `.github/workflows/ci.yml` runs the type-check, the linter, the unit tests and a production build on every push to
-`main` and on every pull request.
+`main` and on every pull request. From 4 Dec 2026 GitHub stopped starting those runs on this repository (a GitHub
+account setting, not the code), so a red or missing check on a commit says nothing about it. The record of each
+change is the full local gate, Playwright suite included, logged with its results in [`PROGRESS.md`](PROGRESS.md).
 The three fonts are files in the repo (`src/assets/webfonts`), so the build downloads nothing.
 
 ## Architecture

@@ -9,6 +9,21 @@ export const DEVNET_USDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
 export const MAINNET_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const PM_AMM_PROGRAM_ID_DEFAULT = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
 
+/**
+ * The footer's link to the source: an https URL, or nothing. Unset means no link at all, so a site whose
+ * repository is still private never sends a judge to a GitHub 404.
+ */
+export function sourceLink(raw: string | undefined | null): string | null {
+  const v = raw?.trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && u.hostname.includes(".") ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface AppConfig {
   cluster: "devnet";
   rpcUrl: string;
@@ -19,6 +34,8 @@ export interface AppConfig {
   demoMode: boolean;
   keeperUrl: string;
   appUrl: string;
+  /** Where the source code lives, linked from the footer. Null until it is set (the repo may still be private). */
+  sourceUrl: string | null;
 }
 
 export function assertDevnet(cluster: string | undefined, mint: string | undefined): void {
@@ -45,6 +62,7 @@ const env = {
   demoMode: process.env.NEXT_PUBLIC_DEMO_MODE,
   keeperUrl: process.env.NEXT_PUBLIC_KEEPER_URL,
   appUrl: process.env.NEXT_PUBLIC_APP_URL,
+  sourceUrl: process.env.NEXT_PUBLIC_SOURCE_URL,
 };
 
 assertDevnet(env.cluster, env.usdcMint);
@@ -59,6 +77,7 @@ export const config: AppConfig = {
   demoMode: (env.demoMode ?? "true") !== "false",
   keeperUrl: env.keeperUrl || "",
   appUrl: env.appUrl || "http://localhost:3000",
+  sourceUrl: sourceLink(env.sourceUrl),
 };
 
 export const CLUSTER_LABEL =
