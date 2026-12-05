@@ -2,6 +2,8 @@
 
 **One tap and your liquidation pays you.**
 
+**Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.
+
 Airbag is one-click liquidation insurance for [Phoenix](https://phoenix.trade) perp traders. The cover is a
 prediction-market position — YES shares of *"Will SOL touch $K before 14:05?"* — priced by
 [Predict's pm-AMM](https://predict-pm-amm.dev) and settled by a keeper that watches the Phoenix mark and oracle
@@ -11,13 +13,13 @@ prices. If the market wicks through your liquidation price, the pool pays you.
 
 `Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)`
 
-**Live demo: https://airbag-seven.vercel.app** · keeper: https://airbag-keeper.fly.dev/health
+**Live (Public Beta · Devnet): https://airbag-seven.vercel.app** · keeper: https://airbag-keeper.fly.dev/health
 
 Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark pm-AMM bounty.
 
 ---
 
-## The 60-second demo
+## Try it in 60 seconds
 
 1. Open the app. A burner wallet is created in your browser and funded with mUSDC from the Predict faucet. If the
    faucet sends no devnet SOL for transaction fees, the keeper sends a little.
@@ -32,10 +34,10 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
    is the same receipt, drawn from the keeper's record of that pool.
 8. Open **Earn Yield** (`/earn`, in the header next to **Get Covered**) and deposit into the pool as the other side of the trade.
 
-The simulator only ever acts on demo pools (names ending `:D`) and every result it produces is tagged
-**Demo Settlement**. Real pools resolve only from prices the keeper recorded.
+The simulator only ever acts on sandbox pools (names ending `:D`) and every result it produces is tagged
+**Simulated wick**. Real pools resolve only from prices the keeper recorded.
 
-**How to demo it cleanly**
+**How to show it cleanly**
 
 - Use a fresh incognito window: no wallet extension is needed, and it proves the zero-wallet path.
 - Wait until the wallet pill (top right) shows a green dot and an mUSDC balance. That is the burner, funded.
@@ -55,7 +57,7 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 | Time | Beat | What to show |
 |---|---|---|
 | 0:00 | **Hook** | The headline: *One tap and your liquidation pays you.* A stop-loss sells your position on the wick; Airbag pays you for it and leaves the trade alone. |
-| 0:15 | **One-click cover** | `Try the demo — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium is a live `quoteSwap` quote from a pm-AMM pool: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
+| 0:15 | **One-click cover** | `Try it now — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium is a live `quoteSwap` quote from a pm-AMM pool: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
 | 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
 | 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
 | 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
@@ -291,7 +293,7 @@ chain memos at resolve time, but pools resolve late.
 
 - `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE** (the
   status is shown at tablet width and up, not on a phone).
-- Run the 60-second demo on the live URL, through to **Claim**.
+- Run the 60-second walkthrough on the live URL, through to **Claim**.
 - Keep the keeper at ≥ 2 devnet SOL. Its mUSDC balance is the depth of every new pool. Under 2 SOL the top bar
   reads **KEEPER LOW ON SOL**; under its 1 SOL reserve it opens no pool and pays no new wallet's fees, and the bar
   reads **KEEPER OUT OF SOL**.
@@ -428,10 +430,10 @@ every text run, in both themes, on every run.
 
 - **[Predict / pm-AMM](https://predict-pm-amm.dev)** — the AMM, the SDK, the devnet faucet and the burner-wallet kit.
 - **[Phoenix](https://phoenix.trade)** — perp positions, mark and oracle prices, candles.
-- **[Pyth](https://pyth.network)** — optional third price source via Hermes. The public demo's keeper runs without
+- **[Pyth](https://pyth.network)** — optional third price source via Hermes. The public beta's keeper runs without
   a Hermes key, so today it settles on Phoenix mark and oracle alone.
 - **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. The app
-  marks one of them "live" only when its RPC URL actually points there; the public demo currently runs on the public
+  marks one of them "live" only when its RPC URL actually points there; the public beta currently runs on the public
   devnet endpoint.
 - **[Solana Spark](https://www.solanaspark.com)** — the PREDICT bounty.
 

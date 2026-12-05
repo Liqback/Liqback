@@ -134,7 +134,7 @@ describe("before the tap: a cover the keeper would have to open a pool for, and 
     expect(keeperCannotOpenPool({ keeperSol: sol })).toBe(true);
     expect(NO_NEW_POOL).toMatch(/out of devnet SOL, so it cannot open one/);
     expect(NO_NEW_POOL).toMatch(/already open can still be joined/);
-    expect(NO_DEMO_POOL).toMatch(/out of devnet SOL, so it cannot open the SOL demo pool/);
+    expect(NO_DEMO_POOL).toMatch(/out of devnet SOL, so it cannot open the SOL sandbox pool/);
   });
 
   it("is what the card and Underwrite use, before the tap and after a refused one", () => {

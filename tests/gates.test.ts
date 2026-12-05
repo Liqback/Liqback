@@ -14,6 +14,9 @@ import {
   GET_COVERED_SUBTITLE,
   MAINNET_USDC_MINT,
   CLUSTER_LABEL,
+  FUNDS_DISCLOSURE,
+  RELEASE_LABEL,
+  RELEASE_NOTE,
   SETTLEMENT_LINE,
   TAGLINE,
 } from "@/lib/config";
@@ -270,8 +273,34 @@ describe("payout and LP estimate copy", () => {
     expect(TAGLINE).toBe("One tap and your liquidation pays you.");
     expect(SETTLEMENT_LINE).toBe("Payout locks in on touch, claimable at settlement.");
     expect(CLUSTER_LABEL).toBe("Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)");
-    expect(read("src/components/Hero.tsx")).toMatch(/Try the demo — no wallet needed/);
+    expect(read("src/components/Hero.tsx")).toMatch(/Try it now — no wallet needed/);
     expect(read("src/components/Footer.tsx")).toMatch(/AIRBAG PROTOCOL v0\.1 · NON-CUSTODIAL SOLANA INSTRUMENT/);
+  });
+
+  it("the release is labelled Public Beta · Devnet everywhere, never Demo", () => {
+    expect(RELEASE_LABEL).toBe("Public Beta · Devnet");
+    expect(RELEASE_NOTE).toBe("Mainnet coming soon");
+    expect(RELEASE_NOTE, "no date on the mainnet note").not.toMatch(/\d|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i);
+    expect(FUNDS_DISCLOSURE).toBe("Devnet test funds only — no real money.");
+    const bar = read("src/components/TopBar.tsx");
+    expect(bar).toMatch(/\{RELEASE_LABEL\}/);
+    expect(bar).toMatch(/\{RELEASE_NOTE\}/);
+    expect(read("src/components/Footer.tsx")).toMatch(/\{FUNDS_DISCLOSURE\}/);
+    const layout = read("src/app/layout.tsx");
+    expect(layout).toMatch(/const title = `Airbag \(\$\{RELEASE_LABEL\}\) — \$\{TAGLINE\}`/);
+    expect(layout).toMatch(/openGraph: \{ title,/);
+    expect(layout).toMatch(/twitter: \{ card: "summary_large_image", title,/);
+    expect(read("src/app/opengraph-image.tsx")).toMatch(/RELEASE_LABEL/);
+    expect(read("src/lib/server/og.tsx")).toMatch(/footerRight=\{RELEASE_LABEL\.toUpperCase\(\)\}/);
+    const readme = read("README.md");
+    expect(readme).toContain("**Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.");
+    expect(readme).not.toMatch(/live demo/i);
+    // "Demo" is the name of the wick button's badge and the position preset, never of the product.
+    for (const f of ["src/app/layout.tsx", "src/app/opengraph-image.tsx", "src/components/TopBar.tsx", "src/components/Footer.tsx", "src/lib/config.ts"]) {
+      // `demoMode` is the config switch for the wick simulator, not a label.
+      const text = read(f).replace(/demoMode|NEXT_PUBLIC_DEMO_MODE/g, "");
+      expect(text, f).not.toMatch(/\bdemo\b/i);
+    }
   });
 
   it("the header nav is two links with their subtitles, not tabs (cycle 28)", () => {

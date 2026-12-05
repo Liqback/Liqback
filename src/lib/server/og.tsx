@@ -9,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReactElement, ReactNode } from "react";
-import { CLUSTER_LABEL, TAGLINE } from "@/lib/config";
+import { CLUSTER_LABEL, RELEASE_LABEL, TAGLINE } from "@/lib/config";
 import { LOGO_BAR, LOGO_DOME_PATH, LOGO_TILE_RX } from "@/lib/logo";
 import type { KeeperMarket } from "@/lib/types";
 
@@ -200,7 +200,7 @@ function WickStrip({ width, height }: { width: number; height: number }) {
 /** The site's default preview. */
 export function siteCard(): ReactElement {
   return (
-    <Frame right={<Pill>PHOENIX PERPS × PREDICT pm-AMM</Pill>} footerLeft={CLUSTER_LABEL} footerRight="AIRBAG PROTOCOL v0.1">
+    <Frame right={<Pill>PHOENIX PERPS × PREDICT pm-AMM</Pill>} footerLeft={CLUSTER_LABEL} footerRight={RELEASE_LABEL.toUpperCase()}>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 34 }}>
         <div style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 700, fontSize: 82, lineHeight: 1.02, letterSpacing: -2.5, color: C.ink }}>
           One tap and your
@@ -242,7 +242,7 @@ const SOURCE: Record<string, string> = {
   "phoenix-mark": "PHOENIX MARK",
   "phoenix-oracle": "PHOENIX ORACLE",
   pyth: "PYTH",
-  "demo-sim": "DEMO TRIGGER",
+  "demo-sim": "SIMULATED TRIGGER",
 };
 
 /** A policy's preview: deployed, armed, or expired untouched — as the keeper recorded it. */
@@ -251,7 +251,7 @@ export function payoutCard({ market: m, payoutUsdc, costUsdc, leverage }: Payout
   const touched = Boolean(m.touch) || m.resolved?.side === "yes";
   const expiredClean = !touched && m.resolved?.side === "no";
   const simulated = m.touch ? m.touch.simulated : m.demo;
-  const mode = simulated ? "SIMULATED · DEMO" : "ON-CHAIN · DEVNET";
+  const mode = simulated ? "SIMULATED WICK" : "ON-CHAIN · DEVNET";
   const who = `${leverage ? `${Math.round(leverage)}x ` : ""}${m.symbol} ${side}`;
   const px = (v: number) => `$${v.toFixed(v >= 1000 ? 1 : v >= 10 ? 2 : 4)}`;
 

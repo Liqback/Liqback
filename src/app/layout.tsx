@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
 import { Providers } from "@/components/Providers";
-import { TAGLINE } from "@/lib/config";
+import { RELEASE_LABEL, TAGLINE } from "@/lib/config";
 import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
 import { THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
+const title = `Airbag (${RELEASE_LABEL}) — ${TAGLINE}`;
 const description =
   "One-click liquidation insurance for Phoenix perp traders — priced by Predict's pm-AMM and automatically settled by a keeper watching Phoenix oracle and mark.";
 
@@ -15,11 +16,11 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: `Airbag — ${TAGLINE}`, template: "%s · Airbag" },
+  title: { default: title, template: "%s · Airbag" },
   description,
   applicationName: "Airbag",
-  openGraph: { title: `Airbag — ${TAGLINE}`, description, type: "website", siteName: "Airbag" },
-  twitter: { card: "summary_large_image", title: `Airbag — ${TAGLINE}`, description },
+  openGraph: { title, description, type: "website", siteName: "Airbag" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 // Light unless the visitor picks dark with the header toggle; the system setting never switches it.

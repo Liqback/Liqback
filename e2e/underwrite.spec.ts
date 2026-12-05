@@ -28,14 +28,14 @@ test.describe("Earn Yield page (underwriting)", () => {
     await expect(page.getByText("Read before you underwrite")).toBeVisible();
 
     await waitForFundedWallet(page);
-    // Pools come from the keeper's live state. With none open, the tab offers to open the SOL demo pool
+    // Pools come from the keeper's live state. With none open, the tab offers to open the SOL sandbox pool
     // (the keeper creates it on devnet), so the deposit path is always reachable.
     const deposit = page.getByRole("button", { name: "Deposit $50 USDC", disabled: false });
-    const openDemo = page.getByRole("button", { name: "Open the SOL demo pool", disabled: false });
+    const openDemo = page.getByRole("button", { name: "Open the SOL sandbox pool", disabled: false });
     await expect(deposit.first().or(openDemo)).toBeVisible({ timeout: 90_000 });
     if (await openDemo.isVisible()) {
       await openDemo.click();
-      info.annotations.push({ type: "underwrite", description: "no pool was open: opened the SOL demo pool first" });
+      info.annotations.push({ type: "underwrite", description: "no pool was open: opened the SOL sandbox pool first" });
     }
     await expect(deposit.first()).toBeVisible({ timeout: 150_000 });
 

@@ -1,4 +1,4 @@
-import { config } from "@/lib/config";
+import { config, FUNDS_DISCLOSURE } from "@/lib/config";
 import { SponsorStrip } from "./SponsorStrip";
 
 export function Footer() {
@@ -7,11 +7,14 @@ export function Footer() {
     <footer className="mt-16 border-t-[1.5px] border-ink bg-bone">
       <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
         <SponsorStrip />
-        <p className="mt-3 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">
+        <p className="mt-3 text-[13px] font-semibold text-ink" data-part="funds-disclosure">
+          {FUNDS_DISCLOSURE}
+        </p>
+        <p className="mt-2 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">
           Trust note: on devnet the Airbag keeper is the market authority and resolves each pool from recorded Phoenix
           (and optional Pyth) prices. pm-AMM has no on-chain oracle; Airbag is that oracle adapter for one-touch barrier
           markets. Resolution proofs — touch price, time and the min/max path — are published on every policy page.
-          Devnet test funds only. Not financial advice.
+          Not financial advice.
         </p>
       </div>
       {/* safety-manual footer strip */}

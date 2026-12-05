@@ -35,24 +35,39 @@ interface Props {
   strike: number | null;
   armed: boolean;
   wick: WickView | null;
+  /** The chart's height; with `fill`, its least height. */
   height?: number;
+  /** Take the full size of the (positioned) parent instead of a fixed height. */
+  fill?: boolean;
 }
 
 const WINDOW_MS = 30 * 60_000;
-const PAD = { l: 10, r: 92, t: 16, b: 24 };
+// r: the K / LIQ tags (84 px) start 6 px right of the plot and end 12 px inside the edge, in line
+// with the card's text above and below the chart.
+const PAD = { l: 10, r: 100, t: 16, b: 24 };
+/** An axis price closer than this to a K / LIQ tag is dropped, so the tag never sits on it. */
+const TAG_CLEARANCE = 18;
 
 /** Custom SVG chart: mark vs red dashed LIQ line + hatched Airbag payout zone. */
-export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wick, height = 300 }: Props) {
+export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wick, height: minHeight = 300, fill = false }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
+  const [boxHeight, setBoxHeight] = useState(minHeight);
+  const height = fill ? Math.max(minHeight, boxHeight) : minHeight;
 
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setWidth(Math.max(280, Math.round(entry.contentRect.width))));
+    const ro = new ResizeObserver(([entry]) => {
+      setWidth(Math.max(280, Math.round(entry.contentRect.width)));
+      setBoxHeight(Math.round(entry.contentRect.height));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // With `fill` the chart sits over its parent (absolute), so its own height never props the parent up:
+  // the parent's size comes from the layout alone and the chart follows it, both ways.
+  const box = fill ? "absolute inset-0" : "";
 
   const model = useMemo(() => {
     const tMax = history.length ? history[history.length - 1].t : Date.now();
@@ -122,7 +137,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
 
   if (!model) {
     return (
-      <div ref={wrap} style={{ height }} className="flex items-center justify-center">
+      <div ref={wrap} style={fill ? undefined : { height }} className={`${box} flex items-center justify-center`}>
         <span className="mono text-[12px] text-ink-3">Waiting for Phoenix price…</span>
       </div>
     );
@@ -140,8 +155,10 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const labelX = right + 6;
 
   // Keep the two right-hand labels from colliding.
-  let liqLabelY = liqY;
-  let strikeLabelY = strikeY;
+  // Tags stay inside the plot's height: a line just off the scale keeps its tag on the frame.
+  const inPlot = (v: number | null) => (v == null ? null : Math.min(bottom - 8, Math.max(PAD.t + 8, v)));
+  let liqLabelY = inPlot(liqY);
+  let strikeLabelY = inPlot(strikeY);
   if (liqLabelY != null && strikeLabelY != null && Math.abs(liqLabelY - strikeLabelY) < 15) {
     const mid = (liqLabelY + strikeLabelY) / 2;
     const strikeAbove = strikeLabelY <= liqLabelY;
@@ -150,7 +167,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   }
 
   return (
-    <div ref={wrap} className={wick?.phase === 1 ? "shake" : undefined}>
+    <div ref={wrap} className={`${box} ${wick?.phase === 1 ? "shake" : ""}`.trim() || undefined}>
       <svg width={width} height={height} role="img" aria-label={`${symbol} mark price against the liquidation line`}>
         <defs>
           <pattern id="airbag-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -168,8 +185,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           <g key={v}>
             <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-grid" strokeWidth="1" />
             {/* an axis tick that would sit under the K / LIQ tag is dropped */}
-            {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > 13) && (
-              <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10">
+            {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > TAG_CLEARANCE) && (
+              <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10" data-part="axis-price">
                 {fmtPrice(symbol, v)}
               </text>
             )}
@@ -254,7 +271,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
 
         {/* right-hand line labels */}
         {strikeLabelY != null && strike != null && (
-          <g transform={`translate(${labelX} ${strikeLabelY})`}>
+          <g transform={`translate(${labelX} ${strikeLabelY})`} data-part="chart-tag">
             <rect x="-2" y="-8" width="84" height="16" rx="3" className="fill-orange" />
             <text x="3" y="3.5" className="mono" fontSize="9.5" fontWeight="700" fill="#111111">
               K {fmtPrice(symbol, strike)}
@@ -262,7 +279,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           </g>
         )}
         {liqLabelY != null && liqPrice != null && (
-          <g transform={`translate(${labelX} ${liqLabelY})`}>
+          <g transform={`translate(${labelX} ${liqLabelY})`} data-part="chart-tag">
             <rect x="-2" y="-8" width="84" height="16" rx="3" className="fill-card stroke-red" />
             <text x="3" y="3.5" className="mono fill-red" fontSize="9.5" fontWeight="700">
               LIQ {fmtPrice(symbol, liqPrice)}

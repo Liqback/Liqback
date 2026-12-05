@@ -65,7 +65,7 @@ interface Props {
 
 export function CoverCard(p: Props) {
   return (
-    <Card className="flex flex-col p-5 sm:p-7">
+    <Card className="flex w-full flex-1 flex-col p-5 sm:p-7">
       {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} />}
     </Card>
   );
@@ -116,7 +116,10 @@ function QuotePanel(p: Props) {
         </div>
         <div>
           <div className="label mb-2">Pays when price hits</div>
-          <Pills label="Cover trigger" options={triggerOpts} value={trigger} onChange={onTrigger} disabled={busy} />
+          {/* Six choices: one row where they fit, else two even rows of three (never one left alone). */}
+          <div className="@container">
+            <Pills label="Cover trigger" options={triggerOpts} value={trigger} onChange={onTrigger} disabled={busy} className="pill-six" />
+          </div>
         </div>
         <div>
           <div className="label mb-2" data-part="cover-size-label">
@@ -496,13 +499,13 @@ function PolicyPanel({
           <>
             <p className="text-[13.5px] leading-snug text-ink">
               Touched at <span className="mono">{fmtPrice(policy.symbol, v.touch!.price)}</span> ·{" "}
-              <span className="mono">{simulated ? "demo trigger" : v.touch!.source}</span> ·{" "}
+              <span className="mono">{simulated ? "simulated wick" : v.touch!.source}</span> ·{" "}
               <span className="mono">{fmtClock(v.touch!.ts)}</span>. Your payout is locked.
             </p>
             <button type="button" className="key key-outline mt-3 w-full py-3.5 text-[15px]" disabled>
               <span className="mono">{v.secondsLeft > 0 ? `Claim in ${fmtCountdown(v.secondsLeft)}` : "Keeper is resolving on-chain…"}</span>
             </button>
-            {simulated && <p className="mono mt-2 text-[10.5px] uppercase tracking-wider text-ink-3">Demo settlement · the on-chain claim opens at expiry</p>}
+            {simulated && <p className="mono mt-2 text-[10.5px] uppercase tracking-wider text-ink-3">Simulated wick · the on-chain claim opens at expiry</p>}
           </>
         )}
         {!touched && v.status === "settling" && (
@@ -547,14 +550,14 @@ function PolicyPanel({
           <div className="rounded-xl border-[1.5px] border-dashed border-ink/50 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="badge">Demo tool</span>
-              <span className="mono text-[10.5px] text-ink-3">demo pools only · cannot resolve early</span>
+              <span className="mono text-[10.5px] text-ink-3">sandbox pools only · cannot resolve early</span>
             </div>
             <button
               type="button"
               className="key key-ink w-full py-3.5 text-[15px]"
               onClick={onSimulate}
               disabled={v.busy !== null || wickPlaying}
-              title="Records a simulated touch on this demo pool. Real pools resolve from recorded Phoenix prices only."
+              title="Records a simulated touch on this sandbox pool. Real pools resolve from recorded Phoenix prices only."
             >
               <Zap size={16} aria-hidden />{" "}
               {v.busy === "sim" ? "Sending wick…" : `Simulate ${policy.side === "short" ? "+" : "-"}${Math.max(4, policy.movePct ?? 4)}% Scam Wick`}

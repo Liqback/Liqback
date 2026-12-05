@@ -84,6 +84,12 @@ export const CLUSTER_LABEL =
   "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
 
 export const TAGLINE = "One tap and your liquidation pays you.";
+/** The release label: the header badge, the page title, link previews and the README. */
+export const RELEASE_LABEL = "Public Beta · Devnet";
+/** The small note under the release label. No date. */
+export const RELEASE_NOTE = "Mainnet coming soon";
+/** The one-line money disclosure in the footer. */
+export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
 /** The header nav's two pages, each with a one-line subtitle under its title. */
 export const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";

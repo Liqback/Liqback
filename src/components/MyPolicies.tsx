@@ -67,7 +67,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
           {policy.symbol} {policy.side === "long" ? "↓" : "↑"} <span className="mono">{fmtPrice(policy.symbol, policy.strike)}</span>
           <span className="mono ml-2 text-[11px] font-medium text-ink-3">
             {triggerLabel(policy)}
-            {policy.demo ? " · demo" : ""}
+            {policy.demo ? " · simulated" : ""}
           </span>
         </div>
         <div className="mono mt-0.5 text-[11.5px] text-ink-2">
