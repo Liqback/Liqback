@@ -17,6 +17,7 @@ import type { TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, memoIx, referenceIx, sleep, withRpc } from "./chain";
 import { judgeWindow, windowMinutes, type CoverageProof } from "./coverage";
 import { keeperEnv } from "./env";
+import { recycleSteps } from "./pull";
 import { resolveFromLogs, resolveSigDue } from "./resolve-log";
 import { flushStore, markDirty, type StoredMarket } from "./store";
 import { applyCandles, fetchCandles, type Candle } from "./watcher";
@@ -318,7 +319,8 @@ export async function recycleSeed(m: StoredMarket): Promise<void> {
   const { client } = chain();
   const pda = new PublicKey(m.pda);
   let ok = true;
-  for (const step of ["claimLpResiduals", "claimWinnings"] as const) {
+  // After a pull (./pull) the keeper has no LP shares here: only winnings it still holds, if any.
+  for (const step of await recycleSteps(m)) {
     try {
       await client.send[step](pda);
       await sleep(250);

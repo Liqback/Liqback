@@ -1,0 +1,76 @@
+/**
+ * The buy page's last checks before it sells cover from a live pool (REAL_MONEY_TEST_PLAN §1.2,
+ * SOLVENCY_ANTIGAMING_SPEC R-PRICE-1 and R-HALT). Pure.
+ *
+ * Model floor: a pm-AMM pool's price only moves when someone trades, so as spot drifts toward the
+ * trigger the pool keeps selling at yesterday's odds. The page refuses a buy when the pool's price
+ * is under the touch probability at the live price,
+ *
+ *     touchProbability(spot, strike, σ_eff, seconds left),  σ_eff = max(base σ, 1.25 × 15-min realized σ)
+ *
+ * with σ_eff from the keeper's `/state` (base σ when the keeper does not report one). Spot is the
+ * feed nearest the trigger, as in the touch rule. This guards the page only: a direct on-chain
+ * buyer is stopped by the keeper pulling its liquidity (keeper/pull.ts).
+ *
+ * Closed pools: a pool the keeper has pulled its liquidity from (touched, halt zone, crisis) is
+ * never quoted again; these are the words the page shows for it.
+ */
+import { fmtPct, fmtPrice } from "../format";
+import type { Dir, KeeperMarket, KeeperState, Sym } from "../types";
+import { DEFAULT_VOL, touchProbability } from "./barrier";
+
+/** σ_eff for an asset: what the keeper reports, never under the base σ. */
+export function sigmaEffFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, symbol: Sym): number {
+  const reported = keeper?.risk?.[symbol]?.sigmaEff;
+  const base = DEFAULT_VOL[symbol];
+  return typeof reported === "number" && Number.isFinite(reported) ? Math.max(base, reported) : base;
+}
+
+/** The feed nearest the trigger: the lower of mark and oracle for a DN barrier, the higher for UP. */
+export function spotTowardStrike(dir: Dir, tick: { mark: number; oracle: number } | null | undefined): number | null {
+  if (!tick) return null;
+  const feeds = [tick.mark, tick.oracle].filter((x) => Number.isFinite(x) && x > 0);
+  if (feeds.length === 0) return null;
+  return dir === "DN" ? Math.min(...feeds) : Math.max(...feeds);
+}
+
+export const MODEL_FLOOR_TEXT =
+  "This pool is priced below the current odds of a touch, so it is not selling cover right now. It sells again once the price moves away from the trigger; another window or trigger may have a pool.";
+
+/** The touch probability the pool's price must be at or above. */
+export function modelFloor(a: { spot: number; strike: number; sigma: number; secsLeft: number }): number {
+  return touchProbability(a.spot, a.strike, a.sigma, a.secsLeft);
+}
+
+/** Pools are seeded in whole basis points, so a fresh pool may sit up to half of one under the exact model. */
+export const MODEL_FLOOR_TOLERANCE = 0.0001;
+
+/** The refusal for a pool priced under the model (by more than the tolerance), or null when it may sell. */
+export function modelFloorRefusal(a: { poolPrice: number; spot: number | null; strike: number; sigma: number; secsLeft: number }): string | null {
+  if (a.spot == null || !(a.secsLeft > 0)) return null;
+  const floor = modelFloor({ spot: a.spot, strike: a.strike, sigma: a.sigma, secsLeft: a.secsLeft });
+  return a.poolPrice >= floor - MODEL_FLOOR_TOLERANCE ? null : MODEL_FLOOR_TEXT;
+}
+
+export const TOUCHED_CLOSED_TEXT = "Pool closed: touched, pays out at expiry.";
+
+/**
+ * Why a pool no longer sells cover, or null while it does. Touched: the fixed line. Halted or in a
+ * crisis pause: one plain line on why. A pull still landing: that the pool is closing.
+ */
+export function poolClosedText(m: Pick<KeeperMarket, "symbol" | "strike" | "touch" | "pull">): string | null {
+  if (m.touch) return TOUCHED_CLOSED_TEXT;
+  const p = m.pull;
+  if (!p) return null;
+  const trigger = fmtPrice(m.symbol, m.strike);
+  if (p.reason === "halt-zone") {
+    const zone = p.haltPct != null ? `within ${fmtPct(p.haltPct, 2)}` : "too close";
+    return `Pool closed to new cover: ${m.symbol} came ${zone} of the ${trigger} trigger, so the keeper withdrew its liquidity. Cover already bought still pays if it is touched.`;
+  }
+  if (p.reason === "crisis") {
+    const move = p.movePct != null ? ` ${fmtPct(p.movePct, 1)}` : "";
+    return `Pool closed to new cover: ${m.symbol} moved${move} within 5 minutes, so the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
+  }
+  if (p.state === "pending") return "Pool closing: the keeper is withdrawing its liquidity. Cover already bought still pays if it is touched.";
+  return `Pool closed to new cover: the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
+}

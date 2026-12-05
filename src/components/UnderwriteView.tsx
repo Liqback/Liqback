@@ -13,6 +13,7 @@ import { DEVNET_USDC_MINT, EARN_YIELD_SUBTITLE, solscanTx } from "@/lib/config";
 import { NO_DEMO_POOL, keeperCannotOpenPool } from "@/lib/engine/keeper-status";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { lpClaimState, type LpClaimState } from "@/lib/engine/lp-claim";
+import { poolClosedText } from "@/lib/engine/model-floor";
 import { LP_OWNER_OFFSET, MAX_SCAN, listSettled, poolsToRead, returnedUsd, settledPools, unlistedPools, withUnlisted } from "@/lib/engine/lp-list";
 import { fmtCountdown, fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { fetchMarkets, marketState } from "@/lib/pmamm-kit/pm-amm-helpers";
@@ -446,6 +447,11 @@ export function UnderwriteView() {
                 <span className="label">Read before you underwrite</span>
                 <ul className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
                   <li>· You are selling crash insurance. A touched pool pays policyholders $1 per YES from pool collateral.</li>
+                  <li data-part="pro-rata-risk">
+                    · Near its trigger, or once touched, the keeper pulls its own liquidity from a pool. Yours stays in until you withdraw
+                    it, so it keeps selling cover at the pool&apos;s last price and pays touched cover pro rata with the underwriters still
+                    in. Leaving first moves that loss onto whoever stays.
+                  </li>
                   <li>· Yield figures are model estimates from the pm-AMM curve, not a promise and not fee APR.</li>
                   <li>· Sandbox pools can be triggered by the labelled wick simulator. Expect them to pay out.</li>
                   <li>· Everything here is Solana devnet with test mUSDC.</li>
@@ -579,6 +585,8 @@ function PoolCard({
   const tooLate = left < 45;
   // The keeper has recorded a touch: the pool resolves YES at expiry whatever the AMM still quotes.
   const touched = Boolean(m.touch);
+  // The keeper pulled its liquidity before any touch (halt zone, crisis): the pool sells only from other underwriters' liquidity.
+  const closed = Boolean(m.pull) && !touched;
   const isBusy = (label: string) => busy === `${m.pda}:${label}`;
 
   return (
@@ -591,6 +599,7 @@ function PoolCard({
             </h3>
             {m.demo ? <span className="badge">Sandbox pool</span> : <span className="badge badge-green">Live prices</span>}
             {touched && <span className="badge badge-orange">Touched</span>}
+            {closed && <span className="badge badge-orange">Closed</span>}
           </div>
           <p className="mono mt-1.5 text-[11.5px] text-ink-2">
             {touched
@@ -608,10 +617,10 @@ function PoolCard({
           <dt className="label flex items-center gap-1.5">
             Est. yield <span className="badge badge-muted !px-1.5 !py-0.5 !text-[9px]">Estimate</span>
           </dt>
-          {touched ? (
+          {touched || closed ? (
             <>
               <dd className="mono mt-1 text-[20px] font-bold leading-none text-ink-3">—</dd>
-              <dd className="mono mt-1 text-[10.5px] text-ink-3">touched · no estimate</dd>
+              <dd className="mono mt-1 text-[10.5px] text-ink-3">{touched ? "touched · no estimate" : "closed · no estimate"}</dd>
             </>
           ) : (
             <>
@@ -666,6 +675,11 @@ function PoolCard({
         <p className="mt-2 text-[12.5px] leading-snug text-ink-2">
           This pool&apos;s barrier has been touched{m.touch?.simulated ? " (simulated wick)" : ""}. It resolves YES at expiry and its collateral pays the
           policyholders, so the yield estimate no longer applies to a deposit made now.
+        </p>
+      )}
+      {closed && (
+        <p className="mt-2 text-[12.5px] leading-snug text-ink-2" data-part="pool-closed">
+          {poolClosedText(m)}
         </p>
       )}
       {tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Closing — too late to deposit.</p>}

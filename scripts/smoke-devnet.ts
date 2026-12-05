@@ -153,6 +153,8 @@ async function main() {
     const sim = await simulateWick(m.pda, OPERATOR);
     if (!sim.ok) throw new Error(sim.error);
     console.log(`    touch @ ${sim.proof.price} (${sim.proof.source})  PAYOUT LOCKED`);
+    const pulled = loadStore().markets[m.pda].pull;
+    check(pulled?.state === "landed" && Boolean(pulled.withdrawSig), `the keeper withdrew its liquidity before the receipt  ${pulled?.withdrawSig ? solscanTx(pulled.withdrawSig) : `(${pulled?.state ?? "no pull"})`}`);
 
     step("6b", "Keeper restart mid-window: the touch and min/max are read back from disk");
     simulateRestart();
@@ -331,6 +333,7 @@ async function main() {
   console.log(`    market        ${m.name}  ${m.pda}`);
   console.log(`    create sig    ${m.createSig ?? "(joined an open pool)"}`);
   console.log(`    swap sig      ${buySig}`);
+  console.log(`    pull sig      ${final.pull?.withdrawSig ?? "(none)"}`);
   console.log(`    proof sig     ${final.touch?.memoSig ?? "(none)"}`);
   console.log(`    resolve sig   ${final.resolved?.sig ?? "(none recorded)"}  → ${final.resolved?.side.toUpperCase()}`);
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
