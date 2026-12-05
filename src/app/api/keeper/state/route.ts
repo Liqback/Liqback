@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Shared caches only (`s-maxage`): the Vercel CDN answers repeats for 2 s, never a visitor's browser. */
+const STATE_CACHE = "public, s-maxage=2, stale-while-revalidate=2";
 
 /**
  * GET touches / min-max / resolutions / traction.
@@ -20,7 +22,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function GET() {
   if (hasWorker()) {
     const r = await forward("/state");
-    return NextResponse.json(r.json, { status: r.status, headers: { "cache-control": "no-store" } });
+    // Every open page polls this every few seconds; only a good answer is shared.
+    const cache = r.status === 200 ? STATE_CACHE : "no-store";
+    return NextResponse.json(r.json, { status: r.status, headers: { "cache-control": cache } });
   }
   try {
     const env = keeperEnv();

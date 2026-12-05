@@ -97,6 +97,8 @@ export interface KeeperMarket {
   touch: TouchProof | null;
   resolved: { side: "yes" | "no"; sig: string | null; ts: number } | null;
   residualsClaimed?: boolean;
+  /** Opened by the keeper's standing job (keeper/standing.ts), not for a visitor. Lost with the keeper's disk; nothing depends on it. */
+  standing?: boolean;
 }
 
 export interface PolicyEvent {

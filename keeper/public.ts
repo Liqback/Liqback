@@ -2,7 +2,8 @@
  * What the keeper says about its store to the outside world (pure: no chain,
  * no SDK, no environment), so every rule here can be unit-tested.
  *
- *   listMarkets     the pool list in `/state`: newest `STATE_MARKETS` by expiry
+ *   listMarkets     the newest `STATE_MARKETS` pools by expiry
+ *   stateMarkets    the pool list in `/state`: open and recent pools, and those the feed names
  *   lookupMarket    one pool by address, for pools that have aged out of that list
  *   computeTraction the traction bar, from indexed on-chain events only
  *   markTestEvents  the feed's events, with the ones traction leaves out flagged
@@ -64,12 +65,37 @@ export const toPublic = (m: KeeperMarket): KeeperMarket => ({
   touch: m.touch,
   resolved: m.resolved,
   residualsClaimed: m.residualsClaimed,
+  ...(m.standing ? { standing: true } : {}),
 });
 
 /** Open pools first (latest expiry on top), then the most recently closed ones. */
 export function listMarkets(markets: Record<string, KeeperMarket>, limit: number = STATE_MARKETS): KeeperMarket[] {
   return Object.values(markets)
     .sort((a, b) => b.endTs - a.endTs)
+    .slice(0, limit)
+    .map(toPublic);
+}
+
+/** A pool that closed less than this long ago stays in `/state`. */
+export const STATE_RECENT_SECS = 2 * 3600;
+/** `/state` always carries at least this many of the newest pools, however old. */
+export const STATE_MIN_MARKETS = 12;
+
+/**
+ * The pools `/state` carries: every open one, those that closed in the last STATE_RECENT_SECS,
+ * the pools the listed events point at (the feed names them), and never fewer than the newest
+ * STATE_MIN_MARKETS. Capped at `limit`, open pools first. Anything older is one GET /market away.
+ */
+export function stateMarkets(
+  markets: Record<string, KeeperMarket>,
+  events: Pick<PolicyEvent, "market">[],
+  now: number,
+  limit: number = STATE_MARKETS,
+): KeeperMarket[] {
+  const named = new Set(events.map((e) => e.market));
+  return Object.values(markets)
+    .sort((a, b) => b.endTs - a.endTs)
+    .filter((m, i) => i < STATE_MIN_MARKETS || !m.resolved || m.endTs > now - STATE_RECENT_SECS || named.has(m.pda))
     .slice(0, limit)
     .map(toPublic);
 }

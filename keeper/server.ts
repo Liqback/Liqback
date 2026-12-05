@@ -1,6 +1,6 @@
 /**
  * Keeper HTTP surface (node:http, no framework):
- *   GET  /health     liveness + last tick age
+ *   GET  /health     green/amber/red with the alerts behind it (./health); 503 when red
  *   GET  /state      touches / min-max / resolutions / traction
  *   POST /tick       run one idempotent pass now (shared with a pass that just ended; KEEPER_TICK_SECRET when set)
  *   GET  /market     one pool by address (?pda=), including pools too old for /state
@@ -13,11 +13,11 @@
  */
 import http from "node:http";
 import { coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
-import { findOrCreateMarket, getMarket, getState, requestTick, simulateWick, sponsorGas } from "./core";
+import { findOrCreateMarket, getHealth, getMarket, getState, requestTick, simulateWick, sponsorGas } from "./core";
+import { healthHttpStatus } from "./health";
 import { keeperEnv } from "./env";
 import { identifyCaller, type Caller } from "./limits";
 import { coverMarketStatus, isAddress } from "./public";
-import { loadStore } from "./store";
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
   const headers: Record<string, string> = { "content-type": "application/json", "cache-control": "no-store" };
@@ -68,9 +68,10 @@ export function startServer(port: number): http.Server {
     const url = new URL(req.url ?? "/", "http://keeper");
     try {
       if (req.method === "GET" && url.pathname === "/health") {
-        const last = loadStore().lastTickTs;
-        const age = last == null ? null : Math.floor(Date.now() / 1000) - last;
-        return send(res, age != null && age < 60 ? 200 : 503, { ok: age != null && age < 60, lastTickAgeSecs: age });
+        // `ok` (the loop is alive) is kept for older readers; `status` is the full picture.
+        const h = await getHealth();
+        const alive = h.lastTickAgeSecs != null && h.lastTickAgeSecs < 60;
+        return send(res, healthHttpStatus(h), { ok: alive, ...h });
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
       if (req.method === "POST" && url.pathname === "/tick") {

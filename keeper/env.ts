@@ -42,6 +42,11 @@ export interface KeeperEnv {
   seedUsdc: number;
   autoFaucet: boolean;
   maxOpenMarkets: number;
+  /**
+   * KEEPER_STANDING_POOLS: keep the standing set of pools open (./standing). On for the one
+   * always-on worker only (fly.toml); off everywhere else, so test runs never open them.
+   */
+  standingPools: boolean;
   /** Test wallets left out of the traction counts (TRACTION_EXCLUDE_WALLETS). */
   tractionExclude: string[];
   storePath: string;
@@ -93,6 +98,7 @@ export function keeperEnv(): KeeperEnv {
     seedUsdc: num(process.env.COVER_SEED_USDC, 5000),
     autoFaucet: bool(process.env.KEEPER_AUTO_FAUCET, true),
     maxOpenMarkets: Math.min(MAX_OPEN_POOLS_CEILING, num(process.env.KEEPER_MAX_OPEN_MARKETS, 16)),
+    standingPools: bool(process.env.KEEPER_STANDING_POOLS, false),
     tractionExclude: parseWalletList(process.env.TRACTION_EXCLUDE_WALLETS),
     storePath:
       process.env.KEEPER_STORE_PATH ||

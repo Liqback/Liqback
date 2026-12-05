@@ -163,8 +163,16 @@ async function main() {
 
   let proofMissing = false;
   let claimSig: string | null = null;
-  step(7, "Keeper ticks until it has resolved the pool on-chain");
+  step(7, "Keeper ticks until it has resolved the pool on-chain (50 parallel ticks at endTs+2 s)");
+  let raced = false;
   for (;;) {
+    if (!raced && Date.now() / 1000 >= m.endTs + 2) {
+      // Adversarial A5: a burst of ticks around expiry. The hosted keeper holds the same key and may
+      // race for the same pool too; step 7r counts what actually landed on chain.
+      raced = true;
+      const burst = await Promise.all(Array.from({ length: 50 }, () => tick()));
+      console.log(`\n    50 parallel ticks at endTs+${Math.floor(Date.now() / 1000) - m.endTs}s → ${new Set(burst).size} pass(es)`);
+    }
     const r = await tick();
     const sm = loadStore().markets[m.pda];
     if (sm?.resolved) {
@@ -201,6 +209,25 @@ async function main() {
       .catch(() => null);
   }
   check(resolveFromLogs(resolveLogs, env.programId) === recorded.side, `on-chain, that transaction is this pool's ResolveMarket → ${recorded.side.toUpperCase()}`);
+
+  step("7r", "Exactly one ResolveMarket landed for this pool (every keeper, every tick)");
+  const resolves: string[] = [];
+  let failedResolves = 0;
+  const sigs = await connection.getSignaturesForAddress(pda, { limit: 100 });
+  for (const s of sigs) {
+    let logs: string[] | null | undefined;
+    for (let i = 0; i < 4 && logs === undefined; i++) {
+      if (i > 0) await sleep(1500 * i);
+      logs = await connection
+        .getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 })
+        .then((t) => t?.meta?.logMessages ?? null)
+        .catch(() => undefined);
+    }
+    if (resolveFromLogs(logs, env.programId) == null) continue;
+    if (s.err) failedResolves += 1;
+    else resolves.push(s.signature);
+  }
+  check(resolves.length === 1 && resolves[0] === recorded.sig, `one successful ResolveMarket (${resolves.length}); ${failedResolves} refused re-resolve attempt(s)`);
 
   step("7b", "tick() is idempotent after resolution");
   const first = { ...loadStore().markets[m.pda].resolved! };

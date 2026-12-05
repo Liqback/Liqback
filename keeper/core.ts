@@ -32,12 +32,14 @@ import {
   fetchKeeperMarkets,
   keeperBalances,
   keeperPubkey,
+  withRpc,
 } from "./chain";
 import { keeperEnv } from "./env";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import {
   firstBreach,
   forgetEvent,
+  GLOBAL_SEED_CAP_FRAC,
   KEEPER_MIN_SOL,
   poolLimits,
   pruneRateLog,
@@ -53,11 +55,28 @@ import {
 } from "./limits";
 import { readTraderPositions } from "../src/lib/server/phoenix-positions";
 import { indexMarket, notUsers, traction } from "./indexer";
-import { listMarkets, lookupMarket, markTestEvents, redactError, toPublic } from "./public";
+import {
+  healthOf,
+  overdueResolves,
+  swapsAfterTouch,
+  unpulledTouchedPools,
+  type HealthInput,
+  type KeeperHealth,
+} from "./health";
+import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
+import { lookupMarket, markTestEvents, redactError, stateMarkets, toPublic } from "./public";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, sampleOpenMarkets } from "./watcher";
+import {
+  STANDING_EVERY_MS,
+  STANDING_OPEN_ROOM,
+  STANDING_SEED_USDC,
+  standingStatus,
+  standingStrike,
+  type StandingStatus,
+} from "./standing";
 
 const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
@@ -65,6 +84,10 @@ const BALANCE_TTL_MS = 30_000;
 const MIN_SEED_USDC = 5;
 /** Seconds a refused caller is told to wait when the keeper itself is short of funds. */
 const UNDERFUNDED_RETRY_SECS = 600;
+/** A pool with more than an hour left is indexed at most this often (see runTick, step 4). */
+const LONG_POOL_INDEX_MS = 30_000;
+/** How often the standing set is looked at (each look reads three prices). */
+const STANDING_CHECK_MS = 5_000;
 
 interface Runtime {
   ticking: Promise<TickResult> | null;
@@ -73,6 +96,20 @@ interface Runtime {
   lastError: string | null;
   /** The last finished pass, shared with POST /tick callers that arrive within TICK_COALESCE_SECS. */
   lastTick: { endMs: number; result: TickResult } | null;
+  /** When the standing job last opened (or tried to open) a pool, and last looked at the set. */
+  lastStandingMs: number;
+  lastStandingCheckMs: number;
+  /** A standing pool is being opened right now. */
+  standingBusy: boolean;
+  /** The standing set as the last pass saw it (for /health). */
+  standing: StandingStatus | null;
+  /** The health alerts last logged, so each change is logged once. */
+  lastHealth: string | null;
+  /** pm-AMM against the pinned build (./program-watch). */
+  program: ProgramCheck | null;
+  programBusy: boolean;
+  /** The resolution verifier's last run (./verifier). */
+  verifier: KeeperHealth["verifier"];
 }
 const g = globalThis as unknown as { __airbagKeeper?: Runtime };
 const rt: Runtime = (g.__airbagKeeper ??= {
@@ -81,7 +118,24 @@ const rt: Runtime = (g.__airbagKeeper ??= {
   balances: null,
   lastError: null,
   lastTick: null,
+  lastStandingMs: 0,
+  lastStandingCheckMs: 0,
+  standingBusy: false,
+  standing: null,
+  lastHealth: null,
+  program: null,
+  programBusy: false,
+  verifier: null,
 });
+// A runtime from before this build (Next dev reloads keep globalThis) lacks the newer fields.
+rt.lastStandingMs ??= 0;
+rt.lastStandingCheckMs ??= 0;
+rt.standingBusy ??= false;
+rt.standing ??= null;
+rt.lastHealth ??= null;
+rt.program ??= null;
+rt.programBusy ??= false;
+rt.verifier ??= null;
 
 export interface TickResult {
   ok: boolean;
@@ -244,9 +298,13 @@ async function runTick(): Promise<TickResult> {
     }
   }
 
-  // 4. index recent activity (one market per tick keeps public RPC happy)
+  // 4. index recent activity (one market per tick keeps public RPC happy). A pool with more than an
+  // hour left (the standing pools) is read at most every LONG_POOL_INDEX_MS, so the short pools
+  // visitors are using now are not kept waiting behind them.
+  const nowMs = Date.now();
   const indexable = markets
     .filter((m) => now - m.endTs < 900)
+    .filter((m) => m.endTs - now <= 3600 || nowMs - (m.lastIndexMs ?? 0) >= LONG_POOL_INDEX_MS)
     .sort((a, b) => (a.lastIndexMs ?? 0) - (b.lastIndexMs ?? 0))[0];
   if (indexable) {
     try {
@@ -258,10 +316,153 @@ async function runTick(): Promise<TickResult> {
 
   await autoFaucet().catch(() => undefined);
 
+  // 5. standing pools: at most one new pool per pass (see ./standing)
+  try {
+    await maintainStanding(now);
+  } catch (e) {
+    rt.lastError = `standing: ${(e as Error).message}`;
+  }
+
+  // 6. pm-AMM still the pinned build (in the background; see ./program-watch)
+  if (keeperEnv().programId === PM_AMM_PIN.programId) checkProgram();
+
   d.lastTickTs = now;
   markDirty();
   flushStore();
+  logHealthChange(now);
   return result;
+}
+
+/** Spot prices for the standing set, from the same cached feed the watcher uses. Stale ones are left out. */
+async function freshSpots(): Promise<Partial<Record<Sym, number>>> {
+  const out: Partial<Record<Sym, number>> = {};
+  for (const sym of ["SOL", "BTC", "ETH"] as Sym[]) {
+    const t = await getTick(sym).catch(() => null);
+    if (t && !feedBlocker(sym, feedHealth(t.ts, Date.now()))) out[sym] = t.mark;
+  }
+  return out;
+}
+
+/**
+ * Keep the standing set open (./standing): recompute which slots the SOL budget keeps, and open a
+ * pool for the first empty one. Throttled to one attempt every STANDING_EVERY_MS, never past the
+ * open-pool cap less STANDING_OPEN_ROOM, never on a stale price, and through createPool, so the
+ * keeper's SOL floor and the seed cap still hold.
+ */
+async function maintainStanding(now: number): Promise<void> {
+  const env = keeperEnv();
+  if (!env.standingPools || !env.keypair) return;
+  if (Date.now() - rt.lastStandingCheckMs < STANDING_CHECK_MS) return;
+  rt.lastStandingCheckMs = Date.now();
+  const b = await balances();
+  const spots = await freshSpots();
+  const status = standingStatus(b.sol, candidates(), spots, now);
+  rt.standing = status;
+  const slot = status.next;
+  if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
+  const spot = spots[slot.symbol];
+  if (spot == null) return;
+  const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
+  if (openCount >= env.maxOpenMarkets - STANDING_OPEN_ROOM) return;
+  const strike = standingStrike(slot, spot, now);
+  if (strike == null) return;
+  const key = `${slot.symbol}:${slot.side}:${strike}:${slot.duration}:R`;
+  if (rt.creating.has(key)) return;
+
+  // Opened in the background: the pass that started it goes on resolving and indexing meanwhile.
+  rt.lastStandingMs = Date.now();
+  rt.standingBusy = true;
+  const pending = createPool(slot.symbol, slot.side, strike, slot.duration, false, spot, {
+    seedUsdc: STANDING_SEED_USDC,
+    standing: true,
+  }).finally(() => {
+    rt.creating.delete(key);
+    rt.standingBusy = false;
+    rt.lastStandingCheckMs = 0;
+  });
+  rt.creating.set(key, pending);
+  pending.then(
+    (m) => console.log(`[keeper] standing pool ${m.name} open (${status.filled + 1}/${status.wanted})`),
+    (e: unknown) => {
+      rt.lastError = `standing ${slot.symbol} ${slot.side}: ${(e as Error).message}`;
+      console.error(`[keeper] ${rt.lastError}`);
+    },
+  );
+}
+
+/** What the health answer is computed from, as this process sees it now. */
+function healthInput(now: number, b: { at: number; sol: number; usdc: number } | null): HealthInput {
+  const env = keeperEnv();
+  const d = loadStore();
+  const markets = Object.values(d.markets);
+  const seededOpen = seededOpenUsdc();
+  const known = b != null && b.at > 0;
+  return {
+    configured: Boolean(env.keypair),
+    keeperPubkey: keeperPubkey()?.toBase58() ?? null,
+    lastTickTs: d.lastTickTs,
+    lastTickMs: rt.lastTick?.endMs ?? null,
+    now,
+    nowMs: Date.now(),
+    sol: known ? b.sol : null,
+    usdc: known ? b.usdc : null,
+    seedUsdc: env.seedUsdc,
+    openPools: markets.filter((m) => !m.resolved && m.endTs > now).length,
+    standingEnabled: env.standingPools,
+    standing: rt.standing,
+    leaseHolder: null,
+    deployed: known ? { seededOpenUsdc: seededOpen, capUsdc: GLOBAL_SEED_CAP_FRAC * (b.usdc + seededOpen) } : null,
+    overdueResolves: overdueResolves(markets, now),
+    unpulledTouchedPools: unpulledTouchedPools(markets, now),
+    swapsAfterTouch: swapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, now),
+    program: rt.program,
+    killSwitch: /^(1|true)$/i.test(process.env.ADMIN_KILL ?? ""),
+    verifier: rt.verifier,
+  };
+}
+
+/** Health as the last pass left it (GET /health, /api/health). */
+export async function getHealth(): Promise<KeeperHealth> {
+  const env = keeperEnv();
+  const b = env.keypair ? await balances() : null;
+  const feedDivergence: Partial<Record<Sym, number>> = {};
+  for (const sym of ["SOL", "BTC", "ETH"] as Sym[]) {
+    const t = await getTick(sym).catch(() => null);
+    if (t && t.mark > 0 && t.oracle > 0) feedDivergence[sym] = Math.abs(t.mark - t.oracle) / t.mark;
+  }
+  return healthOf({ ...healthInput(nowSecs(), b), feedDivergence });
+}
+
+/** The alert path: a log line each time the set of alerts changes (red on stderr). */
+function logHealthChange(now: number): void {
+  if (!keeperEnv().keypair || !rt.balances) return;
+  const h = healthOf(healthInput(now, rt.balances));
+  const key = `${h.status}|${h.alerts.map((a) => `${a.level}:${a.signal}`).join(",")}`;
+  if (key === rt.lastHealth) return;
+  rt.lastHealth = key;
+  if (h.status === "red") console.error(`[keeper] HEALTH RED: ${h.haltReason}`);
+  else console.log(`[keeper] health ${h.status}${h.alerts.length ? `: ${h.alerts.map((a) => a.detail).join(" ")}` : ""}`);
+}
+
+/** Program-upgrade monitor (./program-watch): the header every few minutes, the full hash once. */
+function checkProgram(): void {
+  const env = keeperEnv();
+  if (rt.programBusy || Date.now() - (rt.program?.checkedAt ?? 0) < PROGRAM_CHECK_EVERY_MS) return;
+  rt.programBusy = true;
+  const full = rt.program?.sha256 == null;
+  withRpc((c) => readProgram(c.connection, env.programId, full))
+    .then((read) => {
+      const next = judgeProgram(read);
+      if (next.ok === false && rt.program?.ok !== false) console.error(`[keeper] PROGRAM CHANGED: ${next.detail}`);
+      // The header check carries no hash: keep the one the full read took.
+      rt.program = full || next.ok === false ? next : { ...next, sha256: rt.program?.sha256 };
+    })
+    .catch((e: unknown) => {
+      rt.program = { ok: null, checkedAt: Date.now(), deploySlot: null, detail: `The program could not be read: ${redactError((e as Error).message)}` };
+    })
+    .finally(() => {
+      rt.programBusy = false;
+    });
 }
 
 /** One idempotent keeper pass. Concurrent callers share the in-flight pass. */
@@ -324,7 +525,8 @@ export async function getState(): Promise<KeeperState> {
   const env = keeperEnv();
   const d = loadStore();
   const now = nowSecs();
-  const markets = listMarkets(d.markets);
+  const events = markTestEvents(d.events.slice(-40).reverse(), notUsers());
+  const markets = stateMarkets(d.markets, events, now);
   const b = env.keypair ? await balances() : null;
   return {
     ok: Boolean(env.keypair),
@@ -335,7 +537,7 @@ export async function getState(): Promise<KeeperState> {
     demoSimEnabled: env.demoSimEnabled,
     pythEnabled: pythEnabled(),
     markets,
-    events: markTestEvents(d.events.slice(-40).reverse(), notUsers()),
+    events,
     traction: traction(),
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
@@ -406,12 +608,13 @@ async function createPool(
   duration: DurationPreset,
   demo: boolean,
   spot: number,
+  opts: { seedUsdc?: number; standing?: boolean } = {},
 ): Promise<StoredMarket> {
   const { client } = chain();
   const authority = keeperPubkey()!;
   const b = await balances(true);
   if (b.sol < KEEPER_MIN_SOL) throw new Underfunded(`keeper is low on devnet SOL (${b.sol.toFixed(3)})`);
-  const seed = seedFor(b.usdc);
+  const seed = Math.min(seedFor(b.usdc), opts.seedUsdc ?? Infinity);
   if (seed < MIN_SEED_USDC) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
   if (!seedCapAllows({ freeUsdc: b.usdc, seededOpenUsdc: seededOpenUsdc(), newSeedUsdc: seed })) {
     throw new Underfunded("keeper mUSDC is at its seed cap");
@@ -450,6 +653,7 @@ async function createPool(
     createdAt: nowSecs(),
     createSig: signature,
     seedUsdc: seed,
+    ...(opts.standing ? { standing: true } : {}),
     minPx: null,
     maxPx: null,
     samples: 0,
@@ -488,7 +692,7 @@ async function verifiedLiq(
 export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller): Promise<CoverMarketResponse> {
   const env = keeperEnv();
   if (req.demo && !env.demoSimEnabled && !req.findOnly) {
-    return { ok: false, code: "unconfigured", error: "The simulated demo position is switched off on this deployment." };
+    return { ok: false, code: "unconfigured", error: "The simulated position is switched off on this deployment." };
   }
   const tick = await getTick(req.symbol);
   // A pool is never opened or matched against a missing or stale price.
@@ -608,12 +812,12 @@ export type SimResponse =
 export async function simulateWick(pda: string, caller: Caller, adminToken?: string): Promise<SimResponse> {
   const env = keeperEnv();
   if (!env.demoSimEnabled && !secretMatches(adminToken, env.adminToken)) {
-    return { ok: false, status: 403, error: "The demo simulator is disabled on this deployment." };
+    return { ok: false, status: 403, error: "The wick simulator is switched off on this deployment." };
   }
   if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
   const m = loadStore().markets[pda];
   if (!m) return { ok: false, status: 404, error: "Unknown cover pool." };
-  if (!m.demo) return { ok: false, status: 403, error: "Not a demo pool: real pools resolve from recorded prices only." };
+  if (!m.demo) return { ok: false, status: 403, error: "Only sandbox pools take a simulated wick: real pools resolve from recorded prices only." };
   const now = nowSecs();
   if (m.resolved || now >= m.endTs) return { ok: false, status: 409, error: "This pool has already expired." };
   if (m.touch) return { ok: true, market: toPublic(m), proof: m.touch };

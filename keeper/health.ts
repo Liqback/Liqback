@@ -1,0 +1,233 @@
+/**
+ * The keeper's health in one answer: GET /health on the worker and GET /api/health on the site
+ * (DEV_POLISH_ROUND P0-2, REAL_MONEY_TEST_PLAN §6 and Block F).
+ *
+ *   red    a "page" alert: the last keeper pass is older than RED_TICK_SECS, the keeper is under
+ *          its SOL floor, no standing pool is open, a resolution is overdue, a touched pool still
+ *          holds keeper liquidity, a swap landed after a touch, the resolution verifier disagrees,
+ *          pm-AMM was upgraded, or the kill switch is on
+ *   amber  a "warn" alert only
+ *   green  no alert
+ *
+ * Signals the keeper cannot measure yet are null ("not measured"), never a reassuring zero.
+ * Public: the keeper's address and balances, never a key or an RPC URL.
+ */
+import pkg from "../package.json";
+import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
+import { KEEPER_MIN_SOL } from "./limits";
+import type { ProgramCheck } from "./program-watch";
+import { STANDING_SLOTS, type StandingStatus } from "./standing";
+
+/** P0-2: red once the last pass is older than this. */
+export const RED_TICK_SECS = 30;
+/** §6: a pass older than this pages. */
+export const PAGE_TICK_SECS = 120;
+/** Under this the site's top bar already reads KEEPER LOW ON SOL (2 × the 1 SOL reserve). */
+export const LOW_SOL = 2 * KEEPER_MIN_SOL;
+/** §6: a pool still unresolved this long after its end is overdue. */
+export const OVERDUE_SECS = 10 * 60;
+/** §6: keeper liquidity still in a touched pool this long after the touch pages. */
+export const PULL_DEADLINE_SECS = 10;
+/** §6: feeds further apart than this warn. */
+export const FEED_DIVERGENCE_WARN = 0.005;
+/** §6: deployed above this share of a cap warns. */
+export const CAP_WARN_FRAC = 0.9;
+
+export type HealthColor = "green" | "amber" | "red";
+
+export interface HealthAlert {
+  signal: string;
+  level: "warn" | "page";
+  detail: string;
+}
+
+export interface KeeperHealth {
+  status: HealthColor;
+  keeperPubkey: string | null;
+  lastTickAgeSecs: number | null;
+  lastTickAgeMs: number | null;
+  /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8); null until the lease ships. */
+  leaseHolder: string | null;
+  keeperSol: number | null;
+  keeperUsdc: number | null;
+  openPools: number;
+  /** Every standing slot the budget keeps has an open pool (null when the standing job is off here). */
+  standingPoolsOk: boolean | null;
+  standing: { enabled: boolean; wanted: number; filled: number; dropped: number; slots: number };
+  /** Seed deployed as a % of each cap; null where the cap is not measured yet. */
+  deployedPctByCap: { global: number | null; perAsset: Record<string, number> | null; perSide: Record<string, number> | null };
+  /** Pools past their end by more than OVERDUE_SECS and still unresolved. */
+  overdueResolves: number;
+  /** Touched, unresolved pools whose keeper liquidity was not pulled within PULL_DEADLINE_SECS. */
+  unpulledTouchedPools: number;
+  /** Buys that landed on a pool after its touch (invariant I4). */
+  swapsAfterTouch: number;
+  /** pm-AMM matches the pinned build (I11); null when it could not be read. */
+  programHashOk: boolean | null;
+  killSwitch: boolean;
+  /** The independent resolution verifier; null until it has run. */
+  verifier: { lastRunTs: number; checked: number; mismatches: number; unknown: number } | null;
+  /** Volatility regime (DEV_POLISH_ROUND P0-3); null until that ships. */
+  regime: string | null;
+  /** Why the status is red. */
+  haltReason?: string;
+  alerts: HealthAlert[];
+  version: string;
+  now: number;
+}
+
+export interface HealthInput {
+  configured: boolean;
+  keeperPubkey: string | null;
+  /** Unix seconds of the last completed pass, and its end in ms when this process ran it. */
+  lastTickTs: number | null;
+  lastTickMs?: number | null;
+  now: number;
+  nowMs?: number;
+  sol: number | null;
+  usdc: number | null;
+  /** The configured seed per pool (the USDC float warns under two of them). */
+  seedUsdc?: number;
+  openPools: number;
+  standingEnabled: boolean;
+  standing: StandingStatus | null;
+  leaseHolder?: string | null;
+  deployed?: { seededOpenUsdc: number; capUsdc: number } | null;
+  overdueResolves?: number;
+  unpulledTouchedPools?: number;
+  swapsAfterTouch?: number;
+  program?: ProgramCheck | null;
+  killSwitch?: boolean;
+  verifier?: KeeperHealth["verifier"];
+  /** |mark − oracle| / mark per asset, from the latest ticks. */
+  feedDivergence?: Partial<Record<string, number>>;
+}
+
+/** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
+export function buildVersion(env: Record<string, string | undefined> = process.env): string {
+  const sha = (env.GIT_SHA || env.VERCEL_GIT_COMMIT_SHA || env.BUILD_SHA || "").trim().slice(0, 7);
+  return sha ? `${pkg.version}+${sha}` : pkg.version;
+}
+
+const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+
+export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth {
+  const nowMs = i.nowMs ?? i.now * 1000;
+  const ageMs = i.lastTickMs != null ? Math.max(0, nowMs - i.lastTickMs) : i.lastTickTs == null ? null : Math.max(0, nowMs - i.lastTickTs * 1000);
+  const age = ageMs == null ? null : Math.floor(ageMs / 1000);
+  const s = i.standing;
+  const standingPoolsOk = i.standingEnabled && s ? s.wanted > 0 && s.filled === s.wanted : null;
+  const alerts: HealthAlert[] = [];
+  const page = (signal: string, detail: string) => alerts.push({ signal, level: "page", detail });
+  const warn = (signal: string, detail: string) => alerts.push({ signal, level: "warn", detail });
+  // P0-2 makes a pass older than RED_TICK_SECS red even though §6 only warns until PAGE_TICK_SECS.
+  let redTick = false;
+
+  if (!i.configured) page("keeper", "The keeper wallet is not configured.");
+  if (age == null) page("heartbeat", "The keeper has not completed a pass yet.");
+  else if (age > PAGE_TICK_SECS) page("heartbeat", `The last keeper pass was ${age} s ago.`);
+  else if (age > RED_TICK_SECS) {
+    warn("heartbeat", `The last keeper pass was ${age} s ago.`);
+    redTick = true;
+  }
+
+  if (i.sol != null && i.sol < KEEPER_MIN_SOL) page("keeper-sol", `Keeper SOL ${i.sol.toFixed(3)} is under its ${KEEPER_MIN_SOL} SOL reserve.`);
+  else if (i.sol != null && i.sol < LOW_SOL) warn("keeper-sol", `Keeper SOL ${i.sol.toFixed(3)} is under ${LOW_SOL} SOL.`);
+  if (i.usdc != null && i.seedUsdc && i.usdc < 2 * i.seedUsdc) {
+    warn("keeper-usdc", `Keeper mUSDC ${Math.floor(i.usdc)} is under two pools' seed (${2 * i.seedUsdc}).`);
+  }
+
+  if (i.standingEnabled && s) {
+    if (s.filled === 0) page("standing", s.wanted === 0 ? "The keeper's SOL no longer covers any standing pool." : "No standing pool is open.");
+    else {
+      if (s.filled < s.wanted) warn("standing", `${s.wanted - s.filled} of ${s.wanted} standing pools are being reopened.`);
+      if (s.dropped > 0) warn("standing", `${s.dropped} of ${STANDING_SLOTS.length} standing pools are paused to save SOL.`);
+    }
+  } else if (i.openPools === 0) {
+    page("standing", "No pool is open.");
+  }
+
+  if ((i.overdueResolves ?? 0) > 0) page("resolve-overdue", `${i.overdueResolves} pool(s) ended over ${OVERDUE_SECS / 60} min ago and are not resolved.`);
+  if ((i.unpulledTouchedPools ?? 0) > 0) {
+    page("touch-pull", `${i.unpulledTouchedPools} touched pool(s) still hold keeper liquidity ${PULL_DEADLINE_SECS} s after the touch.`);
+  }
+  if ((i.swapsAfterTouch ?? 0) > 0) page("swap-after-touch", `${i.swapsAfterTouch} buy(s) landed on a pool after its touch.`);
+  if (i.verifier && i.verifier.mismatches > 0) page("verifier", `${i.verifier.mismatches} resolution(s) disagree with the candles and receipts.`);
+  if (i.program?.ok === false) page("program-upgrade", i.program.detail ?? "pm-AMM differs from the pinned build.");
+  else if (i.program?.ok == null && i.program?.checkedAt) warn("program-upgrade", i.program.detail ?? "pm-AMM could not be checked.");
+  if (i.killSwitch) page("kill-switch", "The kill switch is on: no new pools and no sales. Resolution and claims still run.");
+
+  const global = i.deployed ? pct(i.deployed.seededOpenUsdc, i.deployed.capUsdc) : null;
+  if (global != null && global > CAP_WARN_FRAC * 100) warn("caps", `Seed deployed is ${global}% of the global cap.`);
+  for (const [sym, d] of Object.entries(i.feedDivergence ?? {})) {
+    if (d != null && d > FEED_DIVERGENCE_WARN) warn("feeds", `${sym} mark and oracle are ${(d * 100).toFixed(2)}% apart.`);
+  }
+
+  const pages = alerts.filter((a) => a.level === "page");
+  const status: HealthColor = pages.length > 0 || redTick ? "red" : alerts.length > 0 ? "amber" : "green";
+  const red = redTick ? [...pages, ...alerts.filter((a) => a.signal === "heartbeat")] : pages;
+  return {
+    status,
+    keeperPubkey: i.keeperPubkey,
+    lastTickAgeSecs: age,
+    lastTickAgeMs: ageMs,
+    leaseHolder: i.leaseHolder ?? null,
+    keeperSol: i.sol,
+    keeperUsdc: i.usdc,
+    openPools: i.openPools,
+    standingPoolsOk,
+    standing: {
+      enabled: i.standingEnabled,
+      wanted: s?.wanted ?? 0,
+      filled: s?.filled ?? 0,
+      dropped: s?.dropped ?? 0,
+      slots: STANDING_SLOTS.length,
+    },
+    deployedPctByCap: { global, perAsset: null, perSide: null },
+    overdueResolves: i.overdueResolves ?? 0,
+    unpulledTouchedPools: i.unpulledTouchedPools ?? 0,
+    swapsAfterTouch: i.swapsAfterTouch ?? 0,
+    programHashOk: i.program?.ok ?? null,
+    killSwitch: Boolean(i.killSwitch),
+    verifier: i.verifier ?? null,
+    regime: null,
+    ...(status === "red" ? { haltReason: red.map((a) => a.detail).join(" ") } : {}),
+    alerts,
+    version,
+    now: i.now,
+  };
+}
+
+// ---- signals read from the store (pure, so they are unit-tested) -----------
+
+type Pool = Pick<KeeperMarket, "pda" | "endTs" | "resolved" | "touch"> & { pull?: unknown };
+
+/** Pools that ended more than OVERDUE_SECS ago and are still not resolved. */
+export const overdueResolves = (markets: Pool[], now: number): number =>
+  markets.filter((m) => !m.resolved && now > m.endTs + OVERDUE_SECS).length;
+
+/**
+ * Touched, unresolved pools whose keeper liquidity was not recorded as pulled within
+ * PULL_DEADLINE_SECS of the touch (invariant I4). Until pull-on-touch ships, nothing is pulled, so
+ * every open touched pool counts: that is the as-built state the plan rates critical.
+ */
+export const unpulledTouchedPools = (markets: Pool[], now: number): number =>
+  markets.filter((m) => m.touch && !m.resolved && !m.pull && now - m.touch.ts > PULL_DEADLINE_SECS).length;
+
+/** Buys by anyone but the keeper that landed on a pool after its touch, over the last day of touches. */
+export function swapsAfterTouch(
+  markets: Pool[],
+  events: Pick<PolicyEvent, "market" | "kind" | "ts" | "wallet">[],
+  keeper: string | null,
+  now: number,
+): number {
+  const touchedAt = new Map<string, number>();
+  for (const m of markets) if (m.touch && now - m.touch.ts < 86_400) touchedAt.set(m.pda, m.touch.ts);
+  return events.filter((e) => {
+    const t = touchedAt.get(e.market);
+    return e.kind === "buy" && t != null && e.ts > t && e.wallet !== keeper;
+  }).length;
+}
+
+/** HTTP status for a health answer: uptime monitors key on it. */
+export const healthHttpStatus = (h: KeeperHealth): number => (h.status === "red" ? 503 : 200);

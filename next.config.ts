@@ -1,7 +1,27 @@
+import { execSync } from "node:child_process";
+import fs from "node:fs";
 import type { NextConfig } from "next";
+
+/**
+ * The commit this build came from, for `/api/health`. Deploys go from an export of the committed
+ * tree with no .git, so the deploy script writes it to a git-ignored BUILD_SHA file first.
+ */
+function buildSha(): string {
+  if (process.env.VERCEL_GIT_COMMIT_SHA) return process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7);
+  try {
+    return fs.readFileSync("BUILD_SHA", "utf8").trim().slice(0, 7);
+  } catch {
+    try {
+      return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    } catch {
+      return "";
+    }
+  }
+}
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: { BUILD_SHA: buildSha() },
   experimental: {
     // The whole stylesheet is about 7 kB compressed. As a separate file it costs a phone one more
     // round trip before anything can paint; inlined, the first response is enough to draw the page.

@@ -1,0 +1,127 @@
+/**
+ * Standing pools: open cover pools the keeper keeps on its own, so a visitor who arrives at any
+ * hour finds open pools in the feed and on Earn Yield, and an underwriter always has somewhere to
+ * deposit. Turned on with KEEPER_STANDING_POOLS=true on the one always-on worker only, so the test
+ * suites and the smoke run never open them.
+ *
+ * Sized to budget. A pool costs the keeper about POOL_SOL_COST of devnet SOL that never comes back
+ * (account rent plus fees), so a pool that is replaced every 5 minutes costs about 8 SOL a day: more
+ * than the keeper holds. The standing set is therefore one 24-hour pool per asset and side, at a
+ * 5% move: six pools a day, about 0.17 SOL a day. The simulated position's 5-minute pool still opens
+ * on the first click (rate-limited, see ./limits) and is shared by the clicks that follow.
+ *
+ * As the keeper's SOL runs down, the set shrinks (SOL first, then BTC, then ETH) so what is left
+ * lasts until STANDING_UNTIL_TS, the end of judging, with headroom left for visitors' pools, fee
+ * grants and the test suites.
+ */
+import { chooseStrike, DURATION_SECS, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
+import type { DurationPreset, Side, Sym } from "../src/lib/types";
+import { dirForSide } from "../src/lib/types";
+import { KEEPER_MIN_SOL } from "./limits";
+
+export interface StandingSlot {
+  symbol: Sym;
+  side: Side;
+  movePct: number;
+  duration: DurationPreset;
+}
+
+/** In the order they are kept when the budget shrinks the set. */
+export const STANDING_SLOTS: readonly StandingSlot[] = [
+  { symbol: "SOL", side: "long", movePct: 5, duration: "24h" },
+  { symbol: "SOL", side: "short", movePct: 5, duration: "24h" },
+  { symbol: "BTC", side: "long", movePct: 5, duration: "24h" },
+  { symbol: "BTC", side: "short", movePct: 5, duration: "24h" },
+  { symbol: "ETH", side: "long", movePct: 5, duration: "24h" },
+  { symbol: "ETH", side: "short", movePct: 5, duration: "24h" },
+];
+
+/** Devnet SOL one new pool costs the keeper (rent that is never returned, plus fees). Measured Dec 5. */
+export const POOL_SOL_COST = 0.028;
+/** The budget runs to the end of judging: Dec 15, 23:59 CST. */
+export const STANDING_UNTIL_TS = Date.UTC(2026, 11, 16, 5, 59) / 1000;
+/** SOL kept back above the keeper's 1 SOL floor for visitors' pools, fee grants and the test suites. */
+export const STANDING_HEADROOM_SOL = 2;
+/** Extra pools a slot may need in a day, as a share of one: a pool that is touched is replaced early. */
+export const TOUCH_ALLOWANCE = 0.5;
+/** mUSDC each standing pool is seeded with: small, so the set leaves the seed cap to visitors' pools. */
+export const STANDING_SEED_USDC = 1000;
+/** A slot is refilled once its pool has less than this left, so the feed never has a gap. */
+export const STANDING_MIN_LEFT_SECS = 30 * 60;
+/** At most one standing pool is opened per keeper pass, and no more often than this. */
+export const STANDING_EVERY_MS = 20_000;
+/** Room left under MAX_OPEN_MARKETS for visitors' pools: the standing job never takes the last of it. */
+export const STANDING_OPEN_ROOM = 4;
+
+/** How many of STANDING_SLOTS the keeper's SOL can keep open until STANDING_UNTIL_TS. */
+export function affordableSlots(sol: number, now: number): number {
+  if (!Number.isFinite(sol)) return 0;
+  const days = Math.max(1, (STANDING_UNTIL_TS - now) / 86_400);
+  const spare = sol - KEEPER_MIN_SOL - STANDING_HEADROOM_SOL;
+  if (spare <= 0) return 0;
+  const perSlot = days * (86_400 / DURATION_SECS["24h"]) * POOL_SOL_COST * (1 + TOUCH_ALLOWANCE);
+  return Math.max(0, Math.min(STANDING_SLOTS.length, Math.floor(spare / perSlot)));
+}
+
+/** Devnet SOL a day the standing set costs at `slots` slots (what PROGRESS.md and /api/health report). */
+export const dailyStandingSol = (slots: number): number => slots * POOL_SOL_COST * (1 + TOUCH_ALLOWANCE);
+
+/** The open pool that keeps `slot` filled: any open, untouched, non-demo pool on that side with time left. */
+export function slotPool(slot: StandingSlot, pools: PoolCandidate[], spot: number | null, now: number): PoolCandidate | null {
+  const dir = dirForSide(slot.side);
+  const fits = pools.filter(
+    (p) =>
+      p.symbol === slot.symbol &&
+      p.dir === dir &&
+      !p.demo &&
+      !p.resolved &&
+      !p.touched &&
+      p.endTs - now >= STANDING_MIN_LEFT_SECS &&
+      (spot == null || (slot.side === "long" ? p.strike < spot : p.strike > spot)),
+  );
+  return fits.sort((a, b) => b.endTs - a.endTs)[0] ?? null;
+}
+
+export interface StandingStatus {
+  /** Slots the budget keeps (a prefix of STANDING_SLOTS). */
+  wanted: number;
+  /** Of those, how many have an open pool. */
+  filled: number;
+  /** Slots out of budget, kept closed. */
+  dropped: number;
+  /** The first wanted slot with no pool: the next one to open. */
+  next: StandingSlot | null;
+}
+
+export function standingStatus(
+  sol: number,
+  pools: PoolCandidate[],
+  spots: Partial<Record<Sym, number>>,
+  now: number,
+): StandingStatus {
+  const wanted = affordableSlots(sol, now);
+  const slots = STANDING_SLOTS.slice(0, wanted);
+  const empty = slots.filter((s) => !slotPool(s, pools, spots[s.symbol] ?? null, now));
+  return { wanted, filled: wanted - empty.length, dropped: STANDING_SLOTS.length - wanted, next: empty[0] ?? null };
+}
+
+/**
+ * The strike a new standing pool for `slot` opens at: the price-move strike the cover form would
+ * ask for, so a visitor picking that move and window joins it. Null when the strike would fall
+ * outside the band a new pool may use.
+ */
+export function standingStrike(slot: StandingSlot, spot: number, now: number): number | null {
+  const choice = chooseStrike({
+    symbol: slot.symbol,
+    side: slot.side,
+    liqPrice: null,
+    movePct: slot.movePct,
+    spot,
+    duration: slot.duration,
+    demo: false,
+    now,
+    pools: [],
+  });
+  if (choice.kind !== "custom" && choice.kind !== "bucket") return null;
+  return strikeInBand(slot.symbol, slot.side, spot, choice.strike) ? choice.strike : null;
+}

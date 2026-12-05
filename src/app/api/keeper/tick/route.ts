@@ -19,8 +19,11 @@ export const maxDuration = 60;
  */
 export async function GET() {
   if (hasWorker()) {
+    // Liveness only (is the loop running?): the full health answer is GET /api/health.
     const r = await forward("/health");
-    return jsonAnswer(r.json, r.status);
+    const j = (r.json ?? {}) as { ok?: unknown; lastTickAgeSecs?: unknown };
+    if (r.status !== 200 && r.status !== 503) return jsonAnswer(r.json, r.status);
+    return jsonAnswer({ ok: j.ok === true, lastTickAgeSecs: j.lastTickAgeSecs ?? null }, j.ok === true ? 200 : 503);
   }
   const last = loadStore().lastTickTs;
   const age = last == null ? null : Math.floor(Date.now() / 1000) - last;
