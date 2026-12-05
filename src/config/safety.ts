@@ -35,6 +35,16 @@ export const BACKING_RULE = {
   text: "A pool is backed when the mUSDC in its own vault covers every token held outside it, whichever way it settles: each winning token pays 1 mUSDC from that vault.",
 } as const;
 
+/**
+ * Rounding dust. pm-AMM's withdraw_liquidity math can leave an LP a few micro-tokens of one side that
+ * the vault never held: AetV, the e2e LP, withdrew 49.999999 YES with 49.999878 NO, redeemed the pairs
+ * and kept 121 µYES, so that pool's vault is 0.000119 mUSDC short of its YES supply (traced by Block C,
+ * commit 0af3c8b on `pull-dust`). A pool short by less than DUST_MAX_RAW (raw 6-dp units: 10_000 =
+ * 0.01 mUSDC) reads "backed · rounding dust" with its exact gap printed; 0.01 or more is UNDERFUNDED.
+ */
+export const DUST_MAX_RAW = 10_000;
+export const DUST_CAUSE = "pm-AMM's withdraw rounding left an LP a few micro-tokens the vault never held.";
+
 /** REGIME_BACKTEST.md §6, and only those numbers. */
 export const BACKTEST = {
   regimes: 9,

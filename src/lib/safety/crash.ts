@@ -11,12 +11,15 @@
  *   Pools are isolated: one pool's vault never pays another pool's YES.
  * - The LPs of a touched pool get back vault − owed; their loss is at most their
  *   seed. The keeper's part of that is its share of the LP shares.
+ * - A vault short of its payout by less than 0.01 mUSDC is rounding dust (see
+ *   DUST_MAX_RAW in src/config/safety.ts): the pool counts as covered, and the
+ *   exact shortfall is kept per pool and totalled in `dustUsd`, never hidden.
  *
  * Simulation only: it uses the live pool numbers, not a forecast of how buyers
  * or the keeper would act during the move.
  */
 import type { Dir, Sym } from "../types";
-import type { LedgerPool } from "./ledger";
+import { backingStatus, RAW_PER_USDC, type LedgerPool } from "./ledger";
 
 export interface CrashPool {
   pda: string;
@@ -61,8 +64,12 @@ export interface CrashPoolResult {
   touchAtSecs: number | null;
   /** mUSDC paid to YES holders, null when unknown. */
   payoutUsd: number | null;
-  /** The vault holds the payout: null when unknown, true for a pool that does not touch. */
+  /** The vault holds the payout, or all of it but rounding dust: null when unknown, true for a pool that does not touch. */
   covered: boolean | null;
+  /** mUSDC the vault is short of the payout (0 when it holds it all, or the pool does not touch), null when unknown. */
+  shortUsd: number | null;
+  /** Short by more than 0 and less than 0.01 mUSDC: rounding dust, counted as covered. */
+  dust: boolean;
   /** LPs' result if it settles YES (negative = loss), 0 when it does not touch. */
   lpResultUsd: number | null;
   keeperResultUsd: number | null;
@@ -76,8 +83,10 @@ export interface CrashResult {
   pools: CrashPoolResult[];
   touchedPools: number;
   payoutsUsd: number | null;
-  /** Every touched pool's vault holds its payout (null when any touched pool is unknown). */
+  /** Every touched pool's vault holds its payout, or all of it but rounding dust (null when any touched pool is unknown). */
   allCovered: boolean | null;
+  /** The rounding dust the touched vaults are short of their payouts, in all (0 when none). */
+  dustUsd: number;
   /** Sum of LP losses over touched pools (positive number). */
   lpLossUsd: number | null;
   /** Net keeper result over touched pools (negative = loss). */
@@ -89,7 +98,6 @@ export interface CrashResult {
 
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
-/** When a straight-line move of `shockPct` over `duration` from `spot` first reaches `strike` (null: never). */
 /** The crash test's view of ledger pools (the /safety page, scripts/safety-check.ts and scripts/stress-sim.ts all use it). */
 export function crashPools(pools: LedgerPool[]): CrashPool[] {
   return pools.map((p) => ({
@@ -106,6 +114,7 @@ export function crashPools(pools: LedgerPool[]): CrashPool[] {
   }));
 }
 
+/** When a straight-line move of `shockPct` over `duration` from `spot` first reaches `strike` (null: never). */
 export function touchTime(dir: Dir, strike: number, spot: number, shockPct: number, duration: number): number | null {
   if (!(spot > 0) || !(strike > 0) || !Number.isFinite(shockPct)) return null;
   if (dir === "DN" ? spot <= strike : spot >= strike) return 0;
@@ -128,9 +137,13 @@ export function crashTest(input: CrashInput): CrashResult {
     const left = Math.max(0, p.endTs - input.now);
     const touches = p.touched || (left > 0 && t != null && t <= left);
     if (!touches) {
-      return { pda: p.pda, symbol: p.symbol, dir: p.dir, strike: p.strike, touches, touchAtSecs: null, payoutUsd: 0, covered: true, lpResultUsd: 0, keeperResultUsd: 0, noSpot };
+      return { pda: p.pda, symbol: p.symbol, dir: p.dir, strike: p.strike, touches, touchAtSecs: null, payoutUsd: 0, covered: true, shortUsd: 0, dust: false, lpResultUsd: 0, keeperResultUsd: 0, noSpot };
     }
     const known = p.vaultUsd != null && p.owedUsd != null;
+    // Compared in raw 6-dp units, so 0.01 is exactly 10_000 and never a float edge.
+    const vaultRaw = known ? Math.round((p.vaultUsd as number) * RAW_PER_USDC) : 0;
+    const owedRaw = known ? Math.round((p.owedUsd as number) * RAW_PER_USDC) : 0;
+    const backing = known ? backingStatus(vaultRaw, owedRaw) : null;
     // No LP left in the pool (liquidity pulled): nobody's deposit is exposed.
     const lp =
       p.seedUsd === 0 ? 0 : known && p.seedUsd != null ? round6(Math.max(-p.seedUsd, (p.vaultUsd as number) - (p.owedUsd as number) - p.seedUsd)) : null;
@@ -142,7 +155,9 @@ export function crashTest(input: CrashInput): CrashResult {
       touches,
       touchAtSecs: t,
       payoutUsd: known ? (p.owedUsd as number) : null,
-      covered: known ? (p.vaultUsd as number) >= (p.owedUsd as number) : null,
+      covered: backing == null ? null : backing !== "underfunded",
+      shortUsd: known ? Math.max(0, owedRaw - vaultRaw) / RAW_PER_USDC : null,
+      dust: backing === "dust",
       lpResultUsd: lp,
       keeperResultUsd: lp != null && p.keeperShare != null ? round6(lp * p.keeperShare) : null,
       noSpot,
@@ -159,6 +174,7 @@ export function crashTest(input: CrashInput): CrashResult {
     touchedPools: hit.length,
     payoutsUsd: total(hit.map((r) => r.payoutUsd)),
     allCovered: hit.some((r) => r.covered == null) ? null : hit.every((r) => r.covered),
+    dustUsd: round6(hit.reduce((a, r) => a + (r.dust ? (r.shortUsd as number) : 0), 0)),
     lpLossUsd: total(lpResults),
     keeperResultUsd: keeperResult,
     keeperCapitalLeftUsd: keeperResult == null || input.keeperCapitalUsd == null ? null : round6(input.keeperCapitalUsd + keeperResult),

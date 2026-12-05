@@ -8,15 +8,16 @@ import { Card } from "@/components/ui";
 import { fmtCst } from "@/components/WickTapeView";
 import { solscanAccount } from "@/lib/config";
 import { fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
-import { BACKTEST, CRASH_LABEL, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
+import { BACKTEST, CRASH_LABEL, DUST_CAUSE, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
 import { crashPools, crashTest, type CrashResult } from "@/lib/safety/crash";
-import type { Badge, LedgerPool } from "@/lib/safety/ledger";
+import { fmtGap, type Badge, type LedgerPool } from "@/lib/safety/ledger";
 
 export { crashPools } from "@/lib/safety/crash";
 import type { SafetyReport } from "@/lib/safety/report";
 
 const BADGE_CLASS: Record<Badge, string> = {
   "FULLY BACKED": "badge badge-green",
+  "BACKED · ROUNDING DUST": "badge badge-green",
   UNDERFUNDED: "badge badge-red",
   UNKNOWN: "badge badge-muted",
   "NO OPEN POOLS": "badge badge-muted",
@@ -57,11 +58,27 @@ function Acct({ addr, label }: { addr: string | null; label?: string }) {
 
 function StatusTag({ p }: { p: LedgerPool }) {
   if (p.status === "backed") return <span className="badge badge-green">BACKED</span>;
+  if (p.status === "dust")
+    return (
+      <span className="badge badge-green" title={DUST_CAUSE}>
+        BACKED · DUST
+      </span>
+    );
   if (p.status === "underfunded") return <span className="badge badge-red">SHORT</span>;
   return (
     <span className="badge badge-muted" title={p.error}>
       UNKNOWN
     </span>
+  );
+}
+
+/** A dust pool's exact gap and its cause (a pool 0.01 mUSDC or more short reads SHORT instead). */
+function DustNote({ p, className = "" }: { p: LedgerPool; className?: string }) {
+  if (p.status !== "dust" || p.gapUsd == null) return null;
+  return (
+    <p className={`mono text-[11px] leading-snug text-ink-3 ${className}`} data-part="safety-dust">
+      Rounding dust: vault {fmtGap(p.gapUsd)} mUSDC short. {DUST_CAUSE}
+    </p>
   );
 }
 
@@ -106,6 +123,7 @@ function Ledger({ pools, now }: { pools: LedgerPool[]; now: number }) {
               <dt className="text-ink-3">LP if touched</dt>
               <dd className="text-right">{signed(p.lpIfTouchedUsd)}</dd>
             </dl>
+            <DustNote p={p} className="mt-2" />
             <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
               <Acct addr={p.pda} label="pool" />
               <Acct addr={p.vault} label="vault" />
@@ -135,6 +153,7 @@ function Ledger({ pools, now }: { pools: LedgerPool[]; now: number }) {
                 <div className="mt-1">
                   <Acct addr={p.pda} label={`pool ${shortAddr(p.pda)}`} />
                 </div>
+                <DustNote p={p} className="mt-1 max-w-[46ch]" />
               </td>
               <td className="mono py-2.5 pr-3 text-right text-[12px]">
                 <div>{money(p.backingUsd)}</div>
@@ -237,7 +256,8 @@ const shockLabel = (s: number) => `${s > 0 ? "+" : "−"}${Math.abs(s)}%`;
 function CrashResultView({ c, pools }: { c: CrashResult; pools: LedgerPool[] }) {
   const byPda = new Map(pools.map((p) => [p.pda, p]));
   const hit = c.pools.filter((p) => p.touches);
-  const covered = hit.length === 0 ? "nothing to pay" : c.allCovered == null ? "UNKNOWN" : c.allCovered ? "YES" : "NO";
+  const covered =
+    hit.length === 0 ? "nothing to pay" : c.allCovered == null ? "UNKNOWN" : c.allCovered ? (c.dustUsd > 0 ? "YES · rounding dust" : "YES") : "NO";
   return (
     <div className="mt-4" data-part="safety-crash-result" data-shock={c.shockPct}>
       <dl className="mono grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2">
@@ -266,6 +286,11 @@ function CrashResultView({ c, pools }: { c: CrashResult; pools: LedgerPool[] }) 
           <dd>{money(c.keeperCapitalLeftUsd)}</dd>
         </div>
       </dl>
+      {c.dustUsd > 0 && (
+        <p className="mono mt-2 text-[11px] leading-snug text-ink-3" data-part="safety-crash-dust">
+          Rounding dust: these vaults are {fmtGap(c.dustUsd)} mUSDC short of their payouts in all, under 0.01 per pool. {DUST_CAUSE}
+        </p>
+      )}
       {c.missingSpot.length > 0 && (
         <p className="mt-2 text-[11.5px] text-ink-3">No live price for {c.missingSpot.join(", ")}: those pools are left out.</p>
       )}
@@ -283,6 +308,7 @@ function CrashResultView({ c, pools }: { c: CrashResult; pools: LedgerPool[] }) 
                 </span>
                 <span>
                   pays {money(r.payoutUsd)} · LP {signed(r.lpResultUsd)}
+                  {r.dust && r.shortUsd != null && ` · vault ${fmtGap(r.shortUsd)} short (rounding dust)`}
                 </span>
               </li>
             );
