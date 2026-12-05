@@ -996,3 +996,28 @@
   - Should a whole one-minute mark candle through K still count as YES once the two-sample touch rule (Block D) lands?
   - A pool whose first or last minute crosses K is held for a look. There is no operator override yet; roughly 1–3% of pools without a live receipt.
 - **Merge order from here:** C (pull-on-touch and halt zone) rebased on B, then D, then E, each gated once on the one before. Feature and yield gates wait until all four are on main.
+
+### 2026-12-05 15:54 CST — Block C: the keeper pulls its liquidity on a touch, in the halt zone and in a crisis
+- **Why** (real-money plan §1.1 and §1.2, session pull-halt): pm-AMM keeps selling YES at the last traded price until endTs, so a touched pool, or one whose spot is next to the strike, could be bought at a stale price. The keeper now takes its own liquidity out first; a buyer's swap then fails with InsufficientLiquidity (6004). Cover already sold still pays.
+- **Pull on touch** (`keeper/pull.ts`): every keeper LP share is withdrawn in one priority-fee transaction (1.4M CU, the SDK's figure), then the YES+NO pairs are redeemed for mUSDC. Each pass pre-builds the withdraw for open pools and keeps a recent blockhash, so a touch only signs and sends. The pending pull and its attempt count are on disk before any send. A failed first send is retried at once; a pull still not landed is retried every pass and alerts once 10 s late. The touch receipt (memo and `/state`) goes out only after the withdraw lands.
+- **Halt zone** (`keeper/halt.ts`): a pool stops selling within min(1%, half the strike's opening distance) of the strike, measured from the feed furthest from it, so no pool is born halted (5m Fast at 0.25% halts at 0.125%).
+- **Crisis:** any feed moving 2.5% or more within 5 minutes pulls every pool on that asset, and none opens there until 15 calm minutes.
+- **Model floor:** σ_eff = max(base σ, 1.25 × 15-minute realized σ). New pools are seeded at σ_eff, and the buy page refuses a price under the touch probability at σ_eff.
+- **Seed caps:** 40% per asset beside the global cap.
+- **Pages:** closed pools stop quoting ("Pool closed: touched, pays out at expiry", or the halt or crisis line); Earn shows the pro-rata risk line.
+- **D3, the sniper check on devnet** (`scripts/sniper-check.ts`): a touch, then buys at +1 s, +5 s and +30 s.
+
+  | Run | Pull path | Withdraw slot | +1 s | +5 s | +30 s |
+  |---|---|---|---|---|---|
+  | 1 | old: four RPC calls before the send | 529867856 | 529867854 **filled** | 6004 | 6004 |
+  | 2 | prepared, compute limit cut to 200k | 529871302 **out of compute** | **filled** | **filled** | not sent |
+  | 3 | prepared, 1.4M limit | 529872980 | 529872985 6004 | 6004 | 6004 |
+  | 4 | final tree | 529880448 | 529880453 6004 | 529880472 6004 | 529880575 6004 |
+  | 5 | final tree | 529881935 | 529881940 6004 | 529881955 6004 | not sent (devnet timeout) |
+  | 6 | final tree | 529882672 | 529882677 6004 | 529882694 6004 | 529882796 6004 |
+
+  Runs 1 and 2 found the two faults the final tree fixes (reads before the send; too little compute). On the final tree every snipe failed with 6004 and landed after the withdraw. The three "buy after a touch" alerts on the live `/api/health` this afternoon are run 1's +1 s and run 2's +1 s and +5 s.
+- **Tests** (on `c3b70ca`, the same tree as main `8149941` less PROGRESS.md and fly.toml): tsc pass · lint pass · **vitest 531/531** · **playwright 69/69** (14.1 min, port 3100) · build pass · **smoke GREEN**, expected net 241.59, got 241.59; the pull landed before the receipt. New: `tests/pull-halt.test.ts` (the pull through the real tick on a fake chain, including the prepared raw send, the pull on disk before the send, a refused send and an out-of-compute one), `tests/halt-floor-cap.test.ts`. Session 9's crash replay on this code: 66 withdraws landed and 6 expired, none missing.
+- **Verifier dry run against the live keeper** (15:43 CST, read-only, with the scheduling that rides with Block D): 10 pools resolved in the last hour, 0 mismatches, 3 NOs confirmed by candles, 5 YESes with receipts, and 2 unknown: the demo pools of D3 runs 4 and 5, whose simulated-wick receipts sit in the test keeper's store, not the live one's.
+- Keeper SOL 8.03 → 7.57 (six D3 runs, one smoke, one e2e run).
+- **Follow-ups:** the keeper process has no handler for an unhandled promise rejection (the devnet timeout that ended run 5 could restart it); test wallets #96, #394, #279 and #282 still hold their mUSDC and about 0.012 SOL each (runs 2 and 5 died before handing funds back; keeper-derived, can be swept); the per-side cap is Block E's.
