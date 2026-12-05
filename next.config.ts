@@ -19,6 +19,9 @@ function buildSha(): string {
   }
 }
 
+/** /embed: framable from anywhere, and a document that may not run script, load objects or rebase. */
+const EMBED_CSP = "frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   env: { BUILD_SHA: buildSha() },
@@ -37,6 +40,22 @@ const nextConfig: NextConfig = {
   // /favicon.ico without reading the page. Same PNG; browsers take a PNG served under that name.
   async rewrites() {
     return [{ source: "/favicon.ico", destination: "/icon" }];
+  },
+  // Framing. The cover card at /embed is made to sit on other sites, so any page may frame it; it
+  // runs no script, so its policy also forbids one. Everything else carries the wallet app and may
+  // not be framed anywhere (clickjacking). The two sources never overlap: when two rules match one
+  // path and set the same header, the later one wins, and a deny must never reach /embed.
+  async headers() {
+    return [
+      { source: "/embed", headers: [{ key: "Content-Security-Policy", value: EMBED_CSP }] },
+      {
+        source: "/:path((?!embed/?$).*)",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+    ];
   },
   webpack: (config, { isServer }) => {
     if (!isServer) {

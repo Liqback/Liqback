@@ -10,6 +10,7 @@ import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import type { CoverPct, DurationPreset, PerpPosition } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
+import { useCoverLink } from "@/lib/use-cover-link";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
 import { CoverCard } from "./CoverCard";
@@ -326,6 +327,8 @@ export function ProtectView() {
     },
     [leavePolicy],
   );
+  // Cover link (/?wallet=…&symbol=…&autostart=1): the paste flow on that wallet, quote on screen.
+  useCoverLink({ ready: restored, authority, livePositions, onMode, onAuthority, onSelect });
 
   const onOpenPolicy = useCallback(
     (id: string) => {
@@ -454,7 +457,7 @@ export function ProtectView() {
           />
         </div>
         <div className="flex lg:col-span-5">
-          <div className="flex w-full flex-col">
+          <div className="flex w-full flex-col" id="cover-quote">
             <CoverCard
               position={position}
               cover={cover}

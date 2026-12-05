@@ -1,0 +1,43 @@
+/**
+ * The cover link: `/?wallet=<Phoenix wallet>&symbol=SOL&autostart=1`.
+ *
+ * It opens the existing paste flow on that wallet (read-only), picks the position of `symbol`, and
+ * brings the quote on screen. `autostart=1` only puts keyboard focus on the Activate key: the trader
+ * still taps it. Nothing here ever buys.
+ */
+import { SYMBOLS, type Sym } from "./types";
+
+export interface CoverLink {
+  /** As given (trimmed, at most 64 characters). The paste flow refuses one that is not an address. */
+  wallet: string;
+  symbol: Sym | null;
+  autostart: boolean;
+}
+
+/** SOL / BTC / ETH in any case, else null. */
+export function linkSymbol(raw: string | null | undefined): Sym | null {
+  const s = (raw ?? "").trim().toUpperCase();
+  return (SYMBOLS as string[]).includes(s) ? (s as Sym) : null;
+}
+
+/** The link in a query string, or null when it names no wallet. */
+export function parseCoverLink(search: string | URLSearchParams): CoverLink | null {
+  const q = typeof search === "string" ? new URLSearchParams(search) : search;
+  const wallet = (q.get("wallet") ?? "").trim().slice(0, 64);
+  if (!wallet) return null;
+  return { wallet, symbol: linkSymbol(q.get("symbol")), autostart: q.get("autostart") === "1" };
+}
+
+/** `/?wallet=…&symbol=…&autostart=1`, relative unless an origin is given. */
+export function coverLinkHref(link: { wallet: string; symbol?: Sym | null; autostart?: boolean }, origin = ""): string {
+  const q = new URLSearchParams({ wallet: link.wallet });
+  if (link.symbol) q.set("symbol", link.symbol);
+  if (link.autostart) q.set("autostart", "1");
+  return `${origin}/?${q.toString()}`;
+}
+
+/** The position a link points at: the first one of its symbol, or null when there is none. */
+export function linkedPositionId<T extends { id: string; symbol: Sym }>(positions: readonly T[], symbol: Sym | null): string | null {
+  if (!symbol) return null;
+  return positions.find((p) => p.symbol === symbol)?.id ?? null;
+}
