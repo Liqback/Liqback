@@ -1,4 +1,4 @@
-# Airbag
+# Airbag for Phoenix
 
 **One tap and your liquidation pays you.**
 
@@ -62,7 +62,7 @@ The simulator only ever acts on sandbox pools (names ending `:D`) and every resu
 | 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
 | 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
 | 1:45 | **The other side, and traction** | **Earn Yield**: the same pool from the LP side, with yield labelled as an estimate. The bar under the header counts wallets, policies and volume straight from chain — if it says zero, it is zero. |
-| 1:55 | **Close** | No token, no custom program, 100% TypeScript on Predict's deployed pm-AMM. Download the share card. |
+| 1:55 | **Close** | No token, 100% TypeScript, built on Predict's deployed pm-AMM — no new on-chain trust. Download the share card. |
 
 ## What a trader can do with it
 

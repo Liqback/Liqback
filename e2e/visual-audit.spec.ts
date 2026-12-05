@@ -69,13 +69,17 @@ test.describe("Option D visual audit", () => {
     await expect(cta).toHaveCSS("background-color", ORANGE);
     await expect(cta).toBeInViewport(); // reachable without hunting, on a phone too
     await expect(page.getByText(HONEST_LINE)).toBeVisible();
-    // Sponsor strip: under the hero and again in the footer.
-    for (const strip of [page.getByRole("main"), page.getByRole("contentinfo")]) {
-      await expect(strip.getByText("Powered by:")).toBeVisible();
-      for (const sponsor of ["Phoenix", "Predict Spark", "Pyth", "Helius", "OrbitFlare"]) {
-        await expect(strip.locator("b", { hasText: new RegExp(`^${sponsor}$`) }).first()).toBeVisible();
-      }
+    // Sponsor strip: once, under the hero (the home footer leaves it out), with Phoenix linked.
+    await expect(page.getByText("Powered by:")).toHaveCount(1);
+    await expect(page.locator("[data-part='sponsors']")).toHaveCount(1);
+    const strip = page.getByRole("main").locator("[data-part='sponsors']");
+    await expect(strip.getByText("Powered by:")).toBeVisible();
+    await expect(page.getByRole("contentinfo").getByText("Powered by:")).toHaveCount(0);
+    for (const sponsor of ["Phoenix", "Predict Spark", "Pyth", "Helius", "OrbitFlare"]) {
+      await expect(strip.locator("b", { hasText: new RegExp(`^${sponsor}$`) })).toHaveCount(1);
+      await expect(strip.locator("b", { hasText: new RegExp(`^${sponsor}$`) })).toBeVisible();
     }
+    await expect(strip.getByRole("link", { name: "Phoenix", exact: true })).toHaveAttribute("href", "https://phoenix.trade");
     await expectChrome(page);
 
     // Wait for the live price so the instrument is fully drawn before auditing it.

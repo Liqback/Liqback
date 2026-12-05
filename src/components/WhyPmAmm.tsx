@@ -1,15 +1,20 @@
+import { ChevronRight } from "lucide-react";
 import { Card } from "./ui";
 
+/**
+ * Three cards under "How it works". The hero's Arm → Wick → Paid strip already says how cover triggers and pays, so
+ * these say what else sets Airbag apart. "Both sides of the market" is a differentiator line: said once on the page.
+ */
 const BULLETS = [
   {
     n: "01",
-    title: "One-touch wick protection.",
-    body: "Pick a window and cover size in one click. If mark or oracle (and Pyth, when keyed) touches your strike during the window, your payout locks in.",
+    title: "Both sides of the market: get covered or earn yield.",
+    body: "Traders buy cover here. Underwriters back the payouts on Earn Yield and earn the premiums traders pay (estimated yield, not a promise).",
   },
   {
     n: "02",
     title: "Priced by live on-chain markets.",
-    body: "Premiums and payouts run on Predict pm-AMM pools backed by underwriter liquidity — no black-box spreads.",
+    body: "Every cover is a real Predict pm-AMM pool backed by underwriter liquidity, so the premium is a live quote, not a black-box spread.",
   },
   {
     n: "03",
@@ -47,41 +52,45 @@ export function HowItWorks() {
         ))}
       </ol>
 
+      <p className="mt-4 text-[14px] leading-relaxed text-ink-2" data-part="revenue-line">
+        <span className="badge badge-muted mr-2 align-[1px]">Planned</span>
+        <span className="font-semibold text-ink">Revenue:</span> a protocol fee on each cover, not charged during the beta.
+        LPs earn the premium.
+      </p>
+
       <Card className="mt-5 p-5 sm:p-7">
         <div className="px-3">
           <span className="label">Why a pm-AMM</span>
           <h3 className="font-display mt-2 text-[22px] font-bold leading-tight">
             A stop-loss sells your position. Airbag pays you for it.
           </h3>
-          {/* Phone: each alternative stacks over its verdict, so nothing hides behind a sideways scroll. */}
-          <dl className="mt-5 border-t-[1.5px] border-ink sm:hidden">
-            {ROWS.map((r) => (
-              <div key={r.alt} className="border-b border-ink/15 py-3 last:border-0">
-                <dt className={`font-display text-[15px] font-bold ${r.win ? "text-orange" : "text-ink"}`}>{r.alt}</dt>
-                <dd className={`mt-1 text-[13.5px] leading-relaxed ${r.win ? "text-ink" : "text-ink-2"}`}>{r.why}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-5 hidden sm:block">
-            <table className="w-full border-collapse text-left text-[13.5px]">
-              <thead>
-                <tr className="border-b-[1.5px] border-ink">
-                  <th scope="col" className="label w-[190px] py-2 pr-4 font-semibold">Alternative</th>
-                  <th scope="col" className="label py-2 font-semibold">For short-dated liquidation cover</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ROWS.map((r) => (
-                  <tr key={r.alt} className="border-b border-ink/15 last:border-0">
-                    <th scope="row" className={`py-3 pr-4 align-top font-display text-[15px] font-bold ${r.win ? "text-orange" : "text-ink"}`}>
-                      {r.alt}
-                    </th>
-                    <td className={`py-3 leading-relaxed ${r.win ? "text-ink" : "text-ink-2"}`}>{r.why}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* The math is for nerds: collapsed by default, and drawn once (one list, laid out as a table from sm up). */}
+          <details className="group mt-4" data-part="for-nerds">
+            <summary className="flex cursor-pointer list-none items-start gap-1.5 text-[14px] font-semibold text-ink hover:text-orange [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden
+                size={18}
+                strokeWidth={2.5}
+                className="mt-px shrink-0 text-orange transition-transform group-open:rotate-90"
+              />
+              <span className="underline decoration-orange decoration-[1.5px] underline-offset-[4px]">
+                For nerds: pm-AMM vs a stop-loss, an order book and a CPMM
+              </span>
+            </summary>
+            {/* Column heads for the wide layout only; on a phone each alternative stacks over its verdict. */}
+            <div aria-hidden className="mt-4 hidden border-y-[1.5px] border-ink sm:grid sm:grid-cols-[190px_1fr]">
+              <span className="label py-2 pr-4 font-semibold">Alternative</span>
+              <span className="label py-2 font-semibold">For short-dated liquidation cover</span>
+            </div>
+            <dl className="mt-4 border-t-[1.5px] border-ink sm:mt-0 sm:border-t-0">
+              {ROWS.map((r) => (
+                <div key={r.alt} className="border-b border-ink/15 py-3 last:border-0 sm:grid sm:grid-cols-[190px_1fr]">
+                  <dt className={`font-display text-[15px] font-bold sm:pr-4 ${r.win ? "text-orange" : "text-ink"}`}>{r.alt}</dt>
+                  <dd className={`mt-1 text-[13.5px] leading-relaxed sm:mt-0 ${r.win ? "text-ink" : "text-ink-2"}`}>{r.why}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </div>
       </Card>
 

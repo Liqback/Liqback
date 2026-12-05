@@ -1,12 +1,19 @@
-import { config, FUNDS_DISCLOSURE } from "@/lib/config";
+import { BRAND, config, FUNDS_DISCLOSURE } from "@/lib/config";
 import { SponsorStrip } from "./SponsorStrip";
 
-export function Footer() {
+/**
+ * Every page's footer. The sponsor strip shows once per page: here, unless the page already carries it (the home
+ * page has it under the hero, so it passes `sponsors={false}`).
+ */
+export function Footer({ sponsors = true }: { sponsors?: boolean }) {
   const source = config.sourceUrl;
   return (
     <footer className="mt-16 border-t-[1.5px] border-ink bg-bone">
       <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
-        <SponsorStrip />
+        <p className="text-[15px] leading-snug text-ink-2" data-part="brand">
+          <b className="font-display font-bold text-ink">{BRAND}</b> · Built on Predict&apos;s pm-AMM — no new on-chain trust.
+        </p>
+        {sponsors && <SponsorStrip className="mt-2" />}
         <p className="mt-3 text-[13px] font-semibold text-ink" data-part="funds-disclosure">
           {FUNDS_DISCLOSURE}
         </p>
@@ -35,7 +42,7 @@ export function Footer() {
                 {new URL(source).hostname === "github.com" ? "SOURCE ON GITHUB ↗" : "SOURCE ↗"}
               </a>
             )}
-            <span className="mono text-[10.5px] tracking-[0.08em] text-ink-3">NO TOKEN · NO CUSTOM PROGRAM · 100% TYPESCRIPT</span>
+            <span className="mono text-[10.5px] tracking-[0.08em] text-ink-3">NO TOKEN · 100% TYPESCRIPT</span>
           </span>
         </div>
       </div>

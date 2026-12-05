@@ -35,7 +35,7 @@ export default function Home() {
         </section>
         <HowItWorks />
       </main>
-      <Footer />
+      <Footer sponsors={false} />
     </>
   );
 }

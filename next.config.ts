@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import type { NextConfig } from "next";
+import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "./src/config/launch";
 
 /**
  * The commit this build came from, for `/api/health`. Deploys go from an export of the committed
@@ -37,6 +38,10 @@ const nextConfig: NextConfig = {
   // /favicon.ico without reading the page. Same PNG; browsers take a PNG served under that name.
   async rewrites() {
     return [{ source: "/favicon.ico", destination: "/icon" }];
+  },
+  // Private until launch (src/config/launch.ts): the same noindex on every response, API, images and files too.
+  async headers() {
+    return SEARCH_INDEXING ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: PRIVATE_ROBOTS }] }];
   },
   webpack: (config, { isServer }) => {
     if (!isServer) {
