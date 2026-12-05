@@ -950,3 +950,49 @@
 - Tests run: tsc pass · lint pass · **vitest 428/428** · **playwright 67/67** (20.9 min) · build pass · smoke green.
 - Keeper afterwards: 8.78 SOL. **Traction `0 · 0 · $0 · $0`**.
 - Remaining risks: the site is not deployed yet: until it is, the live site sends no `authority`, so a pool for a real Phoenix position is refused there (the demo position works). Deploying next, then the burst test.
+
+### 2026-12-05 13:10 CST — P0-1 burst test on the live site
+- `scripts/burst-test.ts` against `https://airbag-seven.vercel.app/api/cover/market`: 100 pool-opening calls from one IP in 2.7 s, each for a different window, side or trigger, so none could join another's pool. This tests the whole path: the site forwards the caller's IP to the keeper with the proxy secret.
+- **Answers:** 200 ×15, 429 ×85. **Pools opened: 5** (`4KuwLA…`, `CzA2sx…`, `JCQJWA…`, `38S1pZ…`, `FMeU7K…`), the per-minute cap. 85 of 85 refusals carried `retryAfter` and a `Retry-After` header. **PASS.**
+- Keeper SOL 8.7047 → 8.5657 (−0.1390, exactly five pools' rent). The seed comes back when the pools resolve.
+
+### 2026-12-05 15:10 CST — Release label, P0-2 keeper health (Block F), two phone fixes and Block B (the resolver), in one gate
+- **Release label and polish** (`07acdd4`, merged as `dfebc8e`): "Public Beta · Devnet" with "Mainnet coming soon" (no date). It sits beside the logo from lg up, and in the status strip below that. The footer line reads "Devnet test funds only — no real money." "Demo" now names only the wick button's badge and the demo position preset. From Nathan's screenshots:
+  - The nav is 16 px and centred on the wordmark.
+  - The position and cover cards fill the row, and the chart takes the spare height.
+  - The six triggers stay on one row where they fit.
+  - Axis prices no longer sit under the K / LIQ tags.
+- **P0-2 / Block F** (`66276ee`, `4e0f8d9`):
+  - `GET /api/health` (site) and `/health` (keeper) report green, amber or red with alerts. Red (HTTP 503) on any of: a pass older than 30 s, keeper SOL under 1, no open pool, an overdue resolve, a touched pool still holding keeper liquidity after 10 s, a buy after a touch, an upgraded pm-AMM program, or the kill switch. Signals not measured yet show null, never zero.
+  - The pm-AMM program is pinned (programdata, deploy slot 511269300, code sha256) and re-checked every 2 min.
+  - `/state` carries open pools, pools from the last 2 h and the newest 12 (it was the newest 80), and the site caches it for 2 s.
+  - Standing pools are written but off (`KEEPER_STANDING_POOLS`) until the halt zone ships.
+  - The smoke fires 50 parallel ticks at endTs+2 s and checks exactly one ResolveMarket on chain.
+  - The independent resolution verifier (P7) is written and tested, but not scheduled yet. It waits for Block B's bounded candle fetch, now merged.
+- **Phone regressions in that merge** (`d104c4d`), found by the visual audit:
+  - The phone header was 198 px of 844 (23.5%, limit 22%). Tighter phone spacing brings it to **184 px (21.8%)**; tablet and desktop are unchanged.
+  - The price chart's svg starts 640 px wide and held its grid box open at 677 px. A percentage max-width lets the box shrink, and the chart now draws at 316 px on a 390 px phone.
+  - Measured with a Playwright script that blocks the fee-grant and faucet calls, at 390, 768 and 1280 px.
+- **Block B, the resolver** (`666449d`, session resolver-fix, real-money plan §1.3):
+  - Pools resolve from a bounded candle window, [createdAt−60, endTs+60], paged.
+  - NO only with every minute covered. A failed or partial read retries and alerts; the path that resolved after a failed fetch is gone.
+  - No resolve before endTs + 120 s.
+  - A single-writer file lease sits on the keeper's volume. It covers processes that share the disk; keep the Fly app at one machine.
+  - YES now needs a touch receipt, a keeper-signed memo, or a mark candle inside the window. "Sampled min/max through K" no longer counts.
+  - The store is written before the resolve is sent (session 9's I9).
+  - On the old code, 12 of 14 resolver tests failed, and the random-path property test (P3) made 105 wrong NO calls in 300 trials. Now: resolver 15/15, lease 15/15, candles 14/14, and P3 makes no wrong call.
+- **Traction:** the live bar read `1 · 1 · $500 · $19`. On chain, wallet `2mzhGh…` was made at 12:56 CST (Predict faucet + the site's 0.012 SOL grant), ran the judge path once (buy 13:20, LP in and out, claim 13:26) and was never used again. It was an e2e run from a worktree with no saved test wallet. It and two dev-check wallets that never traded (`5ttPb1…` 12:59, `4E6KAn…` 14:23) are now in `TRACTION_EXCLUDE_WALLETS` (`59feb3f`, `3c821eb`). Every worktree now links `.data/e2e` to the main clone's, and dev checks block the fee grant and the faucet in the browser (an env override does not, because the faucet URL is fixed in the burner kit).
+- **Tests run** on Block B's tree (`d104c4d` + B, which holds everything above): tsc pass · lint pass · **vitest 500/500** · **playwright 69/69** (17.7 min) · build pass · **smoke GREEN**, expected net 241.59, got 241.59.
+  - Pool: `ABG:SOL:DN:54.8500:1796503418:D`
+  - create `4bga6cyJ…yV1R`
+  - swap `2A46SsN2…Zny`
+  - proof `63KrQmoc…XXJ`
+  - resolve YES `5YXvC411…ouQ`
+  - claim `4tWtcgPX…iFjiP`
+  - All six of the pool's minutes were found on live Phoenix.
+  - The first vitest attempt stopped at 496/500: four price-adapter tests hit their 5 s timeout while other sessions' dev servers held the CPU at 86%. That file passed 62/62 alone, and the re-run was green with nothing changed.
+- Keeper SOL 8.19 → 8.03.
+- **Open decisions (Nathan):**
+  - Should a whole one-minute mark candle through K still count as YES once the two-sample touch rule (Block D) lands?
+  - A pool whose first or last minute crosses K is held for a look. There is no operator override yet; roughly 1–3% of pools without a live receipt.
+- **Merge order from here:** C (pull-on-touch and halt zone) rebased on B, then D, then E, each gated once on the one before. Feature and yield gates wait until all four are on main.
