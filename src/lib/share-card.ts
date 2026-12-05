@@ -3,6 +3,7 @@
  * bone paper, ink frame, corner crosshairs, rescue-orange stamp, emerald payout).
  */
 import { TAGLINE } from "./config";
+import { LOGO_BAR, LOGO_DOME, LOGO_ORANGE, LOGO_TILE_RX } from "./logo";
 import type { Side, Sym } from "./types";
 
 export const CARD_W = 1200;
@@ -49,34 +50,24 @@ function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number, s = 9) {
   ctx.stroke();
 }
 
-/** Logo #4, same geometry as <AirbagLogo/> (128-unit box). */
+/** Logo C ("Catch"), same geometry as <AirbagLogo/> (128-unit box, lib/logo.ts). */
 function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
   const k = size / 128;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(k, k);
-  ctx.fillStyle = C.orange;
+  ctx.fillStyle = LOGO_ORANGE;
   ctx.beginPath();
-  ctx.roundRect(0, 0, 128, 128, 20);
+  ctx.roundRect(0, 0, 128, 128, LOGO_TILE_RX);
   ctx.fill();
   ctx.fillStyle = "#FFFFFF";
-  const poly = (pts: number[][]) => {
-    ctx.beginPath();
-    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-    ctx.closePath();
-    ctx.fill();
-  };
-  poly([[64, 16], [20, 110], [40, 110], [64, 48]]);
-  poly([[64, 16], [108, 110], [88, 110], [64, 48]]);
-  poly([[48, 58], [80, 58], [82, 70], [46, 70]]);
   ctx.beginPath();
-  ctx.arc(64, 88, 18, 0, Math.PI * 2);
+  ctx.roundRect(LOGO_BAR.x, LOGO_BAR.y, LOGO_BAR.width, LOGO_BAR.height, LOGO_BAR.rx);
   ctx.fill();
-  ctx.strokeStyle = C.orange;
-  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.arc(64, 88, 10, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.arc(LOGO_DOME.cx, LOGO_DOME.cy, LOGO_DOME.r, Math.PI, 0); // upper half, flat side down
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 

@@ -3,19 +3,19 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-05 10:02 CST
+- Last update: 2026-12-05 10:47 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 390/390
-- playwright: 65/65 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 400/400
+- playwright: 67/67 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
-- visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
+- visual audit (390×844 + 1440×900, light and the opt-in dark theme): pass — screenshots in `artifacts/screenshots/`
 
 ## Standing notes
 - `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` lived in Nathan's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them. On 4 Dec 2026 (cycle 27) they were no longer there; §7 was taken from the copy read earlier in the session.
@@ -909,7 +909,17 @@
 
 ### 2026-12-05 10:02 CST — Phase 8, cycle 29 (the share card's footer ran into itself on the live site)
 - **Found while recording the demo video:** the share card's bottom line is "<host> · One tap and your liquidation pays you." on the left and "AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM" on the right. With the production host (`airbag-seven.vercel.app`, 23 characters) the left text ran into the right one, on the card in the page and in the PNG people download and post. On `localhost` it fitted, so no test had seen it.
-- **Fix:** the left text is measured against the room the right one leaves (28 px clear): it stays at 20 px when it fits, shrinks a pixel at a time to 16 px, and only then drops the tagline, never the host. Seen in the browser with the real fonts and the production host: the two texts sit apart.
+- **Fix:** the left text is measured against the room the right one leaves (28 px clear): it stays at 20 px when it fits, shrinks a pixel at a time to 16 px, and only then drops the tagline, never the host. Not yet seen with the real fonts on the production host: the next video take records the card on that host (see the next entries).
 - Tests added: `tests/share-card.test.ts` +5 (a short host keeps the tagline at full size; the production host's old layout overlapped and the new one fits; a very long preview host drops the tagline, not the host; for any host the text fits whenever the host alone can; the card draws its footer through the fit, never at a fixed size).
 - Tests run: tsc pass · lint pass · **vitest 390/390** · **playwright 65/65** (14.2 min) · build pass. Smoke not run: nothing the keeper runs changed.
 - Remaining risks: not live; committed locally, not pushed.
+
+### 2026-12-05 10:47 CST — Phase 8, cycle 30 (logo C, and an opt-in dark theme)
+- **Asked for (5 Dec):** a clearer logo; Nathan picked option C, "Catch" ("Use logo option C (Catch) - I love that one!"). Then: "I also want a dark theme for users to swap from white to dark gray or so for the background." Agreed shape: opt-in, bone paper stays the default, a header switch, brand images stay light, both in before the final video take.
+- **Logo C:** an orange tile (rx 22) with a white bar falling onto a white half-dome cushion. One geometry in `src/lib/logo.ts`, drawn by `AirbagLogo` (header and hero), the favicon, the link previews (`og.tsx`) and the payout share card's canvas. The chart's "armed" mark on K and the "deployed" mark where the wick is caught are now small copies of the logo (they were Logo #4's cushion circle). The video compositor's logo follows.
+- **Dark theme:** a sun/moon key in the header beside the wallet (`ThemeToggle`, a toggle button: "Dark theme", `aria-pressed`). Dark swaps the paper for dark gray `#1C1B19` (cards `#252420`, grid `#2A2825`), the ink for bone, keeps the same orange, and lifts green to `#34D399` and red to `#F87171` for contrast. Text and rules on orange surfaces stay jet ink in both themes. The price chart's colours were fixed hex values; they now follow the theme. The choice is kept in localStorage and applied by a small script in `<head>` before the page paints (no light flash); the browser's theme colour follows. A dark-mode system setting on its own still changes nothing. The share card PNG, the link previews and the favicon stay on bone paper. README "Design" says so.
+- **Checked in the browser** (dev build, both sizes): header, hero, instrument, chart and payout zone, Earn Yield, in light and dark; dark is kept after a reload; nothing in the console.
+- Tests added: `tests/theme.test.ts` +10 (the boot script applies dark only when dark was picked, never asks the system, survives blocked storage; the stylesheet overrides by `data-theme`, never by media query; orange surfaces keep jet ink; the chart has no fixed palette colours left; brand images never read theme variables; one logo geometry, used everywhere, the old A gone). `e2e/visual-audit.spec.ts` +1 per size: the switch turns dark on, the paper and theme colour change, dark is already set at DOMContentLoaded after a reload, the whole instrument passes the palette check and every text run clears 4.5:1 in dark (orange accents 2.9:1), Earn Yield too, then back to paper (shots `dark-hero`, `dark-earn`). Tests changed: the hero audit checks logo C's shapes (two rects, one path, no polygon or circle); the system-dark test also checks the switch is unpressed; the nav test allows exactly one pressed toggle in the header, the theme switch, outside the nav.
+- Tests run: tsc pass · lint pass · **vitest 400/400** · **playwright 67/67** (18.6 min) · build pass. Smoke not run: nothing the keeper runs changed.
+- Keeper afterwards: 9.07 SOL. **Traction `0 · 0 · $0 · $0`** (wallets, policies, cover, volume; pools 170).
+- Remaining risks: not live; committed locally, not pushed. The armed and deployed chart marks in dark were seen only through the tests' light-theme run and the dark idle chart (arming in the browser pane would buy cover from a wallet traction counts); the video's phone scene shows the switch.

@@ -4,7 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryPoint } from "@/lib/app-context";
 import { candleX as placeCandle, markAt } from "@/lib/chart";
 import { fmtPrice } from "@/lib/format";
+import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
 import type { Side, Sym } from "@/lib/types";
+
+/** Logo C ("Catch") as a chart marker, centred on (0, 0), with a thin ink outline in either theme. */
+function CatchMark({ size }: { size: number }) {
+  const k = size / 128;
+  return (
+    <g transform={`translate(${-size / 2} ${-size / 2}) scale(${k})`}>
+      <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} className="stroke-ink" strokeWidth={1.5 / k} />
+      <rect {...LOGO_BAR} fill="#FFFFFF" />
+      <path d={LOGO_DOME_PATH} fill="#FFFFFF" />
+    </g>
+  );
+}
 
 export interface WickView {
   /** 1 = candle, 2 = cushion deployed, 3 = payout counter. */
@@ -150,13 +163,13 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         </defs>
 
         {/* plot frame + grid */}
-        <rect x={PAD.l} y={PAD.t} width={model.plotW} height={model.plotH} fill="#F4F1EA" stroke="#111111" strokeOpacity="0.18" />
+        <rect x={PAD.l} y={PAD.t} width={model.plotW} height={model.plotH} className="fill-bone stroke-ink" strokeOpacity="0.18" />
         {model.ticks.map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} stroke="#E5E0D5" strokeWidth="1" />
+            <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-grid" strokeWidth="1" />
             {/* an axis tick that would sit under the K / LIQ tag is dropped */}
             {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > 13) && (
-              <text x={labelX} y={y(v) + 3.5} className="mono" fontSize="10" fill="#6B645F">
+              <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10">
                 {fmtPrice(symbol, v)}
               </text>
             )}
@@ -178,23 +191,22 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <text
               x={PAD.l + 10}
               y={side === "long" ? Math.min(bottom - 8, zoneY + 18) : Math.max(PAD.t + 14, zoneY - 10)}
-              className="mono"
+              className="mono fill-orange"
               fontSize="10"
               fontWeight="700"
               letterSpacing="0.08em"
-              fill="#FF4D00"
             >
               AIRBAG PAYOUT ZONE
             </text>
           )}
 
-          {strikeY != null && <line x1={PAD.l} x2={right} y1={strikeY} y2={strikeY} stroke="#FF4D00" strokeWidth="1.5" />}
+          {strikeY != null && <line x1={PAD.l} x2={right} y1={strikeY} y2={strikeY} className="stroke-orange" strokeWidth="1.5" />}
           {liqY != null && (
-            <line x1={PAD.l} x2={right} y1={liqY} y2={liqY} stroke="#DC2626" strokeWidth="1.5" strokeDasharray="7 5" />
+            <line x1={PAD.l} x2={right} y1={liqY} y2={liqY} className="stroke-red" strokeWidth="1.5" strokeDasharray="7 5" />
           )}
 
-          <path d={model.oraclePath} fill="none" stroke="#6B645F" strokeWidth="1" strokeLinejoin="round" />
-          <path d={model.markPath} fill="none" stroke="#111111" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          <path d={model.oraclePath} fill="none" className="stroke-ink-3" strokeWidth="1" strokeLinejoin="round" />
+          <path d={model.markPath} fill="none" className="stroke-ink" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
           {/* demo wick: crimson candle through the dashed liq line */}
           {wick && wickY != null && candleX != null && touchX != null && touchY != null && (
@@ -204,7 +216,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
                 y1={touchY}
                 x2={candleX}
                 y2={wickY}
-                stroke="#DC2626"
+                className="stroke-red"
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeDasharray="600"
@@ -215,31 +227,27 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
                 y={Math.min(touchY, wickY)}
                 width="10"
                 height={Math.max(2, Math.abs(wickY - touchY))}
-                fill="#DC2626"
-                className="flash"
+                className="flash fill-red"
               />
             </g>
           )}
         </g>
 
         {/* live price dot + tag */}
-        <circle cx={lastX} cy={lastY} r="4" fill="#111111" data-part="live-dot" data-x={lastX.toFixed(1)} />
-        <circle cx={lastX} cy={lastY} r="7" fill="none" stroke="#111111" strokeOpacity="0.25" className="pulse-dot" />
+        <circle cx={lastX} cy={lastY} r="4" className="fill-ink" data-part="live-dot" data-x={lastX.toFixed(1)} />
+        <circle cx={lastX} cy={lastY} r="7" fill="none" strokeOpacity="0.25" className="pulse-dot stroke-ink" />
 
-        {/* armed mark: Logo #4's cushion circle sitting on K */}
+        {/* armed mark: the logo sitting on K, waiting */}
         {armed && strikeY != null && !wick && (
-          <g transform={`translate(${markX} ${strikeY})`}>
-            <circle r="11" fill="#FF4D00" stroke="#111111" strokeWidth="1.5" />
-            <circle r="6.5" fill="#FFFFFF" />
-            <circle r="3.4" fill="none" stroke="#FF4D00" strokeWidth="1.6" />
+          <g transform={`translate(${markX} ${strikeY})`} data-part="armed-mark">
+            <CatchMark size={22} />
           </g>
         )}
+        {/* deployed: the logo pops at K where the wick was caught */}
         {wick && wick.phase >= 2 && strikeY != null && candleX != null && (
-          <g transform={`translate(${Math.max(PAD.l + 36, Math.min(candleX, right - 40))} ${strikeY})`}>
-            <g className="cushion" style={{ transformOrigin: "0px 0px", transformBox: "fill-box" as const }}>
-              <circle r="34" fill="#FF4D00" stroke="#111111" strokeWidth="1.5" />
-              <circle r="21" fill="#FFFFFF" />
-              <circle r="11.5" fill="none" stroke="#FF4D00" strokeWidth="4" />
+          <g transform={`translate(${Math.max(PAD.l + 36, Math.min(candleX, right - 40))} ${strikeY})`} data-part="cushion-mark">
+            <g className="cushion" style={{ transformOrigin: "50% 50%", transformBox: "fill-box" as const }}>
+              <CatchMark size={64} />
             </g>
           </g>
         )}
@@ -247,7 +255,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         {/* right-hand line labels */}
         {strikeLabelY != null && strike != null && (
           <g transform={`translate(${labelX} ${strikeLabelY})`}>
-            <rect x="-2" y="-8" width="84" height="16" rx="3" fill="#FF4D00" />
+            <rect x="-2" y="-8" width="84" height="16" rx="3" className="fill-orange" />
             <text x="3" y="3.5" className="mono" fontSize="9.5" fontWeight="700" fill="#111111">
               K {fmtPrice(symbol, strike)}
             </text>
@@ -255,20 +263,20 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         )}
         {liqLabelY != null && liqPrice != null && (
           <g transform={`translate(${labelX} ${liqLabelY})`}>
-            <rect x="-2" y="-8" width="84" height="16" rx="3" fill="#FAF8F3" stroke="#DC2626" />
-            <text x="3" y="3.5" className="mono" fontSize="9.5" fontWeight="700" fill="#DC2626">
+            <rect x="-2" y="-8" width="84" height="16" rx="3" className="fill-card stroke-red" />
+            <text x="3" y="3.5" className="mono fill-red" fontSize="9.5" fontWeight="700">
               LIQ {fmtPrice(symbol, liqPrice)}
             </text>
           </g>
         )}
 
         {/* legend */}
-        <g transform={`translate(${PAD.l} ${height - 6})`} className="mono" fontSize="10" fill="#6B645F">
-          <line x1="0" x2="16" y1="-3.5" y2="-3.5" stroke="#111111" strokeWidth="2" />
+        <g transform={`translate(${PAD.l} ${height - 6})`} className="mono fill-ink-3" fontSize="10">
+          <line x1="0" x2="16" y1="-3.5" y2="-3.5" className="stroke-ink" strokeWidth="2" />
           <text x="21" y="0">MARK</text>
-          <line x1="62" x2="78" y1="-3.5" y2="-3.5" stroke="#6B645F" strokeWidth="1" />
+          <line x1="62" x2="78" y1="-3.5" y2="-3.5" className="stroke-ink-3" strokeWidth="1" />
           <text x="83" y="0">ORACLE</text>
-          <line x1="136" x2="152" y1="-3.5" y2="-3.5" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4 3" />
+          <line x1="136" x2="152" y1="-3.5" y2="-3.5" className="stroke-red" strokeWidth="1.5" strokeDasharray="4 3" />
           <text x="157" y="0">LIQ PRICE</text>
           {model.plotW > 360 && (
             <text x={model.plotW} y="0" textAnchor="end">

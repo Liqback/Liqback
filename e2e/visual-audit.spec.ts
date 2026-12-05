@@ -3,14 +3,18 @@ import {
   BONE,
   CLUSTER_LABEL,
   CTA,
+  DARK_PAPER,
   HEADLINE,
   HONEST_LINE,
+  INK,
   ORANGE,
   contrastReport,
   expectChrome,
+  expectDarkTheme,
   expectMonoNumerals,
   expectNoHorizontalOverflow,
   expectOptionD,
+  goToEarnYield,
   goToGetCovered,
   mainNav,
   shot,
@@ -21,7 +25,7 @@ const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag
 const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 
 test.describe("Option D visual audit", () => {
-  test("hero: locked copy, Logo #4, palette, type, no overflow", async ({ page }, info) => {
+  test("hero: locked copy, logo C, palette, type, no overflow", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const failed: string[] = [];
     page.on("response", (r) => {
@@ -50,12 +54,15 @@ test.describe("Option D visual audit", () => {
     expect(fontRequests.filter((u) => new URL(u).origin !== new URL(page.url()).origin), "fonts from another site").toEqual([]);
     await expect(page.locator("body")).toHaveCSS("background-color", BONE);
 
-    // Logo #4: rescue-orange tile, white A, circular cushion core.
+    // Logo C ("Catch"): rescue-orange tile, a white bar falling onto a white dome cushion.
     const logo = page.locator("main").getByRole("img", { name: "Airbag" }).first();
     await expect(logo).toBeVisible();
-    await expect(logo.locator("rect")).toHaveAttribute("fill", "#FF4D00");
-    await expect(logo.locator("polygon")).toHaveCount(3);
-    await expect(logo.locator("circle")).toHaveCount(2);
+    await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
+    await expect(logo.locator("rect")).toHaveCount(2);
+    await expect(logo.locator("rect").nth(1)).toHaveAttribute("fill", "#FFFFFF");
+    await expect(logo.locator("path")).toHaveCount(1);
+    await expect(logo.locator("path")).toHaveAttribute("d", "M20 108A44 44 0 0 1 108 108Z");
+    await expect(logo.locator("polygon, circle")).toHaveCount(0);
 
     const cta = page.getByRole("button", { name: CTA });
     await expect(cta).toBeVisible();
@@ -112,6 +119,66 @@ test.describe("Option D visual audit", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
     await expectOptionD(page);
     await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(250, 248, 243)");
+    // The toggle offers dark, but nothing has picked it.
+    await expect(page.locator("header").getByRole("button", { name: "Dark theme" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("dark theme: opt-in from the header, kept after a reload, readable, and back to paper", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/");
+    const html = page.locator("html");
+    const toggle = page.locator("header").getByRole("button", { name: "Dark theme" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(html).not.toHaveAttribute("data-theme", "dark");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("body")).toHaveCSS("background-color", DARK_PAPER);
+    await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#1C1B19");
+
+    // Kept after a reload, and set before the page paints: dark already at DOMContentLoaded, so no light flash.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    expect(
+      await page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]),
+    ).toEqual(["dark", DARK_PAPER]);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    // The whole instrument drawn, then audited: palette, logo, contrast of every text run.
+    await expect(page.locator("#instrument").getByText("Mark", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    await expectDarkTheme(page);
+    await expectNoHorizontalOverflow(page);
+    const logo = page.locator("main").getByRole("img", { name: "Airbag" }).first();
+    await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
+    await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(37, 36, 32)");
+    // Orange keys keep jet ink in the dark (bone on orange would fail contrast).
+    await expect(page.getByRole("button", { name: CTA })).toHaveCSS("background-color", ORANGE);
+    await expect(page.getByRole("button", { name: CTA })).toHaveCSS("color", INK);
+    const contrast = await contrastReport(page);
+    info.annotations.push({
+      type: "contrast (dark)",
+      description: `${contrast.body.checked} text runs checked, ${contrast.body.worst.length} below 4.5:1 · accents lowest ${contrast.accent.worst[0]?.ratio ?? "ok"}`,
+    });
+    expect(contrast.body.worst, "text below 4.5:1 in the dark theme").toEqual([]);
+    expect(contrast.accent.worst.filter((w) => w.ratio < 2.9), "accent text below 2.9:1 in the dark theme").toEqual([]);
+    await shot(page, info, "dark-hero");
+
+    // The Earn Yield page follows the choice too.
+    await goToEarnYield(page);
+    await expectDarkTheme(page);
+    expect((await contrastReport(page)).body.worst, "Earn Yield text below 4.5:1 in the dark theme").toEqual([]);
+    await shot(page, info, "dark-earn", { viewport: true });
+
+    // Back to paper, and that choice is kept too.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(html).not.toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expectOptionD(page);
+    await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#F4F1EA");
+    expect(errors, "uncaught page errors").toEqual([]);
   });
 
   test("what follows the scroll leaves the screen to the page", async ({ page }, info) => {
@@ -167,8 +234,10 @@ test.describe("Option D visual audit", () => {
     const covered = nav.getByRole("link", { name: "Get Covered" });
     const earn = nav.getByRole("link", { name: "Earn Yield" });
     await expect(nav.getByRole("link")).toHaveCount(2);
-    // Links, not pill tabs: nothing in the header is a pressed toggle any more.
-    await expect(page.locator("header [aria-pressed]")).toHaveCount(0);
+    // Links, not pill tabs: the only toggle in the header is the theme switch, outside the nav.
+    await expect(page.locator("header [aria-pressed]")).toHaveCount(1);
+    await expect(page.locator("header [aria-pressed]")).toHaveAttribute("data-part", "theme-toggle");
+    await expect(nav.locator("[aria-pressed]")).toHaveCount(0);
     await expect(nav.locator(".pill, .pill-group")).toHaveCount(0);
     await expect(covered).toHaveAttribute("aria-current", "page");
     await expect(covered).toHaveCSS("text-decoration-line", "underline");

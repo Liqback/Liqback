@@ -1,4 +1,7 @@
-// LOCKED Logo #4 — rescue-orange app icon, white geometric A cradling a circular cushion core.
+// Logo C, "Catch": rescue-orange tile, a white bar falling onto a white dome cushion that catches it.
+// The geometry lives in lib/logo.ts, shared with the favicon, the link previews and the share card.
+import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
+
 export function AirbagLogo({
   size = 32,
   className,
@@ -20,14 +23,11 @@ export function AirbagLogo({
       aria-label={title}
     >
       <title>{title}</title>
-      <rect width="128" height="128" rx="20" fill="#FF4D00" />
-      {/* Geometric A — left leg, right leg, short crossbar */}
-      <polygon fill="#FFFFFF" points="64,16 20,110 40,110 64,48" />
-      <polygon fill="#FFFFFF" points="64,16 108,110 88,110 64,48" />
-      <polygon fill="#FFFFFF" points="48,58 80,58 82,70 46,70" />
-      {/* Circular cushion core, cradled in the lower A */}
-      <circle cx="64" cy="88" r="18" fill="#FFFFFF" />
-      <circle cx="64" cy="88" r="10" fill="none" stroke="#FF4D00" strokeWidth="3.5" />
+      <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} />
+      {/* The fall: a bar dropping toward the cushion */}
+      <rect {...LOGO_BAR} fill="#FFFFFF" />
+      {/* The catch: a half-dome cushion along the bottom */}
+      <path d={LOGO_DOME_PATH} fill="#FFFFFF" />
     </svg>
   );
 }

@@ -8,6 +8,7 @@ import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
+import { ThemeToggle } from "./ThemeToggle";
 import { WalletPill } from "./WalletPill";
 
 const DOT: Record<KeeperTone, string> = {
@@ -85,6 +86,7 @@ export function TopBar() {
                 </button>
               </span>
             )}
+            <ThemeToggle />
             <WalletPill />
           </div>
         </div>

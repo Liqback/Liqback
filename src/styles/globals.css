@@ -2,7 +2,9 @@
 
 /*
  * AIRBAG — Option D: Swiss Safety Manual (LOCKED).
- * Bone paper, jet-black ink, one rescue-orange accent. No dark theme.
+ * Bone paper, jet-black ink, one rescue-orange accent. That is the default and what every visitor
+ * sees first. An opt-in dark theme (header toggle, lib/theme.ts) swaps the paper for dark gray; the
+ * system's dark-mode setting never switches it.
  */
 :root {
   --bone: #F4F1EA;
@@ -17,6 +19,30 @@
   --green-tint: #ECFDF5;
   --red: #DC2626;
   --hatch: rgba(255, 77, 0, 0.14);
+  /* Text and rules on an orange surface: always jet ink, whatever the theme. */
+  --on-orange: #111111;
+}
+
+/* Opt-in dark theme: dark-gray paper, bone ink, the same rescue orange; green and red lifted for contrast. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bone: #1C1B19;
+  --grid: #2A2825;
+  --card: #252420;
+  --ink: #F4F1EA;
+  --ink-2: #C8C2B6;
+  --ink-3: #A8A196;
+  --orange-hover: #FF6A26;
+  --green: #34D399;
+  --green-tint: #0F2A21;
+  --red: #F87171;
+  --hatch: rgba(255, 77, 0, 0.2);
+}
+/* Orange surfaces keep dark ink in the dark theme too (light ink on orange fails contrast). */
+[data-theme="dark"] :is(.bg-orange, .key-primary, .badge-orange, .pill[aria-pressed="true"], .pill[aria-selected="true"]) {
+  --ink: var(--on-orange);
+  --ink-2: var(--on-orange);
+  --ink-3: var(--on-orange);
 }
 
 @theme inline {
@@ -172,7 +198,7 @@ body {
 .key-outline { background: transparent; color: var(--ink); }
 .key-outline:hover:not(:disabled) { background: var(--card); }
 .key-ink { background: var(--ink); color: var(--bone); }
-.key-ink:hover:not(:disabled) { background: #2a2a2a; }
+.key-ink:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 84%, var(--bone)); }
 
 .badge {
   display: inline-flex;

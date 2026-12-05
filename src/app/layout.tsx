@@ -3,6 +3,7 @@ import "@/styles/globals.css";
 import { Providers } from "@/components/Providers";
 import { TAGLINE } from "@/lib/config";
 import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
+import { THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
 const description =
   "One-click liquidation insurance for Phoenix perp traders — priced by Predict's pm-AMM and automatically settled by a keeper watching Phoenix oracle and mark.";
@@ -21,14 +22,19 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `Airbag — ${TAGLINE}`, description },
 };
 
+// Light unless the visitor picks dark with the header toggle; the system setting never switches it.
 export const viewport: Viewport = {
-  themeColor: "#F4F1EA",
+  themeColor: THEME_COLOR.light,
   colorScheme: "light",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}>
+    // suppressHydrationWarning: THEME_BOOT may set data-theme on <html> before React hydrates.
+    <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>

@@ -68,9 +68,30 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(o.scrollWidth, `page is wider than the viewport: ${o.wide.join(" | ")}`).toBeLessThanOrEqual(o.vw + 1);
 }
 
+/** The opt-in dark theme: dark-gray paper (#1C1B19) with bone ink. */
+export const DARK_PAPER = "rgb(28, 27, 25)";
+export const INK = "rgb(17, 17, 17)";
+
+/** Dark theme, picked with the header toggle: no forbidden colour, dark-gray paper, bone ink, dark form controls. */
+export async function expectDarkTheme(page: Page): Promise<void> {
+  const r = await paintedColours(page);
+  expect(r.hits, "forbidden colours in computed styles").toEqual([]);
+  expect(r.bg).toBe(DARK_PAPER);
+  expect(r.ink).toBe(BONE);
+  expect(r.scheme).toContain("dark");
+}
+
 /** No element may paint a forbidden colour, and the page itself is bone paper. */
 export async function expectOptionD(page: Page): Promise<void> {
-  const r = await page.evaluate((forbidden) => {
+  const r = await paintedColours(page);
+  expect(r.hits, "forbidden colours in computed styles").toEqual([]);
+  expect(r.bg).toBe(BONE);
+  expect(r.ink).toBe(INK);
+  expect(r.scheme).not.toContain("dark");
+}
+
+async function paintedColours(page: Page): Promise<{ hits: string[]; bg: string; ink: string; scheme: string }> {
+  return page.evaluate((forbidden) => {
     const hits: string[] = [];
     const props = ["color", "backgroundColor", "borderTopColor", "outlineColor", "fill", "stroke"] as const;
     for (const el of Array.from(document.querySelectorAll<HTMLElement>("*"))) {
@@ -85,10 +106,6 @@ export async function expectOptionD(page: Page): Promise<void> {
     const body = getComputedStyle(document.body);
     return { hits, bg: body.backgroundColor, ink: body.color, scheme: getComputedStyle(document.documentElement).colorScheme };
   }, FORBIDDEN_RGB);
-  expect(r.hits, "forbidden colours in computed styles").toEqual([]);
-  expect(r.bg).toBe(BONE);
-  expect(r.ink).toBe("rgb(17, 17, 17)");
-  expect(r.scheme).not.toContain("dark");
 }
 
 export interface ContrastReport {

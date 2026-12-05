@@ -405,9 +405,13 @@ pool the keeper does not know gets the plain site card.
 
 The interface is **Option D, "Swiss Safety Manual"**: bone paper `#F4F1EA` with a 24px graph grid, jet-black ink, one
 rescue-orange accent `#FF4D00`, emerald only for money received, Space Grotesk / Inter / JetBrains Mono, and
-**Logo #4** (orange tile, white geometric A cradling a circular cushion). It is deliberately not a dark trading
-terminal. There is no dark theme, and a dark-mode system setting changes nothing; please do not substitute one. The
-e2e suite checks the palette, the fonts, the logo's colour and shapes, and text contrast on every run.
+**logo C, "Catch"** (orange tile, a white bar falling onto a white dome cushion that catches it). Bone paper is the
+default and what every visitor sees first; it is deliberately not a dark trading terminal. A **dark theme** is there
+for those who want it: the sun/moon key in the header swaps the paper for dark gray `#1C1B19` with bone ink, keeps
+the same orange, and lifts green and red for contrast. The choice is remembered in the browser and applied before
+the page paints; a dark-mode system setting on its own changes nothing. The share card and the link previews stay
+on bone paper in both. The e2e suite checks the palette, the fonts, the logo's colour and shapes, and the contrast of
+every text run, in both themes, on every run.
 
 ## Credits
 
