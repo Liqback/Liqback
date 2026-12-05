@@ -97,7 +97,7 @@ import {
 import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kill";
 import { recycleTick } from "./recycle";
 import { recordSale, saleGate } from "./sales";
-import { otherYesHolders, WICK_HOLDERS_UNAVAILABLE, WICK_SHARED_POOL, yesHolders } from "./wick-guard";
+import { readYesHeldByOthers, WICK_HOLDERS_UNAVAILABLE, WICK_SHARED_POOL } from "./wick-guard";
 
 const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
@@ -965,7 +965,7 @@ export type SimResponse =
  * DEMO TOOL. Records a simulated touch on a ":D" demo pool only. It cannot
  * touch a real pool, and it cannot resolve anything before endTs — the keeper
  * still resolves on-chain at expiry like any other touch. It refuses a pool
- * where any wallet but the requesting one (`wallet`) holds YES (./wick-guard),
+ * where anyone but the requesting wallet (`wallet`) and the keeper holds YES (./wick-guard),
  * and it is off while the kill switch is on.
  */
 export async function simulateWick(pda: string, caller: Caller, adminToken?: string, wallet?: string): Promise<SimResponse> {
@@ -987,8 +987,8 @@ export async function simulateWick(pda: string, caller: Caller, adminToken?: str
   }
   // Only a pool nobody but the requesting wallet holds YES in (§1.4, attack A3; ./wick-guard).
   try {
-    const others = otherYesHolders(await yesHolders(m.pda), { requester: wallet ?? null, keeper: keeperPubkey()?.toBase58() ?? null });
-    if (others.length > 0) return { ok: false, status: 409, error: WICK_SHARED_POOL };
+    const others = await readYesHeldByOthers(m.pda, { requester: wallet ?? null, keeper: keeperPubkey()?.toBase58() ?? null });
+    if (others > 0n) return { ok: false, status: 409, error: WICK_SHARED_POOL };
   } catch {
     return { ok: false, status: 503, error: WICK_HOLDERS_UNAVAILABLE };
   }

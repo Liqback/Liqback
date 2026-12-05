@@ -4,7 +4,8 @@
  *      (The tick itself, with the switch on, is exercised against a simulated chain in p6-replay.test.ts.)
  * The admin endpoint: token + IP allow-list + rate limit, on the real keeper HTTP server.
  * The daily loss stop: "book down X% in 24 h", at its boundary.
- * A3 (§1.4): the simulated wick refuses a pool with YES holders other than the requesting burner.
+ * A3 (§1.4): the simulated wick refuses a pool where anyone but the requesting burner (and the keeper)
+ * holds YES. The chain read itself (one call, one slot) is in wick-guard.test.ts.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -14,7 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { DAY, hashIp, toMicro, type Caller } from "../keeper/limits";
 import { addBookSample, BOOK_SAMPLE_SECS, bookMicro, ipAllowed, KILL_MESSAGE, killAllows, lossStopTripped, type BookSample } from "../keeper/kill";
-import { otherYesHolders, UNKNOWN_OWNER, WICK_SHARED_POOL } from "../keeper/wick-guard";
+import { allowedOwners, WICK_SHARED_POOL, yesHeldByOthers } from "../keeper/wick-guard";
 
 const NOW = 1_796_320_000;
 const TOKEN = "t".repeat(40);
@@ -260,31 +261,37 @@ describe("the admin endpoint and the switch, on the real keeper HTTP server", ()
 describe("A3: the simulated wick fires only for a pool nobody else holds YES in", () => {
   const burner = Keypair.generate().publicKey.toBase58();
   const keeper = Keypair.generate().publicKey.toBase58();
-  const stranger = Keypair.generate().publicKey.toBase58();
   // A program-owned account (the pool's own): an off-curve address.
   const vaultOwner = PublicKey.findProgramAddressSync([Buffer.from("vault")], new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"))[0].toBase58();
+  // What the chain shows of a pool's YES: the mint's supply, and the requester's and the keeper's balances.
+  const others = (supply: bigint, held: { requester: string | null; burner?: bigint; keeper?: bigint }) => {
+    const allowed = allowedOwners({ requester: held.requester, keeper }).map((k) => k.toBase58());
+    return yesHeldByOthers(
+      supply,
+      allowed.map((o) => (o === burner ? (held.burner ?? 0n) : o === keeper ? (held.keeper ?? 0n) : 0n)),
+    );
+  };
 
-  it("the requesting burner alone (with the keeper and the pool's own accounts) may wick", () => {
-    const holders = [
-      { owner: burner, amount: 5_000_000n },
-      { owner: keeper, amount: 1n },
-      { owner: vaultOwner, amount: 9_000_000n },
-      { owner: stranger, amount: 0n },
-    ];
-    expect(otherYesHolders(holders, { requester: burner, keeper })).toEqual([]);
+  it("the requesting burner alone (with the keeper) may wick", () => {
+    expect(others(5_000_001n, { requester: burner, burner: 5_000_000n, keeper: 1n })).toBe(0n);
+    expect(others(5_000_000n, { requester: burner, burner: 5_000_000n })).toBe(0n);
+    expect(others(0n, { requester: burner })).toBe(0n);
   });
 
-  it("any other wallet with YES refuses it, however small", () => {
-    const holders = [
-      { owner: burner, amount: 5_000_000n },
-      { owner: stranger, amount: 1n },
-    ];
-    expect(otherYesHolders(holders, { requester: burner, keeper })).toEqual([{ owner: stranger, amount: 1n }]);
+  it("YES anywhere else refuses it, however small: another wallet, a program account, a second account of the burner's", () => {
+    // The supply is everything held: 1 µ outside the burner's and the keeper's accounts, wherever it is.
+    expect(others(5_000_002n, { requester: burner, burner: 5_000_000n, keeper: 1n })).toBe(1n);
   });
 
-  it("a request that names no wallet, or a holder that cannot be read, is refused when anyone holds YES", () => {
-    expect(otherYesHolders([{ owner: burner, amount: 1n }], { requester: null, keeper })).toHaveLength(1);
-    expect(otherYesHolders([{ owner: `${UNKNOWN_OWNER}abc`, amount: 1n }], { requester: burner, keeper })).toHaveLength(1);
+  it("a request that names no wallet, or names something that is not a wallet, counts only the keeper's", () => {
+    expect(others(1n, { requester: null, burner: 1n })).toBe(1n);
+    expect(others(1n, { requester: "not a key", burner: 1n })).toBe(1n);
+    expect(allowedOwners({ requester: vaultOwner, keeper }).map((k) => k.toBase58())).toEqual([keeper]);
+  });
+
+  it("the keeper asking for itself is counted once, never twice", () => {
+    expect(allowedOwners({ requester: keeper, keeper })).toHaveLength(1);
+    expect(yesHeldByOthers(10n, [4n])).toBe(6n);
   });
 
   it("the refusal is plain and says what to do", () => {
