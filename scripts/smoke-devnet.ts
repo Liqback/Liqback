@@ -22,14 +22,15 @@
  * Pass --no-wick to let the pool expire untouched (resolves NO).
  */
 import "../keeper/load-env";
-import { Connection, PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/core";
 import { OPERATOR } from "../keeper/limits";
 import { returnTestFunds } from "./lib/return-funds";
 import { freshTestWallet } from "./lib/test-wallet";
 import { keeperEnv } from "../keeper/env";
-import { keeperBalances } from "../keeper/chain";
+import { cuIx, keeperBalances, memoIx, referenceIx } from "../keeper/chain";
+import { encodeTouchMemo } from "../src/lib/engine/proof";
 import { resolveFromLogs } from "../keeper/resolve-log";
 import { loadStore } from "../keeper/store";
 import { judgeWindow, windowMinutes } from "../keeper/coverage";
@@ -73,6 +74,8 @@ async function main() {
   if (!t) throw new Error("no Phoenix price");
   const liq = liqPriceIsolated(DEMO_PRESET.side, t.mark, DEMO_PRESET.leverage);
   console.log(`    mark ${t.mark} · oracle ${t.oracle} · liq ${liq.toFixed(4)}`);
+  // The two-sample touch rule tells samples apart by Phoenix's own snapshot time, and a receipt records it.
+  check(t.sourceMs != null && Math.abs(Date.now() - t.sourceMs) < 60_000, `Phoenix stamps the sample with its own time (${t.sourceMs != null ? ((Date.now() - t.sourceMs) / 1000).toFixed(1) : "?"} s old)`);
 
   step("2b", "Live Phoenix HTTP: stats for SOL/BTC/ETH and a real trader state");
   const ticks: Partial<Record<"SOL" | "BTC" | "ETH", { mark: number; oracle: number }>> = {};
@@ -165,6 +168,26 @@ async function main() {
     );
   } else {
     step(6, "No wick: letting the pool expire untouched");
+  }
+
+  step("6c", "A live-rule touch receipt, every optional field filled, would land: simulated only, nothing sent");
+  {
+    const signer = env.keypair.publicKey;
+    const nowS = Math.floor(Date.now() / 1000);
+    const phx = t.sourceMs != null ? t.sourceMs / 1000 : nowS;
+    const memo = encodeTouchMemo(m, {
+      price: t.mark, source: "pyth", ts: nowS, mark: t.mark, oracle: t.oracle, pyth: t.mark, min: t.mark, max: t.oracle, simulated: false,
+      rule: "2of3", confirmTs: nowS + 2, confirmPx: t.mark, markTs: phx, oracleTs: phx, pythTs: nowS - 1,
+    });
+    const { blockhash } = await connection.getLatestBlockhash("confirmed");
+    // The same three instructions publishTouchProof sends.
+    const ixs = [cuIx(150_000), memoIx(memo, signer), referenceIx(signer, new PublicKey(m.pda))];
+    const vtx = new VersionedTransaction(new TransactionMessage({ payerKey: signer, recentBlockhash: blockhash, instructions: ixs }).compileToLegacyMessage());
+    const simTx = await connection.simulateTransaction(vtx, { sigVerify: false, replaceRecentBlockhash: true });
+    check(
+      simTx.value.err == null,
+      `${Buffer.byteLength(memo)}-byte receipt in a ${vtx.serialize().length}-byte transaction (limit 1232): simulation ok, ${simTx.value.unitsConsumed ?? "?"} CU of 150,000`,
+    );
   }
 
   let proofMissing = false;

@@ -125,12 +125,18 @@ Airbag v0.1 is **keeper-resolved**, and we say so in the product.
 - The keeper wallet creates every cover pool and is that pool's market authority.
 - Every 2 seconds it samples Phoenix **mark** and **oracle** (and Pyth Hermes when a key is configured) and tracks
   the running min/max for each open pool.
-- **Touch rule:** a down barrier is touched when the lowest of the sources is ≤ K; an up barrier when the highest
-  is ≥ K. A Pyth sample whose confidence interval exceeds 2% of price is ignored.
+- **Touch rule:** a down barrier is touched when the Phoenix **mark** (what Phoenix liquidates on) is ≤ K, or when
+  two of mark, oracle and Pyth are ≤ K within 0.3% of each other; an up barrier the same way with ≥ K. Either way
+  it must hold in two consecutive samples at least 2 s apart, so one bad print on one feed pays nothing. With the
+  2-second poll a touch is recorded about one sample after the first print through K. Pyth counts only when its
+  `publish_time` is within 10 s and its confidence interval is within 0.5% of price.
 - On the first touch it publishes a **proof memo** on-chain
   (`ABG-TOUCH/1|name|px=…|src=…|ts=…|mark=…|oracle=…|min=…|max=…|sim=0`, with `pyth=…` after `oracle` when Pyth
-  was sampled) in a transaction that also references the market account, so anyone can find it from the market's
-  history.
+  counted, then `|rule=…|cts=…|cpx=…|mts=…|ots=…|pts=…` on a live touch) in a transaction that also references the
+  market account, so anyone can find it from the market's history. `ts` and the prices are the first sample through
+  K; `rule` is `mark` or `2of3`, `cts`/`cpx` are the confirming sample's time and price, and `mts`/`ots`/`pts` are
+  the feeds' own timestamps (Phoenix mark, Phoenix oracle, Pyth `publish_time`). Receipts from before this rule,
+  demo wicks and candle back-fills end at `sim`.
 - The pm-AMM program only allows resolution after `endTs`. At expiry the keeper resolves **YES** if a touch was
   recorded. Otherwise it waits two minutes, so the last 1-minute candle is final, re-checks the chain for a proof
   memo, and reads Phoenix's 1-minute mark candles for the pool's own window (by time, however late it runs). It

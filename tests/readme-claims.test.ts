@@ -12,7 +12,7 @@ import {
 import { KEEPER_MIN_SOL, POOL_LIMITS, SIM_PER_IP_PER_MINUTE, TICK_COALESCE_SECS, TICK_PER_IP_PER_MINUTE } from "../keeper/limits";
 import { MAX_BODY_BYTES } from "../src/lib/server/schemas";
 import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, SETTLEMENT_LINE, sourceLink, TAGLINE } from "@/lib/config";
-import { PYTH_MAX_CONF_RATIO, SEED_BPS_MIN } from "@/lib/engine/barrier";
+import { AGREE_RATIO, PERSIST_MS, PYTH_MAX_AGE_MS, PYTH_MAX_CONF_RATIO, SEED_BPS_MIN } from "@/lib/engine/barrier";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { encodeTouchMemo } from "@/lib/engine/proof";
 import { LANDING_ALLOWANCE_SECS, MAX_FILL_IMPACT, quoteCover, SEARCH_STEPS, syntheticMarket } from "@/lib/engine/quote";
@@ -73,7 +73,15 @@ describe("README figures are the code's figures", () => {
     expect(readme).toContain(`\`${shape}\``);
     const withPyth = encodeTouchMemo({ name: "name" }, { price: 1, source: "pyth", ts: 2, mark: 3, oracle: 4, pyth: 7, min: 5, max: 6, simulated: true });
     expect(withPyth).toContain("|oracle=4|pyth=7|min=5|"); // "with pyth=… after oracle"
-    expect(prose).toContain("with `pyth=…` after `oracle` when Pyth was sampled");
+    expect(prose).toContain("with `pyth=…` after `oracle` when Pyth counted");
+    // A live touch under the two-sample rule appends its optional fields after `sim`, in this order.
+    const live = encodeTouchMemo(
+      { name: "name" },
+      { price: 1, source: "phoenix-mark", ts: 2, mark: 3, oracle: 4, min: 5, max: 6, simulated: false, rule: "mark", confirmTs: 8, confirmPx: 9, markTs: 10, oracleTs: 11, pythTs: 12 },
+    );
+    const suffix = live.slice(memo.length).replace(/=[^|]*/g, "=…");
+    expect(suffix).toBe("|rule=…|cts=…|cpx=…|mts=…|ots=…|pts=…");
+    expect(prose).toContain(`then \`${suffix}\` on a live touch`);
   });
 
   it("quote figures: what full cover costs on a full pool, and the two depth examples", () => {
@@ -106,7 +114,11 @@ describe("README figures are the code's figures", () => {
   });
 
   it("the keeper's rules", () => {
-    expect(prose).toContain(`A Pyth sample whose confidence interval exceeds ${PYTH_MAX_CONF_RATIO * 100}% of price is ignored`);
+    expect(prose).toContain(
+      `Pyth counts only when its \`publish_time\` is within ${PYTH_MAX_AGE_MS / 1000} s and its confidence interval is within ${PYTH_MAX_CONF_RATIO * 100}% of price`,
+    );
+    expect(prose).toContain(`two of mark, oracle and Pyth are ≤ K within ${AGREE_RATIO * 100}% of each other`);
+    expect(prose).toContain(`it must hold in two consecutive samples at least ${PERSIST_MS / 1000} s apart`);
     expect(GAS_WINDOW_SECS).toBe(3600);
     expect(GAS_WALLET_GRANTS).toBe(1);
     expect(prose).toContain(`once per wallet per hour and at most ${GAS_WALLET_LIFETIME} times per wallet ever`);

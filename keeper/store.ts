@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { CrossState } from "../src/lib/engine/barrier";
 import type { KeeperMarket, PolicyEvent, PoolPull, PullReason, Sym } from "../src/lib/types";
 import { repairEvents } from "./classify";
 import type { CoverageProof } from "./coverage";
@@ -41,6 +42,8 @@ export interface StoredMarket extends KeeperMarket {
   openDistPct?: number;
   /** The keeper's liquidity pull, with its retry bookkeeping (see ./pull). */
   pull?: StoredPull;
+  /** A cross through K that has not yet held long enough to be a touch (see `stepTouch`). */
+  cross?: CrossState;
 }
 
 export interface StoredPull extends PoolPull {

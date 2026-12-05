@@ -3,11 +3,18 @@
  * the moment a path first touches K, so anyone can audit why a pool resolved
  * YES: price, source, time and the min/max path at the touch.
  */
-import type { TouchProof } from "../types";
+import type { TouchProof, TouchRule } from "../types";
 
 export const MEMO_TAG = "ABG-TOUCH/1";
 
+/**
+ * The fields after `sim` are optional and only written when the receipt has them (the two-sample touch rule):
+ * `rule` (mark | 2of3), `cts`/`cpx` (keeper time and deciding price at the confirming sample), and the source
+ * times of the first sample: `mts` (Phoenix mark), `ots` (Phoenix oracle), `pts` (Pyth publish_time), unix s.
+ * A decoder that predates them ignores keys it does not know, and this one reads memos without them.
+ */
 export function encodeTouchMemo(m: { name: string }, p: TouchProof): string {
+  const opt = (k: string, v: number | string | undefined) => (v != null && v !== "" ? [`${k}=${v}`] : []);
   return [
     MEMO_TAG,
     m.name,
@@ -20,8 +27,16 @@ export function encodeTouchMemo(m: { name: string }, p: TouchProof): string {
     `min=${p.min}`,
     `max=${p.max}`,
     `sim=${p.simulated ? 1 : 0}`,
+    ...opt("rule", p.rule),
+    ...opt("cts", p.confirmTs),
+    ...opt("cpx", p.confirmPx),
+    ...opt("mts", p.markTs),
+    ...opt("ots", p.oracleTs),
+    ...opt("pts", p.pythTs),
   ].join("|");
 }
+
+const RULES: readonly TouchRule[] = ["mark", "2of3"];
 
 export function decodeTouchMemo(memo: string): { name: string; proof: TouchProof } | null {
   const at = memo.indexOf(MEMO_TAG);
@@ -35,6 +50,9 @@ export function decodeTouchMemo(memo: string): { name: string; proof: TouchProof
   }
   const n = (k: string) => Number(kv.get(k));
   if (!Number.isFinite(n("px")) || !Number.isFinite(n("ts"))) return null;
+  // Optional keys: undefined when absent (JSON drops them, as it does `pyth`).
+  const opt = (k: string): number | undefined => (kv.has(k) && Number.isFinite(n(k)) ? n(k) : undefined);
+  const rule = RULES.find((r) => r === kv.get("rule"));
   return {
     name: parts[1],
     proof: {
@@ -47,6 +65,12 @@ export function decodeTouchMemo(memo: string): { name: string; proof: TouchProof
       min: n("min"),
       max: n("max"),
       simulated: kv.get("sim") === "1",
+      rule,
+      confirmTs: opt("cts"),
+      confirmPx: opt("cpx"),
+      markTs: opt("mts"),
+      oracleTs: opt("ots"),
+      pythTs: opt("pts"),
     },
   };
 }

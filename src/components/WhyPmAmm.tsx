@@ -4,7 +4,7 @@ const BULLETS = [
   {
     n: "01",
     title: "One-touch wick protection.",
-    body: "Pick a window and cover size in one click. If mark or oracle (and Pyth, when keyed) touches your strike during the window, your payout locks in.",
+    body: "Pick a window and cover size in one click. If the Phoenix mark (or two price feeds that agree) reaches your strike during the window and is still there 2 seconds later, your payout locks in.",
   },
   {
     n: "02",

@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ServerTick } from "../src/lib/adapters/price";
 import type { Sym } from "../src/lib/types";
 
@@ -36,11 +36,14 @@ const fake = vi.hoisted(() => ({
   withdrawFails: false,
   /** The next withdraw sends throw after the withdraw landed (confirmation lost). */
   withdrawLandsButThrows: false,
-  /** SOL mark and oracle. */
+  /** SOL mark, and oracle unless `solOracle` is set. */
   solPx: 101.5,
+  solOracle: null as number | null,
   /** The keeper's token balance answer: raw amount, "missing" (no account) or "error" (RPC down). */
   balance: "2500000" as string,
   sigN: 0,
+  /** Phoenix's own clock on its last snapshot (ms). */
+  phoenixMs: Date.now(),
 }));
 
 const AMM = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
@@ -188,9 +191,16 @@ vi.mock("../keeper/chain", async () => {
 vi.mock("../src/lib/adapters/price", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/lib/adapters/price")>();
   const px: Record<Sym, () => number> = { SOL: () => fake.solPx, BTC: () => 90_000, ETH: () => 3_000 };
-  const tickFor = (s: Sym): ServerTick => ({ symbol: s, mark: px[s](), oracle: px[s](), ts: Date.now() });
+  const oracle = (s: Sym) => (s === "SOL" ? (fake.solOracle ?? fake.solPx) : px[s]());
+  const tickFor = (s: Sym): ServerTick => ({ symbol: s, mark: px[s](), oracle: oracle(s), ts: Date.now(), sourceMs: fake.phoenixMs });
   const many = async (syms: Sym[]) => Object.fromEntries(syms.map((s) => [s, tickFor(s)]));
-  return { ...real, getTicksTogether: many, getTicks: many, getTick: async (s: Sym) => tickFor(s) };
+  // One Phoenix snapshot per keeper tick, two seconds after the last (the keeper polls every 2 s):
+  // the tick's first read takes a new one, and the touch watcher reads the same one (the one-second cache).
+  const next = async (syms: Sym[]) => {
+    fake.phoenixMs += 2_000;
+    return many(syms);
+  };
+  return { ...real, getTicksTogether: next, getTicks: many, getTick: async (s: Sym) => tickFor(s) };
 });
 
 vi.mock("../keeper/indexer", async (importOriginal) => {
@@ -248,7 +258,17 @@ afterAll(() => {
   fs.rmSync(storeDir, { recursive: true, force: true });
 });
 
+/** The mark wicks through the strike while the oracle stays 1.5% above it, outside the halt zone (which needs both feeds inside). */
+function markWick() {
+  fake.solOracle = 101.5;
+  fake.solPx = 99.5;
+}
+
 describe("U8: pull on touch", () => {
+  afterEach(() => {
+    fake.solOracle = null;
+  });
+
   it("withdraws the keeper's liquidity, with a priority fee, before the touch receipt", async () => {
     fake.solPx = 101.5; // 1.5% above the strike: outside its 1% halt zone
     const m = openPool(1);
@@ -261,9 +281,15 @@ describe("U8: pull on touch", () => {
     const reads = fake.lpReads.get(m.pda);
     expect(reads).toBe(1);
 
-    fake.solPx = 99.5; // through the strike: touched
+    markWick();
+    // The first sample through the strike is not a touch yet, and the halt zone stays quiet.
+    expect((await tick()).touched).toEqual([]);
+    expect(m.touch).toBeNull();
+    expect(kinds(m.pda)).toEqual([]);
+    // Two seconds on, the mark is still through: touched.
     const r = await tick();
     expect(r.touched).toContain(m.name);
+    expect(m.touch).toMatchObject({ price: 99.5, oracle: 101.5, rule: "mark" });
     expect(kinds(m.pda)).toEqual(["withdraw", "redeem", "memo"]);
     const withdraw = fake.sends.find((s) => s.pda === m.pda && s.kind === "withdraw")!;
     expect(withdraw.priority).toBe(true);
@@ -286,6 +312,22 @@ describe("U8: pull on touch", () => {
     expect(toPublic(m).pull).toMatchObject({ state: "landed", reason: "touch" });
   });
 
+  it("when both feeds go through the strike, the halt zone pulls on the first sample and the receipt follows the touch", async () => {
+    fake.solPx = 101.5;
+    const m = openPool(9);
+    await tick();
+    fake.solPx = 99.5; // mark and oracle through the strike
+    expect((await tick()).touched).toEqual([]);
+    expect(m.touch).toBeNull();
+    expect(m.pull).toMatchObject({ state: "landed", reason: "halt-zone" });
+    expect(kinds(m.pda)).toEqual(["withdraw", "redeem"]);
+    const r = await tick();
+    expect(r.touched).toContain(m.name);
+    expect(m.touch).toMatchObject({ price: 99.5, rule: "mark" });
+    expect(kinds(m.pda)).toEqual(["withdraw", "redeem", "memo"]);
+    expect(m.pull?.reason).toBe("halt-zone");
+  });
+
   it("holds the receipt while the pull has not landed, retries it every tick, and alerts after 10 s", async () => {
     fake.solPx = 101.5; // 1.5% above the strike: outside its 1% halt zone
     const m = openPool(2);
@@ -293,8 +335,10 @@ describe("U8: pull on touch", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       fake.withdrawFails = true;
-      fake.solPx = 99.5;
-      await tick();
+      markWick();
+      await tick(); // the first sample through the strike
+      expect(m.touch).toBeNull();
+      await tick(); // still through two seconds on: touched
       expect(m.touch).not.toBeNull();
       expect(m.pull?.state).toBe("pending");
       expect(kinds(m.pda)).not.toContain("memo");
@@ -340,8 +384,9 @@ describe("U8: pull on touch", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       fake.withdrawLandsButThrows = true;
-      fake.solPx = 99.5;
-      await tick();
+      markWick();
+      await tick(); // the first sample through the strike
+      await tick(); // still through: touched, and the withdraw lands but its confirmation is lost
       fake.withdrawLandsButThrows = false;
       await tick();
       expect(kinds(m.pda).filter((k) => k.startsWith("withdraw"))).toEqual(["withdraw-unconfirmed"]);
@@ -384,8 +429,9 @@ describe("U8: pull on touch", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       fake.withdrawErr = "ProgramFailedToComplete";
-      fake.solPx = 99.5;
-      await tick();
+      markWick();
+      await tick(); // the first sample through the strike
+      await tick(); // still through: touched
       expect(kinds(m.pda)).toEqual(["withdraw-refused", "withdraw", "redeem", "memo"]);
       const sent = fake.sends.filter((s) => s.pda === m.pda && s.kind.startsWith("withdraw")).map((s) => s.via);
       expect(sent).toEqual(["raw", "ixs"]);

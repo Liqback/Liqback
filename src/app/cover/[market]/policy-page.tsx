@@ -190,8 +190,9 @@ export default function PolicyPage() {
                 <Stat label="Samples" value={market ? String(market.samples) : "—"} sub="mark + oracle" />
               </div>
               <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">
-                Touch rule: a down barrier is touched when the lowest of Phoenix mark and oracle (and Pyth, when keyed) is
-                at or below the strike; an up barrier when the highest is at or above it.
+                Touch rule: a down barrier is touched when the Phoenix mark (the price Phoenix liquidates on), or two of
+                mark, oracle and Pyth within 0.3% of each other, is at or below the strike in two samples at least 2 seconds
+                apart; an up barrier the same way, at or above it. One stray print on one feed does not count.
               </p>
               <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
                 <TxLink href={solscanAccount(pda)}>market account on Solscan ↗</TxLink>

@@ -2,11 +2,16 @@
  * Watcher: folds live Phoenix (and optional Pyth) prices into each open
  * market's running min/max and stamps a proof receipt on first touch.
  *
+ * A touch needs the Phoenix mark, or two feeds that agree within 0.3%, at or
+ * through K in two consecutive samples at least 2 s apart (see `stepTouch`).
+ * The keeper samples every 2 s, so a touch is recorded about one sample (~2 s)
+ * after the first print through K, where it used to be recorded on that print.
+ *
  * If the keeper missed ticks (host slept, restart), the gap is back-filled
  * from Phoenix 1-minute MARK candles, using only candles that lie entirely
  * inside the policy window so a move before the pool existed can never count.
  */
-import { checkTouch, updateExtremes } from "../src/lib/engine/barrier";
+import { stepTouch, updateExtremes } from "../src/lib/engine/barrier";
 import { getTicks, type ServerTick } from "../src/lib/adapters/price";
 import { fetchCandleWindow } from "../src/lib/adapters/phoenix";
 import type { Sym, TouchProof } from "../src/lib/types";
@@ -20,15 +25,31 @@ export type Candle = MarkCandle;
 export const fetchCandles = (symbol: Sym, startSec: number, endSec: number): Promise<Candle[]> =>
   fetchCandleWindow(keeperEnv().phoenixUrl, symbol, startSec, endSec);
 
-/** Apply one live sample to a market. Returns the proof if this sample is the first touch. */
-export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number): TouchProof | null {
+const secs = (ms: number | undefined) => (ms == null ? undefined : ms / 1000);
+
+/**
+ * Apply one live sample to a market. Returns the proof when this sample confirms the first touch.
+ * `nowMs` is the clock Pyth's age is measured against.
+ */
+export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number, nowMs: number = Date.now()): TouchProof | null {
   if (m.resolved || nowSecs >= m.endTs) return null;
-  const check = checkTouch(m.dir, m.strike, {
-    mark: tick.mark,
-    oracle: tick.oracle,
-    pyth: tick.pyth,
-    pythConf: tick.pythConf,
-  });
+  const step = stepTouch(
+    m.touch ? undefined : m.cross,
+    m.dir,
+    m.strike,
+    {
+      mark: tick.mark,
+      oracle: tick.oracle,
+      pyth: tick.pyth,
+      pythConf: tick.pythConf,
+      pythMs: tick.pythMs,
+      atMs: tick.sourceMs ?? tick.ts,
+      phoenixMs: tick.sourceMs,
+    },
+    nowMs,
+    nowSecs,
+  );
+  const check = step.check;
   if (!check) return null;
   const ext = updateExtremes(m, check.sampleMin, check.sampleMax);
   const changed = ext.minPx !== m.minPx || ext.maxPx !== m.maxPx;
@@ -37,23 +58,42 @@ export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number):
   m.samples = (m.samples ?? 0) + 1;
   m.lastSampleMs = Date.now();
   if (changed) markDirty();
-  if (check.touched && !m.touch) {
-    const proof: TouchProof = {
-      price: check.price,
-      source: check.source,
-      ts: nowSecs,
-      mark: tick.mark,
-      oracle: tick.oracle,
-      pyth: tick.pyth,
-      min: ext.minPx,
-      max: ext.maxPx,
-      simulated: false,
-    };
-    m.touch = proof;
-    markDirty();
-    return proof;
+  if (m.touch) {
+    if (m.cross) {
+      delete m.cross;
+      markDirty();
+    }
+    return null;
   }
-  return null;
+  const was = m.cross;
+  m.cross = step.state;
+  // The open cross is kept with the market so a restart mid-cross keeps it; write only when a cross opens or ends.
+  if (Boolean(was?.mark) !== Boolean(step.state.mark) || Boolean(was?.agree) !== Boolean(step.state.agree)) markDirty();
+  const fired = step.fired;
+  if (!fired) return null;
+  const first = fired.first;
+  const proof: TouchProof = {
+    price: first.price,
+    source: first.source,
+    ts: first.ts,
+    mark: first.mark,
+    oracle: first.oracle,
+    pyth: first.pyth,
+    min: ext.minPx,
+    max: ext.maxPx,
+    simulated: false,
+    rule: fired.rule,
+    confirmTs: nowSecs,
+    confirmPx: fired.confirm.price,
+    markTs: secs(first.phoenixMs),
+    oracleTs: secs(first.phoenixMs),
+    pythTs: secs(first.pythMs),
+  };
+  for (const k of Object.keys(proof) as (keyof TouchProof)[]) if (proof[k] === undefined) delete proof[k];
+  m.touch = proof;
+  delete m.cross;
+  markDirty();
+  return proof;
 }
 
 /**
@@ -141,7 +181,8 @@ export async function sampleOpenMarkets(
     if (Date.now() - tick.ts > 15_000) continue;
     const prevSampleMs = m.lastSampleMs;
     const gapMs = prevSampleMs ? Date.now() - prevSampleMs : 0;
-    const proof = applySample(m, tick, nowSecs);
+    // Pyth's age is judged against the clock now, not when the tick was read.
+    const proof = applySample(m, tick, nowSecs, Date.now());
     if (proof) touches.push({ market: m, proof });
     // We were away for more than a minute and a half: rebuild the gap from candles.
     if (!m.touch && prevSampleMs && gapMs > 90_000) {
