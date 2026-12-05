@@ -8,7 +8,7 @@ import { Card } from "@/components/ui";
 import { fmtCst } from "@/components/WickTapeView";
 import { solscanAccount } from "@/lib/config";
 import { fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
-import { BACKTEST, CRASH_LABEL, DUST_CAUSE, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
+import { BACKTEST, CRASH_LABEL, DUST_CAUSE, REGIME_RULES_SHIPPED, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
 import { crashPools, crashTest, type CrashResult } from "@/lib/safety/crash";
 import { fmtGap, type Badge, type LedgerPool } from "@/lib/safety/ledger";
 
@@ -361,7 +361,8 @@ function CrashPanel({ r, shock, onShock, now }: { r: SafetyReport; shock: Shock 
   );
 }
 
-function BacktestBox() {
+/** REGIME_BACKTEST §6. The pool-result, drawdown and FTX-pause lines were measured with §5's rules, so they show only once those ship. */
+function BacktestBox({ rulesShipped }: { rulesShipped: boolean }) {
   return (
     <Card className="mt-5 p-5" crosshairs={false}>
       <div className="label">Backtested on real SOL data</div>
@@ -370,11 +371,15 @@ function BacktestBox() {
           {BACKTEST.regimes} market regimes from real Binance SOL 1-minute prices, {BACKTEST.runs.toLocaleString("en-US")} simulated runs: no
           pool ever owed more than the collateral in its own vault.
         </li>
-        <li>
-          With the hardened risk rules, the underwriting pool&apos;s worst result in any regime was {BACKTEST.worstPoolResultPct}%, with a
-          worst drawdown of {BACKTEST.worstDrawdownPct}%.
-        </li>
-        <li>Cover sales paused automatically for {BACKTEST.ftxPausedPct}% of the FTX collapse window.</li>
+        {rulesShipped && (
+          <>
+            <li>
+              With the hardened risk rules, the underwriting pool&apos;s worst result in any regime was {BACKTEST.worstPoolResultPct}%, with a
+              worst drawdown of {BACKTEST.worstDrawdownPct}%.
+            </li>
+            <li>Cover sales paused automatically for {BACKTEST.ftxPausedPct}% of the FTX collapse window.</li>
+          </>
+        )}
       </ul>
       <p className="mt-2 text-[12px] font-semibold text-ink">{BACKTEST.note}</p>
     </Card>
@@ -390,9 +395,11 @@ export interface SafetyViewProps {
   shock?: Shock | null;
   onShock?: (s: Shock) => void;
   now: number;
+  /** REGIME_BACKTEST §5's rules are live (default: REGIME_RULES_SHIPPED); the tests render both states. */
+  regimeRulesShipped?: boolean;
 }
 
-export function SafetyView({ report, loading, failed, shock = null, onShock, now }: SafetyViewProps) {
+export function SafetyView({ report, loading, failed, shock = null, onShock, now, regimeRulesShipped = REGIME_RULES_SHIPPED }: SafetyViewProps) {
   const badge: Badge = report?.badge ?? "UNKNOWN";
   const state = report ? "ready" : loading && !failed ? "loading" : "unavailable";
   return (
@@ -463,7 +470,7 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
       </Card>
       {report && <KeeperPanel r={report} />}
       {report && <CrashPanel r={report} shock={shock} onShock={onShock} now={now} />}
-      <BacktestBox />
+      <BacktestBox rulesShipped={regimeRulesShipped} />
       <p className="mt-5 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">
         Devnet test funds only. The keeper is the market authority and still resolves each pool from recorded prices (see the trust
         note below); this page shows that every payout is already in its pool&apos;s vault, not who decides the outcome.

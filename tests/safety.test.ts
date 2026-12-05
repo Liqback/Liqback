@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import fx from "./fixtures/safety/pools.json";
-import { BACKTEST, CRASH_LABEL, DUST_CAUSE, DUST_MAX_RAW, SHOCK_SECS, SHOCKS } from "@/config/safety";
+import { BACKTEST, CRASH_LABEL, DUST_CAUSE, DUST_MAX_RAW, REGIME_RULES_SHIPPED, SHOCK_SECS, SHOCKS } from "@/config/safety";
 import { crashTest, touchTime, type CrashPool } from "@/lib/safety/crash";
 import { backingStatus, fmtGap, keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type LedgerPool, type PoolMeta, type PoolRead } from "@/lib/safety/ledger";
 import { buildSafetyReport, type SafetySources } from "@/lib/safety/report";
@@ -572,14 +572,36 @@ describe("the /safety page", () => {
     expect(none).toMatch(/data-part="safety-crash-covered"[^>]*>nothing to pay/);
   });
 
-  it("the backtest box carries only REGIME_BACKTEST §6 numbers and the caveat", () => {
-    const h = html({ report: null, failed: true, now: NOW });
+  const backtestItems = (h: string) => {
     const box = h.slice(h.indexOf("Backtested on real SOL data"));
-    expect(box).toContain("42,048");
-    expect(box).toContain("-6.3%");
-    expect(box).toContain("11%");
-    expect(box).toContain("76%");
+    const list = box.slice(box.indexOf('data-part="safety-backtest"'), box.indexOf("</ul>"));
+    return { box, items: [...list.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]) };
+  };
+  const VAULT_FACT = "9 market regimes from real Binance SOL 1-minute prices, 42,048 simulated runs: no pool ever owed more than the collateral in its own vault.";
+
+  it("the backtest box carries only REGIME_BACKTEST §6 numbers and the caveat (§5's rules shipped: all three lines)", () => {
+    const { box, items } = backtestItems(html({ report: null, failed: true, now: NOW, regimeRulesShipped: true }));
+    expect(items).toEqual([
+      VAULT_FACT,
+      "With the hardened risk rules, the underwriting pool&#x27;s worst result in any regime was -6.3%, with a worst drawdown of 11%.",
+      "Cover sales paused automatically for 76% of the FTX collapse window.",
+    ]);
     expect(box).toContain(BACKTEST.note);
     expect(BACKTEST.note).toBe("Backtest, not a promise. Demand was assumed.");
+  });
+
+  it("until REGIME_BACKTEST §5's rules ship, the box keeps only the vault fact and the caveat: no rules-dependent result", () => {
+    const { box, items } = backtestItems(html({ report: null, failed: true, now: NOW, regimeRulesShipped: false }));
+    expect(items).toEqual([VAULT_FACT]);
+    expect(box).toContain(BACKTEST.note);
+    for (const claim of ["hardened risk rules", "-6.3%", "drawdown", "11%", "FTX", "76%"]) expect(box).not.toContain(claim);
+  });
+
+  it("the page follows the REGIME_RULES_SHIPPED switch, which is off while §5's rules are not live", async () => {
+    const r = await buildSafetyReport(sources(BACKED));
+    const shown = backtestItems(html({ report: r, now: NOW })).items;
+    expect(shown).toEqual(backtestItems(html({ report: r, now: NOW, regimeRulesShipped: REGIME_RULES_SHIPPED })).items);
+    expect(shown).toHaveLength(REGIME_RULES_SHIPPED ? 3 : 1);
+    expect(REGIME_RULES_SHIPPED).toBe(false); // flip this with the keeper change that ships REGIME_BACKTEST §5
   });
 });
