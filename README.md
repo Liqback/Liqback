@@ -47,7 +47,9 @@ Then, in any order:
 - **Earn Yield** (`/earn`). The underwriter's side of the same pools.
 
 The wick simulator only acts on sandbox pools (names ending `:D`), and everything it produces is labelled
-simulated. Real pools resolve only from prices the keeper recorded or Phoenix's own candles.
+simulated. It refuses a pool where any wallet but yours holds cover, since its wick would pay them from the keeper's
+seed: open the demo position with a different window to get a pool of your own. Real pools resolve only from prices
+the keeper recorded or Phoenix's own candles.
 
 ## How it works
 
@@ -166,7 +168,20 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   price, and the buy page refuses a price under the touch probability at σ_eff.
 - **Caps.** One policy pays at most $500. A pool's seed is up to $5,000 or half the keeper's mUSDC, whichever is
   less. Seed in open pools stays within 80% of the keeper's mUSDC overall and 40% per asset. Open pools are capped
-  (`KEEPER_MAX_OPEN_MARKETS`, default 16, never over 40). A per-side cap is not enforced yet, and `/safety` says so.
+  (`KEEPER_MAX_OPEN_MARKETS`, default 16, never over 40). These are the devnet profile's values, the one the public
+  beta runs; it sets no per-side cap (`/safety` says so) and no per-wallet cap. `PROFILE=mainnet-beta` requires
+  every cap, per side and per wallet included, with no defaults, refuses a share above 80% overall, 40% per asset or
+  50% per side, and will not start with the wick simulator, burner fee grants or the faucet on. The keeper still
+  refuses a mainnet RPC under either profile, so today that profile is a rehearsal on devnet.
+- **Kill switch.** `ADMIN_KILL=1`, `POST /admin/kill` (the admin token, from an allow-listed IP, rate-limited) or a
+  daily loss stop (`DAILY_LOSS_STOP_PCT`, off on the devnet profile unless set) turns it on. The keeper then opens no
+  pool, sells no cover, refuses the simulated wick and pulls its own liquidity from every open pool; resolution, touch
+  memos and claims keep running. Health pages while it is on.
+- **Seed recycling.** After a pool resolves, the keeper takes its liquidity back to fund the next pool, and records a
+  pool as done only when the chain shows it holds nothing there; a daily sweep re-checks resolved pools older than
+  24 h. It never claims ahead of a buyer: pm-AMM's withdraw math can leave a few micro-tokens more of one side than
+  the vault holds, so before claiming, the keeper burns whatever of its own winning tokens the vault could only pay
+  by taking from another holder.
 - **Touch rule.** A down barrier is touched when the Phoenix **mark** (what Phoenix liquidates on) is ≤ K, or when
   two of mark, oracle and Pyth are ≤ K within 0.3% of each other; an up barrier the same way with ≥ K. Either way
   it must hold in two consecutive samples at least 2 s apart, so one bad print on one feed pays nothing. Pyth counts
@@ -296,13 +311,14 @@ the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`
 
 ## What's next
 
-- **Finish the hardening in flight:** a mainnet-beta profile with its caps, a kill switch and seed recycling; a
-  per-side cap; and the published regime risk rules.
+- **Finish the hardening in flight:** the published regime risk rules, and a per-side cap on the public beta (today
+  only the mainnet-beta profile requires one).
 - **Mainnet, in this order:**
   1. **Audit first**, of the keeper and of how it uses pm-AMM.
   2. **A mainnet beta with tiny caps**, on its own deployment and a fresh keeper key: a wallet adapter only (no
      burner, no faucet, no fee sponsorship), per-cover and per-wallet limits, and a kill switch that stops sales but
-     never resolution or claims.
+     never resolution or claims. Those caps and the switch already exist in code (`PROFILE=mainnet-beta`, rehearsed
+     on devnet); the keeper refuses a mainnet RPC until this step.
   3. **Outside LPs** in the Safe and Boost tranches, only after the audit.
 - A multisig keeper authority, and resolution from a signed oracle feed instead of the keeper's own samples.
 - Once Phoenix and Predict share a cluster, arm the cover in the same transaction as the trade.
