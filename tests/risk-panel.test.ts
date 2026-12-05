@@ -1,0 +1,106 @@
+/**
+ * The "Risk rules" panel and the CRISIS banner (DEV_POLISH_ROUND P0-3): live values from the
+ * keeper's `/state`; a failed read shows "unavailable", a signal the keeper did not measure shows
+ * "not measured", and zero shows as zero.
+ */
+import { describe, expect, it } from "vitest";
+import { crisisAssets, NOT_MEASURED, riskRulesView, UNAVAILABLE } from "../src/lib/risk/panel";
+import type { KeeperState } from "../src/lib/types";
+
+const state = (over: Partial<KeeperState> = {}): KeeperState => ({
+  ok: true,
+  configured: true,
+  keeper: "Keeper1111111111111111111111111111111111111",
+  now: 1000,
+  lastTickTs: 999,
+  demoSimEnabled: true,
+  pythEnabled: false,
+  markets: [],
+  events: [],
+  traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 },
+  maxPayoutUsdc: 500,
+  seedUsdc: 5000,
+  utilization: { deployedUsdc: 0, capUsdc: 40_000, pct: 0 },
+  haltReason: null,
+  regime: "NORMAL",
+  risk: {
+    SOL: { sigmaEff: 0.85, realizedSigma: null, crisis: null, regime: "NORMAL", regimeReason: null, feedAgeSecs: 1 },
+    BTC: { sigmaEff: 0.55, realizedSigma: null, crisis: null, regime: "NORMAL", regimeReason: null, feedAgeSecs: 1 },
+    ETH: { sigmaEff: 0.65, realizedSigma: null, crisis: null, regime: null, regimeReason: null, feedAgeSecs: null },
+  },
+  ...over,
+});
+
+const row = (v: ReturnType<typeof riskRulesView>, key: string) => v.rows.find((r) => r.key === key)!;
+
+describe("Risk rules panel", () => {
+  it("shows the keeper's live numbers; zero utilization reads 0.0%", () => {
+    const v = riskRulesView(state(), false);
+    expect(row(v, "max-payout").value).toBe("$500 per cover");
+    expect(row(v, "seed").value).toBe("$5,000 mUSDC");
+    expect(row(v, "utilization").value).toBe("0.0% of the seed cap ($0 of $40,000)");
+    expect(row(v, "regime").value).toBe("NORMAL");
+    expect(row(v, "pause").value).toBe("None: cover is on sale");
+    expect(v.regimes).toEqual({ SOL: "NORMAL", BTC: "NORMAL", ETH: null });
+    expect(v.rules.join(" ")).toMatch(/last minute/);
+    expect(v.rules.join(" ")).toMatch(/older than 10 s/);
+    expect(v.rules.join(" ")).toMatch(/verified Phoenix margin/);
+  });
+
+  it("a failed read shows unavailable everywhere, even with a last good state in hand", () => {
+    for (const v of [riskRulesView(state(), true), riskRulesView(undefined, true), riskRulesView(null, false)]) {
+      for (const r of v.rows) expect(r.value).toBe(UNAVAILABLE);
+      expect(Object.values(v.regimes).every((x) => x === undefined)).toBe(true);
+    }
+  });
+
+  it("an older keeper without the fields: unavailable, not a made-up zero", () => {
+    const old = state();
+    delete old.utilization;
+    delete old.haltReason;
+    delete old.seedUsdc;
+    old.risk = { SOL: { sigmaEff: 0.85, realizedSigma: null, crisis: null } };
+    const v = riskRulesView(old, false);
+    expect(row(v, "utilization").value).toBe(UNAVAILABLE);
+    expect(row(v, "pause").value).toBe(UNAVAILABLE);
+    expect(row(v, "seed").value).toBe(UNAVAILABLE);
+    expect(row(v, "regime").value).toBe(UNAVAILABLE);
+  });
+
+  it("not measured: utilization null and no regime measured", () => {
+    const v = riskRulesView(
+      state({
+        utilization: null,
+        risk: {
+          SOL: { sigmaEff: 0.85, realizedSigma: null, crisis: null, regime: null },
+          BTC: { sigmaEff: 0.55, realizedSigma: null, crisis: null, regime: null },
+          ETH: { sigmaEff: 0.65, realizedSigma: null, crisis: null, regime: null },
+        },
+      }),
+      false,
+    );
+    expect(row(v, "utilization").value).toBe(NOT_MEASURED);
+    expect(row(v, "regime").value).toBe(NOT_MEASURED);
+  });
+
+  it("a pause and a high utilization are flagged", () => {
+    const v = riskRulesView(state({ haltReason: "New SOL cover is paused (market volatility): x", utilization: { deployedUsdc: 30_000, capUsdc: 40_000, pct: 75 } }), false);
+    expect(row(v, "pause")).toMatchObject({ value: "New SOL cover is paused (market volatility): x", tone: "warn" });
+    expect(row(v, "utilization").tone).toBe("warn");
+  });
+});
+
+describe("CRISIS banner", () => {
+  it("lists the assets in CRISIS with the keeper's reason; nothing on a failed read", () => {
+    const s = state({
+      risk: {
+        SOL: { sigmaEff: 0.85, realizedSigma: null, crisis: { movePct: 3.1, feed: "mark", calmAt: 2000 }, regime: "CRISIS", regimeReason: "A SOL price feed moved 3.1% within 5 minutes.", feedAgeSecs: 1 },
+        BTC: { sigmaEff: 0.55, realizedSigma: null, crisis: null, regime: "NORMAL", regimeReason: null, feedAgeSecs: 1 },
+      },
+    });
+    expect(crisisAssets(s, false)).toEqual([{ symbol: "SOL", reason: "A SOL price feed moved 3.1% within 5 minutes." }]);
+    expect(crisisAssets(s, true)).toEqual([]);
+    expect(crisisAssets(state(), false)).toEqual([]);
+    expect(crisisAssets(undefined, false)).toEqual([]);
+  });
+});

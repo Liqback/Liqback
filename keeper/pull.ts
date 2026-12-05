@@ -27,6 +27,8 @@ import { ComputeBudgetProgram, PublicKey, Transaction, type Connection, type Tra
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError } from "@pm-amm/sdk";
 import { getTicksTogether, type ServerTick } from "../src/lib/adapters/price";
+import { DEFAULT_VOL } from "../src/lib/engine/barrier";
+import { nextVolMark, regimeOf, regimeRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
 import { SYMBOLS, type AssetRisk, type PoolPull, type PullReason, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
 import { keeperEnv } from "./env";
@@ -109,6 +111,7 @@ const g = globalThis as unknown as {
   __airbagPriceLog?: Partial<Record<Sym, PriceSample[]>>;
   __airbagPrepared?: Map<string, PreparedPull>;
   __airbagBlockhash?: CachedBlockhash;
+  __airbagVolMarks?: Partial<Record<Sym, VolMark>>;
 };
 const inflight = (g.__airbagPulls ??= new Map());
 const prepared = (g.__airbagPrepared ??= new Map());
@@ -415,6 +418,7 @@ export async function pullThenPublish(
 
 const priceLog = (g.__airbagPriceLog ??= {});
 const logFor = (s: Sym): PriceSample[] => (priceLog[s] ??= []);
+const volMarks = (g.__airbagVolMarks ??= {});
 
 /**
  * Read all three assets in one Phoenix request, add them to the keeper's price log, and update
@@ -431,6 +435,14 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
     recordSample(logFor(sym), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
     const prev = d.crisis?.[sym] ?? null;
     const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now);
+    // The volatility regime (P0-3, src/lib/risk/regime.ts): σ against base σ, with its calm spell.
+    const vol = nextVolMark(volMarks[sym], volLevel(realizedSigma(logFor(sym), nowMs), DEFAULT_VOL[sym]), now);
+    if (vol?.level !== volMarks[sym]?.level) {
+      if (vol?.level === "CRISIS") console.error(`[keeper] REGIME ${sym} CRISIS: realized volatility over ${DEFAULT_VOL[sym]} base`);
+      else if (vol && volMarks[sym]) console.log(`[keeper] regime ${sym} ${vol.level}`);
+    }
+    if (vol) volMarks[sym] = vol;
+    else delete volMarks[sym];
     if (next?.lastBreach !== prev?.lastBreach || (next == null) !== (prev == null)) {
       d.crisis ??= {};
       if (next) d.crisis[sym] = next;
@@ -507,11 +519,53 @@ export function crisisBlock(symbol: Sym, now: number = nowSecs()): string | null
   return c && inCrisis(c, now) ? crisisRefusal(symbol, c, now) : null;
 }
 
-/** The public risk view: per asset, σ_eff for the buy page's model floor and any crisis pause. */
+/**
+ * One asset's volatility regime now (P0-3): Block C's crisis, the volatility mark, and how old the
+ * newest price in the keeper's log is. The log only takes fresh prices, so its newest sample is the
+ * last time the keeper had one.
+ */
+export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
+  const now = Math.floor(nowMs / 1000);
+  const log = logFor(symbol);
+  const last = log[log.length - 1];
+  const c = loadStore().crisis?.[symbol];
+  return regimeOf({
+    symbol,
+    crisis: c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed } : null,
+    vol: volMarks[symbol] ?? null,
+    realized: realizedSigma(log, nowMs),
+    base: DEFAULT_VOL[symbol],
+    feedAgeSecs: last ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null,
+  });
+}
+
+/**
+ * A fresh price read outside the tick (POST /market reads its own) goes into the log too, so the
+ * stale-feed CRISIS reflects the newest price the keeper has. With the keeper in-process, the tick
+ * runs only while a page polls /state, so the log alone can be older than the price a sale just read.
+ */
+export function notePrice(t: ServerTick | null | undefined, nowMs: number = Date.now()): void {
+  if (!t || nowMs - t.ts > STALE_TICK_MS) return;
+  recordSample(logFor(t.symbol), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
+}
+
+export function regimesNow(nowMs: number = Date.now()): Partial<Record<Sym, RegimeView>> {
+  const out: Partial<Record<Sym, RegimeView>> = {};
+  for (const s of SYMBOLS) out[s] = regimeFor(s, nowMs);
+  return out;
+}
+
+/** The words for a refused sale or pool while the asset is in the CRISIS regime, or null. */
+export const regimeBlock = (symbol: Sym, nowMs: number = Date.now()): string | null => regimeRefusal(symbol, regimeFor(symbol, nowMs));
+
+/** The public risk view: per asset, σ_eff for the buy page's model floor, any crisis pause, and the regime. */
 export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetRisk>> {
   const crisis = loadStore().crisis ?? {};
   const out: Partial<Record<Sym, AssetRisk>> = {};
-  for (const s of SYMBOLS) out[s] = assetRisk(s, logFor(s), crisis[s], nowMs);
+  for (const s of SYMBOLS) {
+    const r = regimeFor(s, nowMs);
+    out[s] = { ...assetRisk(s, logFor(s), crisis[s], nowMs), regime: r.regime, regimeReason: r.reason, feedAgeSecs: r.feedAgeSecs };
+  }
   return out;
 }
 

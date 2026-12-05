@@ -6,14 +6,19 @@
  *          its SOL floor, no standing pool is open, a resolution is overdue, a touched pool still
  *          holds keeper liquidity, a swap landed after a touch, the resolution verifier disagrees,
  *          pm-AMM was upgraded, or the kill switch is on
- *   amber  a "warn" alert only
+ *   amber  a "warn" alert only (an asset in the CRISIS regime is one)
  *   green  no alert
+ *
+ * Also the P0-3 risk fields: the volatility `regime` (worst asset, and per asset), `utilization`
+ * (seed deployed against the global seed cap) and `haltReason` (why the status is red, else why
+ * new cover is paused).
  *
  * Signals the keeper cannot measure yet are null ("not measured"), never a reassuring zero.
  * Public: the keeper's address and balances, never a key or an RPC URL.
  */
 import pkg from "../package.json";
-import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
+import { regimeRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
+import type { KeeperMarket, PolicyEvent, Regime, Utilization } from "../src/lib/types";
 import { KEEPER_MIN_SOL } from "./limits";
 import type { ProgramCheck } from "./program-watch";
 import { STANDING_SLOTS, type StandingStatus } from "./standing";
@@ -68,9 +73,13 @@ export interface KeeperHealth {
   killSwitch: boolean;
   /** The independent resolution verifier; null until it has run. */
   verifier: { lastRunTs: number; checked: number; mismatches: number; unknown: number } | null;
-  /** Volatility regime (DEV_POLISH_ROUND P0-3); null until that ships. */
-  regime: string | null;
-  /** Why the status is red. */
+  /** Volatility regime (DEV_POLISH_ROUND P0-3): the worst asset's; null when no asset is measured. */
+  regime: Regime | null;
+  /** Each asset's regime; null when the keeper did not report regimes. */
+  regimeByAsset: Record<string, Regime | null> | null;
+  /** Seed deployed against the global seed cap; null when the keeper's balance is not known. */
+  utilization: Utilization | null;
+  /** Why the status is red; when it is not red, why new cover is paused (an asset in CRISIS). */
   haltReason?: string;
   /** Wick Tape (F3): the keeper's 24h Phoenix liquidation snapshot, fresh / stale / unavailable. Informational: no alert. */
   tape?: TapeHealth;
@@ -104,6 +113,8 @@ export interface HealthInput {
   verifier?: KeeperHealth["verifier"];
   /** |mark − oracle| / mark per asset, from the latest ticks. */
   feedDivergence?: Partial<Record<string, number>>;
+  /** Each asset's volatility regime (src/lib/risk/regime.ts); absent where the keeper does not report them. */
+  regimes?: Partial<Record<string, RegimeView>>;
 }
 
 /** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
@@ -113,6 +124,30 @@ export function buildVersion(env: Record<string, string | undefined> = process.e
 }
 
 const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+const cents = (x: number) => Math.round(x * 100) / 100;
+
+/** Seed deployed against the global cap, or null when either is not known (never a made-up zero). */
+export function utilizationOf(deployed: { seededOpenUsdc: number; capUsdc: number } | null | undefined): Utilization | null {
+  if (!deployed || !Number.isFinite(deployed.seededOpenUsdc) || !Number.isFinite(deployed.capUsdc)) return null;
+  const p = pct(deployed.seededOpenUsdc, deployed.capUsdc);
+  return p == null ? null : { deployedUsdc: cents(deployed.seededOpenUsdc), capUsdc: cents(deployed.capUsdc), pct: p };
+}
+
+/**
+ * Why new cover is paused right now, one sentence per cause, or null while it sells: an asset in the
+ * CRISIS regime (no sale, no new pool on it), and a keeper under its SOL reserve (no new pool).
+ */
+export function pauseReason(a: { regimes?: Partial<Record<string, Pick<RegimeView, "regime" | "reason">>>; keeperSol?: number | null }): string | null {
+  const out: string[] = [];
+  for (const [sym, v] of Object.entries(a.regimes ?? {})) {
+    const r = regimeRefusal(sym, v);
+    if (r) out.push(r);
+  }
+  if (a.keeperSol != null && a.keeperSol < KEEPER_MIN_SOL) {
+    out.push(`The keeper is under its ${KEEPER_MIN_SOL} SOL reserve, so no new pool opens until it is topped up.`);
+  }
+  return out.length ? out.join(" ") : null;
+}
 
 export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth {
   const nowMs = i.nowMs ?? i.now * 1000;
@@ -165,10 +200,15 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   for (const [sym, d] of Object.entries(i.feedDivergence ?? {})) {
     if (d != null && d > FEED_DIVERGENCE_WARN) warn("feeds", `${sym} mark and oracle are ${(d * 100).toFixed(2)}% apart.`);
   }
+  for (const [sym, v] of Object.entries(i.regimes ?? {})) {
+    if (v?.regime === "CRISIS") warn("regime", `${sym} is in the CRISIS regime: ${v.reason ?? "market volatility"} New ${sym} cover is paused.`);
+  }
 
   const pages = alerts.filter((a) => a.level === "page");
   const status: HealthColor = pages.length > 0 || redTick ? "red" : alerts.length > 0 ? "amber" : "green";
   const red = redTick ? [...pages, ...alerts.filter((a) => a.signal === "heartbeat")] : pages;
+  const paused = pauseReason({ regimes: i.regimes });
+  const regimeByAsset = i.regimes ? Object.fromEntries(Object.entries(i.regimes).map(([s, v]) => [s, v?.regime ?? null])) : null;
   return {
     status,
     keeperPubkey: i.keeperPubkey,
@@ -193,8 +233,10 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     programHashOk: i.program?.ok ?? null,
     killSwitch: Boolean(i.killSwitch),
     verifier: i.verifier ?? null,
-    regime: null,
-    ...(status === "red" ? { haltReason: red.map((a) => a.detail).join(" ") } : {}),
+    regime: regimeByAsset ? worstRegime(Object.values(regimeByAsset)) : null,
+    regimeByAsset,
+    utilization: utilizationOf(i.deployed),
+    ...(status === "red" ? { haltReason: red.map((a) => a.detail).join(" ") } : paused ? { haltReason: paused } : {}),
     alerts,
     version,
     now: i.now,

@@ -6,6 +6,7 @@ import { Hero } from "@/components/Hero";
 import { PolicyFeed } from "@/components/PolicyFeed";
 import { ProofStrip } from "@/components/ProofStrip";
 import { ProtectView } from "@/components/ProtectView";
+import { CrisisBanner, RiskRules } from "@/components/RiskRules";
 import { TopBar } from "@/components/TopBar";
 import { HowItWorks } from "@/components/WhyPmAmm";
 import { WickTape } from "@/components/WickTape";
@@ -23,9 +24,11 @@ export default function Home() {
             <WickTape list={false} />
           </div>
         </ProofStrip>
+        <CrisisBanner />
         <div id="protect">
           <ProtectView />
         </div>
+        <RiskRules />
         <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
           <section className="card px-5 py-4 sm:px-7" aria-label="The other side" data-part="other-side">
             <p className="px-3 text-[15px] leading-snug text-ink-2">

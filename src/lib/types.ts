@@ -144,6 +144,23 @@ export interface AssetRisk {
   realizedSigma: number | null;
   /** Set while the asset is in a crisis pause: no new pools until `calmAt`. */
   crisis: { movePct: number; feed: string; calmAt: number } | null;
+  /** Volatility regime (src/lib/risk/regime.ts); null when not measured. Absent on older keepers. */
+  regime?: Regime | null;
+  /** Why the regime is not NORMAL, one sentence. */
+  regimeReason?: string | null;
+  /** Seconds since the keeper last had a fresh price for the asset; null when it never had one. */
+  feedAgeSecs?: number | null;
+}
+
+/** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */
+export type Regime = "NORMAL" | "ELEVATED" | "CRISIS";
+
+/** Keeper seed in open pools against the global seed cap (80% of keeper capital). */
+export interface Utilization {
+  deployedUsdc: number;
+  capUsdc: number;
+  /** deployed / cap, %, one decimal. */
+  pct: number;
 }
 
 export interface PolicyEvent {
@@ -198,13 +215,38 @@ export interface KeeperState {
   error?: string;
   /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
   risk?: Partial<Record<Sym, AssetRisk>>;
+  /** The worst regime over the three assets; null when none is measured. Absent on older keepers. */
+  regime?: Regime | null;
+  /** Seed deployed against the global seed cap; null when the keeper's balance is not known. */
+  utilization?: Utilization | null;
+  /** Why new cover is paused anywhere right now (null: selling). */
+  haltReason?: string | null;
+  /** The seed a new pool gets (COVER_SEED_USDC). */
+  seedUsdc?: number;
 }
+
+/** POST /api/cover/quote: a quote signed after the server's own Phoenix read (SOLVENCY_ANTIGAMING_SPEC R-API-3). */
+export type SignedQuoteResponse =
+  | {
+      ok: true;
+      /** Opaque: sent back with the sale to POST /api/cover/market. */
+      quote: string;
+      /** The most cover the quote allows (the ask, or the cap when the ask was just over it). */
+      payoutUsdc: number;
+      capUsdc: number;
+      /** The verified margin it was checked against; null for the simulated preset. */
+      collateralUsd: number | null;
+      exempt: "demo" | null;
+      exp: number;
+    }
+  | { ok: false; code: "refused" | "busy" | "unconfigured" | "error"; error: string; retryAfter?: number };
 
 export type CoverMarketResponse =
   | { ok: true; created: boolean; market: KeeperMarket; spot: number }
   | {
       ok: false;
-      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "error";
+      /** `quote`: the sale's signed quote is missing, forged, expired, or for another wallet or pool. */
+      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "quote" | "error";
       error: string;
       /** The strike a new pool would use (set when the position is insurable). */
       strike?: number;

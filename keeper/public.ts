@@ -158,6 +158,8 @@ export const COVER_MARKET_STATUS: Record<CoverMarketRefusal, number> = {
   busy: 429,
   unconfigured: 503,
   underfunded: 503,
+  // A sale whose signed quote is missing, forged, expired, or for another wallet or pool (R-API-3).
+  quote: 409,
   error: 502,
 };
 

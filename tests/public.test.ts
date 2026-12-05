@@ -253,8 +253,10 @@ describe("the HTTP status of a find-or-create answer", () => {
     expect(coverMarketStatus(refusal("unconfigured"))).toBe(503);
     expect(coverMarketStatus(refusal("underfunded"))).toBe(503);
     expect(coverMarketStatus(refusal("error"))).toBe(502);
+    // A sale without a good signed quote (R-API-3): a conflict, never a 200 answer.
+    expect(coverMarketStatus(refusal("quote"))).toBe(409);
     // Every refusal the type knows has a status: a new code without one fails the typecheck.
-    expect(Object.keys(COVER_MARKET_STATUS).sort()).toEqual(["busy", "error", "not-found", "unconfigured", "underfunded", "uninsurable"]);
+    expect(Object.keys(COVER_MARKET_STATUS).sort()).toEqual(["busy", "error", "not-found", "quote", "unconfigured", "underfunded", "uninsurable"]);
   });
 
   it("knows an answer in what the keeper worker sends back, whatever status the worker gave it", () => {
@@ -262,7 +264,7 @@ describe("the HTTP status of a find-or-create answer", () => {
     expect(isCoverMarketAnswer({ ok: false, code: "uninsurable", error: "Price is already at the liquidation buffer." })).toBe(true);
     expect(isCoverMarketAnswer({ ok: false, code: "not-found", error: "No pool yet." })).toBe(true);
     // Failures keep the worker's own status.
-    for (const code of ["busy", "unconfigured", "underfunded", "error"]) expect(isCoverMarketAnswer({ ok: false, code, error: "x" })).toBe(false);
+    for (const code of ["busy", "unconfigured", "underfunded", "error", "quote"]) expect(isCoverMarketAnswer({ ok: false, code, error: "x" })).toBe(false);
     // A worker that cannot be reached, or sends something else entirely, is not an answer.
     expect(isCoverMarketAnswer({ ok: false, error: "keeper worker unreachable (fetch failed)" })).toBe(false);
     expect(isCoverMarketAnswer({ ok: false, code: "toString", error: "x" })).toBe(false);
