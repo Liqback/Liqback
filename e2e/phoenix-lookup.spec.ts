@@ -104,7 +104,14 @@ test.describe("live Phoenix wallet lookup", () => {
         await expect(sizeLabel).toHaveText(/^Cover — share of the loss at [+−]\d%$/);
         // No usable liquidation line: liquidation cover is never offered, price-move cover is.
         await expect(liquidation).toBeDisabled();
-        await expect(rows.first()).toContainText("price-move cover");
+        if (first.liqPrice == null) {
+          // No liquidation price at all: the server cannot verify the position, so it sells no cover (P0-3, R-GAME-1).
+          await expect(rows.first()).toContainText("no liq price · no cover");
+          await expect(page.locator("[aria-live='polite']").first()).toContainText(
+            "Phoenix reports no liquidation price for this position, so Airbag cannot verify it and sells no cover for it.",
+            { timeout: 60_000 },
+          );
+        } else await expect(rows.first()).toContainText("price-move cover");
         await expect(pills(page, "Cover trigger").getByRole("button", { pressed: true })).toHaveText(/^[+−]\d%$/);
       }
       // One-tap hedge path: a real quote or one specific, readable reason. Never NaN, never blank.

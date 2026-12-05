@@ -5,6 +5,7 @@ import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
 import { PolicyFeed } from "@/components/PolicyFeed";
 import { ProtectView } from "@/components/ProtectView";
+import { CrisisBanner, RiskRules } from "@/components/RiskRules";
 import { TopBar } from "@/components/TopBar";
 import { HowItWorks } from "@/components/WhyPmAmm";
 
@@ -15,9 +16,11 @@ export default function Home() {
       <TopBar />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <Hero />
+        <CrisisBanner />
         <div id="protect">
           <ProtectView />
         </div>
+        <RiskRules />
         <section className="card mt-5 px-5 py-4 sm:px-7" aria-label="The other side" data-part="other-side">
           <p className="px-3 text-[15px] leading-snug text-ink-2">
             <span className="font-semibold text-ink">Want the other side?</span> Earn the premiums{" "}

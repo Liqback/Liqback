@@ -1,0 +1,136 @@
+/**
+ * Volatility regimes and the sale-time freshness and timing rules (DEV_POLISH_ROUND P0-3;
+ * SOLVENCY_ANTIGAMING_SPEC R-VOL-1, R-DATA-1, R-HALT-3). Pure: the keeper and the buy page both
+ * read them, so the page says what the keeper enforces.
+ *
+ * Regime, per asset:
+ *   CRISIS    Block C's crisis (a feed moved ≥ 2.5% within 5 minutes, keeper/halt.ts), or the
+ *             price older than STALE_CRISIS_SECS, or 15-minute realized σ over CRISIS_X × base σ
+ *   ELEVATED  realized σ over ELEVATED_X × base σ
+ *   NORMAL    otherwise, with a fresh price
+ *   null      not measured: the keeper has no price for the asset yet
+ *
+ * CRISIS sells nothing and opens no pool; covers already sold keep tracking and settle. Leaving a
+ * volatility CRISIS takes VOL_CALM_SECS below the ELEVATED line (hysteresis); Block C's own crisis
+ * keeps its 15 calm minutes; a stale-price CRISIS ends when the price is fresh again (a jump over
+ * the gap is caught by Block C's 5-minute move check, which spans it).
+ *
+ * Sales also stop when the price is older than STALE_SALES_SECS, and in the last LAST_SALE_SECS
+ * before a pool's end.
+ */
+import type { Regime } from "../types";
+import { RISK } from "./config";
+
+export type { Regime };
+
+const RANK: Record<Regime, number> = { NORMAL: 0, ELEVATED: 1, CRISIS: 2 };
+
+/** The worse of the regimes given; null when none is measured. */
+export function worstRegime(list: Iterable<Regime | null | undefined>): Regime | null {
+  let worst: Regime | null = null;
+  for (const r of list) if (r && (worst == null || RANK[r] > RANK[worst])) worst = r;
+  return worst;
+}
+
+/** The volatility level alone: realized σ against the asset's base σ. Null when σ is not measured. */
+export function volLevel(realized: number | null | undefined, base: number): Regime | null {
+  if (realized == null || !Number.isFinite(realized) || !(base > 0)) return null;
+  const x = realized / base;
+  return x > RISK.CRISIS_X ? "CRISIS" : x > RISK.ELEVATED_X ? "ELEVATED" : "NORMAL";
+}
+
+/** The volatility level as last decided, with the start of a calm spell inside a CRISIS. */
+export interface VolMark {
+  level: Regime;
+  /** Unix seconds the level began. */
+  since: number;
+  /** Inside a CRISIS: unix seconds σ went back under the ELEVATED line, or null. */
+  calmSince: number | null;
+}
+
+/**
+ * Fold this tick's volatility level into the mark. A CRISIS ends only after VOL_CALM_SECS in a row
+ * below the ELEVATED line; an unmeasured tick (null) changes nothing in a CRISIS and is otherwise
+ * not measured.
+ */
+export function nextVolMark(prev: VolMark | null | undefined, level: Regime | null, now: number): VolMark | null {
+  const inCrisis = prev?.level === "CRISIS";
+  if (level == null) return inCrisis ? prev! : null;
+  if (level === "CRISIS") return { level, since: inCrisis ? prev!.since : now, calmSince: null };
+  if (inCrisis) {
+    if (level === "ELEVATED") return { ...prev!, calmSince: null };
+    const calmSince = prev!.calmSince ?? now;
+    if (now - calmSince >= RISK.VOL_CALM_SECS) return { level: "NORMAL", since: now, calmSince: null };
+    return { ...prev!, calmSince };
+  }
+  return { level, since: prev?.level === level ? prev.since : now, calmSince: null };
+}
+
+/** One asset's regime as `/api/keeper/state` and `/api/health` publish it. */
+export interface RegimeView {
+  regime: Regime | null;
+  /** Why it is not NORMAL (one sentence), else null. */
+  reason: string | null;
+  /** Unix seconds the volatility level began (null when it is not measured). */
+  since: number | null;
+  /** Seconds since the keeper last had a fresh price for the asset; null when it never had one. */
+  feedAgeSecs: number | null;
+  /** 15-minute realized σ over the asset's base σ; null until measured. */
+  sigmaRatio: number | null;
+}
+
+export function regimeOf(a: {
+  symbol: string;
+  /** Block C's crisis, while it is on. */
+  crisis: { movePct: number; feed: string } | null;
+  vol: VolMark | null;
+  realized: number | null;
+  base: number;
+  feedAgeSecs: number | null;
+}): RegimeView {
+  const sigmaRatio = a.realized != null && Number.isFinite(a.realized) && a.base > 0 ? Math.round((a.realized / a.base) * 100) / 100 : null;
+  const out = (regime: Regime | null, reason: string | null): RegimeView => ({
+    regime,
+    reason,
+    since: a.vol?.since ?? null,
+    feedAgeSecs: a.feedAgeSecs,
+    sigmaRatio,
+  });
+  if (a.feedAgeSecs != null && a.feedAgeSecs > RISK.STALE_CRISIS_SECS) {
+    return out("CRISIS", `The ${a.symbol} price is ${Math.round(a.feedAgeSecs)} s old: Phoenix has stopped answering.`);
+  }
+  if (a.crisis) return out("CRISIS", `A ${a.symbol} price feed moved ${a.crisis.movePct.toFixed(1)}% within 5 minutes.`);
+  if (a.vol?.level === "CRISIS") {
+    const x = sigmaRatio != null ? `${sigmaRatio.toFixed(1)}x` : "far over";
+    return out("CRISIS", `${a.symbol} volatility is ${x} its usual level.`);
+  }
+  if (a.feedAgeSecs == null) return out(null, null);
+  if (a.vol?.level === "ELEVATED") {
+    return out("ELEVATED", `${a.symbol} volatility is ${sigmaRatio != null ? `${sigmaRatio.toFixed(1)}x` : "above"} its usual level.`);
+  }
+  return out("NORMAL", null);
+}
+
+/** The banner's title while an asset is in CRISIS (Option D orange hatch). */
+export const CRISIS_BANNER_TITLE = "COVER PAUSED — MARKET VOLATILITY";
+export const SETTLE_AS_USUAL = "Covers already bought keep tracking and settle as usual.";
+
+/** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */
+export function regimeRefusal(symbol: string, view: Pick<RegimeView, "regime" | "reason"> | null | undefined): string | null {
+  if (view?.regime !== "CRISIS") return null;
+  return `New ${symbol} cover is paused (market volatility)${view.reason ? `: ${view.reason}` : "."} ${SETTLE_AS_USUAL}`;
+}
+
+/** Why no cover is sold against a price this old (seconds), or null. A missing age is the caller's to handle. */
+export function saleFeedBlocker(symbol: string, ageSecs: number | null | undefined): string | null {
+  if (ageSecs == null || !Number.isFinite(ageSecs) || ageSecs <= RISK.STALE_SALES_SECS) return null;
+  return `The ${symbol} price is ${Math.round(ageSecs)} s old. Cover is not sold on a price older than ${RISK.STALE_SALES_SECS} s; this resumes by itself.`;
+}
+
+/** Why a pool ending at `endTs` no longer sells cover at `now` (the last LAST_SALE_SECS), or null. */
+export function lastMinuteBlocker(endTs: number, now: number): string | null {
+  const left = endTs - now;
+  if (left >= RISK.LAST_SALE_SECS) return null;
+  if (left <= 0) return "This cover window has closed. Pick a window to open a new one.";
+  return "This cover window closes in under a minute, so it no longer sells cover. Cover already bought settles at expiry; a new window opens a new pool.";
+}

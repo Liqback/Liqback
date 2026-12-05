@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
@@ -221,7 +221,15 @@ function QuotePanel(p: Props) {
       </div>
 
       <div className="mt-auto px-3 pt-4">
-        <p className="mb-3 text-[12.5px] font-medium text-ink-2">{SETTLEMENT_LINE}</p>
+        <p className="mb-1 text-[12.5px] font-medium text-ink-2">{SETTLEMENT_LINE}</p>
+        <p className="mb-3 text-[12.5px] leading-snug text-ink-2" data-part="parametric-line">
+          {PARAMETRIC_LINE}
+          {cover.marginExempt && (
+            <span className="badge badge-muted ml-2 align-middle" data-part="margin-exempt">
+              Simulated · demo · no margin check
+            </span>
+          )}
+        </p>
         <button
           type="button"
           className="key key-primary w-full py-4 text-[16px]"

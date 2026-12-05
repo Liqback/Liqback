@@ -91,6 +91,8 @@ export const RELEASE_NOTE = "Mainnet coming soon";
 /** The one-line money disclosure in the footer. */
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
+/** The honest line next to Activate (SOLVENCY_ANTIGAMING_SPEC F1): the payout is parametric. */
+export const PARAMETRIC_LINE = "Airbag pays on a price touch (parametric), not on your account's liquidation event.";
 /** The header nav's two pages, each with a one-line subtitle under its title. */
 export const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
 export const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";

@@ -60,7 +60,7 @@ The simulator only ever acts on sandbox pools (names ending `:D`) and every resu
 | 0:15 | **One-click cover** | `Try it now — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium is a live `quoteSwap` quote from a pm-AMM pool: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
 | 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
 | 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
-| 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
+| 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts whose liquidation price is too far to use get price-move cover instead of being turned away; a position Phoenix reports no liquidation price for gets none, because its margin cannot be verified. |
 | 1:45 | **The other side, and traction** | **Earn Yield**: the same pool from the LP side, with yield labelled as an estimate. The bar under the header counts wallets, policies and volume straight from chain — if it says zero, it is zero. |
 | 1:55 | **Close** | No token, no custom program, 100% TypeScript on Predict's deployed pm-AMM. Download the share card. |
 
@@ -77,6 +77,7 @@ The simulator only ever acts on sandbox pools (names ending `:D`) and every resu
   of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
   Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts, many positions on one pool
   of collateral, with per-position liquidation prices 100%+ away or missing, which liquidation cover cannot price.
+  A position with no liquidation price at all gets no cover of either kind: the server cannot verify it.
   A trigger that would sit past the liquidation line cannot be picked: it is greyed out, and says why. Such a position is shown as what it is:
   its own value, the collateral it shares and with how many positions, and the account's overall leverage, not
   one perp divided by the whole account's collateral.
@@ -379,10 +380,10 @@ pool the keeper does not know gets the plain site card.
   through the kit's `quoteSwap` and always with `minOutput`.
 - **Strike choice.** Among strikes that still trigger before liquidation, Airbag picks the one *closest* to the
   liquidation price — the cheapest cover that still pays in time — rather than the highest.
-- **Price-move cover for positions with no usable liquidation price.** The spec skips any Phoenix row whose
-  liquidation price is missing. Reading live mainnet accounts showed that is most of them (cross-margin,
-  liquidation 100%+ away or absent). Those rows are still never offered *liquidation* cover; they can buy cover on a
-  1–8% price move instead, sized against the loss that move causes.
+- **Price-move cover for positions whose liquidation price is too far to use.** Reading live mainnet accounts showed
+  most rows are cross-margin with liquidation 100%+ away. Those rows are never offered *liquidation* cover; they can
+  buy cover on a 1–8% price move instead, sized against the loss that move causes. A row whose liquidation price is
+  missing (Phoenix's -1) is refused outright, as the spec says: the server cannot verify its margin.
 - **Seed size.** Raised from the spec's figure to a $5,000 target (see *Depth bounds cover*), with an hourly keeper
   faucet top-up.
 - **Fee sponsorship (`POST /api/cover/gas`).** Predict's faucet supplies the mUSDC, but its devnet-SOL drip can

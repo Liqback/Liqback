@@ -13,6 +13,8 @@ import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuot
 import { modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "./engine/model-floor";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
+import { verifyMargin } from "./risk/margin";
+import { lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
 import type {
   CoverMarketResponse,
   CoverPct,
@@ -20,6 +22,7 @@ import type {
   KeeperMarket,
   PerpPosition,
   PolicyReceipt,
+  SignedQuoteResponse,
 } from "./types";
 
 export type ActivateStage = "idle" | "opening" | "quoting" | "signing" | "confirming";
@@ -45,6 +48,8 @@ export interface CoverState {
   error: string | null;
   /** Set when the live quote moved past tolerance: tap again to accept. */
   requote: CoverQuote | null;
+  /** The simulated preset: no Phoenix margin check applies (badged on the card). */
+  marginExempt: boolean;
   activate: () => Promise<PolicyReceipt | null>;
   clearError: () => void;
 }
@@ -122,6 +127,11 @@ export function useCover(
 
   // A missing or stale Phoenix price blocks quoting and arming outright.
   const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
+  // P0-3: no sale on a price older than 10 s (R-DATA-1), and none while the asset is in CRISIS (R-VOL-1).
+  const saleHold = position
+    ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
+      regimeRefusal(position.symbol, { regime: keeper?.risk?.[position.symbol]?.regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }))
+    : null;
 
   // The seed of the last "no pool yet" answer, filed under the exact cover it answered (see indicativeSeed).
   const lookupKey = lookupBody ? JSON.stringify(lookupBody) : null;
@@ -211,11 +221,21 @@ export function useCover(
           secsLeft: pool.endTs - now,
         })
       : null;
+  // R-HALT-3: the last minute before a pool's end sells nothing.
+  const lastMinute = pool ? lastMinuteBlocker(pool.endTs, now) : null;
+  // R-GAME-1/2: the server's margin check, run early on this page's copy of the position so the card
+  // says why before Activate (the server runs it again on its own Phoenix read). Not for the simulated preset.
+  const marginCheck = position && position.source === "phoenix-live" ? verifyMargin({ positions: [position], symbol: position.symbol, side: position.side, payoutUsdc: 1 }) : null;
+  const marginText = marginCheck && !marginCheck.ok ? marginCheck.error : null;
   const blocker =
     !position
       ? null
       : stale
         ? stale
+        : saleHold
+          ? saleHold
+        : marginText
+          ? marginText
         : liq == null && movePct == null
         ? "This position has no liquidation price. Pick a price-move trigger instead."
         : base?.kind === "liq-loss" && !(base.usd > 0)
@@ -226,6 +246,8 @@ export function useCover(
             ? lookup.error
             : closedText
               ? closedText
+              : lastMinute
+                ? lastMinute
               : floorText
                 ? floorText
                 : newPoolBlocker(keeper, lookup);
@@ -236,8 +258,8 @@ export function useCover(
       setError("The wallet is still loading.");
       return null;
     }
-    if (stale) {
-      setError(stale);
+    if (stale || saleHold) {
+      setError(stale ?? saleHold);
       return null;
     }
     const owner = burner.publicKey;
@@ -246,16 +268,42 @@ export function useCover(
     // "tx:" flights lock the wallet controls: the wallet cannot be swapped under a transaction.
     return singleFlight("tx:activate", async () => {
     try {
-      // 1. find-or-create the shared pool (keeper signs; it is the market authority)
+      // 0. a signed quote: the server reads the position from Phoenix itself and checks the cover
+      //    against the verified margin (R-GAME-1/2); the keeper wants it with the sale (R-API-3).
       setStage("opening");
-      const res = await postJson<CoverMarketResponse>("/api/cover/market", lookupBody);
+      const target = Math.min(alpha * (coverBaseUsd ?? position.collateralUsd), maxPayoutUsdc);
+      if (strike == null || !(target > 0)) {
+        setError("Still finding a cover pool. Tap again in a moment.");
+        return null;
+      }
+      const signed = await postJson<SignedQuoteResponse>("/api/cover/quote", {
+        buyer: owner.toBase58(),
+        symbol: lookupBody.symbol,
+        side: lookupBody.side,
+        ...(lookupBody.movePct != null ? { movePct: lookupBody.movePct } : {}),
+        duration: lookupBody.duration,
+        demo: lookupBody.demo,
+        ...(lookupBody.authority ? { authority: lookupBody.authority } : {}),
+        pool: pool?.pda ?? null,
+        strike,
+        payoutUsdc: Number(target.toFixed(6)),
+      });
+      if (!signed?.ok) {
+        setError(signed?.error ?? "Could not quote this cover right now.");
+        return null;
+      }
+
+      // 1. find-or-create the shared pool (keeper signs; it is the market authority)
+      const res = await postJson<CoverMarketResponse>("/api/cover/market", { ...lookupBody, buyer: owner.toBase58(), quote: signed.quote });
       if (!res.ok) {
+        // A pool that changed since the lookup: read it again so the next tap quotes the right one.
+        if (res.code === "quote") void refreshLookup();
         // The keeper's own words for this one are "Could not open a cover pool: keeper is low on devnet SOL (0.050)".
         setError(res.code === "underfunded" ? NO_NEW_POOL : res.error);
         return null;
       }
       const market = res.market;
-      const closed = poolClosedText(market);
+      const closed = poolClosedText(market) ?? lastMinuteBlocker(market.endTs, landingNow());
       if (closed) {
         setError(closed);
         return null;
@@ -275,7 +323,8 @@ export function useCover(
         coverBaseUsdc: coverBaseUsd ?? position.collateralUsd,
         alpha,
         notionalUsd: position.notionalUsd,
-        maxPayoutUsdc,
+        // Never more than the signed quote allows (the verified margin, trimmed when it moved).
+        maxPayoutUsdc: Math.min(maxPayoutUsdc, signed.payoutUsdc),
         now: landingNow(),
       });
       if (!q) {
@@ -381,7 +430,7 @@ export function useCover(
       setStage("idle");
     }
     });
-  }, [position, lookupBody, stale, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper, keeper, prices]);
+  }, [position, lookupBody, stale, saleHold, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper, keeper, prices, strike, pool]);
 
   return {
     pool,
@@ -397,6 +446,7 @@ export function useCover(
     stage,
     error,
     requote,
+    marginExempt: demo,
     activate,
     clearError: () => setError(null),
   };

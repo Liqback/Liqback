@@ -37,7 +37,7 @@ import {
 } from "./chain";
 import { keeperEnv } from "./env";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
-import { openDistancePct } from "./halt";
+import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
   firstBreach,
   forgetEvent,
@@ -61,11 +61,14 @@ import { indexMarket, notUsers, traction } from "./indexer";
 import {
   healthOf,
   overdueResolves,
+  pauseReason,
   swapsAfterTouch,
   unpulledTouchedPools,
+  utilizationOf,
   type HealthInput,
   type KeeperHealth,
 } from "./health";
+import { lastMinuteBlocker, saleFeedBlocker, worstRegime } from "../src/lib/risk/regime";
 import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, markTestEvents, redactError, stateMarkets, toPublic } from "./public";
@@ -76,10 +79,14 @@ import {
   observePrices,
   pullKeeperLiquidity,
   pullThenPublish,
+  notePrice,
+  regimeBlock,
+  regimesNow,
   riskView,
   sigmaEffFor,
   touchReleased,
 } from "./pull";
+import { checkSaleQuote, quoteFitsPool } from "./quote-check";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -405,7 +412,7 @@ async function maintainStanding(now: number): Promise<void> {
   const slot = status.next;
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
   const spot = spots[slot.symbol];
-  if (spot == null || crisisBlock(slot.symbol)) return; // paused: a new pool would be pulled at once
+  if (spot == null || crisisBlock(slot.symbol) || regimeBlock(slot.symbol)) return; // paused: a new pool would be pulled at once
   const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
   if (openCount >= env.maxOpenMarkets - STANDING_OPEN_ROOM) return;
   const strike = standingStrike(slot, spot, now);
@@ -439,7 +446,6 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
   const env = keeperEnv();
   const d = loadStore();
   const markets = Object.values(d.markets);
-  const seededOpen = deployedSeeds().reduce((sum, x) => sum + x.seedUsdc, 0);
   const known = b != null && b.at > 0;
   return {
     configured: Boolean(env.keypair),
@@ -455,14 +461,22 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     standingEnabled: env.standingPools,
     standing: rt.standing,
     leaseHolder: readLease()?.holder ?? null,
-    deployed: known ? { seededOpenUsdc: seededOpen, capUsdc: GLOBAL_SEED_CAP_FRAC * (b.usdc + seededOpen) } : null,
+    deployed: deployedNow(b),
     overdueResolves: overdueResolves(markets, now),
     unpulledTouchedPools: unpulledTouchedPools(markets, now),
     swapsAfterTouch: swapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, now),
     program: rt.program,
     killSwitch: /^(1|true)$/i.test(process.env.ADMIN_KILL ?? ""),
     verifier: rt.verifier,
+    regimes: regimesNow(),
   };
+}
+
+/** Seed in open pools against the global seed cap, from balances read at `b` (null when never read). */
+function deployedNow(b: { at: number; usdc: number } | null): { seededOpenUsdc: number; capUsdc: number } | null {
+  if (b == null || !(b.at > 0)) return null;
+  const seededOpen = deployedSeeds().reduce((sum, x) => sum + x.seedUsdc, 0);
+  return { seededOpenUsdc: seededOpen, capUsdc: GLOBAL_SEED_CAP_FRAC * (b.usdc + seededOpen) };
 }
 
 /** Health as the last pass left it (GET /health, /api/health). */
@@ -572,6 +586,9 @@ export async function getState(): Promise<KeeperState> {
   const events = markTestEvents(d.events.slice(-40).reverse(), notUsers());
   const markets = stateMarkets(d.markets, events, now);
   const b = env.keypair ? await balances() : null;
+  const known = b != null && b.at > 0;
+  const regimes = regimesNow();
+  const risk = riskView();
   return {
     ok: Boolean(env.keypair),
     configured: Boolean(env.keypair),
@@ -586,7 +603,12 @@ export async function getState(): Promise<KeeperState> {
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
     error: rt.lastError ? redactError(rt.lastError) : undefined,
-    risk: riskView(),
+    risk,
+    // P0-3: the regime (worst asset; per asset in `risk`), seed against its cap, and what is paused.
+    regime: worstRegime(Object.values(regimes).map((v) => v?.regime)),
+    utilization: utilizationOf(deployedNow(b)),
+    haltReason: pauseReason({ regimes, keeperSol: known ? b.sol : null }),
+    seedUsdc: env.seedUsdc,
   };
 }
 
@@ -618,6 +640,9 @@ export interface CoverMarketRequest {
   findOnly?: boolean;
   /** The Phoenix trader account of a live position (required to open a pool for one). */
   authority?: string;
+  /** A sale: the wallet about to buy, and the signed quote for it (./quote-check). */
+  buyer?: string;
+  quote?: string;
 }
 
 function candidates(): PoolCandidate[] {
@@ -632,6 +657,23 @@ function candidates(): PoolCandidate[] {
     touched: Boolean(m.touch),
     resolved: Boolean(m.resolved),
   }));
+}
+
+/**
+ * Why an existing pool sells no cover right now, at the moment it is handed out (P0-3): the last
+ * minute before its end (R-HALT-3), or spot inside its halt zone (R-HALT-1) between two keeper
+ * passes, before Block C's pull has run (the same check, keeper/halt.ts). Touched and pulled pools
+ * are never candidates in the first place.
+ */
+function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; oracle: number }, now: number): string | null {
+  const last = lastMinuteBlocker(pool.endTs, now);
+  if (last) return last;
+  const m = loadStore().markets[pool.pda];
+  const h = m ? haltCheck(m, tick, haltPctFromEnv()) : null;
+  if (h?.halt) {
+    return `Too close to the trigger: ${m!.symbol} is ${Math.max(0, h.distPct).toFixed(2)}% from the strike (halt zone ${h.haltPct.toFixed(2)}%), so this pool sells no more cover. Cover already bought still pays if it is touched.`;
+  }
+  return null;
 }
 
 /** The seed a new pool would get from `usdc` of free keeper mUSDC. */
@@ -662,7 +704,7 @@ async function createPool(
   opts: { seedUsdc?: number; standing?: boolean } = {},
 ): Promise<StoredMarket> {
   // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job).
-  const paused = crisisBlock(symbol);
+  const paused = crisisBlock(symbol) ?? regimeBlock(symbol);
   if (paused) throw new Error(paused);
   const { client } = chain();
   const authority = keeperPubkey()!;
@@ -754,6 +796,10 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   if (req.demo && !env.demoSimEnabled && !req.findOnly) {
     return { ok: false, code: "unconfigured", error: "The simulated position is switched off on this deployment." };
   }
+  // A sale carries a quote the site signed after its own Phoenix read (R-API-3). Checked before any
+  // network call, so a forged or stale one costs nothing.
+  const sale = checkSaleQuote(req, env.proxySecret, nowSecs(), env.maxPayoutUsdc);
+  if (!sale.ok) return { ok: false, code: "quote", error: sale.error };
   const tick = await getTick(req.symbol);
   // A pool is never opened or matched against a missing or stale price.
   const feed = feedHealth(tick?.ts, Date.now());
@@ -762,9 +808,17 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   const spot = tick.mark;
   const demo = req.demo && env.demoSimEnabled;
   const now = nowSecs();
+  // R-DATA-1: nothing is sold or quoted on a price older than STALE_SALES_SECS (10 s).
+  const old = saleFeedBlocker(req.symbol, (Date.now() - tick.ts) / 1000);
+  if (old) return { ok: false, code: "uninsurable", error: old, spot };
+  // This price is the keeper's newest: the stale-feed CRISIS below is judged against it.
+  notePrice(tick);
   // Crisis on this asset: every pool on it has been pulled, and none opens until it is calm.
   const paused = crisisBlock(req.symbol, now);
   if (paused) return { ok: false, code: "uninsurable", error: paused, spot };
+  // The CRISIS regime (P0-3: a stale price, or volatility far over its usual level) sells nothing either.
+  const volatile = regimeBlock(req.symbol);
+  if (volatile) return { ok: false, code: "uninsurable", error: volatile, spot };
 
   // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
   // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
@@ -788,6 +842,10 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   });
   if (choice.kind === "uninsurable") return { ok: false, code: "uninsurable", error: choice.reason, spot };
   if (choice.kind === "existing") {
+    const closed = saleClosed(choice.pool, tick, now);
+    if (closed) return { ok: false, code: "uninsurable", error: closed, strike: choice.strike, spot };
+    const misfit = quoteFitsPool(sale.claims, { pda: choice.pool.pda, strike: choice.pool.strike });
+    if (misfit) return { ok: false, code: "quote", error: misfit, strike: choice.strike, spot };
     return { ok: true, created: false, market: toPublic(loadStore().markets[choice.pool.pda]), spot };
   }
 
@@ -808,6 +866,8 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   if (!env.keypair) {
     return { ok: false, code: "unconfigured", error: "Keeper wallet is not configured on this deployment.", strike: choice.strike, spot };
   }
+  const misfit = quoteFitsPool(sale.claims, { pda: null, strike: choice.strike });
+  if (misfit) return { ok: false, code: "quote", error: misfit, strike: choice.strike, spot };
   if (!strikeInBand(req.symbol, req.side, spot, choice.strike)) {
     return { ok: false, code: "uninsurable", error: "That trigger is too close to (or too far from) the live price for a new pool.", strike: choice.strike, spot };
   }

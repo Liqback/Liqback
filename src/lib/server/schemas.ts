@@ -27,8 +27,36 @@ export const coverMarketSchema = z
     findOnly: z.boolean().optional(),
     /** The Phoenix trader account of a live position: the keeper reads the position from Phoenix itself. */
     authority: address.optional(),
+    /** A sale: the wallet about to buy (bound into the signed quote). */
+    buyer: address.optional(),
+    /** A sale: the signed quote from /api/cover/quote (src/lib/server/quote-token.ts). */
+    quote: z.string().max(2048).optional(),
   })
   .refine((v) => v.liqPrice != null || v.movePct != null, { message: "liqPrice or movePct is required" });
+
+/**
+ * POST /api/cover/quote: the server reads the position from Phoenix itself and signs a quote bound
+ * to the buyer, the pool and the payout (SOLVENCY_ANTIGAMING_SPEC R-GAME-1/2, R-API-3). Only the
+ * selectors and the payout asked for come from the page; no margin, liquidation price or size is read.
+ */
+export const coverQuoteSchema = z
+  .object({
+    buyer: address,
+    symbol: z.enum(["SOL", "BTC", "ETH"]),
+    side: z.enum(["long", "short"]),
+    movePct: z
+      .number()
+      .refine((v) => (MOVE_OPTIONS as readonly number[]).includes(v), { message: "unsupported trigger" })
+      .optional(),
+    duration: z.enum(["5m", "15m", "1h", "24h"]),
+    demo: z.boolean().default(false),
+    authority: address.optional(),
+    /** The pool the page found (null: the keeper opens one at `strike`). */
+    pool: address.nullable().optional(),
+    strike: z.number().positive().finite(),
+    payoutUsdc: z.number().positive().finite().max(1_000_000),
+  })
+  .refine((v) => v.demo || v.authority != null, { message: "authority is required for a live position" });
 
 export const simWickSchema = z.object({
   market: address,

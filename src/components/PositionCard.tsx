@@ -361,7 +361,7 @@ export function PositionCard(p: Props) {
                           ) : hasLiq ? (
                             `liq ${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 0)} away · price-move cover`
                           ) : (
-                            "no liq price · price-move cover"
+                            "no liq price · no cover"
                           )}
                         </span>
                       </button>
