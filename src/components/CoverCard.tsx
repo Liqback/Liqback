@@ -14,6 +14,7 @@ import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
 import { AirbagLogo } from "./AirbagLogo";
+import { CashOutPanel } from "./CashOutPanel";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { Card, Pills, TxLink } from "./ui";
 
@@ -537,6 +538,8 @@ function PolicyPanel({
             You sold this cover back to the pool{policy.proceedsRaw != null ? ` for about ${fmtUsd(policy.proceedsRaw / 1_000_000)}` : ""}. It no longer pays out.
           </p>
         )}
+
+        <CashOutPanel policy={policy} v={v} />
 
         {v.error && (
           <p role="alert" className="mt-3 text-[13px] leading-snug text-red">

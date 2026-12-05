@@ -3,7 +3,9 @@
 import { useCallback, useState } from "react";
 import useSWR from "swr";
 import { PublicKey } from "@solana/web3.js";
+import { mapAnchorError } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
+import { sellBackErrorCopy } from "./engine/cover-value";
 import { policyStatus } from "./engine/policy";
 import { quoteExit } from "./engine/quote";
 import type { KeeperMarket, PolicyReceipt, PolicyStatus, TouchProof } from "./types";
@@ -107,7 +109,8 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
       refreshKeeper();
       return true;
     } catch (e) {
-      setError(friendlyError(e));
+      // A pool pulled between the quote and the send refuses the sale with InsufficientLiquidity (6004).
+      setError(sellBackErrorCopy(mapAnchorError(e)?.name) ?? friendlyError(e));
       return false;
     } finally {
       setBusy(null);
