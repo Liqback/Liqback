@@ -15,6 +15,8 @@ const config = [
       "next-env.d.ts",
       // Copied verbatim from the Predict starter kit: not ours to restyle.
       "src/lib/pmamm-kit/**",
+      // The yield backtest's reference waterfall, copied verbatim from the docs for T-GOLD: not ours to restyle.
+      "tests/fixtures/yield/tranche_waterfall.cjs",
     ],
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
