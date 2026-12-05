@@ -37,6 +37,23 @@ export interface YieldEpochRecord {
   hash: string;
   /** The memo transaction that published `hash`; null until it lands. */
   memoSig: string | null;
+  /** Closed early by an operator test (the smoke), not at 00:00 UTC. Absent on a normal close. */
+  forced?: boolean;
+}
+
+/**
+ * The ledger against the book wallet at an epoch close (YIELD_SPEC T-I3):
+ * `ledgerUsdc` = Safe + Boost + reserve + projectHeld + pending + unbooked inflows,
+ * `diff` = ledgerUsdc − (walletUsdc + inPoolsUsdc); within ±0.01 when the books agree.
+ */
+export interface YieldReconciliation {
+  ts: number;
+  walletUsdc: number;
+  inPoolsUsdc: number;
+  unbookedInflowsUsdc: number;
+  pendingUsdc: number;
+  ledgerUsdc: number;
+  diff: number;
 }
 
 export interface YieldState {
@@ -71,4 +88,17 @@ export interface YieldState {
   epochs: YieldEpochRecord[];
   /** The next 00:00 UTC close. */
   nextCloseTs: number;
+  // ---- added by the ledger (Y2); optional, the panel need not read them ----
+  /** Names this book in every epoch memo (first 16 hex of the genesis record's sha256). */
+  bookId?: string;
+  /** When the house book started. */
+  genesisTs?: number;
+  /** The project's share of creator fees that paid pool rent, held in the book wallet (not LP money). */
+  projectHeld?: number;
+  /** Outside top-ups (faucet, returned test funds) waiting for the next close. */
+  pendingDepositsUsdc?: number;
+  /** Every book-wallet transaction before this unix second is in the ledger. */
+  scanCaughtUpTs?: number;
+  /** The last close's check of the ledger against the book wallet. */
+  reconciliation?: YieldReconciliation | null;
 }

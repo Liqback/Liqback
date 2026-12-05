@@ -84,6 +84,7 @@ import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, sampleOpenMarkets } from "./watcher";
+import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
 import {
   STANDING_EVERY_MS,
   STANDING_OPEN_ROOM,
@@ -369,6 +370,9 @@ async function runTick(): Promise<TickResult> {
 
   // 6. pm-AMM still the pinned build (in the background; see ./program-watch)
   if (keeperEnv().programId === PM_AMM_PIN.programId) checkProgram();
+
+  // 7. the house book (YIELD_SPEC Y2): scan, settle, epoch closes, memos, in the background (./yield/epoch)
+  void yieldStep();
 
   d.lastTickTs = now;
   markDirty();
@@ -670,7 +674,8 @@ async function createPool(
   if (b.sol < KEEPER_MIN_SOL) throw new Underfunded(`keeper is low on devnet SOL (${b.sol.toFixed(3)})`);
   const seed = Math.min(seedFor(b.usdc), opts.seedUsdc ?? Infinity);
   if (seed < MIN_SEED_USDC) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
-  const breach = seedCapBreach({ freeUsdc: b.usdc, deployed: deployedSeeds(), next: { symbol, seedUsdc: seed } });
+  // Capital for the caps is the house book's capacity when that is lower than the wallet (§2.4).
+  const breach = seedCapBreach({ freeUsdc: b.usdc, deployed: deployedSeeds(), next: { symbol, seedUsdc: seed }, capacityUsdc: houseCapacityUsdc() });
   if (breach === "global") throw new Underfunded("keeper mUSDC is at its seed cap");
   if (breach === "asset") {
     throw new AtCap(`${symbol} cover is at its cap: at most ${PER_ASSET_SEED_CAP_FRAC * 100}% of the keeper's mUSDC sits in open ${symbol} pools. Try again when one settles.`);
