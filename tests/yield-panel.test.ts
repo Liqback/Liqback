@@ -288,7 +288,6 @@ describe("panel copy (§4.3)", () => {
       "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
     );
     expect(EARN_COPY.heading).toBe("Earn Yield");
-    expect(EARN_COPY.subtitle).toBe("Back the payouts. Earn the premiums traders pay.");
     // The copy's 40% is the coupon the waterfall pays.
     expect(`${KAPPA * 100}%`).toBe("40%");
   });

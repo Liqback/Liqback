@@ -58,11 +58,12 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     const errors = trackPageErrors(page);
     await page.goto("/earn");
 
-    // Nathan's page title and subtitle stay; the spec's heading is the panel's own.
+    // Nathan's page title and subtitle stay, and say the promise once: the panel's spec heading is for the
+    // outline and screen readers only, with no second subtitle under it.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
     await expect(page.locator("[data-part='page-subtitle']")).toHaveText("Back the payouts and earn the premiums traders pay (estimated yield).");
-    await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toBeVisible();
-    await expect(panel(page).locator("[data-part='panel-subtitle']")).toHaveText("Back the payouts. Earn the premiums traders pay.");
+    await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toHaveCount(1);
+    await expect(page.getByText(/Back the payouts/)).toHaveCount(1);
     for (const line of SPEC_COPY) await expect(panel(page).getByText(line, { exact: true }), line).toBeVisible();
     await expectChrome(page);
 
@@ -209,7 +210,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     const errors = trackPageErrors(page);
     await page.addInitScript(() => localStorage.setItem("airbag-theme", "dark"));
     await page.goto("/earn");
-    await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toBeVisible();
+    await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toHaveCount(1);
     await expect(houseBookSettled(page)).toBeVisible({ timeout: 30_000 });
     await expectDarkTheme(page);
     await openDirectPools(page);

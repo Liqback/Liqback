@@ -31,7 +31,6 @@ import { Card, Pills, TxLink } from "./ui";
 /** YIELD_SPEC §4.3 and §2.3, word for word. The 40% is KAPPA (tests hold the two together). */
 export const EARN_COPY = {
   heading: "Earn Yield",
-  subtitle: "Back the payouts. Earn the premiums traders pay.",
   devnet: `${RELEASE_LABEL}: test mUSDC only. ${RELEASE_NOTE}.`,
   safe: "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.",
   boost: "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
@@ -79,12 +78,11 @@ export function EarnYieldPanel() {
       >
         {EARN_COPY.devnet}
       </p>
-      <h2 id="earn-yield-panel" className="font-display mt-5 text-[30px] font-bold leading-[1.05] tracking-[-0.02em] sm:text-[38px]">
+      {/* The page's own h1 and subtitle say what the spec's heading and subtitle say, right above: the panel
+          keeps its heading for screen readers and the outline, and the page says its promise once. */}
+      <h2 id="earn-yield-panel" className="sr-only">
         {EARN_COPY.heading}
       </h2>
-      <p className="mt-2 max-w-[60ch] text-[17px] leading-snug text-ink-2" data-part="panel-subtitle">
-        {EARN_COPY.subtitle}
-      </p>
       {BACKTEST ? <PanelBody bt={BACKTEST} /> : <BacktestUnavailable />}
     </section>
   );
