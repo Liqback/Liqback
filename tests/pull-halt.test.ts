@@ -531,23 +531,39 @@ describe("U9: halt zone", () => {
 
 describe("crisis", () => {
   it("a 2.5% move within 5 minutes pulls every pool on the asset and pauses new ones there", async () => {
-    fake.solPx = 100.1;
-    const far = openPool(6, { strike: 90, openDistPct: 10 });
-    await tick();
-    expect(far.pull).toBeUndefined();
-    expect(crisisBlock("SOL")).toBeNull();
+    // The test makes its own SOL history instead of relying on what earlier tests left in the
+    // keeper's price log: the log starts empty and three ticks record 101.5, 100.1 and 97.4. The
+    // clock stands still during each tick and moves one second between them, so each sample has its
+    // own known time (none is dropped as no newer than the last) and the newest is inside the window
+    // its tick judges. The times are in the past, so the log stays older than the real clock after.
+    (globalThis as { __airbagPriceLog?: Partial<Record<Sym, unknown[]>> }).__airbagPriceLog!.SOL = [];
+    const t0 = Date.now() - 3_000;
+    vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+    try {
+      fake.solPx = 101.5;
+      const far = openPool(6, { strike: 90, openDistPct: 10 });
+      await tick();
+      vi.setSystemTime(t0 + 1_000);
+      fake.solPx = 100.1;
+      await tick();
+      expect(far.pull).toBeUndefined();
+      expect(crisisBlock("SOL")).toBeNull();
 
-    fake.solPx = 97.4; // the log already holds 101.5 within 5 minutes: a 4.2% range
-    await tick();
-    expect(far.touch).toBeNull();
-    expect(far.pull).toMatchObject({ state: "landed", reason: "crisis" });
-    expect(far.pull!.movePct).toBeCloseTo(4.21, 1);
-    expect(kinds(far.pda)).toEqual(["withdraw", "redeem"]);
-    expect(poolClosedText(toPublic(far))).toMatch(/^Pool closed to new cover: SOL moved 4\.2% within 5 minutes/);
-    expect(crisisBlock("SOL")).toMatch(/^Cover on SOL is paused: a price feed moved 4\.2% within 5 minutes\. New pools open after 15 calm minutes \(about 15 min from now\)\.$/);
-    expect(riskView().SOL?.crisis).toMatchObject({ feed: "mark" });
-    expect(crisisBlock("BTC")).toBeNull();
-    expect(riskView().BTC?.crisis).toBeNull();
+      vi.setSystemTime(t0 + 2_000);
+      fake.solPx = 97.4; // 101.5 two seconds ago: a 4.2% range within 5 minutes
+      await tick();
+      expect(far.touch).toBeNull();
+      expect(far.pull).toMatchObject({ state: "landed", reason: "crisis" });
+      expect(far.pull!.movePct).toBeCloseTo(4.21, 1);
+      expect(kinds(far.pda)).toEqual(["withdraw", "redeem"]);
+      expect(poolClosedText(toPublic(far))).toMatch(/^Pool closed to new cover: SOL moved 4\.2% within 5 minutes/);
+      expect(crisisBlock("SOL")).toMatch(/^Cover on SOL is paused: a price feed moved 4\.2% within 5 minutes\. New pools open after 15 calm minutes \(about 15 min from now\)\.$/);
+      expect(riskView().SOL?.crisis).toMatchObject({ feed: "mark" });
+      expect(crisisBlock("BTC")).toBeNull();
+      expect(riskView().BTC?.crisis).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
