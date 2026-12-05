@@ -248,7 +248,8 @@ export function useCover(
     try {
       // 1. find-or-create the shared pool (keeper signs; it is the market authority)
       setStage("opening");
-      const res = await postJson<CoverMarketResponse>("/api/cover/market", lookupBody);
+      // A sale names its buyer: the keeper checks the wallet against its sale caps.
+      const res = await postJson<CoverMarketResponse>("/api/cover/market", { ...lookupBody, buyer: owner.toBase58() });
       if (!res.ok) {
         // The keeper's own words for this one are "Could not open a cover pool: keeper is low on devnet SOL (0.050)".
         setError(res.code === "underfunded" ? NO_NEW_POOL : res.error);

@@ -207,13 +207,24 @@ export interface KeeperState {
   error?: string;
   /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
   risk?: Partial<Record<Sym, AssetRisk>>;
+  /** PROFILE the keeper runs under ("devnet" or "mainnet-beta"). */
+  profile?: string;
+  /** Kill switch (keeper/kill.ts): on ⇒ no new pool and no sale; resolves and claims keep running. */
+  killSwitch?: {
+    on: boolean;
+    source: "env" | "admin" | "auto" | null;
+    reason: string | null;
+    sinceTs: number | null;
+    pullWired: boolean;
+    pulled: number;
+  };
 }
 
 export type CoverMarketResponse =
   | { ok: true; created: boolean; market: KeeperMarket; spot: number }
   | {
       ok: false;
-      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "error";
+      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "paused" | "capped" | "error";
       error: string;
       /** The strike a new pool would use (set when the position is insurable). */
       strike?: number;

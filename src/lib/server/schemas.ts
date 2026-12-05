@@ -27,11 +27,21 @@ export const coverMarketSchema = z
     findOnly: z.boolean().optional(),
     /** The Phoenix trader account of a live position: the keeper reads the position from Phoenix itself. */
     authority: address.optional(),
+    /** A sale: the wallet about to buy, for the keeper's per-wallet sale caps. (Its size is never read.) */
+    buyer: address.optional(),
   })
   .refine((v) => v.liqPrice != null || v.movePct != null, { message: "liqPrice or movePct is required" });
 
 export const simWickSchema = z.object({
   market: address,
+  /** The burner asking: the wick fires only when nobody else holds YES in the pool. */
+  wallet: address.optional(),
+});
+
+/** POST /api/admin/kill (KEEPER_ADMIN_TOKEN, from an ADMIN_IP_ALLOWLIST address). */
+export const adminKillSchema = z.object({
+  on: z.boolean(),
+  reason: z.string().max(200).optional(),
 });
 
 export const gasSchema = z.object({

@@ -163,6 +163,131 @@ export const simLimits = (caller: Caller): Limit[] =>
 export const tickLimits = (caller: Caller): Limit[] =>
   caller.operator ? [] : [{ key: `tick:ip:${caller.ipKey}`, max: TICK_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
 
+/** POST /admin/kill: per caller, counted before the token is checked. */
+export const ADMIN_PER_IP_PER_MINUTE = 10;
+export const adminLimits = (caller: Caller): Limit[] => [{ key: `admin:ip:${caller.ipKey}`, max: ADMIN_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
+
+// ---- deployment and sale caps (the PROFILE caps, ./profile) -----------------
+//
+// Money is compared in micro-units (1 USDC = 1,000,000), so every cap holds exactly at its boundary
+// and refuses one micro-unit past it. The per-asset cap is Block C's, beside these.
+
+export const MICRO = 1_000_000;
+export const toMicro = (usdc: number): number => (Number.isFinite(usdc) ? Math.round(usdc * MICRO) : usdc);
+
+/** The largest whole number of micro-units within `frac` of `capitalMicro` (exact, no float drift). */
+export function fracOf(capitalMicro: number, frac: number): number {
+  if (!(frac < 1)) return capitalMicro;
+  const bps = BigInt(Math.round(frac * 10_000));
+  return Number((BigInt(Math.max(0, Math.floor(capitalMicro))) * bps) / 10_000n);
+}
+
+/** One pool's seed, as the deployment caps see it. */
+export interface PoolSeed {
+  symbol: string;
+  dir: "UP" | "DN";
+  seedUsdc: number;
+}
+
+export interface DeployCaps {
+  seedPerPoolUsdc: number;
+  globalDeployedFrac: number;
+  perSideFrac: number;
+  maxOpenPools: number;
+}
+
+/**
+ * Why a new pool's seed may not go in, or null when it may. Capital is the keeper's free mUSDC plus
+ * the seed already in open pools (the same base as seedCapAllows).
+ */
+export function deployRefusal(a: { freeUsdc: number; open: PoolSeed[]; next: PoolSeed; caps: DeployCaps }): string | null {
+  const { caps, next } = a;
+  const seed = toMicro(next.seedUsdc);
+  if (!(seed > 0)) return "no seed to deploy";
+  if (seed > toMicro(caps.seedPerPoolUsdc)) return "the seed is above the per-pool cap";
+  if (a.open.length + 1 > caps.maxOpenPools) return "the open-pool cap is reached";
+  const deployed = a.open.reduce((s, p) => s + toMicro(p.seedUsdc), 0);
+  const capital = toMicro(Math.max(0, a.freeUsdc)) + deployed;
+  if (deployed + seed > fracOf(capital, caps.globalDeployedFrac)) return "keeper mUSDC is at its deployed cap";
+  const side = a.open.filter((p) => p.dir === next.dir).reduce((s, p) => s + toMicro(p.seedUsdc), 0);
+  if (side + seed > fracOf(capital, caps.perSideFrac)) return `keeper mUSDC is at its cap for ${next.dir} pools`;
+  return null;
+}
+
+export interface SaleCaps {
+  maxPayoutPerPolicyUsdc: number;
+  maxOpenPayoutPerWalletUsdc: number;
+  maxPayoutPerWallet24hUsdc: number;
+}
+
+/** A wallet's payout exposure, in micro-units (see walletExposure). */
+export interface WalletExposure {
+  openMicro: number;
+  window24hMicro: number;
+}
+
+/** Why a policy of `payoutUsdc` may not be sold to a wallet already holding `exposure`, or null. */
+export function saleRefusal(a: { payoutUsdc: number; exposure: WalletExposure; caps: SaleCaps }): string | null {
+  const payout = toMicro(a.payoutUsdc);
+  if (!(payout > 0)) return "Cover needs a payout above zero.";
+  if (payout > toMicro(a.caps.maxPayoutPerPolicyUsdc)) {
+    return `One policy pays at most $${a.caps.maxPayoutPerPolicyUsdc} here. Pick a smaller cover size.`;
+  }
+  if (a.exposure.openMicro + payout > toMicro(a.caps.maxOpenPayoutPerWalletUsdc)) {
+    return `This wallet already holds as much open cover as one wallet may ($${a.caps.maxOpenPayoutPerWalletUsdc}). Try again once a policy ends.`;
+  }
+  if (a.exposure.window24hMicro + payout > toMicro(a.caps.maxPayoutPerWallet24hUsdc)) {
+    return `This wallet has reached the cover one wallet may hold in 24 hours ($${a.caps.maxPayoutPerWallet24hUsdc}). Try again tomorrow.`;
+  }
+  return null;
+}
+
+/** A sale the keeper let through (POST /market for a named buyer), kept until it can no longer pay. */
+export interface SaleRecord {
+  wallet: string;
+  pda: string;
+  payoutUsdc: number;
+  ts: number;
+}
+
+/**
+ * A wallet's payout exposure from what the keeper knows: the sales it let through and the buys and
+ * sells it indexed from chain (a direct SDK buy shows up there). Per pool the larger of the two counts.
+ *   open:  pools not resolved yet (and pools the keeper does not know, to be safe).
+ *   24 h:  the open pools plus pools resolved YES in the last 24 h. Holding this under the cap at
+ *          every sale keeps what the wallet is paid in any 24 h window under it too (I13).
+ */
+export function walletExposure(a: {
+  wallet: string;
+  now: number;
+  markets: Record<string, { resolved: { side: "yes" | "no"; ts: number } | null } | undefined>;
+  events: readonly { wallet: string; market: string; kind: string; yes: number }[];
+  sales: readonly SaleRecord[];
+}): WalletExposure {
+  const indexed = new Map<string, number>();
+  for (const e of a.events) {
+    if (e.wallet !== a.wallet) continue;
+    const sign = e.kind === "buy" ? 1 : e.kind === "sell" ? -1 : 0;
+    if (sign) indexed.set(e.market, (indexed.get(e.market) ?? 0) + sign * toMicro(e.yes));
+  }
+  const reserved = new Map<string, number>();
+  for (const s of a.sales) if (s.wallet === a.wallet) reserved.set(s.pda, (reserved.get(s.pda) ?? 0) + toMicro(s.payoutUsdc));
+
+  let openMicro = 0;
+  let window24hMicro = 0;
+  for (const pda of new Set([...indexed.keys(), ...reserved.keys()])) {
+    const held = Math.max(0, indexed.get(pda) ?? 0, reserved.get(pda) ?? 0);
+    const r = a.markets[pda]?.resolved ?? null;
+    if (!r) {
+      openMicro += held;
+      window24hMicro += held;
+    } else if (r.side === "yes" && a.now - r.ts < DAY) {
+      window24hMicro += held;
+    }
+  }
+  return { openMicro, window24hMicro };
+}
+
 /** "about 3 minutes" / "about 40 seconds": for refusal messages. */
 export function waitWords(secs: number): string {
   if (secs < 90) return `about ${Math.max(1, Math.round(secs))} second${Math.round(secs) === 1 ? "" : "s"}`;

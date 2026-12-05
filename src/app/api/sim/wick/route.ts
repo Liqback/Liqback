@@ -24,6 +24,6 @@ export async function POST(req: Request) {
     const r = await forward("/sim/wick", { method: "POST", body: parsed.data, adminToken, clientIp: clientIp(req) });
     return jsonAnswer(r.json, r.status);
   }
-  const res = await simulateWick(parsed.data.market, callerFromRequest(req), adminToken ?? undefined);
+  const res = await simulateWick(parsed.data.market, callerFromRequest(req), adminToken ?? undefined, parsed.data.wallet);
   return jsonAnswer(res, res.ok ? 200 : res.status);
 }

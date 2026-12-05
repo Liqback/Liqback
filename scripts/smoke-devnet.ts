@@ -32,6 +32,8 @@ import { keeperEnv } from "../keeper/env";
 import { cuIx, keeperBalances, memoIx, referenceIx } from "../keeper/chain";
 import { encodeTouchMemo } from "../src/lib/engine/proof";
 import { resolveFromLogs } from "../keeper/resolve-log";
+import { liveRecycleChain } from "../keeper/recycle-chain";
+import { WICK_SHARED_POOL } from "../keeper/wick-guard";
 import { loadStore } from "../keeper/store";
 import { judgeWindow, windowMinutes } from "../keeper/coverage";
 import { fetchCandles } from "../keeper/watcher";
@@ -150,22 +152,29 @@ async function main() {
     check(sampled.minPx != null && sampled.maxPx != null && !sampled.touch, `live sample recorded, no touch yet (min ${sampled.minPx} · max ${sampled.maxPx})`);
     const liveMax = sampled.maxPx as number;
 
-    step(6, "DEMO TOOL: simulate the wick (records a touch; cannot resolve early)");
-    const sim = await simulateWick(m.pda, OPERATOR);
-    if (!sim.ok) throw new Error(sim.error);
-    console.log(`    touch @ ${sim.proof.price} (${sim.proof.source})  PAYOUT LOCKED`);
-    const pulled = loadStore().markets[m.pda].pull;
-    check(pulled?.state === "landed" && Boolean(pulled.withdrawSig), `the keeper withdrew its liquidity before the receipt  ${pulled?.withdrawSig ? solscanTx(pulled.withdrawSig) : `(${pulled?.state ?? "no pull"})`}`);
+    step(6, "DEMO TOOL: simulate the wick for the buyer's own pool (records a touch; cannot resolve early)");
+    // The buyer asks, as the policy page does: the keeper refuses a pool someone else holds YES in (§1.4).
+    const sim = await simulateWick(m.pda, OPERATOR, undefined, buyer.publicKey.toBase58());
+    if (!sim.ok && sim.error === WICK_SHARED_POOL) {
+      // This run joined an open demo pool that a visitor also holds cover in: it is not ours to wick.
+      console.log(`    refused, as it should be: ${sim.error}`);
+      console.log("    the pool expires untouched instead");
+    } else {
+      if (!sim.ok) throw new Error(sim.error);
+      console.log(`    touch @ ${sim.proof.price} (${sim.proof.source})  PAYOUT LOCKED`);
+      const pulled = loadStore().markets[m.pda].pull;
+      check(pulled?.state === "landed" && Boolean(pulled.withdrawSig), `the keeper withdrew its liquidity before the receipt  ${pulled?.withdrawSig ? solscanTx(pulled.withdrawSig) : `(${pulled?.state ?? "no pull"})`}`);
 
-    step("6b", "Keeper restart mid-window: the touch and min/max are read back from disk");
-    simulateRestart();
-    const reloaded = loadStore().markets[m.pda];
-    check(Boolean(reloaded), "the pool is in the store file");
-    check(reloaded.touch?.price === sim.proof.price && reloaded.touch.simulated === true, `touch survived the restart (@ ${reloaded.touch?.price})`);
-    check(
-      reloaded.minPx != null && reloaded.maxPx != null && reloaded.minPx <= sim.proof.price && reloaded.maxPx >= liveMax,
-      `running min/max survived the restart and include the wick (min ${reloaded.minPx} · max ${reloaded.maxPx})`,
-    );
+      step("6b", "Keeper restart mid-window: the touch and min/max are read back from disk");
+      simulateRestart();
+      const reloaded = loadStore().markets[m.pda];
+      check(Boolean(reloaded), "the pool is in the store file");
+      check(reloaded.touch?.price === sim.proof.price && reloaded.touch.simulated === true, `touch survived the restart (@ ${reloaded.touch?.price})`);
+      check(
+        reloaded.minPx != null && reloaded.maxPx != null && reloaded.minPx <= sim.proof.price && reloaded.maxPx >= liveMax,
+        `running min/max survived the restart and include the wick (min ${reloaded.minPx} · max ${reloaded.maxPx})`,
+      );
+    }
   } else {
     step(6, "No wick: letting the pool expire untouched");
   }
@@ -314,7 +323,20 @@ async function main() {
   if (proofMissing) console.log("    NOTE: the touch proof memo did not land on-chain");
   const ok = paid && onTarget && !proofMissing;
 
-  step(9, "Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)");
+  step("8r", "The keeper recycles its seed from the pool, and the chain shows it holds nothing there (I10)");
+  for (let i = 0; i < 45 && !loadStore().markets[m.pda].residualsClaimed; i++) {
+    await tick();
+    if (!loadStore().markets[m.pda].residualsClaimed) await sleep(env.pollMs * 2);
+  }
+  const recycled = loadStore().markets[m.pda];
+  check(recycled.residualsClaimed === true, `recorded as recycled${recycled.recycle?.lastError ? ` (last error: ${recycled.recycle.lastError})` : ""}`);
+  const io = liveRecycleChain();
+  const [lpLeft, held, reserves] = await Promise.all([io.lp(m.pda), io.tokens(m.pda), io.pool(m.pda)]);
+  const sharesWorthless = !lpLeft || lpLeft.shares === 0n || (reserves != null && reserves.reserveYes === 0n && reserves.reserveNo === 0n);
+  check(sharesWorthless && (!lpLeft || (lpLeft.excessYes === 0n && lpLeft.excessNo === 0n)), `keeper LP left in the pool: ${lpLeft ? `${lpLeft.shares} shares` : "none"}`);
+  check(held.yes === 0n && held.no === 0n, `keeper YES / NO left in the pool: ${held.yes} / ${held.no}`);
+
+  step(9,"Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)");
   let returned = "(not returned)";
   try {
     const r = await returnTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint), keepUsdc: 0 });
@@ -334,6 +356,7 @@ async function main() {
   console.log(`    proof sig     ${final.touch?.memoSig ?? "(none)"}`);
   console.log(`    resolve sig   ${final.resolved?.sig ?? "(none recorded)"}  → ${final.resolved?.side.toUpperCase()}`);
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
+  console.log(`    recycled      ${final.residualsClaimed ? "yes: the keeper holds no LP, YES or NO in the pool" : "no"}`);
   console.log(`    returned      ${returned}`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);

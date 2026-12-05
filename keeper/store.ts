@@ -15,7 +15,9 @@ import type { CoverageProof } from "./coverage";
 import { keeperEnv } from "./env";
 import type { GasLog } from "./gas";
 import type { CrisisMark } from "./halt";
-import type { RateLog } from "./limits";
+import type { KillStore } from "./kill";
+import type { RateLog, SaleRecord } from "./limits";
+import type { RecycleBook } from "./recycle";
 
 export interface StoredMarket extends KeeperMarket {
   /** Last time a live price sample was folded into min/max (ms). */
@@ -44,6 +46,8 @@ export interface StoredMarket extends KeeperMarket {
   pull?: StoredPull;
   /** A cross through K that has not yet held long enough to be a touch (see `stepTouch`). */
   cross?: CrossState;
+  /** Seed recycling and the daily sweeper (./recycle). */
+  recycle?: RecycleBook;
 }
 
 export interface StoredPull extends PoolPull {
@@ -72,6 +76,10 @@ export interface StoreData {
   rate: RateLog;
   /** Assets in a crisis pause (see ./halt): kept on disk so a restart does not cut the 15 calm minutes short. */
   crisis?: Partial<Record<Sym, CrisisMark>>;
+  /** Kill switch and the daily loss stop's book samples (./kill). */
+  kill?: KillStore;
+  /** Sales let through for a named buyer, for the per-wallet caps (./sales). */
+  sales?: SaleRecord[];
 }
 
 const empty = (): StoreData => ({
