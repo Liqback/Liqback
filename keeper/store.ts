@@ -8,11 +8,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
+import type { KeeperMarket, PolicyEvent, PoolPull, PullReason, Sym } from "../src/lib/types";
 import { repairEvents } from "./classify";
 import type { CoverageProof } from "./coverage";
 import { keeperEnv } from "./env";
 import type { GasLog } from "./gas";
+import type { CrisisMark } from "./halt";
 import type { RateLog } from "./limits";
 
 export interface StoredMarket extends KeeperMarket {
@@ -36,6 +37,21 @@ export interface StoredMarket extends KeeperMarket {
   coverage?: CoverageProof;
   /** Resolution held for want of evidence: why, since when, last check (unix seconds; see ./resolver). */
   resolveHold?: { reason: string; since: number; lastCheck: number };
+  /** The strike's distance from spot when the keeper opened the pool, % of the strike (sets its halt distance, see ./halt). */
+  openDistPct?: number;
+  /** The keeper's liquidity pull, with its retry bookkeeping (see ./pull). */
+  pull?: StoredPull;
+}
+
+export interface StoredPull extends PoolPull {
+  /** Always known in the store; `/state` withholds it while a touch pull is in flight. */
+  reason: PullReason;
+  requestedAt: number;
+  attempts: number;
+  lastAttemptMs?: number;
+  lastError?: string;
+  /** Set once the "not landed 10 s after the touch" alert has been logged. */
+  alertedAt?: number;
 }
 
 export interface StoreData {
@@ -51,6 +67,8 @@ export interface StoreData {
   gasLifetime: Record<string, number>;
   /** Abuse limits: limit key (hashed IP, never the address) → unix seconds of counted events (see ./limits). */
   rate: RateLog;
+  /** Assets in a crisis pause (see ./halt): kept on disk so a restart does not cut the 15 calm minutes short. */
+  crisis?: Partial<Record<Sym, CrisisMark>>;
 }
 
 const empty = (): StoreData => ({

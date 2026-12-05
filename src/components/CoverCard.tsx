@@ -6,6 +6,7 @@ import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { SETTLEMENT_LINE, solscanTx } from "@/lib/config";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
+import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
@@ -475,6 +476,12 @@ function PolicyPanel({
           <p className="text-[13.5px] leading-snug text-ink-2">
             Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
             {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
+          </p>
+        )}
+        {/* The keeper pulled its liquidity (halt zone, crisis): the pool sells no more cover, this policy still pays. */}
+        {v.status === "active" && v.market?.pull && (
+          <p className="mt-2 text-[12.5px] leading-snug text-ink-2" data-part="pool-closed">
+            {poolClosedText(v.market)}
           </p>
         )}
         {v.status === "active" && (

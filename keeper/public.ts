@@ -11,7 +11,7 @@
  *   coverMarketStatus / isCoverMarketAnswer
  *                   the HTTP status of a find-or-create answer
  */
-import type { CoverMarketResponse, KeeperMarket, PolicyEvent, Traction } from "../src/lib/types";
+import type { CoverMarketResponse, KeeperMarket, PolicyEvent, PoolPull, Traction } from "../src/lib/types";
 
 /** How many pools `/state` carries. It is polled every 3 seconds, so it stays small. */
 export const STATE_MARKETS = 80;
@@ -48,25 +48,53 @@ export function pathExtremes(m: Pick<KeeperMarket, "minPx" | "maxPx" | "touch">)
   };
 }
 
-/** Only the public fields: keeper bookkeeping (index cursors, retry counters) stays private. */
-export const toPublic = (m: KeeperMarket): KeeperMarket => ({
-  pda: m.pda,
-  marketId: m.marketId,
-  name: m.name,
-  symbol: m.symbol,
-  dir: m.dir,
-  strike: m.strike,
-  endTs: m.endTs,
-  demo: m.demo,
-  createdAt: m.createdAt,
-  createSig: m.createSig,
-  ...pathExtremes(m),
-  samples: m.samples,
-  touch: m.touch,
-  resolved: m.resolved,
-  residualsClaimed: m.residualsClaimed,
-  ...(m.standing ? { standing: true } : {}),
-});
+/**
+ * A keeper liquidity pull as `/state` shows it (see keeper/pull.ts). While the pull after a touch
+ * is still in flight its reason and time are withheld: the state says the pool is closing, not why.
+ */
+export function publicPull(p: PoolPull): PoolPull {
+  const hide = p.state === "pending" && p.reason === "touch";
+  return {
+    state: p.state,
+    reason: hide ? null : p.reason,
+    requestedAt: hide ? null : p.requestedAt,
+    landedAt: p.landedAt,
+    withdrawSig: p.withdrawSig,
+    redeemSig: p.redeemSig,
+    redeemedUsdc: p.redeemedUsdc,
+    ...(p.distPct != null ? { distPct: p.distPct } : {}),
+    ...(p.haltPct != null ? { haltPct: p.haltPct } : {}),
+    ...(p.movePct != null ? { movePct: p.movePct } : {}),
+  };
+}
+
+/**
+ * Only the public fields: keeper bookkeeping (index cursors, retry counters) stays private.
+ * A touch is published only once the keeper's liquidity is out of the pool (REAL_MONEY_TEST_PLAN
+ * §1.1: withdraw first, then announce), so it is withheld while a pull is still pending.
+ */
+export const toPublic = (m: KeeperMarket): KeeperMarket => {
+  const touch = m.pull?.state === "pending" ? null : m.touch;
+  return {
+    pda: m.pda,
+    marketId: m.marketId,
+    name: m.name,
+    symbol: m.symbol,
+    dir: m.dir,
+    strike: m.strike,
+    endTs: m.endTs,
+    demo: m.demo,
+    createdAt: m.createdAt,
+    createSig: m.createSig,
+    ...pathExtremes({ minPx: m.minPx, maxPx: m.maxPx, touch }),
+    samples: m.samples,
+    touch,
+    resolved: m.resolved,
+    residualsClaimed: m.residualsClaimed,
+    ...(m.standing ? { standing: true } : {}),
+    ...(m.pull ? { pull: publicPull(m.pull) } : {}),
+  };
+};
 
 /** Open pools first (latest expiry on top), then the most recently closed ones. */
 export function listMarkets(markets: Record<string, KeeperMarket>, limit: number = STATE_MARKETS): KeeperMarket[] {
