@@ -11,7 +11,10 @@
  *    reset) after some downtime, and the keeper goes on ticking.
  *  - the store write itself is atomic (temp file + rename), so dying during a write is dying before it.
  * The price path is one price per minute, so "the path went through the strike inside the window" is the
- * ground truth a pool must resolve by. Simulated Phoenix serves a `startTime`/`endTime` window exactly; a
+ * ground truth a pool must resolve by. It walks ~0.4% a minute with an occasional 1.5-3% one-minute wick:
+ * since REGIME_BACKTEST §5 a live pool opens only past a flat 1% halt zone (1.5% for 5m), and the keeper
+ * pulls it there or on the wick's crisis, so a touch with the keeper's liquidity still in takes a wick or an
+ * outage. Simulated Phoenix serves a `startTime`/`endTime` window exactly; a
  * `limit`-only read gets the whole history, not just the newest rows: the sliding-window problem is §1.3,
  * tested by U1-U4, and this test is about crashes.
  *
@@ -579,6 +582,8 @@ interface RunReport {
   /** Pools whose keeper liquidity was pulled before expiry (block C), and of those, pulled for their touch. */
   pulled: number;
   touchPulls: number;
+  /** ... and of those, pulled for a crisis (REGIME_BACKTEST §5 item 3: the wick's 1.5% in 5 minutes). */
+  crisisPulls: number;
   /** How those pulls read on disk (a landed withdraw whose answer was lost can read "none" or "expired"). */
   pullStates: Record<string, number>;
 }
@@ -590,7 +595,9 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
   const prices: number[] = [100];
   for (let i = 1; i < 240; i++) {
     const shock = (rng() + rng() + rng() - 1.5) * 0.008; // ~0.4% a minute
-    prices.push(Number((prices[i - 1] * (1 + shock)).toFixed(4)));
+    const [wick, down, size] = [rng(), rng(), rng()];
+    const jump = wick < 0.06 ? (down < 0.5 ? -1 : 1) * (0.015 + size * 0.015) : 0; // a 1.5-3% wick, ~6% of minutes
+    prices.push(Number((prices[i - 1] * (1 + shock + jump)).toFixed(4)));
   }
   const w = new World(mulberry32(seed ^ 0x9e3779b9), 0.03, 0.25, keeper.publicKey, programId, firstMinute, prices);
   sim.w = w;
@@ -600,7 +607,8 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
   const markets: Record<string, StoredMarket> = {};
   for (let i = 0; i < 4; i++) {
     const dirn: "DN" | "UP" = rng() < 0.5 ? "DN" : "UP";
-    const gap = 0.002 + rng() * 0.012;
+    // Where createPool opens a live pool (REGIME_BACKTEST §5 item 2): past the 1% halt zone, 1.5% for 5m.
+    const gap = 0.0155 + rng() * 0.006;
     const strike = Number((dirn === "DN" ? spot0 * (1 - gap) : spot0 * (1 + gap)).toFixed(2));
     const endTs = t0 + 300 + 120 * i;
     const name = encodeMarketName({ symbol: "SOL", dir: dirn, strike, endTs, demo: false });
@@ -614,7 +622,7 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
     markets[pda] = {
       pda, marketId: i + 1, name, symbol: "SOL", dir: dirn, strike, endTs, demo: false, createdAt: t0,
       minPx: null, maxPx: null, samples: 0, touch: null, resolved: null, seedUsdc: 100,
-      // as createPool records it: the halt zone (block C) is half the opening distance, so pools are not pulled at once
+      // as createPool records it (a live pool's halt zone is a flat 1% since §5, so pools are not pulled at once)
       openDistPct: openDistancePct(spot0, strike) ?? undefined,
     };
   }
@@ -675,7 +683,7 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
 
   // The end state, as a restart would find it.
   const disk = readDisk();
-  const report: RunReport = { ...w.stats, yes: 0, no: 0, adopted: 0, pulled: 0, touchPulls: 0, pullStates: {} };
+  const report: RunReport = { ...w.stats, yes: 0, no: 0, adopted: 0, pulled: 0, touchPulls: 0, crisisPulls: 0, pullStates: {} };
   for (const p of w.pools.values()) {
     const m = disk.markets[p.pda];
     const truth = w.touched(p) ? "yes" : "no";
@@ -703,6 +711,7 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
     if (p.pullsLanded) {
       report.pulled++;
       if (m.pull?.reason === "touch") report.touchPulls++;
+      if (m.pull?.reason === "crisis") report.crisisPulls++;
       const state = m.pull?.state ?? "unrecorded";
       report.pullStates[state] = (report.pullStates[state] ?? 0) + 1;
       expect(["landed", "expired"], `pull recorded (seed ${seed} ${p.name}) ${JSON.stringify(m.pull)}`).toContain(state);
@@ -716,7 +725,7 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
 
 describe("P6: SIGKILL at random points of a tick, restart, replay", () => {
   it("no double resolve, no lost touch, I10 in every state on disk, I9 once replayed (40 seeded runs)", async () => {
-    const totals = { crashes: 0, landedThenDied: 0, preparedPulls: 0, yes: 0, no: 0, adopted: 0, pulled: 0, touchPulls: 0 };
+    const totals = { crashes: 0, landedThenDied: 0, preparedPulls: 0, yes: 0, no: 0, adopted: 0, pulled: 0, touchPulls: 0, crisisPulls: 0 };
     const pullStates: Record<string, number> = {};
     for (let seed = 1; seed <= 40; seed++) {
       const r = await run(seed);
@@ -730,9 +739,11 @@ describe("P6: SIGKILL at random points of a tick, restart, replay", () => {
     expect(totals.no).toBeGreaterThan(10);
     // ... and resolutions adopted from chain after a death, the case I9 used to fail on.
     expect(totals.adopted).toBeGreaterThan(10);
-    // ... and block C's pull in the loop: halt-zone and touch pulls landing between deaths.
+    // ... and block C's pull in the loop: halt-zone, crisis and touch pulls landing between deaths. Since §5
+    // the halt zone or the crisis pull usually comes first, so fewer pools are pulled for their touch.
     expect(totals.pulled).toBeGreaterThan(20);
-    expect(totals.touchPulls).toBeGreaterThan(10);
+    expect(totals.touchPulls).toBeGreaterThan(5);
+    expect(totals.crisisPulls).toBeGreaterThan(5);
     expect(totals.preparedPulls).toBeGreaterThan(5);
     process.stdout.write(`[p6] ${JSON.stringify({ ...totals, pullStates })}\n`);
   }, 300_000);
