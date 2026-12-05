@@ -275,7 +275,7 @@ export function ReplayView({ initialWallet }: { initialWallet: string | null }) 
           <input
             id="replay-wallet"
             className="mono min-w-0 flex-1 rounded-[10px] border-[1.5px] border-ink bg-card px-3 py-2.5 text-[13px] text-ink placeholder:text-ink-3"
-            placeholder="Paste a Phoenix wallet address"
+            placeholder="Phoenix wallet address"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             autoComplete="off"
