@@ -1,0 +1,25 @@
+/**
+ * The embeddable cover card (/embed) and the cover link (/?wallet=…).
+ *
+ * The card's price is an estimate: what a new cover pool at the position's liquidation strike would
+ * open at (the keeper's own seed price, `seedPriceBps`), plus the pool's 2% fee. A live pool can be
+ * cheaper or dearer, and size moves the price; the card says so ("estimate; final quote on Airbag").
+ */
+export const EMBED = {
+  /** The cover window the estimate is for. */
+  windowSecs: 3600,
+  windowLabel: "1h window",
+  /** Cover size: 100% of what a liquidation takes, the app's default. */
+  coverPct: 100,
+  /** The keeper's per-policy payout cap (COVER_MAX_PAYOUT_USDC, default 500). */
+  maxPayoutUsdc: 500,
+  /** pm-AMM fee on the USDC leg (FEE_BPS in the Predict kit). */
+  feeRate: 0.02,
+  /** Each wallet's Phoenix read is kept this long, and the CDN may keep the card as long. */
+  cacheSecs: 30,
+  /** Card loads a minute per visitor that reach the server (the CDN answers the rest). */
+  perIpPerMinute: 30,
+  /** The card's target size, CSS px. */
+  width: 360,
+  height: 220,
+} as const;

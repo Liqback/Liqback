@@ -20,6 +20,9 @@ function buildSha(): string {
   }
 }
 
+/** /embed: framable from anywhere, and a document that may not run script, load objects or rebase. */
+const EMBED_CSP = "frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   env: { BUILD_SHA: buildSha() },
@@ -39,9 +42,24 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/favicon.ico", destination: "/icon" }];
   },
-  // Private until launch (src/config/launch.ts): the same noindex on every response, API, images and files too.
+  // Framing. The cover card at /embed is made to sit on other sites, so any page may frame it; it
+  // runs no script, so its policy also forbids one. Everything else carries the wallet app and may
+  // not be framed anywhere (clickjacking). The two sources never overlap: when two rules match one
+  // path and set the same header, the later one wins, and a deny must never reach /embed.
+  // Private until launch (src/config/launch.ts): the same noindex on every response, API, images and files
+  // too. A different header from the framing rules, so it never meets them.
   async headers() {
-    return SEARCH_INDEXING ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: PRIVATE_ROBOTS }] }];
+    return [
+      { source: "/embed", headers: [{ key: "Content-Security-Policy", value: EMBED_CSP }] },
+      {
+        source: "/:path((?!embed/?$).*)",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+      ...(SEARCH_INDEXING ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: PRIVATE_ROBOTS }] }]),
+    ];
   },
   webpack: (config, { isServer }) => {
     if (!isServer) {
