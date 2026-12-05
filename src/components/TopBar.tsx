@@ -158,7 +158,8 @@ export function TopBar() {
               <span className={`h-1.5 w-1.5 rounded-full ${DOT[status.tone]}`} aria-hidden />
               <dt>KEEPER</dt>
               <dd className="font-bold text-ink" data-part="keeper-status" title={status.note ?? undefined}>
-                {status.label}
+                {/* "—" is the first read still in flight: a grey bar, as for the numbers. */}
+                {status.label === "—" ? <Skeleton w="2.4em" /> : status.label}
               </dd>
             </div>
           </dl>
