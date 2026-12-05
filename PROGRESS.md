@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 18:38 CST
+- Last update: 2026-12-04 19:15 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -809,3 +809,11 @@
 - Tests run: tsc pass · lint pass · **vitest 367/367** · **playwright 61/61** (13.0 min) · build pass · **`npm run smoke` GREEN** (keeper opened `ABG:SOL:DN:54.9700:1796431042:D`, buyer test wallet #303, restart mid-window kept the touch and min/max 54.5856 / 56.86, claim +241.55 exactly; the RPC answered 429 119 times, each retried). Before the gate, an e2e run meant for the two new tests ran 37 (the projects' own tag filters override `-g`): 37/37.
 - Keeper afterwards: 10.12 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 133).
 - Remaining risks: not live. The live site and keeper still answer 422 until redeployed; the site alone is enough to stop the red line, the keeper makes its own answer match. Committed locally, not pushed.
+
+### 2026-12-04 19:15 CST — Release: cycle 24 is live, keeper first, then the site (Nathan approved: "Yes, private repo")
+- Pushed `76a1433..4cca705`. The repo is still private (checked: `PRIVATE`). CI not waited on (Actions billing; the local gate is the check of record).
+- **Keeper (Fly):** `fly deploy --ha=false --yes`, machine healthy, ticking. A read-only lookup straight to the keeper (`findOnly`, liquidation line just under SOL's price) now answers **200** `{"ok":false,"code":"uninsurable","error":"Price is already at the liquidation buffer."}`; before this deploy it was 422.
+- **Site (Vercel):** `airbag-7o6jnhbfv-…`, READY, aliased to https://airbag-seven.vercel.app. The same lookup through the site: 200. `/favicon.ico` and `/icon`: both 200 `image/png`, the same 1,385 bytes.
+- **Checked on the live page, read-only:** no request answered 400 or above on load; every cover lookup 200; the quote shows ($19.01 for $500.00, 26.3x, indicative); the feed's three rows carry the test-wallet tag; KEEPER LIVE.
+- **Cost noted:** the browser pane reopened with a fresh profile, so the live site made it a new burner wallet (`2sb7…LAik`), which claimed 1,000 mUSDC from Predict's faucet and, as for any first-time visitor, likely a 0.012 SOL fee grant from the keeper. Nothing was bought with it, so traction is unaffected.
+- Keeper afterwards: 10.11 SOL. **Traction `0 · 0 · $0 · $0`**.
