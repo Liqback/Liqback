@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 22:08 CST
+- Last update: 2026-12-04 22:13 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -867,3 +867,9 @@
 - Keeper afterwards: 9.55 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 153).
 - **Left for Nathan:** make the repo public (or move it), then set `NEXT_PUBLIC_SOURCE_URL` on Vercel and redeploy; record the video; decide on a licence and the two items above. Tuesday's buffer (§6.2) stays: 8 AM production smoke, 10 AM code freeze, 11 AM keeper health with ≥ 1 SOL, 1:30 PM submit, keeper left running through judging.
 - Remaining risks: not live; committed locally, not pushed. Site-only change.
+
+### 2026-12-04 22:13 CST — Release attempt: cycle 27 pushed, site deploy not done (Nathan approved: "Yes, deploy")
+- Pushed `39f416e..b6ed9b5`.
+- **Site (Vercel): not deployed.** `vercel deploy --prod` failed twice with `fetch failed`. The network here was degraded at the time: a connection to `api.vercel.com` did not complete within 25 s, GitHub's API took 13 s for its TLS handshake (so the repo's visibility could not be re-checked this time), and the live site took about 6 s to answer. Not retried further.
+- **Live site:** still cycle 26 (`airbag-6ygoy2x3o-…`), answering 200. Cycle 27 changes nothing a visitor sees until `NEXT_PUBLIC_SOURCE_URL` is set, so nothing is lost meanwhile; the README changes are on GitHub with the push.
+- To do: deploy when the connection is back.
