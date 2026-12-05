@@ -15,6 +15,8 @@
  *   - tick() is idempotent: concurrent and repeated ticks after resolution do
  *     not resolve again
  *   - the hosted keeper's HTTP /tick answers two concurrent calls
+ *   - Phoenix 1-minute mark candles, read by time, cover every minute of the
+ *     pool's own window (the evidence a NO resolution needs)
  *
  * Takes ~6 minutes (the on-chain minimum market duration is 300 s).
  * Pass --no-wick to let the pool expire untouched (resolves NO).
@@ -30,6 +32,8 @@ import { keeperEnv } from "../keeper/env";
 import { keeperBalances } from "../keeper/chain";
 import { resolveFromLogs } from "../keeper/resolve-log";
 import { loadStore } from "../keeper/store";
+import { judgeWindow, windowMinutes } from "../keeper/coverage";
+import { fetchCandles } from "../keeper/watcher";
 import { fetchMarketsMeta, fetchStats, fetchTraderState, parseTraderState } from "../src/lib/adapters/phoenix";
 import { getTick } from "../src/lib/adapters/price";
 import { DEMO_PRESET, liqPriceIsolated } from "../src/lib/engine/liq";
@@ -252,6 +256,17 @@ async function main() {
     const h3 = await hit();
     check(h3.status === 200 && h3.body.ok && (h3.body.resolved ?? []).every((n) => !(h1.body.resolved ?? []).includes(n)), "a third call resolves nothing a previous call already resolved");
   }
+
+  // The read a NO depends on (REAL_MONEY_TEST_PLAN.md §1.3): Phoenix mark candles for this pool's own window,
+  // by time. Live, once the minute containing endTs is over. The wick above was simulated, so the real path
+  // may well read clear: this checks coverage, not the side.
+  step("7d", "Phoenix 1-minute mark candles cover every minute of this pool's own window");
+  const sm = loadStore().markets[m.pda];
+  while (Math.floor(Date.now() / 1000) < sm.endTs + 75) await sleep(2000);
+  const windowCandles = await fetchCandles(sm.symbol, sm.createdAt - 60, sm.endTs + 60);
+  const verdict = judgeWindow(sm, windowCandles, Math.floor(Date.now() / 1000));
+  const needed = windowMinutes(sm.createdAt, sm.endTs).length;
+  check(verdict.kind !== "incomplete", verdict.kind === "incomplete" ? `${verdict.missing.length} of ${needed} minutes missing` : `${needed} of ${needed} minutes present (${windowCandles.length} candles read for [createdAt − 60 s, endTs + 60 s]); the real path reads: ${verdict.kind}`);
 
   step(8, "Buyer claims");
   const resolved = loadStore().markets[m.pda].resolved!;

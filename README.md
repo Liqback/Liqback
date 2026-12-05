@@ -132,8 +132,14 @@ Airbag v0.1 is **keeper-resolved**, and we say so in the product.
   was sampled) in a transaction that also references the market account, so anyone can find it from the market's
   history.
 - The pm-AMM program only allows resolution after `endTs`. At expiry the keeper resolves **YES** if a touch was
-  recorded, otherwise **NO** — and before resolving NO it re-checks the chain for a proof memo and back-fills
-  Phoenix 1-minute candles for the window, so a keeper restart cannot turn a real touch into a NO.
+  recorded. Otherwise it waits two minutes, so the last 1-minute candle is final, re-checks the chain for a proof
+  memo, and reads Phoenix's 1-minute mark candles for the pool's own window (by time, however late it runs). It
+  resolves **NO** only when every minute of the window is there and none reaches K. A failed read, a missing
+  minute, or an edge minute that reaches K outside the window holds the pool and logs an alert instead, so a
+  keeper restart or a Phoenix outage cannot turn a real touch into a NO, and a price from before or after the
+  window cannot turn into a YES.
+- One keeper ticks at a time: a lease file next to its store, refreshed every tick. A second keeper process on
+  the same disk stands by.
 - Holders redeem with the standard pm-AMM `claimWinnings`. Airbag never takes custody: the burner or wallet signs
   every swap and claim itself.
 
@@ -287,7 +293,8 @@ Import the GitHub repo (framework: Next.js, no build settings to change) and set
 Do **not** put `KEEPER_SECRET_KEY` on Vercel when a worker is running. Without a worker (leave
 `NEXT_PUBLIC_KEEPER_URL` empty and set `KEEPER_SECRET_KEY` + `SOLANA_RPC_URL` on Vercel instead) the keeper runs
 inside the API routes and only ticks while someone has the app open; touches are still recovered from candles and
-chain memos at resolve time, but pools resolve late.
+chain memos at resolve time, but pools resolve late. The in-process keeper never ticks when `NEXT_PUBLIC_KEEPER_URL`
+is set, nor on a Vercel preview.
 
 **3. Check it**
 

@@ -8,15 +8,17 @@
  */
 import { checkTouch, updateExtremes } from "../src/lib/engine/barrier";
 import { getTicks, type ServerTick } from "../src/lib/adapters/price";
-import { fetchCandles as phoenixCandles, type PhoenixCandle } from "../src/lib/adapters/phoenix";
+import { fetchCandleWindow } from "../src/lib/adapters/phoenix";
 import type { Sym, TouchProof } from "../src/lib/types";
+import type { MarkCandle } from "./coverage";
 import { keeperEnv } from "./env";
 import { markDirty, type StoredMarket } from "./store";
 
-export type Candle = Pick<PhoenixCandle, "time" | "markLow" | "markHigh">;
+export type Candle = MarkCandle;
 
-export const fetchCandles = (symbol: Sym, limit: number): Promise<Candle[]> =>
-  phoenixCandles(keeperEnv().phoenixUrl, symbol, limit);
+/** Every 1-minute mark candle overlapping [startSec, endSec], read from Phoenix by time, not by count. */
+export const fetchCandles = (symbol: Sym, startSec: number, endSec: number): Promise<Candle[]> =>
+  fetchCandleWindow(keeperEnv().phoenixUrl, symbol, startSec, endSec);
 
 /** Apply one live sample to a market. Returns the proof if this sample is the first touch. */
 export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number): TouchProof | null {
@@ -137,13 +139,15 @@ export async function sampleOpenMarkets(
     if (!tick) continue;
     // A stale tick must not be recorded as "now".
     if (Date.now() - tick.ts > 15_000) continue;
-    const gapMs = m.lastSampleMs ? Date.now() - m.lastSampleMs : 0;
+    const prevSampleMs = m.lastSampleMs;
+    const gapMs = prevSampleMs ? Date.now() - prevSampleMs : 0;
     const proof = applySample(m, tick, nowSecs);
     if (proof) touches.push({ market: m, proof });
     // We were away for more than a minute and a half: rebuild the gap from candles.
-    if (!m.touch && gapMs > 90_000) {
+    if (!m.touch && prevSampleMs && gapMs > 90_000) {
       try {
-        const candles = await fetchCandles(m.symbol, gapMs / 60_000 + 3);
+        const from = Math.max(m.createdAt, Math.floor(prevSampleMs / 1000) - 60);
+        const candles = await fetchCandles(m.symbol, from, nowSecs);
         const p = applyCandles(m, candles, nowSecs);
         if (p) touches.push({ market: m, proof: p });
       } catch {
