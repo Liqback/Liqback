@@ -1,0 +1,50 @@
+{
+  "_about": "Proof of Solvency (F4) unit fixtures. Shapes are what src/lib/safety/read.ts returns. 'sandbox' is the real devnet pool Gh2A5c1r… read by scripts/probe-v1.ts on 2026-12-05 (vault 5000.000001 mUSDC, no YES or NO minted, keeper seed 5000). The others use the same shapes with numbers chosen to hit each case; 'underfunded' is forced (1 raw unit short) and never occurred on chain. Spot prices are live Phoenix marks read the same afternoon; 'now' (1796505000 = 15:10 CST, 2026-12-05) is a fixed clock for the tests, before every pool's end. Both /safety and scripts/stress-sim.ts (P0-3) should give the 'expected' crash results below on these pools.",
+  "now": 1796505000,
+  "spot": { "SOL": 56.48, "BTC": 43283, "ETH": 1316.8 },
+  "keeperUsdc": 20000,
+  "pools": [
+    {
+      "key": "funded",
+      "meta": { "pda": "FundedPoo1111111111111111111111111111111111", "name": "ABG:SOL:DN:53.6600:1796508600", "symbol": "SOL", "dir": "DN", "strike": 53.66, "endTs": 1796508600, "demo": false, "touched": false },
+      "read": { "ok": true, "chain": { "vault": "FundedVau1t111111111111111111111111111111111", "yesMint": "FundedYes11111111111111111111111111111111111", "noMint": "FundedNo111111111111111111111111111111111111", "vaultRaw": 5019400000, "yesSupplyRaw": 500290000, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 5000000000, "lpPulled": false, "keeperDepositRaw": 5000000000, "keeperShareFrac": 1 } }
+    },
+    {
+      "key": "exactly",
+      "meta": { "pda": "ExactPoo11111111111111111111111111111111111", "name": "ABG:SOL:DN:50.8300:1796508600", "symbol": "SOL", "dir": "DN", "strike": 50.83, "endTs": 1796508600, "demo": false, "touched": false },
+      "read": { "ok": true, "chain": { "vault": "ExactVau1t1111111111111111111111111111111111", "yesMint": "ExactYes111111111111111111111111111111111111", "noMint": "ExactNo1111111111111111111111111111111111111", "vaultRaw": 1000000000, "yesSupplyRaw": 1000000000, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 980000000, "lpPulled": false, "keeperDepositRaw": 980000000, "keeperShareFrac": 1 } }
+    },
+    {
+      "key": "underfunded",
+      "meta": { "pda": "ShortPoo11111111111111111111111111111111111", "name": "ABG:BTC:DN:41119.0000:1796508600", "symbol": "BTC", "dir": "DN", "strike": 41119, "endTs": 1796508600, "demo": false, "touched": false },
+      "read": { "ok": true, "chain": { "vault": "ShortVau1t1111111111111111111111111111111111", "yesMint": "ShortYes111111111111111111111111111111111111", "noMint": "ShortNo1111111111111111111111111111111111111", "vaultRaw": 400000000, "yesSupplyRaw": 400000001, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 380000000, "lpPulled": false, "keeperDepositRaw": 380000000, "keeperShareFrac": 1 } }
+    },
+    {
+      "key": "rpcFailure",
+      "meta": { "pda": "FailPoo111111111111111111111111111111111111", "name": "ABG:ETH:UP:1382.6400:1796508600", "symbol": "ETH", "dir": "UP", "strike": 1382.64, "endTs": 1796508600, "demo": false, "touched": false },
+      "read": { "ok": false, "error": "429 Too Many Requests" }
+    },
+    {
+      "key": "sandbox",
+      "meta": { "pda": "Gh2A5c1rWEGVrme67fj4UE3Pfqx5fz3QRsEgZytnSYF9", "name": "ABG:SOL:DN:54.7400:1796501413:D", "symbol": "SOL", "dir": "DN", "strike": 54.74, "endTs": 1796508600, "demo": true, "touched": false },
+      "read": { "ok": true, "chain": { "vault": "SandboxVau1t11111111111111111111111111111111", "yesMint": "SandboxYes1111111111111111111111111111111111", "noMint": "SandboxNo11111111111111111111111111111111111", "vaultRaw": 5000000001, "yesSupplyRaw": 0, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 5000000000, "lpPulled": false, "keeperDepositRaw": 5000000000, "keeperShareFrac": 1 } }
+    },
+    {
+      "key": "pulled",
+      "meta": { "pda": "PulledPoo1111111111111111111111111111111111", "name": "ABG:SOL:DN:56.0000:1796508600", "symbol": "SOL", "dir": "DN", "strike": 56, "endTs": 1796508600, "demo": false, "touched": true },
+      "read": { "ok": true, "chain": { "vault": "PulledVau1t111111111111111111111111111111111", "yesMint": "PulledYes11111111111111111111111111111111111", "noMint": "PulledNo111111111111111111111111111111111111", "vaultRaw": 1260500000, "yesSupplyRaw": 760500000, "noSupplyRaw": 1260500000, "resolved": false, "lpDepositRaw": 0, "lpPulled": true, "keeperDepositRaw": 0, "keeperShareFrac": 0 } }
+    },
+    {
+      "key": "otherLp",
+      "meta": { "pda": "OtherLpPoo111111111111111111111111111111111", "name": "ABG:ETH:DN:1250.9600:1796508600", "symbol": "ETH", "dir": "DN", "strike": 1250.96, "endTs": 1796508600, "demo": false, "touched": false },
+      "read": { "ok": true, "chain": { "vault": "OtherLpVau1t1111111111111111111111111111111", "yesMint": "OtherLpYes11111111111111111111111111111111111", "noMint": "OtherLpNo111111111111111111111111111111111111", "vaultRaw": 1530000000, "yesSupplyRaw": 300000000, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 1500000000, "lpPulled": false, "keeperDepositRaw": 1000000000, "keeperShareFrac": 0.6666666666666666 } }
+    }
+  ],
+  "expectedCrash": {
+    "_pools": "funded, exactly, sandbox, pulled, otherLp (the backed ones); keeper capital = 20000 free + 5000 + 980 + 5000 + 0 + 1000 seeded = 31980",
+    "keeperCapitalUsd": 31980,
+    "-30": { "touched": ["funded", "exactly", "sandbox", "pulled", "otherLp"], "payoutsUsd": 2560.79, "allCovered": true, "lpLossUsd": 1730.89, "keeperResultUsd": -1640.889999, "keeperCapitalLeftUsd": 30339.110001 },
+    "-10": { "touched": ["funded", "sandbox", "pulled", "otherLp"], "payoutsUsd": 1560.79, "allCovered": true, "lpLossUsd": 750.89, "keeperResultUsd": -660.889999, "keeperCapitalLeftUsd": 31319.110001 },
+    "30": { "touched": ["pulled"], "payoutsUsd": 760.5, "allCovered": true, "lpLossUsd": 0, "keeperResultUsd": 0, "keeperCapitalLeftUsd": 31980 }
+  }
+}

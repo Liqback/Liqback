@@ -70,6 +70,7 @@ import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, sampleOpenMarkets } from "./watcher";
+import { solBurn } from "../src/lib/safety/runway";
 import {
   STANDING_EVERY_MS,
   STANDING_OPEN_ROOM,
@@ -551,6 +552,7 @@ export async function getState(): Promise<KeeperState> {
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
     tape: d.tape ?? null,
+    solBurn: solBurn(d.solLog, now),
     error: rt.lastError ? redactError(rt.lastError) : undefined,
   };
 }
