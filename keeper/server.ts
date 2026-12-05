@@ -10,16 +10,18 @@
  *   POST /gas        fee sponsorship for a burner out of devnet SOL
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
  *   GET  /yield/state the devnet house book, Safe/Boost (./yield); read-only, 503 when unavailable
+ *   POST /admin/kill kill switch on/off (KEEPER_ADMIN_TOKEN from an ADMIN_IP_ALLOWLIST address; ./kill)
  *
  * Bodies are capped at 4 KB. The spending endpoints are rate-limited per caller
  * and globally (./limits); a refusal carries `retryAfter` and a Retry-After header.
  */
 import http from "node:http";
-import { coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
+import { adminKillSchema, coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
 import { findOrCreateMarket, getHealth, getMarket, getState, getStats, requestTick, simulateWick, sponsorGas } from "./core";
 import { healthHttpStatus, liveness } from "./health";
 import { loadStore } from "./store";
 import { keeperEnv } from "./env";
+import { adminKill } from "./kill";
 import { identifyCaller, type Caller } from "./limits";
 import { coverMarketStatus, isAddress } from "./public";
 import { getYieldState } from "./yield/epoch";
@@ -113,7 +115,13 @@ export function startServer(port: number): http.Server {
       if (req.method === "POST" && url.pathname === "/sim/wick") {
         const parsed = simWickSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
-        const r = await simulateWick(parsed.data.market, callerOf(req), header(req, "x-admin-token") ?? undefined);
+        const r = await simulateWick(parsed.data.market, callerOf(req), header(req, "x-admin-token") ?? undefined, parsed.data.wallet);
+        return send(res, r.ok ? 200 : r.status, r);
+      }
+      if (req.method === "POST" && url.pathname === "/admin/kill") {
+        const parsed = adminKillSchema.safeParse(await readJson(req));
+        if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
+        const r = adminKill({ caller: callerOf(req), token: header(req, "x-admin-token"), on: parsed.data.on, reason: parsed.data.reason, now: Math.floor(Date.now() / 1000) });
         return send(res, r.ok ? 200 : r.status, r);
       }
       return send(res, 404, { ok: false, error: "not found" });

@@ -246,6 +246,10 @@ describe("the HTTP status of a find-or-create answer", () => {
     expect(coverMarketStatus({ ok: true, created: false, market: market(1), spot: 60 })).toBe(200);
     expect(coverMarketStatus(refusal("not-found"))).toBe(200);
     expect(coverMarketStatus({ ...refusal("uninsurable"), error: "Price is already at the liquidation buffer.", spot: 57.1 })).toBe(200);
+    // Block E: the kill switch (no sales) and a sale cap are answers the page shows in the keeper's words.
+    expect(coverMarketStatus(refusal("paused"))).toBe(200);
+    expect(coverMarketStatus(refusal("capped"))).toBe(200);
+    expect(isCoverMarketAnswer({ ok: false, code: "paused", error: "x" })).toBe(true);
   });
 
   it("keeps an error status for a failure of the service", () => {
@@ -256,7 +260,7 @@ describe("the HTTP status of a find-or-create answer", () => {
     // A sale without a good signed quote (R-API-3): a conflict, never a 200 answer.
     expect(coverMarketStatus(refusal("quote"))).toBe(409);
     // Every refusal the type knows has a status: a new code without one fails the typecheck.
-    expect(Object.keys(COVER_MARKET_STATUS).sort()).toEqual(["busy", "error", "not-found", "quote", "unconfigured", "underfunded", "uninsurable"]);
+    expect(Object.keys(COVER_MARKET_STATUS).sort()).toEqual(["busy", "capped", "error", "not-found", "paused", "quote", "unconfigured", "underfunded", "uninsurable"]);
   });
 
   it("knows an answer in what the keeper worker sends back, whatever status the worker gave it", () => {

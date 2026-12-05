@@ -155,6 +155,9 @@ type CoverMarketRefusal = Extract<CoverMarketResponse, { ok: false }>["code"];
 export const COVER_MARKET_STATUS: Record<CoverMarketRefusal, number> = {
   "not-found": 200,
   uninsurable: 200,
+  // The kill switch is on (no sales), or this sale would break a per-policy or per-wallet cap.
+  paused: 200,
+  capped: 200,
   busy: 429,
   unconfigured: 503,
   underfunded: 503,

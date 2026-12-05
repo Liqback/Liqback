@@ -39,6 +39,7 @@ import { keeperEnv } from "./env";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
+  deployRefusal,
   firstBreach,
   forgetEvent,
   GLOBAL_SEED_CAP_FRAC,
@@ -89,7 +90,7 @@ import {
 } from "./pull";
 import { checkSaleQuote, quoteFitsPool } from "./quote-check";
 import { resolveSigDue } from "./resolve-log";
-import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
+import { ensureResolveSig, ensureTouchProof, publishTouchProof, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, fetchCandles, sampleOpenMarkets } from "./watcher";
 import { poolsToVerify, VERIFY_EVERY_MS, verifyPools } from "./verifier";
@@ -104,6 +105,10 @@ import {
   standingStrike,
   type StandingStatus,
 } from "./standing";
+import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kill";
+import { recycleTick } from "./recycle";
+import { recordSale, saleGate } from "./sales";
+import { otherYesHolders, WICK_HOLDERS_UNAVAILABLE, WICK_SHARED_POOL, yesHolders } from "./wick-guard";
 
 const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
@@ -328,6 +333,13 @@ async function runTick(): Promise<TickResult> {
     }
   }
 
+  // 1c. kill switch: the daily loss stop, and pulling keeper LP from every open pool while it is on (./kill)
+  try {
+    await killTick(markets, now);
+  } catch (e) {
+    rt.lastError = `kill: ${(e as Error).message}`;
+  }
+
   // 2. resolve what is due
   for (const m of markets) {
     if (m.resolved || now < m.endTs) continue;
@@ -350,14 +362,11 @@ async function runTick(): Promise<TickResult> {
     }
   }
 
-  // 3. recycle seed liquidity from resolved pools (one per tick)
-  const toRecycle = markets.find((m) => m.resolved && !m.residualsClaimed && now - m.endTs < 86_400);
-  if (toRecycle) {
-    try {
-      await recycleSeed(toRecycle);
-    } catch (e) {
-      rt.lastError = `recycle: ${(e as Error).message}`;
-    }
+  // 3. recycle seed liquidity from resolved pools (one per tick), and the daily sweeper (./recycle)
+  try {
+    await recycleTick(markets);
+  } catch (e) {
+    rt.lastError = `recycle: ${(e as Error).message}`;
   }
 
   // 4. index recent activity (one market per tick keeps public RPC happy). A pool with more than an
@@ -419,6 +428,8 @@ async function freshSpots(): Promise<Partial<Record<Sym, number>>> {
 async function maintainStanding(now: number): Promise<void> {
   const env = keeperEnv();
   if (!env.standingPools || !env.keypair) return;
+  // The kill switch stops every create; createPool would refuse it anyway, so do not even try (./kill).
+  if (!killAllows("create", killActive())) return;
   if (Date.now() - rt.lastStandingCheckMs < STANDING_CHECK_MS) return;
   rt.lastStandingCheckMs = Date.now();
   const b = await balances();
@@ -482,17 +493,22 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     unpulledTouchedPools: unpulledTouchedPools(markets, now),
     swapsAfterTouch: swapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, now),
     program: rt.program,
-    killSwitch: /^(1|true)$/i.test(process.env.ADMIN_KILL ?? ""),
+    // On from ADMIN_KILL, POST /admin/kill or the daily loss stop (./kill).
+    killSwitch: killActive(),
     verifier: rt.verifier,
     regimes: regimesNow(),
   };
 }
 
-/** Seed in open pools against the global seed cap, from balances read at `b` (null when never read). */
+/**
+ * Seed in open pools against the global seed cap, from balances read at `b` (null when never read).
+ * The cap is the tighter of the fixed one and the profile's GLOBAL_DEPLOYED_PCT (./profile).
+ */
 function deployedNow(b: { at: number; usdc: number } | null): { seededOpenUsdc: number; capUsdc: number } | null {
   if (b == null || !(b.at > 0)) return null;
   const seededOpen = deployedSeeds().reduce((sum, x) => sum + x.seedUsdc, 0);
-  return { seededOpenUsdc: seededOpen, capUsdc: GLOBAL_SEED_CAP_FRAC * (b.usdc + seededOpen) };
+  const frac = Math.min(GLOBAL_SEED_CAP_FRAC, keeperEnv().caps.globalDeployedFrac);
+  return { seededOpenUsdc: seededOpen, capUsdc: frac * (b.usdc + seededOpen) };
 }
 
 /** Health as the last pass left it (GET /health, /api/health). */
@@ -660,8 +676,11 @@ export async function getState(): Promise<KeeperState> {
     // P0-3: the regime (worst asset; per asset in `risk`), seed against its cap, and what is paused.
     regime: worstRegime(Object.values(regimes).map((v) => v?.regime)),
     utilization: utilizationOf(deployedNow(b)),
-    haltReason: pauseReason({ regimes, keeperSol: known ? b.sol : null }),
+    // The kill switch (./kill) stops every sale, so it is a pause reason too.
+    haltReason: [killActive() ? KILL_MESSAGE : null, pauseReason({ regimes, keeperSol: known ? b.sol : null })].filter(Boolean).join(" ") || null,
     seedUsdc: env.seedUsdc,
+    profile: env.profile,
+    killSwitch: killState(),
   };
 }
 
@@ -712,9 +731,17 @@ export interface CoverMarketRequest {
   findOnly?: boolean;
   /** The Phoenix trader account of a live position (required to open a pool for one). */
   authority?: string;
-  /** A sale: the wallet about to buy, and the signed quote for it (./quote-check). */
+  /** A sale: the wallet about to buy (checked against the per-wallet sale caps, ./sales), and the signed quote for it (./quote-check). */
   buyer?: string;
   quote?: string;
+}
+
+/** The sale caps again now that the pool is known, and the sale counted (no await in between). */
+function admitSale(req: CoverMarketRequest, pda: string, now: number): string | null {
+  if (req.findOnly) return null;
+  const refused = saleGate(req, now);
+  if (!refused) recordSale(req, pda, now);
+  return refused;
 }
 
 function candidates(): PoolCandidate[] {
@@ -785,12 +812,33 @@ async function createPool(
   const seed = Math.min(seedFor(b.usdc), opts.seedUsdc ?? Infinity);
   if (seed < MIN_SEED_USDC) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
   // Capital for the caps is the house book's capacity when that is lower than the wallet (§2.4).
-  const breach = seedCapBreach({ freeUsdc: b.usdc, deployed: deployedSeeds(), next: { symbol, seedUsdc: seed }, capacityUsdc: houseCapacityUsdc() });
+  // The profile (PER_ASSET_PCT, GLOBAL_DEPLOYED_PCT) may tighten the fixed seed caps, never loosen them.
+  const caps = keeperEnv().caps;
+  const perAssetFrac = Math.min(PER_ASSET_SEED_CAP_FRAC, caps.perAssetFrac);
+  const globalFrac = Math.min(GLOBAL_SEED_CAP_FRAC, caps.globalDeployedFrac);
+  const breach = seedCapBreach({
+    freeUsdc: b.usdc,
+    deployed: deployedSeeds(),
+    next: { symbol, seedUsdc: seed },
+    globalFrac,
+    perAssetFrac,
+    capacityUsdc: houseCapacityUsdc(),
+  });
   if (breach === "global") throw new Underfunded("keeper mUSDC is at its seed cap");
   if (breach === "asset") {
-    throw new AtCap(`${symbol} cover is at its cap: at most ${PER_ASSET_SEED_CAP_FRAC * 100}% of the keeper's mUSDC sits in open ${symbol} pools. Try again when one settles.`);
+    throw new AtCap(`${symbol} cover is at its cap: at most ${Math.round(perAssetFrac * 1000) / 10}% of the keeper's mUSDC sits in open ${symbol} pools. Try again when one settles.`);
   }
   if (breach) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
+  // The profile's deployment caps (per pool, open pools, global, per side), to the micro-unit. Every
+  // open pool counts toward the open-pool cap; only a pool the keeper still has its seed in counts
+  // toward the seed caps (as in deployedSeeds).
+  const fallback = keeperEnv().seedUsdc;
+  const open = Object.values(loadStore().markets)
+    .filter((m) => !m.resolved)
+    .map((m) => ({ symbol: m.symbol, dir: m.dir, seedUsdc: keeperLiquidityIn(m) ? (m.seedUsdc ?? fallback) : 0 }));
+  const capped = deployRefusal({ freeUsdc: b.usdc, open, next: { symbol, dir: dirForSide(side), seedUsdc: seed }, caps: keeperEnv().caps });
+  if (capped) throw new Underfunded(capped);
+  if (killActive()) throw new Error(KILL_MESSAGE);
 
   const window = DURATION_SECS[duration];
   const durationSecs = window + CREATE_PAD_SECS;
@@ -866,6 +914,9 @@ async function verifiedLiq(
 
 export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller): Promise<CoverMarketResponse> {
   const env = keeperEnv();
+  // Kill switch: no lookup to quote from, no new pool, no sale. Before any network call.
+  const killed = killActive();
+  if (!killAllows("create", killed) || !killAllows("sell", killed)) return { ok: false, code: "paused", error: KILL_MESSAGE };
   if (req.demo && !env.demoSimEnabled && !req.findOnly) {
     return { ok: false, code: "unconfigured", error: "The simulated position is switched off on this deployment." };
   }
@@ -873,6 +924,10 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // network call, so a forged or stale one costs nothing.
   const sale = checkSaleQuote(req, env.proxySecret, nowSecs(), env.maxPayoutUsdc);
   if (!sale.ok) return { ok: false, code: "quote", error: sale.error };
+  if (!req.findOnly) {
+    const capped = saleGate(req, nowSecs());
+    if (capped) return { ok: false, code: "capped", error: capped };
+  }
   const tick = await getTick(req.symbol);
   // A pool is never opened or matched against a missing or stale price.
   const feed = feedHealth(tick?.ts, Date.now());
@@ -919,6 +974,9 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     if (closed) return { ok: false, code: "uninsurable", error: closed, strike: choice.strike, spot };
     const misfit = quoteFitsPool(sale.claims, { pda: choice.pool.pda, strike: choice.pool.strike });
     if (misfit) return { ok: false, code: "quote", error: misfit, strike: choice.strike, spot };
+    // Counted last, once nothing else can refuse the sale.
+    const capped = admitSale(req, choice.pool.pda, now);
+    if (capped) return { ok: false, code: "capped", error: capped, strike: choice.strike, spot };
     return { ok: true, created: false, market: toPublic(loadStore().markets[choice.pool.pda]), spot };
   }
 
@@ -979,6 +1037,8 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   }
   try {
     const m = await pending;
+    const capped = admitSale(req, m.pda, nowSecs());
+    if (capped) return { ok: false, code: "capped", error: capped, strike: choice.strike, spot };
     return { ok: true, created: true, market: toPublic(m), spot };
   } catch (e) {
     const msg = (e as Error).message;
@@ -1004,13 +1064,16 @@ export type SimResponse =
 /**
  * DEMO TOOL. Records a simulated touch on a ":D" demo pool only. It cannot
  * touch a real pool, and it cannot resolve anything before endTs — the keeper
- * still resolves on-chain at expiry like any other touch.
+ * still resolves on-chain at expiry like any other touch. It refuses a pool
+ * where any wallet but the requesting one (`wallet`) holds YES (./wick-guard),
+ * and it is off while the kill switch is on.
  */
-export async function simulateWick(pda: string, caller: Caller, adminToken?: string): Promise<SimResponse> {
+export async function simulateWick(pda: string, caller: Caller, adminToken?: string, wallet?: string): Promise<SimResponse> {
   const env = keeperEnv();
   if (!env.demoSimEnabled && !secretMatches(adminToken, env.adminToken)) {
     return { ok: false, status: 403, error: "The wick simulator is switched off on this deployment." };
   }
+  if (!killAllows("sim-wick", killActive())) return { ok: false, status: 503, error: KILL_MESSAGE };
   if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
   const m = loadStore().markets[pda];
   if (!m) return { ok: false, status: 404, error: "Unknown cover pool." };
@@ -1022,6 +1085,15 @@ export async function simulateWick(pda: string, caller: Caller, adminToken?: str
   if (!slot.ok) {
     return { ok: false, status: 429, error: `Too many simulated wicks from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
   }
+  // Only a pool nobody but the requesting wallet holds YES in (§1.4, attack A3; ./wick-guard).
+  try {
+    const others = otherYesHolders(await yesHolders(m.pda), { requester: wallet ?? null, keeper: keeperPubkey()?.toBase58() ?? null });
+    if (others.length > 0) return { ok: false, status: 409, error: WICK_SHARED_POOL };
+  } catch {
+    return { ok: false, status: 503, error: WICK_HOLDERS_UNAVAILABLE };
+  }
+  // Another request may have wicked it while the holders were read.
+  if (m.touch) return { ok: true, market: toPublic(m), proof: m.touch };
 
   const tick = await getTick(m.symbol);
   const proof = applySimWick(m, tick, now);
@@ -1055,6 +1127,7 @@ export type GasResponse =
  */
 export async function sponsorGas(wallet: string): Promise<GasResponse> {
   const env = keeperEnv();
+  if (!env.burnersEnabled) return { ok: false, status: 403, error: "Fee grants are for burner wallets, which are off on this deployment." };
   if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
   let to: PublicKey;
   try {

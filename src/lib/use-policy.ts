@@ -130,7 +130,8 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
         const res = await fetch("/api/sim/wick", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ market: policy.market }),
+          // The wallet that bought: the keeper wicks only a pool nobody else holds cover in.
+          body: JSON.stringify({ market: policy.market, wallet: policy.wallet }),
         });
         return (await res.json()) as { ok: boolean; proof?: TouchProof; error?: string };
       });

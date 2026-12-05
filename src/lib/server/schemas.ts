@@ -28,7 +28,7 @@ export const coverMarketSchema = z
     findOnly: z.boolean().optional(),
     /** The Phoenix trader account of a live position: the keeper reads the position from Phoenix itself. */
     authority: address.optional(),
-    /** A sale: the wallet about to buy (bound into the signed quote). */
+    /** A sale: the wallet about to buy (bound into the signed quote, and checked against the keeper's per-wallet sale caps). */
     buyer: address.optional(),
     /** A sale: the signed quote from /api/cover/quote (src/lib/server/quote-token.ts). */
     quote: z.string().max(2048).optional(),
@@ -61,6 +61,14 @@ export const coverQuoteSchema = z
 
 export const simWickSchema = z.object({
   market: address,
+  /** The burner asking: the wick fires only when nobody else holds YES in the pool. */
+  wallet: address.optional(),
+});
+
+/** POST /api/admin/kill (KEEPER_ADMIN_TOKEN, from an ADMIN_IP_ALLOWLIST address). */
+export const adminKillSchema = z.object({
+  on: z.boolean(),
+  reason: z.string().max(200).optional(),
 });
 
 export const gasSchema = z.object({

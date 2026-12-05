@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // The SDK's ESM build imports named exports from CommonJS (@anchor-lang/core); let Vite interop it.
+    server: { deps: { inline: ["@pm-amm/sdk"] } },
   },
   resolve: {
     alias: {

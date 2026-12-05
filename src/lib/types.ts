@@ -245,6 +245,17 @@ export interface KeeperState {
   haltReason?: string | null;
   /** The seed a new pool gets (COVER_SEED_USDC). */
   seedUsdc?: number;
+  /** PROFILE the keeper runs under ("devnet" or "mainnet-beta"). */
+  profile?: string;
+  /** Kill switch (keeper/kill.ts): on ⇒ no new pool and no sale; resolves and claims keep running. */
+  killSwitch?: {
+    on: boolean;
+    source: "env" | "admin" | "auto" | null;
+    reason: string | null;
+    sinceTs: number | null;
+    pullWired: boolean;
+    pulled: number;
+  };
 }
 
 /** POST /api/cover/quote: a quote signed after the server's own Phoenix read (SOLVENCY_ANTIGAMING_SPEC R-API-3). */
@@ -268,7 +279,7 @@ export type CoverMarketResponse =
   | {
       ok: false;
       /** `quote`: the sale's signed quote is missing, forged, expired, or for another wallet or pool. */
-      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "quote" | "error";
+      code: "uninsurable" | "not-found" | "unconfigured" | "busy" | "underfunded" | "quote" | "paused" | "capped" | "error";
       error: string;
       /** The strike a new pool would use (set when the position is insurable). */
       strike?: number;
