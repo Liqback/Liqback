@@ -30,7 +30,7 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 6. At expiry the keeper resolves the pool on-chain and **Claim** redeems YES for $1.00 each.
 7. Share the receipt card: **Download PNG**, or **Post to X** — the link is the policy page, and its preview image
    is the same receipt, drawn from the keeper's record of that pool.
-8. Open **Underwrite** and deposit into the pool as the other side of the trade.
+8. Open **Earn Yield** (`/earn`, in the header next to **Get Covered**) and deposit into the pool as the other side of the trade.
 
 The simulator only ever acts on demo pools (names ending `:D`) and every result it produces is tagged
 **Demo Settlement**. Real pools resolve only from prices the keeper recorded.
@@ -41,7 +41,7 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 - Wait until the wallet pill (top right) shows a green dot and an mUSDC balance. That is the burner, funded.
 - Leave the preset on **25x Long SOL** and the window on **5m Fast**, so the on-chain claim opens within about five and
   a half minutes (a 5-minute pool runs 5 min 25 s).
-- Activate → Simulate Wick → Download PNG. Then open **Underwrite** while the pool runs out: the pool you just
+- Activate → Simulate Wick → Download PNG. Then open **Earn Yield** while the pool runs out: the pool you just
   triggered is marked **Touched**, with no yield estimate, because it is about to pay you. Deposit $50 to see the
   underwriter's side, and come back to **Claim** when the countdown ends. The deposit is then settled under
   **Your settled pools → Claim residuals**; the receipt says how much came back, and after that the row reads
@@ -59,7 +59,7 @@ The simulator only ever acts on demo pools (names ending `:D`) and every result 
 | 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
 | 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
 | 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts with no usable liquidation price get price-move cover instead of being turned away. |
-| 1:45 | **The other side, and traction** | **Underwrite**: the same pool from the LP side, with yield labelled as an estimate. The bar under the header counts wallets, policies and volume straight from chain — if it says zero, it is zero. |
+| 1:45 | **The other side, and traction** | **Earn Yield**: the same pool from the LP side, with yield labelled as an estimate. The bar under the header counts wallets, policies and volume straight from chain — if it says zero, it is zero. |
 | 1:55 | **Close** | No token, no custom program, 100% TypeScript on Predict's deployed pm-AMM. Download the share card. |
 
 ## What a trader can do with it
@@ -225,8 +225,8 @@ measured (4 Dec 2026). Without it, 2 SOL is about forty first-time demos.
 | `npm run keeper` | Standalone keeper worker with an HTTP control port |
 | `npm run seed` | Pre-opens the demo pools |
 | `npm run smoke` | End-to-end devnet run: pool → faucet-funded buyer → quote → swap → wick → resolve → claim. `-- --no-wick` lets the pool expire untouched, which costs the keeper nothing |
-| `npm test` | Unit tests: strikes, quotes and cover sizing, the barrier rule and proof codec, Phoenix parsing and rate limits, the keeper's feed, traction and fee-sponsorship rules, Underwrite, auto-renew, Solflare, failure handling, and checks that this README's figures match the code |
-| `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Underwrite, the Solflare wallet path (connect, refuse, sign, exit), a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
+| `npm test` | Unit tests: strikes, quotes and cover sizing, the barrier rule and proof codec, Phoenix parsing and rate limits, the keeper's feed, traction and fee-sponsorship rules, Earn Yield (underwriting), the header nav, auto-renew, Solflare, failure handling, and checks that this README's figures match the code |
+| `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Earn Yield (underwriting), the Solflare wallet path (connect, refuse, sign, exit), a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
 | `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
 
 Both `npm run smoke` and `npm run test:e2e` send their test winnings back to the keeper when they finish, so running
@@ -312,7 +312,7 @@ flowchart LR
     PX["Phoenix REST API<br/>positions · mark · oracle · 1m candles"]
   end
   subgraph App["Airbag web app · Next.js"]
-    UI["Protect / Underwrite UI<br/>burner wallet in the browser"]
+    UI["Get Covered / Earn Yield UI<br/>burner wallet in the browser"]
     ENG["Engine (pure TypeScript)<br/>strike choice · quoteSwap premium search · barrier rule"]
   end
   subgraph Keeper["Airbag keeper · worker"]
@@ -340,7 +340,7 @@ kit's `quoteSwap`; the trader's one tap is a swap into YES shares of a pm-AMM po
 path, stamps a proof on the first touch, resolves the pool after `endTs`, and the trader claims.
 
 ```
-src/app            Next.js 15 App Router — Protect, Underwrite, /cover/[market] policy page, API routes
+src/app            Next.js 15 App Router — Get Covered (/), Earn Yield (/earn), /cover/[market] policy page, API routes
 src/components     Option D "Swiss Safety Manual" UI
 src/lib/engine     Pure logic: strikes, liquidation math, cover sizing, quote solver, barrier rule, proof codec,
                    policy state, auto-renew, Underwrite lists, guards
@@ -352,7 +352,7 @@ src/assets         The three fonts: woff2 for the site, woff for the link-previe
 keeper/            Watcher, resolver, on-chain indexer, fee sponsorship, JSON store, standalone worker
 scripts/           Keeper keygen, pool seeding, devnet smoke test
 tests/             Vitest
-e2e/               Playwright: judge path, Phoenix lookup, Underwrite, Solflare, visual audit, fault injection
+e2e/               Playwright: judge path, Phoenix lookup, Earn Yield, Solflare, visual audit, fault injection
 ```
 
 Cover pools are named `ABG:{SYM}:{DN|UP}:{strike}:{endTs}[:D]`, so every pool is self-describing on-chain and the

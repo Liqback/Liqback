@@ -9,6 +9,8 @@ import {
   expectChrome,
   expectNoHorizontalOverflow,
   expectOptionD,
+  goToEarnYield,
+  goToGetCovered,
   openDemoInstrument,
   pickCheapestCover,
   pills,
@@ -169,8 +171,7 @@ test.describe("judge path", () => {
     // While the pool runs out: the other side of the trade is told the truth about a touched pool.
     const strikeText = ((await page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]").textContent()) ?? "").trim();
     expect(strikeText).toMatch(/^\$[\d,]+\.\d+$/);
-    const mode = page.getByRole("navigation", { name: "Mode" });
-    await mode.getByRole("button", { name: "Underwrite" }).click();
+    await goToEarnYield(page);
     const touchedPool = page.locator("section.card").filter({ hasText: `barrier ${strikeText} touched` }).first();
     await expect(touchedPool).toBeVisible({ timeout: 60_000 });
     await expect(touchedPool.getByText("Touched", { exact: true })).toBeVisible();
@@ -189,9 +190,9 @@ test.describe("judge path", () => {
     await lpDeposit.click();
     await expect(touchedPool.getByText("Deposit confirmed")).toBeVisible({ timeout: 150_000 });
     info.annotations.push({ type: "lp deposit tx", description: (await touchedPool.getByRole("link", { name: "tx ↗" }).getAttribute("href")) as string });
-    await mode.getByRole("button", { name: "Protect" }).click();
+    await goToGetCovered(page);
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 30_000 });
-    // Coming back from Underwrite used to re-open the demo position at the current price, which moved
+    // Coming back from Earn Yield (Underwrite, before cycle 28) used to re-open the demo position at the current price, which moved
     // the liquidation line under the policy that had been bought against it.
     await expect(positionStat(page, "Entry")).toHaveText(entryAtPurchase);
     await expect(positionStat(page, "Liq price")).toHaveText(liqAtPurchase);
@@ -215,7 +216,7 @@ test.describe("judge path", () => {
 
     // The underwriter's side settles too. The $50 put into the touched pool comes back through
     // "Claim residuals" (two more real transactions), and once it has, there is nothing left to press.
-    await mode.getByRole("button", { name: "Underwrite" }).click();
+    await goToEarnYield(page);
     const settledRow = page.locator("li.card").filter({ hasText: `SOL ↓ ${strikeText}` }).first();
     await expect(settledRow).toBeVisible({ timeout: 60_000 });
     await expect(settledRow.getByText("resolved YES · touched · collateral paid policyholders")).toBeVisible();
@@ -240,7 +241,8 @@ test.describe("judge path", () => {
     expect(Math.abs(said - moved), `receipt says $${said}, the wallet moved by $${moved.toFixed(2)}`).toBeLessThan(0.011);
     // A reload forgets the receipt; the row must then read the chain and still offer nothing to press.
     await page.reload();
-    await mode.getByRole("button", { name: "Underwrite" }).click();
+    // Earn Yield is its own page now, so a reload stays on it.
+    await expect(page).toHaveURL(/\/earn$/);
     await expect(settledRow.getByText("Claimed", { exact: true })).toBeVisible({ timeout: 90_000 });
     await expect(settledRow.getByRole("button")).toHaveCount(0);
     // Claimed pools are a record, not a to-do: the three newest are listed and the rest sit behind one
@@ -265,8 +267,8 @@ test.describe("judge path", () => {
     }
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "underwrite-settled");
-    // Six minutes, a reload and two tab changes later, the policy is still drawn against its own position.
-    await mode.getByRole("button", { name: "Protect" }).click();
+    // Six minutes, a reload and two page changes later, the policy is still drawn against its own position.
+    await goToGetCovered(page);
     await expect(positionStat(page, "Entry")).toHaveText(entryAtPurchase, { timeout: 30_000 });
     await expect(positionStat(page, "Liq price")).toHaveText(liqAtPurchase);
 
@@ -294,7 +296,7 @@ test.describe("judge path", () => {
     await context.close();
   });
 
-  test("a look at Underwrite does not re-open the demo position", async ({ page }) => {
+  test("a look at Earn Yield does not re-open the demo position", async ({ page }) => {
     await page.goto("/");
     const instrument = page.locator("#instrument");
     await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
@@ -315,11 +317,9 @@ test.describe("judge path", () => {
     const liq = ((await positionStat(page, "Liq price").textContent()) ?? "").trim();
     expect(liq).toBe(`$${(planted * 0.96).toFixed(2)}`);
 
-    const mode = page.getByRole("navigation", { name: "Mode" });
     for (let visit = 0; visit < 2; visit++) {
-      await mode.getByRole("button", { name: "Underwrite" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
-      await mode.getByRole("button", { name: "Protect" }).click();
+      await goToEarnYield(page);
+      await goToGetCovered(page);
       await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
       // It used to come back with the entry set to the price at that second.
       await expect(entry).toHaveText(`$${planted.toFixed(2)}`);

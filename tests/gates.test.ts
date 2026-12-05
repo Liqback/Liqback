@@ -7,7 +7,16 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { estimateSwapOutput } from "@pm-amm/sdk/math";
 import { parseTraderState, ui, type PhoenixTraderState } from "@/lib/adapters/phoenix";
-import { assertDevnet, DEVNET_USDC_MINT, MAINNET_USDC_MINT, CLUSTER_LABEL, SETTLEMENT_LINE, TAGLINE } from "@/lib/config";
+import {
+  assertDevnet,
+  DEVNET_USDC_MINT,
+  EARN_YIELD_SUBTITLE,
+  GET_COVERED_SUBTITLE,
+  MAINNET_USDC_MINT,
+  CLUSTER_LABEL,
+  SETTLEMENT_LINE,
+  TAGLINE,
+} from "@/lib/config";
 import { checkTouch } from "@/lib/engine/barrier";
 import { fundsBlocker, isSolanaAddress, isStale, PRICE_STALE_MS } from "@/lib/engine/guards";
 import { quoteCover, SEARCH_STEPS, SLIPPAGE_BPS, solvePremium, syntheticMarket } from "@/lib/engine/quote";
@@ -238,7 +247,7 @@ describe("payout and LP estimate copy", () => {
     expect(quoteCover({ ...base, alpha: 0.8 })!.outRaw).toBeGreaterThanOrEqual(400_000_000);
   });
 
-  it("the Underwrite tab calls yield an estimate and never promises fees or premiums", () => {
+  it("the Earn Yield page calls yield an estimate and never promises fees or premiums", () => {
     const src = read("src/components/UnderwriteView.tsx");
     expect(src).toMatch(/estimate/i);
     expect(src).toMatch(/Earn estimated yield insuring degens\./);
@@ -263,6 +272,30 @@ describe("payout and LP estimate copy", () => {
     expect(CLUSTER_LABEL).toBe("Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)");
     expect(read("src/components/Hero.tsx")).toMatch(/Try the demo — no wallet needed/);
     expect(read("src/components/Footer.tsx")).toMatch(/AIRBAG PROTOCOL v0\.1 · NON-CUSTODIAL SOLANA INSTRUMENT/);
+  });
+
+  it("the header nav is two links with their subtitles, not tabs (cycle 28)", () => {
+    expect(GET_COVERED_SUBTITLE).toBe("Pay a small premium. If you get liquidated, Airbag pays you.");
+    expect(EARN_YIELD_SUBTITLE).toBe("Back the payouts and earn the premiums traders pay (estimated yield).");
+    // Estimated, never a promise: the subtitle passes the same rule as the rest of the LP copy.
+    expect(EARN_YIELD_SUBTITLE).toMatch(/estimated yield/);
+    expect(EARN_YIELD_SUBTITLE).not.toMatch(/you keep the premiums|fee APR/i);
+    const bar = read("src/components/TopBar.tsx");
+    expect(bar).toMatch(/\{ href: "\/", label: "Get Covered" \}/);
+    expect(bar).toMatch(/\{ href: "\/earn", label: "Earn Yield" \}/);
+    expect(bar).toMatch(/aria-current=\{active \? "page" : undefined\}/);
+    expect(bar).toMatch(/decoration-orange/);
+    expect(bar, "no pill tabs in the header").not.toMatch(/className="pill|pill-group|aria-pressed|setTab/);
+    // Each page shows its own subtitle under its title.
+    expect(read("src/components/Hero.tsx")).toMatch(/\{GET_COVERED_SUBTITLE\}/);
+    expect(read("src/components/UnderwriteView.tsx")).toMatch(/\{EARN_YIELD_SUBTITLE\}/);
+    expect(read("src/app/earn/page.tsx")).toMatch(/<UnderwriteView \/>/);
+    // The trader's flow is the home page, with no tab switch, and points to the other side below it.
+    const home = read("src/app/page.tsx");
+    expect(home).not.toMatch(/useApp|tab ===/);
+    expect(home).toMatch(/Want the other side\?<\/span> Earn the premiums/);
+    expect(home).toMatch(/href="\/earn"/);
+    expect(read("src/lib/app-context.tsx")).not.toMatch(/setTab/);
   });
 });
 

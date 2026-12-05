@@ -23,8 +23,6 @@ export interface HistoryPoint {
   oracle: number | null;
 }
 
-export type Tab = "protect" | "underwrite";
-
 interface PriceResponse {
   ok: boolean;
   ticks: Partial<Record<Sym, PriceTick>>;
@@ -65,8 +63,6 @@ interface AppCtx {
   policies: PolicyReceipt[];
   addPolicy: (p: PolicyReceipt) => void;
   updatePolicy: (id: string, patch: Partial<PolicyReceipt>) => void;
-  tab: Tab;
-  setTab: (t: Tab) => void;
   /** Unix seconds, ticking once a second. */
   now: number;
 }
@@ -110,7 +106,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const sf = useSolflare(config.rpcUrl);
   const walletKind: WalletKind = sf.connected ? "solflare" : "burner";
   const rawBurner: ReturnType<typeof useBurnerWallet> = sf.connected ? sf.wallet : burnerWallet;
-  const [tab, setTab] = useState<Tab>("protect");
   const [historySymbol, setHistorySymbol] = useState<Sym>("SOL");
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [policies, setPolicies] = useState<PolicyReceipt[]>([]);
@@ -312,8 +307,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     policies,
     addPolicy,
     updatePolicy,
-    tab,
-    setTab,
     now,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

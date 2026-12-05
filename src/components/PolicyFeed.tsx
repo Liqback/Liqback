@@ -28,7 +28,7 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
         <span className="mono text-[10.5px] text-ink-3">on-chain · devnet</span>
       </div>
       {events.length === 0 ? (
-        <p className="mono mt-3 text-[12.5px] text-ink-3">No policies yet. Arm one on Protect and it shows up here.</p>
+        <p className="mono mt-3 text-[12.5px] text-ink-3">No policies yet. Arm one on Get Covered and it shows up here.</p>
       ) : (
         <ul className="mt-3 flex flex-col">
           {events.map((e) => {

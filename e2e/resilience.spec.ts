@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { expectNoHorizontalOverflow, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
+import { expectNoHorizontalOverflow, goToEarnYield, goToGetCovered, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 
 /**
@@ -454,9 +454,8 @@ test.describe("resilience", () => {
       info.annotations.push({ type: "no-new-pool", description: "a 24h / 2% pool was open: checked that it still sells instead" });
     }
 
-    // Underwrite offers to open the demo pool only when nothing is open; then it says why it cannot.
-    const mode = page.getByRole("navigation", { name: "Mode" });
-    await mode.getByRole("button", { name: "Underwrite" }).click();
+    // Earn Yield offers to open the demo pool only when nothing is open; then it says why it cannot.
+    await goToEarnYield(page);
     const empty = page.getByRole("heading", { name: "No open pools right now." });
     const anyDeposit = page.getByRole("button", { name: /^Deposit \$\d+ USDC$/ }).first();
     await expect(empty.or(anyDeposit)).toBeVisible({ timeout: 60_000 });
@@ -465,9 +464,9 @@ test.describe("resilience", () => {
       await expect(page.locator("[data-part='no-demo-pool']")).toHaveText("The keeper is out of devnet SOL, so it cannot open the SOL demo pool right now.");
     } else {
       await expect(page.locator("[data-part='no-demo-pool']")).toHaveCount(0);
-      info.annotations.push({ type: "no-demo-pool", description: "pools were open, so Underwrite did not offer to open one" });
+      info.annotations.push({ type: "no-demo-pool", description: "pools were open, so Earn Yield did not offer to open one" });
     }
-    await mode.getByRole("button", { name: "Protect" }).click();
+    await goToGetCovered(page);
 
     // The keeper has SOL again: the same cover is priced and can be bought.
     sol = null;

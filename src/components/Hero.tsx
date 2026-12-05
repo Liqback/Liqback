@@ -1,6 +1,6 @@
 "use client";
 
-import { TAGLINE } from "@/lib/config";
+import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
 import { AirbagLockup } from "./AirbagLogo";
 import { SponsorStrip } from "./SponsorStrip";
 
@@ -20,7 +20,10 @@ export function Hero() {
       <h1 className="font-display mt-7 max-w-[15ch] text-[44px] font-bold leading-[0.98] tracking-[-0.03em] text-ink sm:text-[68px]">
         {TAGLINE}
       </h1>
-      <p className="mt-6 max-w-[62ch] text-[17px] leading-relaxed text-ink-2">
+      <p className="mt-5 max-w-[70ch] text-[19px] font-medium leading-snug text-ink sm:text-[21px]" data-part="page-subtitle">
+        {GET_COVERED_SUBTITLE}
+      </p>
+      <p className="mt-4 max-w-[62ch] text-[17px] leading-relaxed text-ink-2">
         One-click crash cover for Solana perps. Arm your position before a wick hits your liquidation line — if the
         price touches your strike during the window, your payout locks in. Claimable at settlement.
       </p>

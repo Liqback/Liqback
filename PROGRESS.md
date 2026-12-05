@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-05 08:04 CST
+- Last update: 2026-12-05 09:30 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 384/384
-- playwright: 63/63 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 385/385
+- playwright: 65/65 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -896,3 +896,13 @@
 - **Checked on GitHub:** `main` is `ea7d05a`; all 72 commits carry the project address as author and committer. The repo is still private (checked: `PRIVATE`).
 - This clone's `main` now follows the new history. `backup/pre-email-rewrite` holds the old history in this clone only (never pushed); delete it at cleanup.
 - No site or keeper deploy: nothing they run changed.
+
+### 2026-12-05 09:30 CST — Phase 8, cycle 28 (the header nav: Get Covered and Earn Yield, no tabs)
+- **Asked for (5 Dec):** replace the Protect / Underwrite tabs. The main view is the trader flow with no tab bar; the header nav has two links, **Get Covered** (the main app) and **Earn Yield** (underwriting), each page with a one-line subtitle under its title; a small card under the main flow says "Want the other side? Earn the premiums → Earn Yield". Safety-manual style: the current page underlined in #FF4D00, no pill tabs. Check at 390×844 and 1440×900.
+- **Built:** `TopBar` renders the nav as two plain links (`aria-current="page"` on the current one, underlined in orange; the other in ink-2, a faint underline on hover). Earn Yield is now its own page, `/earn` (title "Earn Yield · Airbag"), so a reload stays there and the link can be shared; the tab state is gone from the app context. Subtitles: Get Covered "Pay a small premium. If you get liquidated, Airbag pays you."; Earn Yield "Back the payouts and earn the premiums traders pay (estimated yield)." (yield stays labelled an estimate). The other-side card sits under the cover flow and links to `/earn`. The policy page and the live feed's empty state use the new names; so does the README (how to demo, the timing table, the diagram, the file map).
+- **Checked at both sizes** (production build, funding calls blocked): 1440×900, the links share one row, the subtitle is one line, the demo CTA ends at 595 px; 390×844, the links share one row under the logo, the top bar ends at 108 px, the CTA ends at 727 px (in view); no sideways scroll on either.
+- Tests changed: the judge path, resilience and Earn Yield suites move between pages through the nav links (`goToEarnYield` / `goToGetCovered`); the reload test now also checks the URL stays `/earn`. Tests added: `tests/gates.test.ts` +1 (the two links and subtitles, `aria-current`, orange underline, no pills, `aria-pressed` or tab state); `e2e/visual-audit.spec.ts` +1 per size (the nav is two links on one row, the current one underlined in the orange's exact colour, the subtitles, the card goes to `/earn`, a reload stays there; shots `nav-get-covered`, `nav-earn-yield`).
+- **First gate run: 1 failure, not from this change.** The desktop judge path stopped at the demo instrument because Phoenix's price was not answering at that moment; the page said so ("Phoenix is not answering. Retrying every 2 seconds…"), and the mobile tests, which run after desktop, did not start. Phoenix was answering again a few minutes later; the gate was run again with nothing changed.
+- Tests run: tsc pass · lint pass · **vitest 385/385** · **playwright 65/65** (13.0 min) · build pass. Smoke not run: nothing the keeper runs changed.
+- Keeper afterwards: 9.36 SOL. **Traction `0 · $0 · $0`** (policies, cover, volume; pools 160).
+- Remaining risks: not live; committed locally, not pushed.

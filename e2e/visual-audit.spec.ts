@@ -11,9 +11,14 @@ import {
   expectMonoNumerals,
   expectNoHorizontalOverflow,
   expectOptionD,
+  goToGetCovered,
+  mainNav,
   shot,
   trackPageErrors,
 } from "./helpers";
+
+const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
+const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 
 test.describe("Option D visual audit", () => {
   test("hero: locked copy, Logo #4, palette, type, no overflow", async ({ page }, info) => {
@@ -115,7 +120,7 @@ test.describe("Option D visual audit", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
     const bar = page.locator("[data-part='top-bar']");
     const strip = page.locator("[data-part='status-strip']");
-    const tabs = page.getByRole("navigation", { name: "Mode" });
+    const nav = mainNav(page);
     const label = page.getByText(CLUSTER_LABEL);
     const bottom = async (l: typeof bar) => {
       const box = await l.boundingBox();
@@ -124,8 +129,8 @@ test.describe("Option D visual audit", () => {
     };
     const screen = page.viewportSize()!.height;
 
-    // At the top of the page everything is there: logo, wallet, tabs, where the cover lives, traction.
-    await expect(tabs).toBeInViewport();
+    // At the top of the page everything is there: logo, wallet, nav, where the cover lives, traction.
+    await expect(nav).toBeInViewport();
     await expect(label).toBeInViewport();
     await expect(page.locator("header").getByText("POLICIES")).toBeInViewport();
     // The header's own Solflare key is for wide screens; a phone connects from the wallet menu.
@@ -137,10 +142,10 @@ test.describe("Option D visual audit", () => {
     expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.22 : 0.13);
 
     await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
-    await expect(tabs).toBeInViewport();
+    await expect(nav).toBeInViewport();
     await expect(page.locator("header button[aria-haspopup='dialog']")).toBeInViewport();
     if (phone) {
-      // On a phone only the logo, wallet and tabs follow: two rows. It was 228px of 844 (27%).
+      // On a phone only the logo, wallet and nav follow: two rows. It was 228px of 844 (27%).
       await expect(label).not.toBeInViewport();
       const pinned = await bottom(bar);
       expect(pinned / screen, `pinned bar on a phone: ${pinned}px of ${screen}px`).toBeLessThan(0.15);
@@ -152,6 +157,57 @@ test.describe("Option D visual audit", () => {
     }
     await expectNoHorizontalOverflow(page);
     await expectOptionD(page);
+  });
+
+  test("header nav: Get Covered and Earn Yield are links, the current page underlined in orange, no tabs", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const wide = info.project.name !== "mobile";
+    await page.goto("/");
+    const nav = mainNav(page);
+    const covered = nav.getByRole("link", { name: "Get Covered" });
+    const earn = nav.getByRole("link", { name: "Earn Yield" });
+    await expect(nav.getByRole("link")).toHaveCount(2);
+    // Links, not pill tabs: nothing in the header is a pressed toggle any more.
+    await expect(page.locator("header [aria-pressed]")).toHaveCount(0);
+    await expect(nav.locator(".pill, .pill-group")).toHaveCount(0);
+    await expect(covered).toHaveAttribute("aria-current", "page");
+    await expect(covered).toHaveCSS("text-decoration-line", "underline");
+    await expect(covered).toHaveCSS("text-decoration-color", ORANGE);
+    await expect(earn).not.toHaveAttribute("aria-current", "page");
+    await expect(earn).toHaveCSS("text-decoration-line", "none");
+    // Both links on one row, on a phone too.
+    const [a, b] = [await covered.boundingBox(), await earn.boundingBox()];
+    expect(Math.abs((a?.y ?? 0) - (b?.y ?? 99)), "the two links sit on one row").toBeLessThan(2);
+
+    const subtitle = page.locator("[data-part='page-subtitle']");
+    await expect(subtitle).toHaveText(GET_COVERED_SUBTITLE);
+    const oneLine = () =>
+      subtitle.evaluate((el) => el.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(el).lineHeight));
+    if (wide) expect(await oneLine(), "the subtitle is one line on a wide screen").toBe(true);
+    // Below the trader's flow: the way to the other side.
+    const other = page.locator("[data-part='other-side']");
+    await expect(other).toContainText("Want the other side? Earn the premiums");
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "nav-get-covered", { viewport: true });
+
+    await other.getByRole("link", { name: "Earn Yield" }).click();
+    await expect(page).toHaveURL(/\/earn$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expect(subtitle).toHaveText(EARN_YIELD_SUBTITLE);
+    if (wide) expect(await oneLine(), "the subtitle is one line on a wide screen").toBe(true);
+    await expect(earn).toHaveAttribute("aria-current", "page");
+    await expect(earn).toHaveCSS("text-decoration-color", ORANGE);
+    await expect(covered).not.toHaveAttribute("aria-current", "page");
+    await expect(nav).toBeInViewport();
+    await expectNoHorizontalOverflow(page);
+    await expectOptionD(page);
+    await shot(page, info, "nav-earn-yield", { viewport: true });
+    // Earn Yield is a page of its own: a reload stays on it.
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await goToGetCovered(page);
+    await expect(covered).toHaveAttribute("aria-current", "page");
+    expect(errors, "uncaught page errors").toEqual([]);
   });
 
   test("keyboard: the demo CTA is reachable by Tab, with an orange focus ring @desktop-only", async ({ page }) => {

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useApp, type Tab } from "@/lib/app-context";
+import { usePathname } from "next/navigation";
+import { useApp } from "@/lib/app-context";
 import { CLUSTER_LABEL } from "@/lib/config";
 import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { fmtNum, fmtUsd } from "@/lib/format";
@@ -16,20 +17,22 @@ const DOT: Record<KeeperTone, string> = {
   quiet: "bg-ink-3",
 };
 
-const TABS: { value: Tab; label: string }[] = [
-  { value: "protect", label: "Protect" },
-  { value: "underwrite", label: "Underwrite" },
+/** The two pages, as plain links: the trader's flow is the home page, underwriting has its own. */
+export const NAV: { href: string; label: string }[] = [
+  { href: "/", label: "Get Covered" },
+  { href: "/earn", label: "Earn Yield" },
 ];
 
-export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
-  const { tab, setTab, keeper, keeperUnreachable, walletKind, solflare } = useApp();
+export function TopBar() {
+  const { keeper, keeperUnreachable, walletKind, solflare } = useApp();
+  const pathname = usePathname();
   // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
   const status = keeperStatus(keeper, keeperUnreachable);
   const txBusy = useTxBusy();
   const t = keeper?.traction;
 
   return (
-    // On a phone only the logo, wallet and tabs follow the scroll; the status strip stays at the top of
+    // On a phone only the logo, wallet and nav follow the scroll; the status strip stays at the top of
     // the page. `contents` lets the bar stick to the page rather than to this (short) element.
     // From `sm` up the whole header sticks, as one block.
     <header className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
@@ -39,24 +42,30 @@ export function TopBar({ showTabs = true }: { showTabs?: boolean }) {
             <AirbagLockup size={36} />
           </Link>
 
-          {showTabs && (
-            <nav aria-label="Mode" className="pill-group order-3 w-full justify-center sm:order-none sm:w-auto">
-              {TABS.map((x) => (
-                <button
-                  key={x.value}
-                  type="button"
-                  className="pill"
-                  aria-pressed={tab === x.value}
-                  onClick={() => {
-                    setTab(x.value);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
+          {/* Safety-manual nav: plain words, the current page underlined in orange. No pills. */}
+          <nav
+            aria-label="Main"
+            className="order-3 flex w-full items-center justify-center gap-8 sm:order-none sm:ml-8 sm:mr-auto sm:w-auto sm:justify-start"
+          >
+            {NAV.map((x) => {
+              const active = pathname === x.href;
+              return (
+                <Link
+                  key={x.href}
+                  href={x.href}
+                  aria-current={active ? "page" : undefined}
+                  data-part="nav-link"
+                  className={`font-display py-1 text-[15px] font-semibold tracking-[-0.01em] underline-offset-[7px] ${
+                    active
+                      ? "text-ink underline decoration-orange decoration-[2.5px]"
+                      : "text-ink-2 hover:text-ink hover:underline hover:decoration-ink/30 hover:decoration-[1.5px]"
+                  }`}
                 >
                   {x.label}
-                </button>
-              ))}
-            </nav>
-          )}
+                </Link>
+              );
+            })}
+          </nav>
 
           <div className="flex items-center gap-2">
             {walletKind === "burner" && (

@@ -1,34 +1,39 @@
 "use client";
 
-import { useApp } from "@/lib/app-context";
+import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
 import { PolicyFeed } from "@/components/PolicyFeed";
 import { ProtectView } from "@/components/ProtectView";
 import { TopBar } from "@/components/TopBar";
-import { UnderwriteView } from "@/components/UnderwriteView";
 import { HowItWorks } from "@/components/WhyPmAmm";
 
+/** Get Covered: the trader's flow is the home page. Underwriting lives at /earn (Earn Yield). */
 export default function Home() {
-  const { tab } = useApp();
   return (
     <>
       <TopBar />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
-        {tab === "protect" ? (
-          <>
-            <Hero />
-            <div id="protect">
-              <ProtectView />
-            </div>
-            <section className="card mt-5 p-5" aria-label="Live policy feed">
-              <PolicyFeed limit={3} />
-            </section>
-            <HowItWorks />
-          </>
-        ) : (
-          <UnderwriteView />
-        )}
+        <Hero />
+        <div id="protect">
+          <ProtectView />
+        </div>
+        <section className="card mt-5 px-5 py-4 sm:px-7" aria-label="The other side" data-part="other-side">
+          <p className="px-3 text-[15px] leading-snug text-ink-2">
+            <span className="font-semibold text-ink">Want the other side?</span> Earn the premiums{" "}
+            <span aria-hidden>→</span>{" "}
+            <Link
+              href="/earn"
+              className="font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
+            >
+              Earn Yield
+            </Link>
+          </p>
+        </section>
+        <section className="card mt-5 p-5" aria-label="Live policy feed">
+          <PolicyFeed limit={3} />
+        </section>
+        <HowItWorks />
       </main>
       <Footer />
     </>

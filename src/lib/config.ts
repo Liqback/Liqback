@@ -85,6 +85,9 @@ export const CLUSTER_LABEL =
 
 export const TAGLINE = "One tap and your liquidation pays you.";
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
+/** The header nav's two pages, each with a one-line subtitle under its title. */
+export const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
+export const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 
 export const solscanTx = (sig: string) => `https://solscan.io/tx/${sig}?cluster=devnet`;
 export const solscanAccount = (addr: string) =>

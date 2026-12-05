@@ -8,7 +8,7 @@ import { AccountLayout, getAssociatedTokenAddressSync } from "@solana/spl-token"
 import type { LpPositionAccount, MarketAccount } from "@pm-amm/sdk";
 import { i80f48ToNumber, simulateLpDeposit } from "@pm-amm/sdk/math";
 import { useApp } from "@/lib/app-context";
-import { DEVNET_USDC_MINT, solscanTx } from "@/lib/config";
+import { DEVNET_USDC_MINT, EARN_YIELD_SUBTITLE, solscanTx } from "@/lib/config";
 import { NO_DEMO_POOL, keeperCannotOpenPool } from "@/lib/engine/keeper-status";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { lpClaimState, type LpClaimState } from "@/lib/engine/lp-claim";
@@ -311,11 +311,14 @@ export function UnderwriteView() {
 
   return (
     <div className="pb-4 pt-10 sm:pt-14">
-      <span className="label">Underwrite</span>
+      <span className="label">Earn Yield</span>
       <h1 className="font-display mt-2 max-w-[18ch] text-[40px] font-bold leading-[1.02] tracking-[-0.02em] sm:text-[56px]">
         Earn estimated yield insuring degens.
       </h1>
-      <p className="mt-5 max-w-[64ch] text-[16px] leading-relaxed text-ink-2">
+      <p className="mt-5 max-w-[70ch] text-[19px] font-medium leading-snug text-ink sm:text-[21px]" data-part="page-subtitle">
+        {EARN_YIELD_SUBTITLE}
+      </p>
+      <p className="mt-4 max-w-[64ch] text-[16px] leading-relaxed text-ink-2">
         Fund Predict pm-AMM cover pools. Liquidity-release yield is an estimate — not swap-fee APR. Swap fees go to the
         protocol and the market creator, not LPs. LP return comes from pm-AMM liquidity release (dC<sub>t</sub>) and from
         premiums on pools that expire untouched. If a pool is touched, its collateral pays the policyholders.

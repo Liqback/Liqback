@@ -1,16 +1,17 @@
 import { expect, test } from "@playwright/test";
-import { expectChrome, expectMonoNumerals, expectNoHorizontalOverflow, expectOptionD, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
+import { expectChrome, expectMonoNumerals, expectNoHorizontalOverflow, expectOptionD, goToEarnYield, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
 
 const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}\?cluster=devnet$/;
 
-test.describe("Underwrite tab", () => {
+test.describe("Earn Yield page (underwriting)", () => {
   test("estimated-yield copy, deposit chips, and a real deposit when a pool is open", async ({ page }, info) => {
     test.setTimeout(5 * 60_000);
     const errors = trackPageErrors(page);
     await page.goto("/");
-    await page.getByRole("navigation", { name: "Mode" }).getByRole("button", { name: "Underwrite" }).click();
+    await goToEarnYield(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expect(page.locator("[data-part='page-subtitle']")).toHaveText("Back the payouts and earn the premiums traders pay (estimated yield).");
     await expect(page.getByText(/Liquidity-release yield is an estimate — not swap-fee APR\./)).toBeVisible();
     await expectChrome(page);
 

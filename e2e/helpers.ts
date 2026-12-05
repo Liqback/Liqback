@@ -228,6 +228,21 @@ export async function waitForFundedWallet(page: Page, minUsdc = 60, timeout = 15
 
 export const pills = (page: Page, group: string): Locator => page.getByRole("group", { name: group });
 
+/** The header nav: two links (Get Covered = "/", Earn Yield = "/earn"), not tabs. */
+export const mainNav = (page: Page): Locator => page.getByRole("navigation", { name: "Main" });
+
+export async function goToEarnYield(page: Page): Promise<void> {
+  await mainNav(page).getByRole("link", { name: "Earn Yield" }).click();
+  await expect(page).toHaveURL(/\/earn$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+}
+
+export async function goToGetCovered(page: Page): Promise<void> {
+  await mainNav(page).getByRole("link", { name: "Get Covered" }).click();
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("One tap and your liquidation pays you.");
+}
+
 /** Width and height from a PNG's IHDR chunk. Throws if the bytes are not a PNG. */
 export function pngSize(bytes: Buffer): { width: number; height: number } {
   const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
