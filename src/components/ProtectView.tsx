@@ -593,7 +593,8 @@ export function ProtectView() {
         </section>
       )}
 
-      <GuardianPanel mode={mode} authority={mode === "live" && isSolanaAddress(authority) ? authority : null} />
+      {/* "Try a real trader" is read like a pasted wallet, so Guardian treats it as live (still only with its toggle on). */}
+      <GuardianPanel mode={mode === "demo" ? "demo" : "live"} authority={mode !== "demo" && isSolanaAddress(authority) ? authority : null} />
       <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />
     </div>
   );
