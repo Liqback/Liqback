@@ -13,6 +13,7 @@ import { useCover } from "@/lib/use-cover";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
 import { CoverCard } from "./CoverCard";
+import { GuardianPanel } from "./GuardianPanel";
 import { MyPolicies } from "./MyPolicies";
 import { PositionCard, type WickOverlay } from "./PositionCard";
 import { ShareCard } from "./ShareCard";
@@ -518,6 +519,7 @@ export function ProtectView() {
         </section>
       )}
 
+      <GuardianPanel mode={mode} authority={mode === "live" && isSolanaAddress(authority) ? authority : null} />
       <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />
     </div>
   );
