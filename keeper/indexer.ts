@@ -8,7 +8,7 @@ import type { PolicyEvent, Traction } from "../src/lib/types";
 import { chain, keeperPubkey, withRpc } from "./chain";
 import { classify } from "./classify";
 import { keeperEnv } from "./env";
-import { computeTraction } from "./public";
+import { countedTraction, type TractionRules } from "./stats";
 import { testWalletAddresses } from "./test-wallets";
 import { addEvents, loadStore, markDirty, type StoredMarket } from "./store";
 
@@ -71,7 +71,12 @@ export function notUsers(): string[] {
   return [...(keeper ? [keeper] : []), ...testFamily(), ...keeperEnv().tractionExclude];
 }
 
+/** What traction leaves out (R-TRACT-1, see ./stats): not-users, demo and unknown pools, over-insured wallets. */
+export function tractionRules(): TractionRules {
+  return { exclude: notUsers(), markets: loadStore().markets, maxPayoutUsdc: keeperEnv().maxPayoutUsdc };
+}
+
 export function traction(): Traction {
   const d = loadStore();
-  return computeTraction(d.events, Object.keys(d.markets).length, notUsers());
+  return countedTraction(d.events, Object.keys(d.markets).length, tractionRules());
 }

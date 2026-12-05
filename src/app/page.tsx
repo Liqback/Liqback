@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
 import { PolicyFeed } from "@/components/PolicyFeed";
+import { ProofStrip } from "@/components/ProofStrip";
 import { ProtectView } from "@/components/ProtectView";
 import { TopBar } from "@/components/TopBar";
 import { HowItWorks } from "@/components/WhyPmAmm";
@@ -15,6 +16,7 @@ export default function Home() {
       <TopBar />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <Hero />
+        <ProofStrip />
         <div id="protect">
           <ProtectView />
         </div>

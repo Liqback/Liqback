@@ -116,6 +116,12 @@ export interface PolicyEvent {
    * wallets, which the traction counts leave out. Never stored.
    */
   test?: boolean;
+  /**
+   * Set by the keeper in `/state` when traction leaves this trade out for a reason other than
+   * the wallet (keeper/stats.ts, R-TRACT-1): a demo pool, a pool it no longer knows, or a
+   * wallet holding more cover in the pool than the per-policy cap. Never stored.
+   */
+  excluded?: "demo" | "unknown-pool" | "over-insured";
 }
 
 export interface Traction {

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BRAND, config, FUNDS_DISCLOSURE } from "@/lib/config";
 import { SponsorStrip } from "./SponsorStrip";
 
@@ -31,6 +32,14 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
             AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT
           </span>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {/* Public stats live here: the phone's nav has no room for a third item. */}
+            <Link
+              href="/stats"
+              data-part="stats-footer-link"
+              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            >
+              ON-CHAIN STATS
+            </Link>
             {source && (
               <a
                 href={source}

@@ -54,7 +54,7 @@ import {
   type Limit,
 } from "./limits";
 import { readTraderPositions } from "../src/lib/server/phoenix-positions";
-import { indexMarket, notUsers, traction } from "./indexer";
+import { indexMarket, notUsers, traction, tractionRules } from "./indexer";
 import {
   healthOf,
   overdueResolves,
@@ -65,7 +65,8 @@ import {
 } from "./health";
 import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
-import { lookupMarket, markTestEvents, redactError, stateMarkets, toPublic } from "./public";
+import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
+import { computeStats, markExcluded, type PublicStats } from "./stats";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -534,7 +535,8 @@ export async function getState(): Promise<KeeperState> {
   const env = keeperEnv();
   const d = loadStore();
   const now = nowSecs();
-  const events = markTestEvents(d.events.slice(-40).reverse(), notUsers());
+  // Flagged over all events: an over-insured wallet is judged on its whole position in the pool.
+  const events = markExcluded(d.events, tractionRules()).slice(-40).reverse();
   const markets = stateMarkets(d.markets, events, now);
   const b = env.keypair ? await balances() : null;
   return {
@@ -552,6 +554,25 @@ export async function getState(): Promise<KeeperState> {
     keeperSol: b?.sol,
     error: rt.lastError ? redactError(rt.lastError) : undefined,
   };
+}
+
+/**
+ * The all-time public numbers (GET /stats; see ./stats): every pool and trade the keeper has
+ * indexed, with traction under R-TRACT-1. Read-only: it never starts a pass or spends anything.
+ */
+export async function getStats(): Promise<PublicStats> {
+  const env = keeperEnv();
+  const d = loadStore();
+  const b = env.keypair ? await balances() : null;
+  return computeStats({
+    markets: d.markets,
+    events: d.events,
+    now: nowSecs(),
+    keeper: keeperPubkey()?.toBase58() ?? null,
+    keeperSol: b && b.at > 0 ? b.sol : null,
+    exclude: notUsers(),
+    maxPayoutUsdc: env.maxPayoutUsdc,
+  });
 }
 
 /**
