@@ -1,5 +1,5 @@
 {
-  "_about": "Proof of Solvency (F4) unit fixtures. Shapes are what src/lib/safety/read.ts returns. 'sandbox' is the real devnet pool Gh2A5c1r… read by scripts/probe-v1.ts on 2026-12-05 (vault 5000.000001 mUSDC, no YES or NO minted, keeper seed 5000). The others use the same shapes with numbers chosen to hit each case; 'underfunded' is forced (1 raw unit short) and never occurred on chain. Spot prices are live Phoenix marks read the same afternoon; 'now' (1796505000 = 15:10 CST, 2026-12-05) is a fixed clock for the tests, before every pool's end. Both /safety and scripts/stress-sim.ts (P0-3) should give the 'expected' crash results below on these pools.",
+  "_about": "Proof of Solvency (F4) unit fixtures. Shapes are what src/lib/safety/read.ts returns. 'sandbox' is the real devnet pool Gh2A5c1r… read by scripts/probe-v1.ts on 2026-12-05 (vault 5000.000001 mUSDC, no YES or NO minted, keeper seed 5000). The others use the same shapes with numbers chosen to hit each case; 'underfunded' is forced (exactly 0.01 mUSDC short, the smallest gap that is not rounding dust) and never occurred on chain. 'dust' carries the vault and YES supply of the real touched, pulled pool 2kH6QH… (ABG:SOL:DN:55.4000:1796509040:D) as /api/safety read them at 16:13 CST: 0.000119 mUSDC short, pm-AMM withdraw rounding (the other numbers are chosen). Spot prices are live Phoenix marks read the same afternoon; 'now' (1796505000 = 15:10 CST, 2026-12-05) is a fixed clock for the tests, before every pool's end. Both /safety and scripts/stress-sim.ts (P0-3) should give the 'expected' crash results below on these pools.",
   "now": 1796505000,
   "spot": { "SOL": 56.48, "BTC": 43283, "ETH": 1316.8 },
   "keeperUsdc": 20000,
@@ -17,7 +17,12 @@
     {
       "key": "underfunded",
       "meta": { "pda": "ShortPoo11111111111111111111111111111111111", "name": "ABG:BTC:DN:41119.0000:1796508600", "symbol": "BTC", "dir": "DN", "strike": 41119, "endTs": 1796508600, "demo": false, "touched": false },
-      "read": { "ok": true, "chain": { "vault": "ShortVau1t1111111111111111111111111111111111", "yesMint": "ShortYes111111111111111111111111111111111111", "noMint": "ShortNo1111111111111111111111111111111111111", "vaultRaw": 400000000, "yesSupplyRaw": 400000001, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 380000000, "lpPulled": false, "keeperDepositRaw": 380000000, "keeperShareFrac": 1 } }
+      "read": { "ok": true, "chain": { "vault": "ShortVau1t1111111111111111111111111111111111", "yesMint": "ShortYes111111111111111111111111111111111111", "noMint": "ShortNo1111111111111111111111111111111111111", "vaultRaw": 399990000, "yesSupplyRaw": 400000000, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 380000000, "lpPulled": false, "keeperDepositRaw": 380000000, "keeperShareFrac": 1 } }
+    },
+    {
+      "key": "dust",
+      "meta": { "pda": "DustPoo11111111111111111111111111111111111", "name": "ABG:SOL:DN:55.4000:1796509040:D", "symbol": "SOL", "dir": "DN", "strike": 55.4, "endTs": 1796509040, "demo": true, "touched": true },
+      "read": { "ok": true, "chain": { "vault": "DustVau1t11111111111111111111111111111111111", "yesMint": "DustYes111111111111111111111111111111111111", "noMint": "DustNo1111111111111111111111111111111111111", "vaultRaw": 500285176, "yesSupplyRaw": 500285295, "noSupplyRaw": 0, "resolved": false, "lpDepositRaw": 0, "lpPulled": true, "keeperDepositRaw": 0, "keeperShareFrac": 0 } }
     },
     {
       "key": "rpcFailure",

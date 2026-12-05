@@ -10,9 +10,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import fx from "./fixtures/safety/pools.json";
-import { BACKTEST, CRASH_LABEL, SHOCK_SECS, SHOCKS } from "@/config/safety";
+import { BACKTEST, CRASH_LABEL, DUST_CAUSE, DUST_MAX_RAW, REGIME_RULES_SHIPPED, SHOCK_SECS, SHOCKS } from "@/config/safety";
 import { crashTest, touchTime, type CrashPool } from "@/lib/safety/crash";
-import { keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type LedgerPool, type PoolMeta, type PoolRead } from "@/lib/safety/ledger";
+import { backingStatus, fmtGap, keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type LedgerPool, type PoolMeta, type PoolRead } from "@/lib/safety/ledger";
 import { buildSafetyReport, type SafetySources } from "@/lib/safety/report";
 import { addSolSample, runwayDays, SOL_BURN_MIN_SECS, solBurn, solSampleDueInMs, type SolSample } from "@/lib/safety/runway";
 import type { KeeperMarket, KeeperState, Sym } from "@/lib/types";
@@ -30,6 +30,14 @@ const pool = (key: Key): LedgerPool => {
   return ledgerPool(f.meta, f.read, NOW);
 };
 const BACKED: Key[] = ["funded", "exactly", "sandbox", "pulled", "otherLp"];
+
+/** The funded pool with its YES supply `gapRaw` raw units above its vault (119 = 0.000119 mUSDC). */
+const shortBy = (gapRaw: number, side: "yes" | "no" = "yes"): LedgerPool => {
+  const f = fixture("funded");
+  if (!f.read.ok) throw new Error("fixture");
+  const c = f.read.chain;
+  return ledgerPool(f.meta, { ok: true, chain: side === "yes" ? { ...c, yesSupplyRaw: c.vaultRaw + gapRaw } : { ...c, noSupplyRaw: c.vaultRaw + gapRaw } }, NOW);
+};
 
 describe("ledger: one pool", () => {
   it("a funded pool: backing ≥ owed, premiums in, what the LPs lose if it touches", () => {
@@ -51,24 +59,56 @@ describe("ledger: one pool", () => {
     expect(p.maxLpLossUsd).toBe(p.seedUsd);
   });
 
-  it("one raw unit short is UNDERFUNDED, and the LP loss is still capped at the seed", () => {
+  it("exactly 0.01 mUSDC short is UNDERFUNDED, and the LP loss is still capped at the seed", () => {
     const p = pool("underfunded");
     expect(p.status).toBe("underfunded");
+    expect(p.gapUsd).toBe(0.01);
     expect(p.maxLpLossUsd).toBe(380);
   });
 
-  it("I2: a vault that covers the YES side but not the NO side is underfunded", () => {
-    const f = fixture("funded");
-    if (!f.read.ok) throw new Error("fixture");
-    const p = ledgerPool(f.meta, { ok: true, chain: { ...f.read.chain, noSupplyRaw: f.read.chain.vaultRaw + 1 } }, NOW);
+  it("I2: a vault that covers the YES side but not the NO side is underfunded (0.01 short) or dust (under 0.01)", () => {
+    const p = shortBy(DUST_MAX_RAW, "no");
     expect(p.owedUsd).toBe(500.29);
     expect(p.status).toBe("underfunded");
+    expect(p.gapUsd).toBe(0.01);
+    expect(shortBy(1, "no").status).toBe("dust");
+    expect(shortBy(1, "no").gapUsd).toBe(0.000001);
+  });
+
+  it("rounding dust: 0.000119 short (the real pool 2kH6QH…) is dust, not underfunded, with its exact gap kept", () => {
+    const p = pool("dust");
+    expect(p.status).toBe("dust");
+    expect(p.backingUsd).toBe(500.285176);
+    expect(p.owedUsd).toBe(500.285295);
+    expect(p.gapUsd).toBe(0.000119);
+    expect(fmtGap(p.gapUsd as number)).toBe("0.000119");
+    expect(p.pulled).toBe(true);
+  });
+
+  it("the dust line is 0.01 mUSDC: 0.000119 and 0.0099 short are dust, 0.01 short is underfunded, 0 short is backed", () => {
+    expect(DUST_MAX_RAW).toBe(10_000);
+    for (const [gap, status, usd, shown] of [
+      [119, "dust", 0.000119, "0.000119"],
+      [9_900, "dust", 0.0099, "0.0099"],
+      [9_999, "dust", 0.009999, "0.009999"],
+      [10_000, "underfunded", 0.01, "0.01"],
+      [0, "backed", 0, "0.00"],
+    ] as const) {
+      const p = shortBy(gap);
+      expect(p.status).toBe(status);
+      expect(p.gapUsd).toBe(usd);
+      expect(fmtGap(p.gapUsd as number)).toBe(shown);
+    }
+    expect(backingStatus(100, 100)).toBe("backed");
+    expect(backingStatus(101, 100)).toBe("backed");
+    expect(backingStatus(100, 100 + 9_999)).toBe("dust");
+    expect(backingStatus(100, 100 + 10_000)).toBe("underfunded");
   });
 
   it("a failed read is unknown with every number unavailable, never zero", () => {
     const p = pool("rpcFailure");
     expect(p.status).toBe("unknown");
-    for (const k of ["backingUsd", "owedUsd", "seedUsd", "premiumsUsd", "lpIfTouchedUsd", "maxLpLossUsd", "keeperSeedUsd"] as const) expect(p[k]).toBeNull();
+    for (const k of ["backingUsd", "owedUsd", "gapUsd", "seedUsd", "premiumsUsd", "lpIfTouchedUsd", "maxLpLossUsd", "keeperSeedUsd"] as const) expect(p[k]).toBeNull();
     expect(p.error).toMatch(/429/);
   });
 
@@ -120,6 +160,25 @@ describe("ledger: badge (never green by default)", () => {
     const r = ledgerBadge([...BACKED.map(pool), pool("underfunded")], ok);
     expect(r.badge).toBe("UNDERFUNDED");
     expect(r.reason).toMatch(/^1 of 6 pools/);
+  });
+  it("rounding dust (0.000119) reads BACKED · ROUNDING DUST with the exact gap and the cause, not UNDERFUNDED and not FULLY BACKED", () => {
+    const r = ledgerBadge([...BACKED.map(pool), pool("dust")], ok);
+    expect(r.badge).toBe("BACKED · ROUNDING DUST");
+    expect(r.reason).toBe(`All 6 open pools hold the mUSDC their token holders would be paid, except 0.000119 mUSDC of rounding dust in 1 pool: ${DUST_CAUSE}`);
+    expect(DUST_CAUSE).toBe("pm-AMM's withdraw rounding left an LP a few micro-tokens the vault never held.");
+  });
+  it("at the dust line: 0.0099 short is BACKED · ROUNDING DUST, 0.01 short is UNDERFUNDED", () => {
+    const dust = ledgerBadge([...BACKED.map(pool), shortBy(9_900)], ok);
+    expect(dust.badge).toBe("BACKED · ROUNDING DUST");
+    expect(dust.reason).toContain("except 0.0099 mUSDC of rounding dust in 1 pool");
+    expect(ledgerBadge([...BACKED.map(pool), shortBy(10_000)], ok).badge).toBe("UNDERFUNDED");
+    // Dust in several pools is added up, to the micro-unit.
+    expect(ledgerBadge([pool("dust"), shortBy(9_900)], ok).reason).toContain("except 0.010019 mUSDC of rounding dust in 2 pools");
+  });
+  it("dust never hides a real gap or a failed read: UNDERFUNDED and UNKNOWN still win", () => {
+    expect(ledgerBadge([...BACKED.map(pool), pool("dust"), pool("underfunded")], ok).badge).toBe("UNDERFUNDED");
+    expect(ledgerBadge([...BACKED.map(pool), pool("dust"), pool("rpcFailure")], ok).badge).toBe("UNKNOWN");
+    expect(ledgerBadge([pool("dust")], { ...ok, ruleConfirmed: false }).badge).toBe("UNKNOWN");
   });
   it("any failed read makes it UNKNOWN", () => {
     expect(ledgerBadge([...BACKED.map(pool), pool("rpcFailure")], ok).badge).toBe("UNKNOWN");
@@ -222,6 +281,14 @@ describe("report: the /api/safety answer", () => {
 
   it("a forced underfunded pool gives UNDERFUNDED", async () => {
     expect((await buildSafetyReport(sources([...BACKED, "underfunded"]))).badge).toBe("UNDERFUNDED");
+  });
+
+  it("a rounding-dust pool gives BACKED · ROUNDING DUST and keeps its exact gap in the answer", async () => {
+    const r = await buildSafetyReport(sources([...BACKED, "dust"]));
+    expect(r.badge).toBe("BACKED · ROUNDING DUST");
+    const d = r.pools.find((p) => p.pda.startsWith("Dust"))!;
+    expect([d.status, d.gapUsd]).toEqual(["dust", 0.000119]);
+    expect(r.pools.filter((p) => p.status === "backed")).toHaveLength(5);
   });
 
   it("a chain read that throws makes every pool unknown and the badge UNKNOWN, never green", async () => {
@@ -330,6 +397,22 @@ describe("crash test: the engine", () => {
     expect(c.pools.filter((p) => p.touches && p.covered).length).toBe(5);
   });
 
+  it("rounding dust: a vault 0.000119 or 0.0099 short of its payout counts as covered, with the shortfall kept; 0.01 short is not covered", () => {
+    const c = run(-30, crashPools([...BACKED, "dust"].map((k) => pool(k as Key))));
+    const d = c.pools.find((p) => p.pda.startsWith("Dust"))!;
+    expect([d.touches, d.covered, d.dust, d.shortUsd, d.payoutUsd]).toEqual([true, true, true, 0.000119, 500.285295]);
+    expect(c.allCovered).toBe(true);
+    expect(c.dustUsd).toBe(0.000119);
+    const at = (gap: number) => run(-30, crashPools([shortBy(gap)])).pools[0];
+    expect([at(9_900).covered, at(9_900).dust, at(9_900).shortUsd]).toEqual([true, true, 0.0099]);
+    expect([at(10_000).covered, at(10_000).dust, at(10_000).shortUsd]).toEqual([false, false, 0.01]);
+    expect(run(-30, crashPools([shortBy(10_000)])).allCovered).toBe(false);
+    expect(run(-30, crashPools([shortBy(10_000)])).dustUsd).toBe(0);
+    // The fixture's backed pools carry no dust.
+    expect(run(-30).dustUsd).toBe(0);
+    expect(run(-30).pools.every((p) => p.shortUsd === 0 && !p.dust)).toBe(true);
+  });
+
   it("a touched pool that could not be read makes 'every payout covered' unknown", () => {
     const c = run(30, crashPools([...BACKED, "rpcFailure"].map((k) => pool(k as Key))));
     expect(c.pools.find((p) => p.pda.startsWith("Fail"))!.touches).toBe(true);
@@ -362,7 +445,10 @@ describe("crash test: the engine", () => {
         if (!r.touches) continue;
         expect(r.lpResultUsd!).toBeGreaterThanOrEqual(-seedUsd - 1e-9);
         expect(r.payoutUsd).toBe(owed);
-        expect(r.covered).toBe(vault >= owed);
+        const gapRaw = Math.round(owed * 1e6) - Math.round(vault * 1e6);
+        expect(r.covered).toBe(gapRaw < DUST_MAX_RAW);
+        expect(r.dust).toBe(gapRaw > 0 && gapRaw < DUST_MAX_RAW);
+        expect(r.shortUsd).toBe(Math.max(0, gapRaw) / 1e6);
         expect(Math.abs(r.keeperResultUsd!)).toBeLessThanOrEqual(Math.abs(r.lpResultUsd!) + 1e-9);
       }
     }
@@ -442,6 +528,29 @@ describe("the /safety page", () => {
     expect(html({ report: await buildSafetyReport(sources([])), now: NOW })).toMatch(/badge-muted[^"]*" data-part="safety-badge">NO OPEN POOLS/);
   });
 
+  it("rounding dust: a green BACKED · ROUNDING DUST badge, the pool tagged BACKED · DUST with its exact gap and cause; 0.01 short still reads SHORT", async () => {
+    const r = await buildSafetyReport(sources([...BACKED, "dust"]));
+    const h = html({ report: r, now: NOW });
+    expect(h).toMatch(/data-badge="BACKED · ROUNDING DUST"/);
+    expect(h).toMatch(/class="badge badge-green[^"]*" data-part="safety-badge">BACKED · ROUNDING DUST/);
+    expect(h).toContain("except 0.000119 mUSDC of rounding dust in 1 pool");
+    expect(h.match(/>BACKED · DUST</g)).toHaveLength(2); // the phone card and the table row
+    const notes = [...h.matchAll(/data-part="safety-dust">([^<]*)</g)].map((m) => m[1]);
+    expect(notes).toHaveLength(2);
+    for (const n of notes) expect(n).toBe("Rounding dust: vault 0.000119 mUSDC short. pm-AMM&#x27;s withdraw rounding left an LP a few micro-tokens the vault never held.");
+    expect(h).not.toMatch(/UNDERFUNDED|>SHORT</);
+
+    const crash = html({ report: r, shock: -30, now: NOW });
+    expect(crash).toMatch(/data-part="safety-crash-covered"[^>]*>YES · rounding dust</);
+    expect(crash).toMatch(/data-part="safety-crash-dust">Rounding dust: these vaults are 0.000119 mUSDC short of their payouts in all/);
+    expect(crash).toContain("vault 0.000119 short (rounding dust)");
+
+    const short = html({ report: await buildSafetyReport(sources([...BACKED, "underfunded"])), shock: -30, now: NOW });
+    expect(short.match(/>SHORT</g)).toHaveLength(2);
+    expect(short).toMatch(/data-part="safety-crash-covered"[^>]*>NO</);
+    expect(short).not.toMatch(/rounding dust|data-part="safety-dust"/);
+  });
+
   it("before the first answer it says reading, and if it never comes it says UNKNOWN", () => {
     expect(html({ report: null, loading: true, now: NOW })).toMatch(/data-state="loading"[\s\S]*READING…/);
     const failed = html({ report: null, failed: true, now: NOW });
@@ -463,14 +572,36 @@ describe("the /safety page", () => {
     expect(none).toMatch(/data-part="safety-crash-covered"[^>]*>nothing to pay/);
   });
 
-  it("the backtest box carries only REGIME_BACKTEST §6 numbers and the caveat", () => {
-    const h = html({ report: null, failed: true, now: NOW });
+  const backtestItems = (h: string) => {
     const box = h.slice(h.indexOf("Backtested on real SOL data"));
-    expect(box).toContain("42,048");
-    expect(box).toContain("-6.3%");
-    expect(box).toContain("11%");
-    expect(box).toContain("76%");
+    const list = box.slice(box.indexOf('data-part="safety-backtest"'), box.indexOf("</ul>"));
+    return { box, items: [...list.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]) };
+  };
+  const VAULT_FACT = "9 market regimes from real Binance SOL 1-minute prices, 42,048 simulated runs: no pool ever owed more than the collateral in its own vault.";
+
+  it("the backtest box carries only REGIME_BACKTEST §6 numbers and the caveat (§5's rules shipped: all three lines)", () => {
+    const { box, items } = backtestItems(html({ report: null, failed: true, now: NOW, regimeRulesShipped: true }));
+    expect(items).toEqual([
+      VAULT_FACT,
+      "With the hardened risk rules, the underwriting pool&#x27;s worst result in any regime was -6.3%, with a worst drawdown of 11%.",
+      "Cover sales paused automatically for 76% of the FTX collapse window.",
+    ]);
     expect(box).toContain(BACKTEST.note);
     expect(BACKTEST.note).toBe("Backtest, not a promise. Demand was assumed.");
+  });
+
+  it("until REGIME_BACKTEST §5's rules ship, the box keeps only the vault fact and the caveat: no rules-dependent result", () => {
+    const { box, items } = backtestItems(html({ report: null, failed: true, now: NOW, regimeRulesShipped: false }));
+    expect(items).toEqual([VAULT_FACT]);
+    expect(box).toContain(BACKTEST.note);
+    for (const claim of ["hardened risk rules", "-6.3%", "drawdown", "11%", "FTX", "76%"]) expect(box).not.toContain(claim);
+  });
+
+  it("the page follows the REGIME_RULES_SHIPPED switch, which is off while §5's rules are not live", async () => {
+    const r = await buildSafetyReport(sources(BACKED));
+    const shown = backtestItems(html({ report: r, now: NOW })).items;
+    expect(shown).toEqual(backtestItems(html({ report: r, now: NOW, regimeRulesShipped: REGIME_RULES_SHIPPED })).items);
+    expect(shown).toHaveLength(REGIME_RULES_SHIPPED ? 3 : 1);
+    expect(REGIME_RULES_SHIPPED).toBe(false); // flip this with the keeper change that ships REGIME_BACKTEST §5
   });
 });

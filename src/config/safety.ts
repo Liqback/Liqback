@@ -35,7 +35,29 @@ export const BACKING_RULE = {
   text: "A pool is backed when the mUSDC in its own vault covers every token held outside it, whichever way it settles: each winning token pays 1 mUSDC from that vault.",
 } as const;
 
-/** REGIME_BACKTEST.md §6, and only those numbers. */
+/**
+ * Rounding dust. pm-AMM's withdraw_liquidity math can leave an LP a few micro-tokens of one side that
+ * the vault never held: AetV, the e2e LP, withdrew 49.999999 YES with 49.999878 NO, redeemed the pairs
+ * and kept 121 µYES, so that pool's vault is 0.000119 mUSDC short of its YES supply (traced by Block C,
+ * commit 0af3c8b on `pull-dust`). A pool short by less than DUST_MAX_RAW (raw 6-dp units: 10_000 =
+ * 0.01 mUSDC) reads "backed · rounding dust" with its exact gap printed; 0.01 or more is UNDERFUNDED.
+ */
+export const DUST_MAX_RAW = 10_000;
+export const DUST_CAUSE = "pm-AMM's withdraw rounding left an LP a few micro-tokens the vault never held.";
+
+/**
+ * Have REGIME_BACKTEST.md §5's hardened risk rules shipped in the keeper? §6's pool-result,
+ * drawdown and FTX-pause numbers were measured with those rules, so `/safety` shows them only
+ * once they are live (Nathan's standing rule). Not yet, as of 2026-12-05:
+ *   - CRISIS is still 2.5% in 5 minutes with no 60-minute rule (§5: 1.5% and 4%, 2.0x sigma);
+ *   - the global seed cap is still 80% (§5: 60%);
+ *   - PRICE_MULT 1.3, the 24 h seed limit and busy-side pricing are not built.
+ * The session that ships §5 flips this. While false, the backtest card keeps only the
+ * rule-independent fact (no pool ever owed more than its own vault) and the caveat.
+ */
+export const REGIME_RULES_SHIPPED = false;
+
+/** REGIME_BACKTEST.md §6, and only those numbers (the rules-dependent ones show only when REGIME_RULES_SHIPPED). */
 export const BACKTEST = {
   regimes: 9,
   runs: 42_048,

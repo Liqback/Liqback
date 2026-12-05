@@ -7,6 +7,11 @@
  * supply are then read again with plain single-account calls, as a cross-check.
  * Then a crash test at every shock.
  *
+ * Exit 1 when a pool's vault is 0.01 mUSDC or more short of what it could owe
+ * (status `underfunded`). A smaller gap is pm-AMM rounding dust: it is printed as
+ * a WARN with its exact amount and cause, and does not fail the check. Exit 2
+ * when the check itself could not run.
+ *
  * Read-only: no transaction, nothing written. Never prints an RPC URL.
  *
  *   npx tsx scripts/safety-check.ts [--local] [--site https://airbag-seven.vercel.app]
@@ -19,8 +24,9 @@ import { PmAmmClient } from "@pm-amm/sdk";
 import { keeperEnv } from "../keeper/env";
 import { GLOBAL_SEED_CAP_FRAC, PER_ASSET_SEED_CAP_FRAC } from "../keeper/limits";
 import { redactError } from "../keeper/public";
-import { SAFETY_MAX_LP_SCANS, SHOCK_SECS, SHOCKS } from "../src/config/safety";
+import { DUST_CAUSE, SAFETY_MAX_LP_SCANS, SHOCK_SECS, SHOCKS } from "../src/config/safety";
 import { crashPools, crashTest } from "../src/lib/safety/crash";
+import { fmtGap } from "../src/lib/safety/ledger";
 import { readPools } from "../src/lib/safety/read";
 import { buildSafetyReport, type HealthLike } from "../src/lib/safety/report";
 import type { KeeperState, Sym } from "../src/lib/types";
@@ -68,7 +74,7 @@ async function main() {
   for (const p of report.pools) {
     console.log(
       `  ${p.status.toUpperCase().padEnd(11)} ${p.name}  pool ${p.pda}\n` +
-        `      vault ${p.vault} = ${p.backingUsd} mUSDC · YES mint ${p.yesMint} supply = ${p.owedUsd} · LP seed ${p.seedUsd} (keeper ${p.keeperSeedUsd}, share ${p.keeperShare}) · premiums ${p.premiumsUsd} · LP if touched ${p.lpIfTouchedUsd}${p.error ? ` · ${p.error}` : ""}`,
+        `      vault ${p.vault} = ${p.backingUsd} mUSDC · YES mint ${p.yesMint} supply = ${p.owedUsd} · LP seed ${p.seedUsd} (keeper ${p.keeperSeedUsd}, share ${p.keeperShare}) · premiums ${p.premiumsUsd} · LP if touched ${p.lpIfTouchedUsd}${p.gapUsd ? ` · gap ${p.gapUsd}` : ""}${p.error ? ` · ${p.error}` : ""}`,
     );
   }
   // Cross-check: the same two numbers per pool, read again one account at a time.
@@ -92,10 +98,19 @@ async function main() {
     const t = performance.now();
     const c = crashTest({ pools: crashPools(report.pools), spot: report.spot, shockPct: s, durationSecs: SHOCK_SECS, now: report.asOf, keeperCapitalUsd: k.capitalUsd });
     console.log(
-      `  crash ${s > 0 ? "+" : ""}${s}%: ${c.touchedPools}/${c.pools.length} touch · payouts ${c.payoutsUsd} · all covered ${c.allCovered} · LP loss ${c.lpLossUsd} · keeper left ${c.keeperCapitalLeftUsd} · ${(performance.now() - t).toFixed(2)} ms`,
+      `  crash ${s > 0 ? "+" : ""}${s}%: ${c.touchedPools}/${c.pools.length} touch · payouts ${c.payoutsUsd} · all covered ${c.allCovered}${c.dustUsd > 0 ? ` (rounding dust ${c.dustUsd})` : ""} · LP loss ${c.lpLossUsd} · keeper left ${c.keeperCapitalLeftUsd} · ${(performance.now() - t).toFixed(2)} ms`,
     );
   }
   if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2));
+
+  for (const p of report.pools.filter((x) => x.status === "dust")) {
+    console.log(`WARN rounding dust: ${p.name} (pool ${p.pda}) vault is ${fmtGap(p.gapUsd ?? 0)} mUSDC short, under 0.01. ${DUST_CAUSE}`);
+  }
+  const short = report.pools.filter((x) => x.status === "underfunded");
+  for (const p of short) {
+    console.log(`FAIL underfunded: ${p.name} (pool ${p.pda}) vault is ${p.gapUsd == null ? "unknown" : fmtGap(p.gapUsd)} mUSDC short of what it could owe.`);
+  }
+  if (short.length > 0) process.exitCode = 1;
 }
 
 main().catch((e) => {

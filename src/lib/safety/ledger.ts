@@ -15,18 +15,34 @@
  * A pool is backed when its vault holds at least the larger of the YES and NO
  * supplies (REAL_MONEY_TEST_PLAN invariant I2: whichever way it settles, every
  * winning token outside the pool is paid). Owed-if-touched is the YES side.
+ * A pool short by less than 0.01 mUSDC (DUST_MAX_RAW) is `dust`: pm-AMM's withdraw
+ * rounding left an LP a few micro-tokens the vault never held. Its exact gap is
+ * kept (`gapUsd`) and shown; 0.01 or more short is `underfunded`.
  *
  * Badge: FULLY BACKED only if the rule is confirmed, the pool list was read, every
  * pool was read, and every pool is backed. Any failed read is UNKNOWN, a pool
- * short of either side is UNDERFUNDED. Never green by default.
+ * short of either side by 0.01 mUSDC or more is UNDERFUNDED. Otherwise, any dust
+ * pool makes it BACKED · ROUNDING DUST, with the total gap and the cause in the
+ * reason. Never green by default.
  *
  * A pool whose LPs have all left (the keeper pulls its liquidity after a touch)
  * has no LP exposure: its seed and LP figures are 0 and it is marked `pulled`.
  */
+import { DUST_CAUSE, DUST_MAX_RAW } from "../../config/safety";
 import type { Dir, Sym } from "../types";
 
 export const RAW_PER_USDC = 1_000_000;
 const usd = (raw: number): number => Math.round(raw) / RAW_PER_USDC;
+
+/** A gap in mUSDC to the micro-unit, without trailing zeros: 0.000119, 0.0099, 0.01. */
+export const fmtGap = (gapUsd: number): string =>
+  gapUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+
+/** Backed, rounding dust (short by less than DUST_MAX_RAW raw units) or underfunded, from raw 6-dp integers. */
+export function backingStatus(vaultRaw: number, owedRaw: number): "backed" | "dust" | "underfunded" {
+  const gap = Math.round(owedRaw) - Math.round(vaultRaw);
+  return gap <= 0 ? "backed" : gap < DUST_MAX_RAW ? "dust" : "underfunded";
+}
 
 /** The keeper's view of a pool (from /api/keeper/state). */
 export interface PoolMeta {
@@ -62,7 +78,7 @@ export interface PoolChain {
 
 export type PoolRead = { ok: true; chain: PoolChain } | { ok: false; error: string };
 
-export type PoolStatus = "backed" | "underfunded" | "unknown";
+export type PoolStatus = "backed" | "dust" | "underfunded" | "unknown";
 
 export interface LedgerPool extends PoolMeta {
   status: PoolStatus;
@@ -76,6 +92,8 @@ export interface LedgerPool extends PoolMeta {
   owedUsd: number | null;
   /** NO tokens held outside the pool (owed if it settles NO). */
   owedIfNotUsd: number | null;
+  /** How much less mUSDC the vault holds than the larger token supply: 0 when backed, null when unknown. */
+  gapUsd: number | null;
   /** All LPs' deposits. */
   seedUsd: number | null;
   keeperSeedUsd: number | null;
@@ -100,6 +118,7 @@ export function ledgerPool(meta: PoolMeta, read: PoolRead, now: number): LedgerP
       backingUsd: null,
       owedUsd: null,
       owedIfNotUsd: null,
+      gapUsd: null,
       seedUsd: null,
       keeperSeedUsd: null,
       premiumsUsd: null,
@@ -116,13 +135,14 @@ export function ledgerPool(meta: PoolMeta, read: PoolRead, now: number): LedgerP
   const worst = Math.max(c.yesSupplyRaw, c.noSupplyRaw);
   const base = {
     ...meta,
-    status: (c.vaultRaw >= worst ? "backed" : "underfunded") as PoolStatus,
+    status: backingStatus(c.vaultRaw, worst) as PoolStatus,
     ended,
     vault: c.vault,
     yesMint: c.yesMint,
     backingUsd: usd(c.vaultRaw),
     owedUsd: usd(owed),
     owedIfNotUsd: usd(c.noSupplyRaw),
+    gapUsd: usd(Math.max(0, worst - c.vaultRaw)),
     keeperShare: c.keeperShareFrac,
   };
   if (c.lpPulled) {
@@ -141,10 +161,13 @@ export function ledgerPool(meta: PoolMeta, read: PoolRead, now: number): LedgerP
   };
 }
 
-export type Badge = "FULLY BACKED" | "UNDERFUNDED" | "UNKNOWN" | "NO OPEN POOLS";
+const sum = (xs: (number | null)[]): number | null =>
+  xs.some((x) => x == null) ? null : Math.round(xs.reduce<number>((a, x) => a + (x as number), 0) * 1e6) / 1e6;
+
+export type Badge = "FULLY BACKED" | "BACKED · ROUNDING DUST" | "UNDERFUNDED" | "UNKNOWN" | "NO OPEN POOLS";
 
 export function ledgerBadge(
-  pools: Pick<LedgerPool, "status">[],
+  pools: Pick<LedgerPool, "status" | "gapUsd">[],
   o: { listOk: boolean; ruleConfirmed: boolean },
 ): { badge: Badge; reason: string } {
   if (!o.ruleConfirmed) return { badge: "UNKNOWN", reason: "The backing rule has not been confirmed on chain (probe V1)." };
@@ -154,14 +177,21 @@ export function ledgerBadge(
   if (pools.length === 0) return { badge: "NO OPEN POOLS", reason: "No cover pool is open right now, so nothing is owed." };
   const short = pools.filter((p) => p.status === "underfunded").length;
   if (short > 0) return { badge: "UNDERFUNDED", reason: `${short} of ${pools.length} pool${pools.length === 1 ? "" : "s"} hold less mUSDC than the tokens they could owe.` };
+  const dust = pools.filter((p) => p.status === "dust");
+  if (dust.length > 0) {
+    const gap = sum(dust.map((p) => p.gapUsd));
+    return {
+      badge: "BACKED · ROUNDING DUST",
+      reason:
+        `All ${pools.length} open pool${pools.length === 1 ? "" : "s"} hold the mUSDC their token holders would be paid, except ` +
+        `${gap == null ? "less than 0.01" : fmtGap(gap)} mUSDC of rounding dust in ${dust.length} pool${dust.length === 1 ? "" : "s"}: ${DUST_CAUSE}`,
+    };
+  }
   return {
     badge: "FULLY BACKED",
     reason: `All ${pools.length} open pool${pools.length === 1 ? "" : "s"} hold at least the mUSDC their token holders would be paid, whichever way they settle.`,
   };
 }
-
-const sum = (xs: (number | null)[]): number | null =>
-  xs.some((x) => x == null) ? null : Math.round(xs.reduce<number>((a, x) => a + (x as number), 0) * 1e6) / 1e6;
 
 export interface LedgerTotals {
   pools: number;

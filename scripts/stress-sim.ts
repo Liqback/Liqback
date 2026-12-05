@@ -11,7 +11,9 @@
  *      checkout's keeper store instead (the pools a smoke or test run opened).
  *
  * Checks on the live run (exit 1 if any fails):
- *   - every pool the move touches holds its payout in its own vault (no payout exceeds its vault);
+ *   - every pool the move touches holds its payout in its own vault (no payout exceeds its vault
+ *     by 0.01 mUSDC or more; a smaller shortfall is pm-AMM rounding dust, printed as a WARN with its
+ *     exact amount and cause, see DUST_MAX_RAW in src/config/safety.ts);
  *   - no LP loses more than its seed;
  *   - the keeper's seed in open pools is within the 80% global cap and each asset's within the 40%
  *     per-asset cap (keeper/limits.ts), of capital = free mUSDC + seeded.
@@ -31,9 +33,9 @@ import { PmAmmClient } from "@pm-amm/sdk";
 import { keeperEnv } from "../keeper/env";
 import { GLOBAL_SEED_CAP_FRAC, PER_ASSET_SEED_CAP_FRAC } from "../keeper/limits";
 import { redactError } from "../keeper/public";
-import { SAFETY_MAX_LP_SCANS } from "../src/config/safety";
+import { DUST_CAUSE, SAFETY_MAX_LP_SCANS } from "../src/config/safety";
 import { crashPools, crashTest, type CrashResult } from "../src/lib/safety/crash";
-import { keeperCapital, ledgerPool, type LedgerPool, type PoolMeta, type PoolRead } from "../src/lib/safety/ledger";
+import { fmtGap, keeperCapital, ledgerPool, type LedgerPool, type PoolMeta, type PoolRead } from "../src/lib/safety/ledger";
 import { readPools } from "../src/lib/safety/read";
 import { buildSafetyReport, type HealthLike } from "../src/lib/safety/report";
 import type { KeeperState, Sym } from "../src/lib/types";
@@ -64,11 +66,11 @@ function printRun(c: CrashResult, names: (pda: string) => string): void {
   for (const p of c.pools) {
     const when = p.touchAtSecs == null ? "never" : p.touchAtSecs === 0 ? "already through" : `${Math.round(p.touchAtSecs / 60)} min in`;
     console.log(
-      `    ${p.touches ? "TOUCH" : "  -  "}  ${names(p.pda).padEnd(34)} touch ${when.padEnd(15)} pays ${usd(p.payoutUsd)} · covered ${p.covered ?? "UNKNOWN"} · LPs ${usd(p.lpResultUsd)} · keeper ${usd(p.keeperResultUsd)}${p.noSpot ? " · no price, left out" : ""}`,
+      `    ${p.touches ? "TOUCH" : "  -  "}  ${names(p.pda).padEnd(34)} touch ${when.padEnd(15)} pays ${usd(p.payoutUsd)} · covered ${p.covered ?? "UNKNOWN"}${p.dust ? ` (rounding dust: ${usd(p.shortUsd)} short)` : ""} · LPs ${usd(p.lpResultUsd)} · keeper ${usd(p.keeperResultUsd)}${p.noSpot ? " · no price, left out" : ""}`,
     );
   }
   console.log(
-    `    ${c.touchedPools} of ${c.pools.length} pools touched · payouts ${usd(c.payoutsUsd)} · every payout covered ${c.allCovered ?? "UNKNOWN"} · LP loss ${usd(c.lpLossUsd)} · keeper ${usd(c.keeperResultUsd)} · keeper capital left ${usd(c.keeperCapitalLeftUsd)}`,
+    `    ${c.touchedPools} of ${c.pools.length} pools touched · payouts ${usd(c.payoutsUsd)} · every payout covered ${c.allCovered ?? "UNKNOWN"}${c.dustUsd > 0 ? ` (rounding dust ${usd(c.dustUsd)})` : ""} · LP loss ${usd(c.lpLossUsd)} · keeper ${usd(c.keeperResultUsd)} · keeper capital left ${usd(c.keeperCapitalLeftUsd)}`,
   );
 }
 
@@ -165,7 +167,9 @@ async function liveRun(): Promise<void> {
     `  keeper ${report.keeper.address ?? "UNKNOWN"} · free mUSDC ${usd(freeUsdc)} (${freeFrom}) · seeded ${usd(cap.deployedUsd)} · capital ${usd(cap.capitalUsd)} · spot ${JSON.stringify(report.spot)}`,
   );
   for (const p of report.pools) {
-    console.log(`    ${p.status.toUpperCase().padEnd(11)} ${p.name}  vault ${usd(p.backingUsd)} · owed if touched ${usd(p.owedUsd)} · seed ${usd(p.seedUsd)} (keeper ${usd(p.keeperSeedUsd)})`);
+    console.log(
+      `    ${p.status.toUpperCase().padEnd(11)} ${p.name}  vault ${usd(p.backingUsd)} · owed if touched ${usd(p.owedUsd)} · seed ${usd(p.seedUsd)} (keeper ${usd(p.keeperSeedUsd)})${p.gapUsd ? ` · gap ${usd(p.gapUsd)}` : ""}`,
+    );
   }
 
   const t = performance.now();
@@ -174,7 +178,13 @@ async function liveRun(): Promise<void> {
   console.log(`  ${shockLabel(shockPct)} over ${durationSecs / 3600} h on ${c.pools.length} open pools (${ms.toFixed(2)} ms):`);
   printRun(c, (pda) => report.pools.find((p) => p.pda === pda)?.name ?? pda);
 
-  check(c.pools.length === 0 ? true : c.allCovered, c.pools.length === 0 ? "no open pool: nothing to pay" : "no payout exceeds its own vault (every touched pool covered)");
+  check(
+    c.pools.length === 0 ? true : c.allCovered,
+    c.pools.length === 0 ? "no open pool: nothing to pay" : "no payout exceeds its own vault by 0.01 mUSDC or more (every touched pool covered)",
+  );
+  if (c.dustUsd > 0) {
+    console.log(`  WARN    rounding dust: the touched vaults are ${fmtGap(c.dustUsd)} mUSDC short of their payouts in all, under 0.01 per pool. ${DUST_CAUSE}`);
+  }
   const lpBound = c.pools
     .filter((p) => p.touches)
     .map((p) => {

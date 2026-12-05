@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { buildSafetyReport, type SafetyReport } from "../src/lib/safety/report";
-import type { PoolMeta, PoolRead } from "../src/lib/safety/ledger";
+import { fmtGap, type PoolMeta, type PoolRead } from "../src/lib/safety/ledger";
 import type { KeeperMarket, KeeperState, Sym } from "../src/lib/types";
 import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 import { SCREENSHOT_DIR } from "./paths";
@@ -13,7 +13,7 @@ import { SCREENSHOT_DIR } from "./paths";
  * link a devnet Solscan link, and the crash test must run on it. The other tests replace the
  * `/api/safety` answer at the browser's network edge with reports built by the real report code
  * from the unit-test fixtures (tests/fixtures/safety/pools.json), to check the badge states that
- * live devnet cannot be made to show on demand (underfunded, a failed read).
+ * live devnet cannot be made to show on demand (rounding dust, underfunded, a failed read).
  */
 
 interface Fixture {
@@ -89,7 +89,7 @@ test.describe("/safety", () => {
     const root = await openSafety(page);
     await expect(root).toHaveAttribute("data-state", "ready");
     const badge = await root.getAttribute("data-badge");
-    expect(["FULLY BACKED", "UNDERFUNDED", "UNKNOWN", "NO OPEN POOLS"]).toContain(badge);
+    expect(["FULLY BACKED", "BACKED · ROUNDING DUST", "UNDERFUNDED", "UNKNOWN", "NO OPEN POOLS"]).toContain(badge);
     await expect(page.locator('[data-part="safety-asof"]')).toContainText(/^as of \d{1,2}:\d{2} [AP]M C[SD]T/);
 
     // The page shows what the API said, pool for pool.
@@ -101,6 +101,16 @@ test.describe("/safety", () => {
     expect(badge).toBe(api.badge);
     if (api.pools.every((p) => p.status === "backed") && api.pools.length > 0 && api.errors.length === 0) expect(badge).toBe("FULLY BACKED");
     if (api.pools.some((p) => p.status === "unknown")) expect(badge).not.toBe("FULLY BACKED");
+    // pm-AMM rounding dust (a pool under 0.01 mUSDC short): never FULLY BACKED, and each such pool prints its exact gap.
+    const dust = api.pools.filter((p) => p.status === "dust");
+    if (dust.length > 0) expect(badge).not.toBe("FULLY BACKED");
+    if (dust.length > 0 && api.errors.length === 0 && api.pools.every((p) => p.status === "backed" || p.status === "dust")) expect(badge).toBe("BACKED · ROUNDING DUST");
+    await expect(page.locator('[data-part="safety-dust"]:visible')).toHaveCount(dust.length);
+    for (const p of dust) {
+      expect(p.gapUsd).toBeGreaterThan(0);
+      expect(p.gapUsd).toBeLessThan(0.01);
+      await expect(rows(page).filter({ hasText: `vault ${fmtGap(p.gapUsd as number)} mUSDC short` })).not.toHaveCount(0);
+    }
     await expect(rows(page)).toHaveCount(api.pools.length);
 
     for (const href of await root.locator('[data-part="safety-solscan"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
@@ -119,7 +129,7 @@ test.describe("/safety", () => {
     const result = page.locator('[data-part="safety-crash-result"]');
     await expect(result).toHaveAttribute("data-shock", "-30");
     await expect(page.locator('[data-part="safety-crash-label"]')).toHaveText("SIMULATION ON LIVE POOL STATE");
-    await expect(page.locator('[data-part="safety-crash-covered"]')).toHaveText(/^(YES|NO|UNKNOWN|nothing to pay)$/);
+    await expect(page.locator('[data-part="safety-crash-covered"]')).toHaveText(/^(YES|YES · rounding dust|NO|UNKNOWN|nothing to pay)$/);
     await expect(page.locator('[data-part="safety-crash-touched"]')).toHaveText(new RegExp(`^\\d+ of ${api.pools.length}$`));
     await expect(page.locator('[data-part="safety-backtest"]')).toContainText("42,048 simulated runs");
 
@@ -184,6 +194,32 @@ test.describe("/safety", () => {
     await snap(page, "safety-backed-fixture");
     expect(errors).toEqual([]);
     await expect(root).toHaveAttribute("data-badge", "FULLY BACKED");
+  });
+
+  test("rounding dust (0.000119 mUSDC short) reads BACKED · ROUNDING DUST with the exact gap and cause, never FULLY BACKED", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await serve(page, await fixtureReport([...BACKED, "dust"]));
+    const root = await openSafety(page);
+    await expect(page.locator('[data-part="safety-badge"]')).toHaveText("BACKED · ROUNDING DUST");
+    await expect(page.locator('[data-part="safety-badge"]')).toHaveClass(/badge-green/);
+    await expect(page.locator('[data-part="safety-reason"]')).toContainText("except 0.000119 mUSDC of rounding dust in 1 pool");
+    await expect(rows(page)).toHaveCount(6);
+    const dust = rows(page).filter({ hasText: "BACKED · DUST" });
+    await expect(dust).toHaveCount(1);
+    await expect(dust.locator('[data-part="safety-dust"]')).toHaveText(
+      "Rounding dust: vault 0.000119 mUSDC short. pm-AMM's withdraw rounding left an LP a few micro-tokens the vault never held.",
+    );
+    await expect(rows(page).locator(".badge-red")).toHaveCount(0); // no SHORT tag
+    await expect(page.getByText("UNDERFUNDED")).toHaveCount(0);
+
+    await page.locator('[data-part="safety-shock"][data-shock="-30"]').click();
+    await expect(page.locator('[data-part="safety-crash-covered"]')).toHaveText("YES · rounding dust");
+    await expect(page.locator('[data-part="safety-crash-dust"]')).toContainText("0.000119 mUSDC short of their payouts in all");
+
+    await expectNoHorizontalOverflow(page);
+    await snap(page, "safety-dust-fixture");
+    expect(errors).toEqual([]);
+    await expect(root).toHaveAttribute("data-badge", "BACKED · ROUNDING DUST");
   });
 
   test("a short pool reads UNDERFUNDED; a failed chain read and a failed answer read UNKNOWN, never green", async ({ page }) => {
