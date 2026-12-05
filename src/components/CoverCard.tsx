@@ -191,7 +191,7 @@ function QuotePanel(p: Props) {
             <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">
               pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
               {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
-              {cover.indicative ? " · indicative: pool opens when you activate" : ""}
+              {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
               {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
             </p>
             {q.clamped && (

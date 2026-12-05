@@ -9,8 +9,9 @@ import { useApp } from "./app-context";
 import { coverBase, type CoverBaseKind } from "./engine/cover-base";
 import { errorText, feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
-import { landingNow, quoteCover, syntheticMarket, type CoverQuote } from "./engine/quote";
+import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuote, type PoolSeed } from "./engine/quote";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
+import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import type {
   CoverMarketResponse,
   CoverPct,
@@ -114,9 +115,16 @@ export function useCover(
   // A missing or stale Phoenix price blocks quoting and arming outright.
   const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
 
+  // The seed of the last "no pool yet" answer, filed under the exact cover it answered (see indicativeSeed).
+  const lookupKey = lookupBody ? JSON.stringify(lookupBody) : null;
+  const [lastSeed, setLastSeed] = useState<(PoolSeed & { key: string }) | null>(null);
   const { data: lookup, mutate: refreshLookup, isLoading } = useSWR<CoverMarketResponse>(
-    lookupBody && !stale ? ["cover-lookup", JSON.stringify(lookupBody)] : null,
-    () => postJson<CoverMarketResponse>("/api/cover/market", { ...lookupBody, findOnly: true }),
+    lookupKey && !stale ? ["cover-lookup", lookupKey] : null,
+    async ([, key]: [string, string]) => {
+      const r = await postJson<CoverMarketResponse>("/api/cover/market", { ...JSON.parse(key), findOnly: true });
+      if (!r.ok && r.code === "not-found" && r.seedBps && r.seedUsdc) setLastSeed({ key, seedBps: r.seedBps, seedUsdc: r.seedUsdc });
+      return r;
+    },
     { refreshInterval: 10_000, dedupingInterval: 3000, keepPreviousData: true },
   );
 
@@ -138,19 +146,28 @@ export function useCover(
 
   const maxPayoutUsdc = keeper?.maxPayoutUsdc ?? 500;
   const notFound = lookup && !lookup.ok && lookup.code === "not-found" ? lookup : null;
+  const seed = indicativeSeed({
+    notFound,
+    lastSeed: lastSeed?.key === lookupKey ? lastSeed : null,
+    pool,
+    poolRead: account != null,
+    now,
+  });
+  const seedBps = seed?.seedBps ?? null;
+  const seedUsdc = seed?.seedUsdc ?? null;
   const synthetic = useMemo(() => {
-    if (!notFound?.seedBps || !notFound.seedUsdc) return null;
+    if (!seedBps || !seedUsdc) return null;
     const at = Math.floor(Date.now() / 1000);
     return {
       at,
       market: syntheticMarket({
-        seedUsdc: notFound.seedUsdc,
-        priceBps: notFound.seedBps,
+        seedUsdc,
+        priceBps: seedBps,
         durationSecs: DURATION_SECS[duration],
         now: at,
       }),
     };
-  }, [notFound?.seedBps, notFound?.seedUsdc, duration]);
+  }, [seedBps, seedUsdc, duration]);
 
   const alpha = coverPct / 100;
   const quote = useMemo<CoverQuote | null>(() => {
@@ -186,7 +203,7 @@ export function useCover(
           ? lookup.error
           : lookup && !lookup.ok && lookup.code !== "not-found"
             ? lookup.error
-            : null;
+            : newPoolBlocker(keeper, lookup);
 
   const activate = useCallback(async (): Promise<PolicyReceipt | null> => {
     if (busy.current || !position || !lookupBody) return null;
@@ -208,7 +225,8 @@ export function useCover(
       setStage("opening");
       const res = await postJson<CoverMarketResponse>("/api/cover/market", lookupBody);
       if (!res.ok) {
-        setError(res.error);
+        // The keeper's own words for this one are "Could not open a cover pool: keeper is low on devnet SOL (0.050)".
+        setError(res.code === "underfunded" ? NO_NEW_POOL : res.error);
         return null;
       }
       const market = res.market;

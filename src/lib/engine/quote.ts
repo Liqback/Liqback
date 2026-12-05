@@ -259,3 +259,30 @@ export function syntheticMarket(opts: {
     winningSide: 0,
   } as unknown as MarketAccount;
 }
+
+/** How long, by the pool's age, a pool that just opened keeps its opening price on the card while it is read. */
+export const FRESH_POOL_BRIDGE_SECS = 60;
+
+export type PoolSeed = { seedBps: number; seedUsdc: number };
+
+/**
+ * The seed an indicative quote is priced from, or null when there is none to use.
+ *
+ * A "no pool yet" answer carries the seed a new pool would open with. When the next lookup finds a pool
+ * that has opened since (often from this wallet's own tap) and its account has not been read yet, the
+ * last such seed still prices it: a pool under a minute old is at, or very near, the price it opened
+ * at. Without this the quote vanished into "Pricing on pm-AMM…" for the read, the key went dark, and a
+ * tap in that moment did nothing. Activate always re-quotes from the real account before signing.
+ */
+export function indicativeSeed(opts: {
+  notFound: Partial<PoolSeed> | null | undefined;
+  lastSeed: PoolSeed | null | undefined;
+  pool: { createdAt: number } | null | undefined;
+  poolRead: boolean;
+  now: number;
+}): PoolSeed | null {
+  const { notFound, lastSeed, pool } = opts;
+  if (notFound) return notFound.seedBps && notFound.seedUsdc ? { seedBps: notFound.seedBps, seedUsdc: notFound.seedUsdc } : null;
+  if (!pool || opts.poolRead || !lastSeed) return null;
+  return opts.now - pool.createdAt <= FRESH_POOL_BRIDGE_SECS ? lastSeed : null;
+}

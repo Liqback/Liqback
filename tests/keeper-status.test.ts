@@ -5,7 +5,11 @@ import {
   KEEPER_FEE_FLOOR_SOL,
   KEEPER_POOL_FLOOR_SOL,
   KEEPER_TICK_FRESH_SECS,
+  NO_DEMO_POOL,
+  NO_NEW_POOL,
+  keeperCannotOpenPool,
   keeperStatus,
+  newPoolBlocker,
 } from "@/lib/engine/keeper-status";
 
 /**
@@ -92,5 +96,57 @@ describe("the floors are the keeper's own", () => {
     expect(demos).toBeGreaterThan(40);
     expect(demos).toBeLessThan(45);
     expect(prose).toContain("2 SOL is about forty first-time demos");
+  });
+});
+
+describe("before the tap: a cover the keeper would have to open a pool for, and cannot", () => {
+  const notFound = { ok: false, code: "not-found" };
+
+  it("is refused before the tap only when no pool is open and the keeper is under its pool floor", () => {
+    expect(newPoolBlocker({ keeperSol: 0.05 }, notFound)).toBe(NO_NEW_POOL);
+    expect(newPoolBlocker({ keeperSol: KEEPER_POOL_FLOOR_SOL - 0.0001 }, notFound)).toBe(NO_NEW_POOL);
+    // At the floor the keeper still opens one (it refuses below it, not at it).
+    expect(newPoolBlocker({ keeperSol: KEEPER_POOL_FLOOR_SOL }, notFound)).toBeNull();
+    // Under the fee floor but over the pool floor: pools still open.
+    expect(newPoolBlocker({ keeperSol: 0.21 }, notFound)).toBeNull();
+  });
+
+  it("never stops a cover that joins a pool already open: that costs the keeper nothing", () => {
+    expect(newPoolBlocker({ keeperSol: 0 }, { ok: true })).toBeNull();
+    // Other refusals carry their own reason, which the card shows instead.
+    for (const code of ["uninsurable", "busy", "error", "unconfigured", "underfunded"]) {
+      expect(newPoolBlocker({ keeperSol: 0 }, { ok: false, code })).toBeNull();
+    }
+    // No answer yet: nothing is claimed.
+    expect(newPoolBlocker({ keeperSol: 0 }, null)).toBeNull();
+    expect(newPoolBlocker({ keeperSol: 0 }, undefined)).toBeNull();
+  });
+
+  it("claims nothing from a balance the keeper did not report", () => {
+    for (const keeper of [null, undefined, {}, { keeperSol: undefined }, { keeperSol: Number.NaN }, { keeperSol: Number.POSITIVE_INFINITY }]) {
+      expect(keeperCannotOpenPool(keeper)).toBe(false);
+      expect(newPoolBlocker(keeper, notFound)).toBeNull();
+    }
+    expect(keeperCannotOpenPool({ keeperSol: 0 })).toBe(true);
+  });
+
+  it("agrees with what the header says at the same balance", () => {
+    const sol = 0.05;
+    const header = keeperStatus({ configured: true, now: NOW, lastTickTs: NOW - 2, keeperSol: sol }, false);
+    expect(header.label).toBe("OUT OF SOL");
+    expect(header.note).toMatch(/cannot open a new one/);
+    expect(keeperCannotOpenPool({ keeperSol: sol })).toBe(true);
+    expect(NO_NEW_POOL).toMatch(/out of devnet SOL, so it cannot open one/);
+    expect(NO_NEW_POOL).toMatch(/already open can still be joined/);
+    expect(NO_DEMO_POOL).toMatch(/out of devnet SOL, so it cannot open the SOL demo pool/);
+  });
+
+  it("is what the card and Underwrite use, before the tap and after a refused one", () => {
+    const cover = readFileSync(join(process.cwd(), "src/lib/use-cover.ts"), "utf8");
+    expect(cover).toContain(": newPoolBlocker(keeper, lookup);");
+    expect(cover).toContain('setError(res.code === "underfunded" ? NO_NEW_POOL : res.error);');
+    const uw = readFileSync(join(process.cwd(), "src/components/UnderwriteView.tsx"), "utf8");
+    expect(uw).toContain("keeperCannotOpenPool(keeper)}");
+    expect(uw).toContain('body.code === "underfunded" ? NO_DEMO_POOL : body.error');
   });
 });

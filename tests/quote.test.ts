@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { marketState, quoteSwap } from "@/lib/pmamm-kit/pm-amm-helpers";
-import { quoteCover, SEARCH_STEPS, solvePremium, syntheticMarket } from "@/lib/engine/quote";
+import { FRESH_POOL_BRIDGE_SECS, indicativeSeed, quoteCover, SEARCH_STEPS, solvePremium, syntheticMarket } from "@/lib/engine/quote";
 
 const NOW = 2_000_000_000;
 /** A fresh pool: $1,000 seed at 3% (the floor), 5-minute window. */
@@ -133,5 +135,51 @@ describe("quoteCover", () => {
 
   it("refuses an expired or resolved pool", () => {
     expect(quoteCover({ ...input, market: pool(), alpha: 1, now: NOW + 301 })).toBeNull();
+  });
+});
+
+describe("a pool that just opened keeps its opening price while the card reads it", () => {
+  const seed = { seedBps: 300, seedUsdc: 5000 };
+  const opened = { createdAt: NOW - 9 };
+  const at = (o: Partial<Parameters<typeof indicativeSeed>[0]>) =>
+    indicativeSeed({ notFound: null, lastSeed: seed, pool: opened, poolRead: false, now: NOW, ...o });
+
+  it("a 'no pool yet' answer prices from its own seed, and only from that", () => {
+    expect(at({ notFound: { seedBps: 412, seedUsdc: 2500 }, pool: null })).toEqual({ seedBps: 412, seedUsdc: 2500 });
+    // An answer without a seed has nothing to price from; the last one is for a pool that was not there.
+    expect(at({ notFound: {}, pool: null })).toBeNull();
+    expect(at({ notFound: { seedBps: 300 }, pool: null })).toBeNull();
+  });
+
+  it("a pool found since, not yet read, is priced from the last seed (the cycle 25 dead key)", () => {
+    expect(at({})).toEqual(seed);
+    expect(at({ pool: { createdAt: NOW - FRESH_POOL_BRIDGE_SECS } })).toEqual(seed);
+    // A keeper clock a little ahead of the browser's is still a pool that just opened.
+    expect(at({ pool: { createdAt: NOW + 3 } })).toEqual(seed);
+  });
+
+  it("once the pool is read, or is past its first minute, or there was no earlier answer, nothing is bridged", () => {
+    expect(at({ poolRead: true })).toBeNull();
+    expect(at({ pool: { createdAt: NOW - FRESH_POOL_BRIDGE_SECS - 1 } })).toBeNull();
+    expect(at({ lastSeed: null })).toBeNull();
+    expect(at({ pool: null })).toBeNull();
+  });
+
+  it("the bridged quote is the one the card already showed: same seed, same price", () => {
+    const shown = pool(5000, 300);
+    const bridged = at({})!;
+    const again = syntheticMarket({ seedUsdc: bridged.seedUsdc, priceBps: bridged.seedBps, durationSecs: 300, now: NOW });
+    expect(marketState(again, NOW).price).toBeCloseTo(marketState(shown, NOW).price, 12);
+  });
+
+  it("the cover hook files a seed under the cover it answered, prices from indicativeSeed, and the card says the pool is open", () => {
+    const root = process.cwd();
+    const hook = readFileSync(join(root, "src/lib/use-cover.ts"), "utf8").replace(/\s+/g, " ");
+    expect(hook).toContain("async ([, key]: [string, string]) =>");
+    expect(hook).toContain("setLastSeed({ key, seedBps: r.seedBps, seedUsdc: r.seedUsdc })");
+    expect(hook).toContain("lastSeed: lastSeed?.key === lookupKey ? lastSeed : null,");
+    expect(hook).toContain("poolRead: account != null,");
+    const card = readFileSync(join(root, "src/components/CoverCard.tsx"), "utf8").replace(/\s+/g, " ");
+    expect(card).toContain('cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate"');
   });
 });

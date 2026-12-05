@@ -3,15 +3,15 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 19:15 CST
+- Last update: 2026-12-04 20:20 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 367/367
-- playwright: 61/61 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 377/377
+- playwright: 63/63 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
@@ -817,3 +817,15 @@
 - **Checked on the live page, read-only:** no request answered 400 or above on load; every cover lookup 200; the quote shows ($19.01 for $500.00, 26.3x, indicative); the feed's three rows carry the test-wallet tag; KEEPER LIVE.
 - **Cost noted:** the browser pane reopened with a fresh profile, so the live site made it a new burner wallet (`2sb7…LAik`), which claimed 1,000 mUSDC from Predict's faucet and, as for any first-time visitor, likely a 0.012 SOL fee grant from the keeper. Nothing was bought with it, so traction is unaffected.
 - Keeper afterwards: 10.11 SOL. **Traction `0 · 0 · $0 · $0`**.
+
+### 2026-12-04 20:20 CST — Phase 8, cycle 25 (a warning before the tap when the keeper cannot open a pool; a dead key found on the way)
+- **Why:** when the keeper is out of devnet SOL it cannot open a new cover pool. The page only found out after the tap: Activate opened nothing and the card showed the keeper's own words ("Could not open a cover pool: keeper is low on devnet SOL (0.050)"). The header already said OUT OF SOL; the card did not.
+- **Fix:** before the tap, a cover that would need a new pool (the lookup answers "no pool yet") while the keeper reports less than the pool floor (0.08 SOL) shows a plain notice instead of a price: no pool is open for this window and trigger, the keeper cannot open one, and a pool that is already open can still be joined (another window or trigger may have one). The key stays dark. A cover with an open pool is priced and armed as before. An unreported balance claims nothing. If the keeper runs dry between the lookup and the tap, the tap shows the same notice, not the keeper's raw error. Underwrite: "Open the SOL demo pool" is disabled with a one-line reason, and its refusal reads the same way. (`newPoolBlocker`, `keeperCannotOpenPool`, `NO_NEW_POOL`, `NO_DEMO_POOL` in `src/lib/engine/keeper-status.ts`.)
+- **First gate run failed, on an existing desktop test** ("RPC rate limit during Activate … a double-click sends exactly one swap"): after the RPC came back, the double-click did nothing and the wallet never showed a transaction in flight. 35 passed, 1 failed, 27 mobile did not run. The trace shows why. The first (rate-limited) tap had opened a new 5-minute pool (`created: true`). The next 10-second lookup found it, and the card dropped the price it was showing (worked out from the "no pool yet" seed) to read the new pool over RPC: "Pricing on pm-AMM…", key disabled. The double-click landed in that moment, on a disabled key. A real user's tap there is swallowed the same way, and anyone watching a card when a pool opens saw the price flicker away.
+- **Fix:** a pool that opened since the last "no pool yet" answer, and is not read yet, keeps the price it opened at on the card, marked "indicative: pool just opened, reading it", for at most its first minute (`indicativeSeed`, `FRESH_POOL_BRIDGE_SECS` in `src/lib/engine/quote.ts`). The seed is filed under the exact cover the lookup answered, so a changed window or trigger never borrows another's. Activate still re-quotes from the real account before anything is signed and asks again if the price rose more than 25% + $1.
+- **Second gate run failed, on an existing mobile test** ("Phoenix stops answering … and it recovers"): after the test let real prices through again, no price answer came back for over 15 s, so the page kept saying the price was delayed. That was the right thing to show: the server waits on Phoenix (8 s timeout a read) and Phoenix was not answering. Minutes later the live price endpoint answered in 0.3–1.0 s with fresh ticks. The test now waits (up to 2 minutes) for the real endpoint to return a fresh SOL price, then requires the notice to clear within 15 s. What it asserts about the page is unchanged; Phoenix's own uptime is no longer folded into it.
+- **Correction to cycle 24:** that entry said Playwright's console events never see "Failed to load resource". Wrong: they do for a failed fetch, with the failing URL as the message's location (the cycle 25 trace has them for the RPC's 429s; cycle 24's probe used an image on a blank page). So the liquidation-buffer test now also asserts there is no red console line for the cover lookup. Checked that the check bites: a page fetching a 422 from that path produces the line; a 200 produces none.
+- Tests added or changed: `tests/keeper-status.test.ts` +5 (the 0.08 floor at its edges, only "no pool yet" is blocked, an unreported balance claims nothing, the notice agrees with the header's OUT OF SOL, and the hook, the tap and Underwrite use the rule); `tests/quote.test.ts` +5 (a "no pool yet" answer prices from its own seed; a found, unread pool under a minute old prices from the last seed; read, older or no earlier answer bridges nothing; the bridged price is the one already shown; the hook and card use it); `e2e/resilience.spec.ts` +1 on desktop and mobile (only the keeper's reported balance is lowered to 0.05: the header says OUT OF SOL; a 24h `−2%` cover with no pool shows the notice, no price and a dark key, screenshot `resilience-no-new-pool`, or is priced if a pool is open; Underwrite's open button is disabled with its reason when there is no pool; with the balance unreported again the notice goes and the key works), and the two repairs above.
+- Tests run: tsc pass · lint pass · **vitest 377/377** · **playwright 63/63** (14.3 min) · build pass. Smoke not run: nothing under `keeper/` changed.
+- Keeper afterwards: 9.78 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 145).
+- Remaining risks: not live; committed locally, not pushed. Site-only change (no keeper deploy needed).

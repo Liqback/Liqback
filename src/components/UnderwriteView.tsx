@@ -9,6 +9,7 @@ import type { LpPositionAccount, MarketAccount } from "@pm-amm/sdk";
 import { i80f48ToNumber, simulateLpDeposit } from "@pm-amm/sdk/math";
 import { useApp } from "@/lib/app-context";
 import { DEVNET_USDC_MINT, solscanTx } from "@/lib/config";
+import { NO_DEMO_POOL, keeperCannotOpenPool } from "@/lib/engine/keeper-status";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { lpClaimState, type LpClaimState } from "@/lib/engine/lp-claim";
 import { LP_OWNER_OFFSET, MAX_SCAN, listSettled, poolsToRead, returnedUsd, settledPools, unlistedPools, withUnlisted } from "@/lib/engine/lp-list";
@@ -283,7 +284,7 @@ export function UnderwriteView() {
         }),
       });
       const body = (await res.json()) as CoverMarketResponse;
-      if (!body.ok) setNote({ pda: "", kind: "err", text: body.error });
+      if (!body.ok) setNote({ pda: "", kind: "err", text: body.code === "underfunded" ? NO_DEMO_POOL : body.error });
       refreshKeeper();
     } catch (e) {
       setNote({ pda: "", kind: "err", text: friendlyError(e) });
@@ -342,12 +343,17 @@ export function UnderwriteView() {
                   type="button"
                   className="key key-primary mt-5 px-5 py-3 text-[14px]"
                   onClick={() => void openDemoPool()}
-                  disabled={opening || !keeper?.configured || !prices.SOL}
+                  disabled={opening || !keeper?.configured || !prices.SOL || keeperCannotOpenPool(keeper)}
                 >
                   {opening ? "Opening pool…" : "Open the SOL demo pool"}
                 </button>
                 {!keeper?.configured && keeper && (
                   <p className="mt-3 text-[12.5px] text-ink-2">The keeper wallet is not configured on this deployment.</p>
+                )}
+                {keeper?.configured && keeperCannotOpenPool(keeper) && (
+                  <p className="mt-3 text-[12.5px] text-ink-2" data-part="no-demo-pool">
+                    {NO_DEMO_POOL}
+                  </p>
                 )}
                 {note && note.pda === "" && <p className="mt-3 text-[13px] text-red">{note.text}</p>}
               </div>

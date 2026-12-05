@@ -22,13 +22,18 @@ async function openQuote(page: Page) {
 
 test.describe("resilience", () => {
   test("Phoenix stops answering: the price is marked delayed, nothing is quoted or armed, and it recovers", async ({ page }, info) => {
+    test.setTimeout(4 * 60_000);
     const errors = trackPageErrors(page);
     let stalledAt = 0;
-    let last: { now: number; ticks: unknown; ok: boolean } | null = null;
+    let freshAt = 0; // when the real endpoint last answered with a fresh SOL price
+    let last: { now: number; ticks?: Record<string, { ts?: number }>; ok: boolean } | null = null;
     await page.route("**/api/price?symbols=SOL,BTC,ETH", async (route) => {
       if (!stalledAt || !last) {
         const res = await route.fetch();
         last = await res.json();
+        const solTs = last?.ticks?.SOL?.ts;
+        // Fresh by the page's own rule (PRICE_STALE_MS, 20 s, in src/lib/engine/guards.ts).
+        if (last && typeof solTs === "number" && last.now - solTs < 20_000) freshAt = Date.now();
         return route.fulfill({ response: res, json: last });
       }
       // Exactly what the server does when Phoenix stops: its last good tick, original timestamp, a clock that moves on.
@@ -49,6 +54,13 @@ test.describe("resilience", () => {
     await shot(page, info, "resilience-price-delayed");
 
     stalledAt = 0;
+    const resumedAt = Date.now();
+    // Phoenix is real from here. When it is slow the server waits on it (up to 8 s a read) and the page is
+    // right to keep saying the price is delayed: in cycle 25's mobile run no answer came back for over 15 s.
+    // What the page owes is the next step: once the server has a fresh price, the notice goes and pricing returns.
+    await expect
+      .poll(() => freshAt > resumedAt, { timeout: 120_000, message: "the real price endpoint answered with a fresh SOL price again" })
+      .toBe(true);
     await expect(notice).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 30_000 });
     await expect(activate).toBeEnabled();
@@ -178,8 +190,9 @@ test.describe("resilience", () => {
     await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
     // Not stuck on "Arming…": the key is back on its idle label (the locator above only matches that label).
     // It is tappable again, with one honest exception: when no 5-minute pool was open, the tap itself opened
-    // one, and a pool that cannot be read from a rate-limited RPC cannot be priced. The card then says so and
-    // the key waits. (Which case a run gets depends on whether an earlier test's pool is still open.)
+    // one. The card keeps the price that pool opened at while it reads it, for its first minute; a pool still
+    // unread after that (the RPC is rate-limited) cannot be priced, so the card says so and the key waits.
+    // (Which case a run gets depends on whether an earlier test's pool is still open.)
     const pricing = page.locator("section.card").filter({ hasText: "Crash cover" }).getByText("Pricing on pm-AMM…");
     await expect(activate).toBeVisible();
     await expect
@@ -192,6 +205,8 @@ test.describe("resilience", () => {
 
     // 2. RPC is back. In both cases the quote returns and the key is tappable again without a reload.
     //    A double-click must send one transaction, and the wallet cannot be swapped under it.
+    //    (Cycle 25: the next lookup found the pool the first tap opened and the card dropped its quote to
+    //    read it; the key went dark for that moment and this double-click landed in it. It keeps the price now.)
     limited = false;
     await expect(activate).toBeEnabled({ timeout: 90_000 });
     const swaps: string[] = [];
@@ -390,6 +405,80 @@ test.describe("resilience", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("the keeper cannot open a new pool: the card says so before the tap, not after it", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    let sol: number | null = null;
+    await page.route("**/api/keeper/state", async (route) => {
+      if (sol == null) return route.continue();
+      // The keeper's own answer, with only its SOL balance changed.
+      const res = await route.fetch();
+      const json = (await res.json()) as Record<string, unknown>;
+      return route.fulfill({ response: res, json: { ...json, keeperSol: sol } });
+    });
+    // The keeper's real find-only answers, by the cover asked about.
+    const lookups: Array<{ duration?: string; movePct?: number; ok?: boolean; code?: string }> = [];
+    page.on("response", async (r) => {
+      if (new URL(r.url()).pathname !== "/api/cover/market" || r.request().method() !== "POST") return;
+      const asked = (r.request().postDataJSON() ?? {}) as { duration?: string; movePct?: number; findOnly?: boolean };
+      if (!asked.findOnly) return;
+      const body = (await r.json().catch(() => null)) as { ok?: boolean; code?: string } | null;
+      lookups.push({ duration: asked.duration, movePct: asked.movePct, ok: body?.ok, code: body?.code });
+    });
+
+    await openQuote(page);
+    const pay = page.getByText("You pay");
+    const notice = page.getByText(/^No cover pool is open for this window and trigger, and the keeper is out of devnet SOL/);
+    const key = page.getByRole("button", { name: "Activate Airbag" }).first();
+
+    // Under the pool floor (0.08 SOL).
+    sol = 0.05;
+    await expect(page.locator("[data-part='keeper-status']")).toHaveText("OUT OF SOL", { timeout: 30_000 });
+    // A cover nobody buys in the test runs, so the keeper has no pool open for it: 24h, 2% move.
+    await pills(page, "Cover window").getByRole("button", { name: "24h" }).click();
+    await pills(page, "Cover trigger").getByRole("button", { name: /^−2%$/ }).click();
+    const asked = () => [...lookups].reverse().find((l) => l.duration === "24h" && l.movePct === 2);
+    await expect.poll(() => asked()?.code ?? (asked()?.ok ? "ok" : null), { timeout: 45_000 }).not.toBeNull();
+
+    if (asked()?.code === "not-found") {
+      await expect(notice).toBeVisible({ timeout: 15_000 });
+      await expect(notice).toContainText("A pool that is already open can still be joined");
+      await expect(pay).toHaveCount(0);
+      await expect(key).toBeDisabled();
+      await expectNoHorizontalOverflow(page);
+      await shot(page, info, "resilience-no-new-pool");
+    } else {
+      // Someone has a pool open for exactly this cover: joining it costs the keeper nothing, so it still sells.
+      expect(asked()?.ok, "the keeper's answer for 24h / 2%").toBe(true);
+      await expect(notice).toHaveCount(0);
+      await expect(pay).toBeVisible();
+      info.annotations.push({ type: "no-new-pool", description: "a 24h / 2% pool was open: checked that it still sells instead" });
+    }
+
+    // Underwrite offers to open the demo pool only when nothing is open; then it says why it cannot.
+    const mode = page.getByRole("navigation", { name: "Mode" });
+    await mode.getByRole("button", { name: "Underwrite" }).click();
+    const empty = page.getByRole("heading", { name: "No open pools right now." });
+    const anyDeposit = page.getByRole("button", { name: /^Deposit \$\d+ USDC$/ }).first();
+    await expect(empty.or(anyDeposit)).toBeVisible({ timeout: 60_000 });
+    if (await empty.isVisible()) {
+      await expect(page.getByRole("button", { name: "Open the SOL demo pool" })).toBeDisabled();
+      await expect(page.locator("[data-part='no-demo-pool']")).toHaveText("The keeper is out of devnet SOL, so it cannot open the SOL demo pool right now.");
+    } else {
+      await expect(page.locator("[data-part='no-demo-pool']")).toHaveCount(0);
+      info.annotations.push({ type: "no-demo-pool", description: "pools were open, so Underwrite did not offer to open one" });
+    }
+    await mode.getByRole("button", { name: "Protect" }).click();
+
+    // The keeper has SOL again: the same cover is priced and can be bought.
+    sol = null;
+    await expect(page.locator("[data-part='keeper-status']")).toHaveText("LIVE", { timeout: 30_000 });
+    await expect(notice).toHaveCount(0, { timeout: 30_000 });
+    await expect(pay).toBeVisible({ timeout: 30_000 });
+    await expect(key).toBeEnabled({ timeout: 30_000 });
+    expect(errors, "uncaught page errors").toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("the keeper flags a test wallet's trade: its feed row says it is not counted, and only that row", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     let mode: "first" | "none" | null = null;
@@ -459,14 +548,21 @@ test.describe("resilience", () => {
         return route.fulfill({ response: res, json: { ...json, ticks, ...(history ? { history } : {}) } });
       },
     );
-    // What the cover lookup answers. A 4xx here is what DevTools prints as a red "Failed to load
-    // resource" line (it draws that line itself from the status; Playwright's console events never
-    // see it), and the page asks again every 10 seconds.
+    // What the cover lookup answers. A 4xx here is a red "Failed to load resource" line in the
+    // browser console, and the page asks again every 10 seconds. The console event names the failing
+    // URL as its location, so the red line itself is checked too, not only the status.
     const lookups: Array<{ status: number; code?: string; error?: string }> = [];
     page.on("response", async (r) => {
       if (new URL(r.url()).pathname !== "/api/cover/market" || r.request().method() !== "POST") return;
       const body = (await r.json().catch(() => null)) as { code?: string; error?: string } | null;
       lookups.push({ status: r.status(), code: body?.code, error: body?.error });
+    });
+    const redLines: string[] = [];
+    page.on("console", (m) => {
+      const at = m.location().url;
+      if (m.type() === "error" && m.text().startsWith("Failed to load resource") && at && new URL(at).pathname === "/api/cover/market") {
+        redLines.push(m.text());
+      }
     });
 
     await page.goto("/");
@@ -488,6 +584,7 @@ test.describe("resilience", () => {
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 60_000 });
     await expect(reason).toHaveCount(0);
     expect(lookups.filter((l) => l.status >= 400), "no lookup answered with an error status").toEqual([]);
+    expect(redLines, "red console lines for the cover lookup").toEqual([]);
     expect(errors, "uncaught page errors").toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });

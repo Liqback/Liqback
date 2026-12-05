@@ -63,3 +63,32 @@ export function keeperStatus(keeper: Seen | null | undefined, unreachable: boole
   }
   return { label: "LIVE", tone: "live", note: null };
 }
+
+/**
+ * Said before the tap, not after it. With no pool open for a cover, the tap asks the keeper to open
+ * one, and under its pool floor the keeper refuses. The card used to show an indicative price for
+ * such a cover, and only the tap said "Could not open a cover pool: keeper is low on devnet SOL".
+ * Joining a pool that is already open costs the keeper nothing, so other covers still go through.
+ */
+export const NO_NEW_POOL =
+  "No cover pool is open for this window and trigger, and the keeper is out of devnet SOL, so it cannot open one. A pool that is already open can still be joined: another window or trigger may have one.";
+
+/** The same, on Underwrite, where the one pool on offer is the SOL demo pool. */
+export const NO_DEMO_POOL = "The keeper is out of devnet SOL, so it cannot open the SOL demo pool right now.";
+
+/** The keeper reported a balance under its pool floor. A balance it did not report claims nothing. */
+export function keeperCannotOpenPool(keeper: Pick<Seen, "keeperSol"> | null | undefined): boolean {
+  const sol = keeper?.keeperSol;
+  return typeof sol === "number" && Number.isFinite(sol) && sol < KEEPER_POOL_FLOOR_SOL;
+}
+
+/**
+ * The card's blocker for a cover the keeper would have to open a pool for and cannot.
+ * `lookup` is the keeper's find-only answer: only "not-found" means a new pool would be needed.
+ */
+export function newPoolBlocker(
+  keeper: Pick<Seen, "keeperSol"> | null | undefined,
+  lookup: { ok: boolean; code?: string } | null | undefined,
+): string | null {
+  return lookup && !lookup.ok && lookup.code === "not-found" && keeperCannotOpenPool(keeper) ? NO_NEW_POOL : null;
+}
