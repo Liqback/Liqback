@@ -203,9 +203,11 @@ export function ProtectView() {
   // ---- trigger: the liquidation line, or a % move from the live price ------
   const liqDist = position ? liqDistance(position.side, position.markPrice, position.liqPrice) : null;
   const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE;
+  // A live position's triggers must also clear the 1% halt zone (1.5% for 5m Fast): REGIME_BACKTEST §5 item 2.
+  const liveTriggers = position != null && position.source !== "simulated";
   const moveChoices = useMemo(
-    () => (position ? moveOptions(position.side, position.markPrice, position.liqPrice) : []),
-    [position?.side, position?.markPrice, position?.liqPrice], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (position ? moveOptions(position.side, position.markPrice, position.liqPrice, liveTriggers ? { duration } : undefined) : []),
+    [position?.side, position?.markPrice, position?.liqPrice, liveTriggers, duration], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const trigger = useMemo<Trigger>(() => {
     if (!position) return "liq";

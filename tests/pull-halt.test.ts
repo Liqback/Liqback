@@ -3,8 +3,8 @@
  * fee, before the touch receipt goes out; a pull that does not land holds the receipt back, is
  * retried every tick, and is logged as an ALERT once it is more than 10 s late.
  * U9 (§1.2): a pool whose spot comes inside its halt zone is pulled and closed to new cover; a
- * tight pool (the 5m Fast 0.25% bucket) is not halted at open. Crisis: a 2.5% move in 5 minutes
- * pulls every pool on the asset and pauses new ones. After a pull, recycleSeed has nothing left
+ * tight pool (the 5m Fast 0.25% bucket) is not halted at open. Crisis: a 1.5% move in 5 minutes
+ * (REGIME_BACKTEST §5 item 3) pulls every pool on the asset and pauses new ones. After a pull, recycleSeed has nothing left
  * to claim but winnings.
  *
  * The real `tick()` runs against a fake chain client that records every transaction it is asked
@@ -42,7 +42,7 @@ const fake = vi.hoisted(() => ({
   /** The next withdraw sends throw after the withdraw landed (confirmation lost). */
   withdrawLandsButThrows: false,
   /** SOL mark, and oracle unless `solOracle` is set. */
-  solPx: 101.5,
+  solPx: 101.2,
   solOracle: null as number | null,
   /** The keeper's token balance answer: raw amount, "missing" (no account) or "error" (RPC down). */
   balance: "2500000" as string,
@@ -270,18 +270,18 @@ const { poolClosedText } = await import("../src/lib/engine/model-floor");
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
 /** A fresh open SOL DN pool (strike 100 unless given) with keeper shares in it. */
-function openPool(i: number, over: { strike?: number; openDistPct?: number } = {}) {
+function openPool(i: number, over: { strike?: number; openDistPct?: number; demo?: boolean; symbol?: Sym } = {}) {
   const pda = Keypair.generate().publicKey.toBase58();
   fake.shares.set(pda, 5_000_000_000);
   return upsertMarket({
     pda,
     marketId: 9000 + i,
-    name: `ABG:SOL:DN:10000:5m:${i}`,
-    symbol: "SOL",
+    name: `ABG:${over.symbol ?? "SOL"}:DN:10000:5m:${i}${over.demo ? ":D" : ""}`,
+    symbol: over.symbol ?? "SOL",
     dir: "DN",
     strike: over.strike ?? 100,
     endTs: nowSecs() + 300,
-    demo: false,
+    demo: over.demo ?? false,
     createdAt: nowSecs() - 10,
     minPx: null,
     maxPx: null,
@@ -304,10 +304,14 @@ afterAll(() => {
   fs.rmSync(storeDir, { recursive: true, force: true });
 });
 
-/** The mark wicks through the strike while the oracle stays 1.5% above it, outside the halt zone (which needs both feeds inside). */
+/**
+ * The mark wicks through the strike while the oracle stays 1.2% above it, outside the halt zone (which
+ * needs both feeds inside). The file's prices stay within a 1.3% range (101.2 to 99.9), under the
+ * 1.5%-in-5-minutes CRISIS line (REGIME_BACKTEST §5 item 3), until the crisis test below.
+ */
 function markWick() {
-  fake.solOracle = 101.5;
-  fake.solPx = 99.5;
+  fake.solOracle = 101.2;
+  fake.solPx = 99.9;
 }
 
 describe("U8: pull on touch", () => {
@@ -316,7 +320,7 @@ describe("U8: pull on touch", () => {
   });
 
   it("withdraws the keeper's liquidity, with a priority fee, before the touch receipt", async () => {
-    fake.solPx = 101.5; // 1.5% above the strike: outside its 1% halt zone
+    fake.solPx = 101.2; // 1.2% above the strike: outside its 1% halt zone
     const m = openPool(1);
     await tick();
     expect(m.touch).toBeNull();
@@ -335,7 +339,7 @@ describe("U8: pull on touch", () => {
     // Two seconds on, the mark is still through: touched.
     const r = await tick();
     expect(r.touched).toContain(m.name);
-    expect(m.touch).toMatchObject({ price: 99.5, oracle: 101.5, rule: "mark" });
+    expect(m.touch).toMatchObject({ price: 99.9, oracle: 101.2, rule: "mark" });
     expect(kinds(m.pda)).toEqual(["withdraw", "redeem", "memo"]);
     const withdraw = fake.sends.find((s) => s.pda === m.pda && s.kind === "withdraw")!;
     expect(withdraw.priority).toBe(true);
@@ -359,23 +363,23 @@ describe("U8: pull on touch", () => {
   });
 
   it("when both feeds go through the strike, the halt zone pulls on the first sample and the receipt follows the touch", async () => {
-    fake.solPx = 101.5;
+    fake.solPx = 101.2;
     const m = openPool(9);
     await tick();
-    fake.solPx = 99.5; // mark and oracle through the strike
+    fake.solPx = 99.9; // mark and oracle through the strike
     expect((await tick()).touched).toEqual([]);
     expect(m.touch).toBeNull();
     expect(m.pull).toMatchObject({ state: "landed", reason: "halt-zone" });
     expect(kinds(m.pda)).toEqual(["withdraw", "redeem"]);
     const r = await tick();
     expect(r.touched).toContain(m.name);
-    expect(m.touch).toMatchObject({ price: 99.5, rule: "mark" });
+    expect(m.touch).toMatchObject({ price: 99.9, rule: "mark" });
     expect(kinds(m.pda)).toEqual(["withdraw", "redeem", "memo"]);
     expect(m.pull?.reason).toBe("halt-zone");
   });
 
   it("holds the receipt while the pull has not landed, retries it every tick, and alerts after 10 s", async () => {
-    fake.solPx = 101.5; // 1.5% above the strike: outside its 1% halt zone
+    fake.solPx = 101.2; // 1.2% above the strike: outside its 1% halt zone
     const m = openPool(2);
     await tick();
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -424,7 +428,7 @@ describe("U8: pull on touch", () => {
   });
 
   it("does not send a second withdraw when the first landed but its confirmation was lost", async () => {
-    fake.solPx = 101.5; // 1.5% above the strike: outside its 1% halt zone
+    fake.solPx = 101.2; // 1.2% above the strike: outside its 1% halt zone
     const m = openPool(3);
     await tick();
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -446,14 +450,14 @@ describe("U8: pull on touch", () => {
   });
 
   it("reads a program error off a raw-sent withdraw (MarketExpired: the window closed, recycleSeed takes over)", async () => {
-    fake.solPx = 101.5;
+    fake.solPx = 101.2;
     const m = openPool(13);
     await tick();
     expect(pullPrepared(m.pda)).toBe(true);
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       fake.withdrawErr = 6002;
-      fake.solPx = 99.5;
+      fake.solPx = 99.9;
       await tick();
       expect(kinds(m.pda)[0]).toBe("withdraw-refused");
       expect(m.pull).toMatchObject({ state: "expired", lastError: "MarketExpired" });
@@ -468,7 +472,7 @@ describe("U8: pull on touch", () => {
   });
 
   it("retries a prepared withdraw that failed on chain the slow way at once, in the same tick (D3 run 2: out of compute)", async () => {
-    fake.solPx = 101.5;
+    fake.solPx = 101.2;
     const m = openPool(14);
     await tick();
     expect(pullPrepared(m.pda)).toBe(true);
@@ -492,7 +496,7 @@ describe("U8: pull on touch", () => {
 
 describe("U9: halt zone", () => {
   it("pulls a pool once spot is 0.9% from its DN strike, publishes nothing, and closes it to new cover", async () => {
-    fake.solPx = 101.5;
+    fake.solPx = 101.2;
     const m = openPool(4);
     await tick();
     expect(m.pull).toBeUndefined();
@@ -509,14 +513,14 @@ describe("U9: halt zone", () => {
     expect(poolClosedText(pub)).toContain("came within 1.00% of the $100.00 trigger");
 
     // Spot moving away again does not reopen it, and nothing more is sent.
-    fake.solPx = 101.5;
+    fake.solPx = 101.2;
     await tick();
     expect(kinds(m.pda)).toEqual(["withdraw", "redeem"]);
   });
 
-  it("does not halt the 5m Fast 0.25% pool at open; halts it at half its opening distance", async () => {
-    fake.solPx = 100.25; // the Fast bucket: strike 0.25% under spot
-    const m = openPool(5, { openDistPct: 0.25 });
+  it("does not halt the demo 5m Fast 0.25% pool at open; halts it at half its opening distance", async () => {
+    fake.solPx = 100.25; // the Fast bucket (demo-grade only, REGIME_BACKTEST §5 item 2): strike 0.25% under spot
+    const m = openPool(5, { openDistPct: 0.25, demo: true });
     await tick();
     expect(m.pull).toBeUndefined();
     fake.solPx = 100.15; // 0.15% away: outside its 0.125% halt distance
@@ -530,7 +534,7 @@ describe("U9: halt zone", () => {
 });
 
 describe("crisis", () => {
-  it("a 2.5% move within 5 minutes pulls every pool on the asset and pauses new ones there", async () => {
+  it("a 1.5% move within 5 minutes (REGIME_BACKTEST §5 item 3; was 2.5%) pulls every pool on the asset and pauses new ones there", async () => {
     // The test makes its own SOL history instead of relying on what earlier tests left in the
     // keeper's price log: the log starts empty and three ticks record 101.5, 100.1 and 97.4. The
     // clock stands still during each tick and moves one second between them, so each sample has its
@@ -544,7 +548,7 @@ describe("crisis", () => {
       const far = openPool(6, { strike: 90, openDistPct: 10 });
       await tick();
       vi.setSystemTime(t0 + 1_000);
-      fake.solPx = 100.1;
+      fake.solPx = 100.1; // 1.4% from 101.5: under the 1.5% line
       await tick();
       expect(far.pull).toBeUndefined();
       expect(crisisBlock("SOL")).toBeNull();
@@ -553,16 +557,41 @@ describe("crisis", () => {
       fake.solPx = 97.4; // 101.5 two seconds ago: a 4.2% range within 5 minutes
       await tick();
       expect(far.touch).toBeNull();
-      expect(far.pull).toMatchObject({ state: "landed", reason: "crisis" });
+      expect(far.pull).toMatchObject({ state: "landed", reason: "crisis", windowMins: 5 });
       expect(far.pull!.movePct).toBeCloseTo(4.21, 1);
       expect(kinds(far.pda)).toEqual(["withdraw", "redeem"]);
       expect(poolClosedText(toPublic(far))).toMatch(/^Pool closed to new cover: SOL moved 4\.2% within 5 minutes/);
-      expect(crisisBlock("SOL")).toMatch(/^Cover on SOL is paused: a price feed moved 4\.2% within 5 minutes\. New pools open after 15 calm minutes \(about 15 min from now\)\.$/);
+      // 20 calm minutes: the 5-minute hysteresis plus the 15-minute cooldown (§5 item 3; was 15).
+      expect(crisisBlock("SOL")).toMatch(/^Cover on SOL is paused: a price feed moved 4\.2% within 5 minutes\. New pools open after 20 calm minutes \(about 20 min from now\)\.$/);
       expect(riskView().SOL?.crisis).toMatchObject({ feed: "mark" });
       expect(crisisBlock("BTC")).toBeNull();
       expect(riskView().BTC?.crisis).toBeNull();
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("volatility CRISIS (REGIME_BACKTEST §5 item 3)", () => {
+  it("pulls the keeper's liquidity from the asset's open live pools, and leaves its demo pools alone", async () => {
+    const g = globalThis as { __airbagVolMarks?: Partial<Record<Sym, { level: string; since: number; calmSince: number | null }>> };
+    const live = openPool(15, { symbol: "ETH", strike: 2_700, openDistPct: 10 });
+    const demo = openPool(16, { symbol: "ETH", strike: 2_700, openDistPct: 10, demo: true });
+    try {
+      await tick();
+      expect(live.pull).toBeUndefined();
+      // 15-minute realized σ over 2.0× base: the regime is CRISIS (a flat ETH price keeps it there
+      // for the 20 calm minutes it takes to clear).
+      g.__airbagVolMarks!.ETH = { level: "CRISIS", since: nowSecs(), calmSince: null };
+      await tick();
+      expect(live.pull).toMatchObject({ state: "landed", reason: "crisis" });
+      expect(kinds(live.pda)).toEqual(["withdraw", "redeem"]);
+      expect(demo.pull).toBeUndefined();
+      expect(kinds(demo.pda)).toEqual([]);
+      expect(riskView().ETH?.regime).toBe("CRISIS");
+      expect(poolClosedText(toPublic(live))).toMatch(/^Pool closed to new cover: ETH volatility/);
+    } finally {
+      delete g.__airbagVolMarks!.ETH;
     }
   });
 });

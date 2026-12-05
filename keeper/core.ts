@@ -69,12 +69,15 @@ import {
   type HealthInput,
   type KeeperHealth,
 } from "./health";
-import { lastMinuteBlocker, saleFeedBlocker, worstRegime } from "../src/lib/risk/regime";
+import { dayCoverBlocker, lastMinuteBlocker, saleFeedBlocker, worstRegime } from "../src/lib/risk/regime";
+import { capitalUsdc, dayExposureAllows, dayExposureRefusal, daySeedOpen } from "../src/lib/risk/exposure";
+import { seedMult } from "../src/lib/risk/pricing";
 import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
 import { computeStats, markExcluded, type PublicStats } from "./stats";
 import {
+  busyFor,
   crisisBlock,
   guardOpenPools,
   keeperLiquidityIn,
@@ -83,6 +86,7 @@ import {
   pullThenPublish,
   notePrice,
   regimeBlock,
+  regimeFor,
   regimesNow,
   riskView,
   sigmaEffFor,
@@ -440,6 +444,8 @@ async function maintainStanding(now: number): Promise<void> {
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
   const spot = spots[slot.symbol];
   if (spot == null || crisisBlock(slot.symbol) || regimeBlock(slot.symbol)) return; // paused: a new pool would be pulled at once
+  // REGIME_BACKTEST §5 item 4: no live 24h pool while ELEVATED, nor past the 24h share of capital.
+  if (dayPoolBlock(slot.symbol, slot.duration, false, STANDING_SEED_USDC, b.usdc)) return;
   const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
   if (openCount >= env.maxOpenMarkets - STANDING_OPEN_ROOM) return;
   const strike = standingStrike(slot, spot, now);
@@ -789,6 +795,21 @@ function deployedSeeds(): { symbol: Sym; seedUsdc: number }[] {
     .map((m) => ({ symbol: m.symbol, seedUsdc: m.seedUsdc ?? fallback }));
 }
 
+/**
+ * REGIME_BACKTEST §5 item 4 for a new live 24h pool of `seedUsdc`: none while the asset is ELEVATED,
+ * and seed in unresolved live 24h pools stays within MAX_24H_SEED_FRAC of capital (src/lib/risk/exposure.ts).
+ * Null when it may open, or when it is not a live 24h pool.
+ */
+function dayPoolBlock(symbol: Sym, duration: DurationPreset, demo: boolean, seedUsdc: number, freeUsdc: number): string | null {
+  if (demo || duration !== "24h") return null;
+  const elevated = dayCoverBlocker(symbol, duration, demo, regimeFor(symbol).regime);
+  if (elevated) return elevated;
+  const seeded = deployedSeeds().reduce((sum, d) => sum + d.seedUsdc, 0);
+  const capital = capitalUsdc({ freeUsdc, seededOpenUsdc: seeded, capacityUsdc: houseCapacityUsdc() });
+  const open = daySeedOpen(Object.values(loadStore().markets), keeperEnv().seedUsdc);
+  return dayExposureAllows({ daySeedOpenUsdc: open, nextSeedUsdc: seedUsdc, capitalUsdc: capital }) ? null : dayExposureRefusal();
+}
+
 class Underfunded extends Error {}
 /** A seed cap (all pools, or one asset) has no room for another pool right now. */
 class AtCap extends Error {}
@@ -839,12 +860,17 @@ async function createPool(
   const capped = deployRefusal({ freeUsdc: b.usdc, open, next: { symbol, dir: dirForSide(side), seedUsdc: seed }, caps: keeperEnv().caps });
   if (capped) throw new Underfunded(capped);
   if (killActive()) throw new Error(KILL_MESSAGE);
+  // REGIME_BACKTEST §5 item 4: live 24 h pools hold at most 25% of capital, and none opens while ELEVATED.
+  const day = dayPoolBlock(symbol, duration, demo, seed, b.usdc);
+  if (day) throw new AtCap(day);
 
   const window = DURATION_SECS[duration];
   const durationSecs = window + CREATE_PAD_SECS;
   // Seeded at σ_eff over the pool's whole life (window and pad), so a new pool does not open under
-  // the buy page's model floor (R-PRICE-2), which reads the time left to endTs.
-  const priceBps = seedPriceBps(spot, strike, sigmaEffFor(symbol), durationSecs);
+  // the buy page's model floor (R-PRICE-2), which reads the time left to endTs. A live pool opens at
+  // PRICE_MULT × the busy-side multiplier × p_model (REGIME_BACKTEST §5 items 1 and 5); demo at p_model.
+  const busy = demo ? 1 : busyFor(symbol, side).mult;
+  const priceBps = seedPriceBps(spot, strike, sigmaEffFor(symbol), durationSecs, seedMult(demo, busy));
   const endTs = nowSecs() + durationSecs;
   const name = encodeMarketName({ symbol, dir: dirForSide(side), strike, endTs, demo });
 
@@ -861,7 +887,7 @@ async function createPool(
   ];
   const signature = await client.sendIxs(ixs);
   rt.balances = null;
-  console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps (${signature})`);
+  console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps${demo ? "" : ` (x${seedMult(false, busy).toFixed(2)} model)`} (${signature})`);
 
   const stored = upsertMarket({
     pda: marketPda.toBase58(),
@@ -947,6 +973,9 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // The CRISIS regime (P0-3: a stale price, or volatility far over its usual level) sells nothing either.
   const volatile = regimeBlock(req.symbol);
   if (volatile) return { ok: false, code: "uninsurable", error: volatile, spot };
+  // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
+  const dayPaused = dayCoverBlocker(req.symbol, req.duration, demo, regimeFor(req.symbol).regime);
+  if (dayPaused) return { ok: false, code: "uninsurable", error: dayPaused, spot };
 
   // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
   // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
@@ -981,7 +1010,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   }
 
   const window = DURATION_SECS[req.duration];
-  const seedBps = seedPriceBps(spot, choice.strike, sigmaEffFor(req.symbol), window + CREATE_PAD_SECS);
+  const seedBps = seedPriceBps(spot, choice.strike, sigmaEffFor(req.symbol), window + CREATE_PAD_SECS, seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult));
   if (req.findOnly) {
     const b = env.keypair ? await balances() : null;
     return {
@@ -999,7 +1028,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   }
   const misfit = quoteFitsPool(sale.claims, { pda: null, strike: choice.strike });
   if (misfit) return { ok: false, code: "quote", error: misfit, strike: choice.strike, spot };
-  if (!strikeInBand(req.symbol, req.side, spot, choice.strike)) {
+  if (!strikeInBand(req.symbol, req.side, spot, choice.strike, { duration: req.duration, demo })) {
     return { ok: false, code: "uninsurable", error: "That trigger is too close to (or too far from) the live price for a new pool.", strike: choice.strike, spot };
   }
 

@@ -1,5 +1,6 @@
 import type { TapeSnapshot } from "./tape/tape";
 import type { SolBurn } from "./safety/runway";
+import type { BusySide } from "./risk/pricing";
 
 export type Sym = "SOL" | "BTC" | "ETH";
 export const SYMBOLS: Sym[] = ["SOL", "BTC", "ETH"];
@@ -154,8 +155,11 @@ export interface PoolPull {
   /** Halt zone: spot's distance from the strike when the pool halted, and the halt distance in force (% of the strike). */
   distPct?: number;
   haltPct?: number;
-  /** Crisis: the 5-minute move on the asset that set it off (%). */
+  /** Crisis: the move on the asset that set it off (%), and over how many minutes (5 or 60; absent = 5). */
   movePct?: number;
+  windowMins?: number;
+  /** Crisis from volatility (REGIME_BACKTEST §5 item 3): realized σ over base σ when the pool was pulled. */
+  sigmaRatio?: number;
 }
 
 /** The keeper's risk view of one asset (keeper/halt.ts). */
@@ -164,14 +168,16 @@ export interface AssetRisk {
   sigmaEff: number;
   /** 15-minute realized σ, annualised; null until there are enough samples. */
   realizedSigma: number | null;
-  /** Set while the asset is in a crisis pause: no new pools until `calmAt`. */
-  crisis: { movePct: number; feed: string; calmAt: number } | null;
+  /** Set while the asset is in a crisis pause: no new pools until `calmAt`. `windowMins`: the move's window (5 or 60). */
+  crisis: { movePct: number; feed: string; calmAt: number; windowMins?: number } | null;
   /** Volatility regime (src/lib/risk/regime.ts); null when not measured. Absent on older keepers. */
   regime?: Regime | null;
   /** Why the regime is not NORMAL, one sentence. */
   regimeReason?: string | null;
   /** Seconds since the keeper last had a fresh price for the asset; null when it never had one. */
   feedAgeSecs?: number | null;
+  /** Busy-side pricing per side (REGIME_BACKTEST §5 item 5, src/lib/risk/pricing.ts). Absent on older keepers. */
+  busy?: { long: BusySide; short: BusySide };
 }
 
 /** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */

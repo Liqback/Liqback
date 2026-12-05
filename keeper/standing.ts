@@ -123,5 +123,5 @@ export function standingStrike(slot: StandingSlot, spot: number, now: number): n
     pools: [],
   });
   if (choice.kind !== "custom" && choice.kind !== "bucket") return null;
-  return strikeInBand(slot.symbol, slot.side, spot, choice.strike) ? choice.strike : null;
+  return strikeInBand(slot.symbol, slot.side, spot, choice.strike, { duration: slot.duration, demo: false }) ? choice.strike : null;
 }

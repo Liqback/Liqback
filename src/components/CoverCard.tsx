@@ -11,6 +11,8 @@ import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { RISK } from "@/lib/risk/config";
+import { busySurchargeText } from "@/lib/risk/pricing";
 import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt } from "@/lib/types";
 import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
@@ -107,7 +109,12 @@ function QuotePanel(p: Props) {
       value: m as Trigger,
       label: `${sign}${m}%`,
       disabled: Boolean(position) && !p.moveChoices.includes(m),
-      title: position && !p.moveChoices.includes(m) ? "Past your liquidation line: use Liquidation instead." : undefined,
+      title:
+        position && !p.moveChoices.includes(m)
+          ? position.source !== "simulated" && m <= RISK.HALT_ZONE_PCT
+            ? `Inside the ${RISK.HALT_ZONE_PCT}% zone near the price where live pools sell no cover: pick a wider trigger.`
+            : "Past your liquidation line: use Liquidation instead."
+          : undefined,
     })),
   ];
   const busy = cover.stage !== "idle";
@@ -211,6 +218,7 @@ function QuotePanel(p: Props) {
             <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">
               pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
               {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
+              {busySurchargeText(cover.busyMult) ? ` · ${busySurchargeText(cover.busyMult)}` : ""}
               {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
               {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
             </p>

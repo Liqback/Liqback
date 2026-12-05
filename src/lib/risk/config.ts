@@ -1,10 +1,42 @@
 /**
- * The numbers behind the sale rules of DEV_POLISH_ROUND P0-3 (SOLVENCY_ANTIGAMING_SPEC §2), in one
- * place. Block C's halt zone and crisis numbers stay in keeper/halt.ts, Block E's caps in
- * keeper/limits.ts and keeper/profile.ts; this file holds only what P0-3 adds. No env overrides:
- * a new env var needs Nathan's approval.
+ * The numbers behind the sale rules of DEV_POLISH_ROUND P0-3 (SOLVENCY_ANTIGAMING_SPEC §2) and the
+ * REGIME_BACKTEST §5 risk update, in one place. Block C's halt-zone and crisis code stays in
+ * keeper/halt.ts and reads its numbers from here; Block E's caps stay in keeper/limits.ts and
+ * keeper/profile.ts. No env overrides: a new env var needs Nathan's approval.
+ *
+ * REGIME_BACKTEST §5 applies to live pools only: `:D` demo pools stay exempt (SOLVENCY spec §2).
  */
 export const RISK = Object.freeze({
+  // ---- pricing (REGIME_BACKTEST §5 items 1, 5 and 7) ----------------------------------------------
+  /** A live pool's seed price is this multiple of the touch probability at σ_eff (R-PRICE-1/2). */
+  PRICE_MULT: 1.3,
+  /** Seed price bounds, basis points (the 3% floor so LPs never underprice tail risk). */
+  SEED_BPS_MIN: 300,
+  SEED_BPS_MAX: 9500,
+  /**
+   * The buy page refuses a live pool priced under this share of PRICE_MULT × p_model (R-PRICE-1, kept
+   * at 0.85 by §5 item 7). 0.85 × 1.3 = 1.105 × p_model, above the 1.0 × p_model floor it replaces.
+   */
+  MODEL_FLOOR_FRAC: 0.85,
+  /** Busy-side pricing (§5 item 5): the multiplier is at most this... */
+  BUSY_MAX_MULT: 3,
+  /** ...and grows by this much per unit of side imbalance... */
+  BUSY_IMBALANCE_WEIGHT: 1.0,
+  /** ...and by this much per 1% the price moved toward that side's trigger in the last hour. */
+  BUSY_MOVE_WEIGHT_PER_PCT: 0.5,
+  /** The window the move toward a side's trigger is measured over (seconds). */
+  BUSY_MOVE_WINDOW_SECS: 3600,
+
+  // ---- halt zone and strikes (§5 item 2) --------------------------------------------------------
+  /** No sale and the keeper pulls its liquidity within this % of the strike (R-HALT-1, R-GUARD-2). Never less. */
+  HALT_ZONE_PCT: 1.0,
+  /** A live 5m Fast pool's strike sits at least this % from the live price. The ±0.25% 5m pool is demo-grade only. */
+  LIVE_5M_MIN_STRIKE_PCT: 1.5,
+
+  // ---- 24h exposure (§5 item 4) ------------------------------------------------------------------
+  /** Seed in unresolved live 24h pools, plus a new one, stays within this share of the keeper's capital. */
+  MAX_24H_SEED_FRAC: 0.25,
+
   // ---- cover sizing (R-GAME-1/2/3) -------------------------------------------------------------
   /** A cover pays at most this share of the verified Phoenix margin. */
   ALPHA_MAX: 1.0,
@@ -23,13 +55,19 @@ export const RISK = Object.freeze({
   /** A price older than this (seconds) puts the asset in CRISIS. */
   STALE_CRISIS_SECS: 30,
 
-  // ---- volatility regimes (R-VOL-1) --------------------------------------------------------------
-  /** Realized σ over this multiple of the asset's base σ is ELEVATED... */
+  // ---- volatility regimes and CRISIS (R-VOL-1; §5 item 3) ---------------------------------------
+  /** Realized σ over this multiple of the asset's base σ is ELEVATED (no live 24h sales, §5 item 4)... */
   ELEVATED_X: 1.5,
-  /** ...and over this multiple, CRISIS. */
-  CRISIS_X: 2.5,
-  /** A volatility CRISIS ends only after this long below the ELEVATED line. */
+  /** ...and over this multiple, CRISIS (§5 item 3: 2.0, was 2.5). */
+  CRISIS_X: 2.0,
+  /** Any feed ranging this much (%, high to low) within 5 minutes puts the asset in CRISIS (was 2.5)... */
+  CRISIS_MOVE_5M_PCT: 1.5,
+  /** ...or this much within 60 minutes. */
+  CRISIS_MOVE_60M_PCT: 4.0,
+  /** The hysteresis: a CRISIS trigger has to stay clear this long... */
   VOL_CALM_SECS: 300,
+  /** ...and then this many more minutes pass before cover is sold again (§5 item 3). Not for a stale price. */
+  CRISIS_COOLDOWN_MIN: 15,
 
   // ---- signed quotes (R-API-3) --------------------------------------------------------------------
   /** A signed quote is good for this many seconds. */
@@ -37,3 +75,10 @@ export const RISK = Object.freeze({
   /** A buy may land this much over the quoted payout (liquidity decays between quote and landing). */
   QUOTE_OVERFILL: 0.01,
 });
+
+/**
+ * How long a market-move CRISIS (volatility, the 5- or 60-minute move) stays on after its trigger
+ * last fired or went quiet: the 5-minute hysteresis plus the 15-minute cooldown (REGIME_BACKTEST §5
+ * item 3). A stale-price CRISIS is not a market move: it ends when the price is fresh again.
+ */
+export const CRISIS_CLEAR_SECS = RISK.VOL_CALM_SECS + RISK.CRISIS_COOLDOWN_MIN * 60;

@@ -28,12 +28,16 @@ import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAd
 import { mapAnchorError } from "@pm-amm/sdk";
 import { getTicksTogether, type ServerTick } from "../src/lib/adapters/price";
 import { DEFAULT_VOL } from "../src/lib/engine/barrier";
+import { RISK } from "../src/lib/risk/config";
+import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
 import { nextVolMark, regimeOf, regimeRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
-import { SYMBOLS, type AssetRisk, type PoolPull, type PullReason, type Sym, type TouchProof } from "../src/lib/types";
+import { SYMBOLS, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
 import { keeperEnv } from "./env";
 import {
   assetRisk,
+  CRISIS_CALM_SECS,
+  CRISIS_LONG_WINDOW_SECS,
   crisisRefusal,
   haltCheck,
   haltPctFromEnv,
@@ -92,6 +96,8 @@ export interface PullDetail {
   distPct?: number;
   haltPct?: number;
   movePct?: number;
+  windowMins?: number;
+  sigmaRatio?: number;
 }
 
 /** A withdraw built ahead of a touch (ixs null: the keeper held no shares in the pool when it was read). */
@@ -434,7 +440,8 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
     if (!t || nowMs - t.ts > STALE_TICK_MS) continue;
     recordSample(logFor(sym), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
     const prev = d.crisis?.[sym] ?? null;
-    const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now);
+    // REGIME_BACKTEST §5 item 3: the 5-minute and the 60-minute high-to-low range, any feed.
+    const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now, largestMove(logFor(sym), nowMs, CRISIS_LONG_WINDOW_SECS));
     // The volatility regime (P0-3, src/lib/risk/regime.ts): σ against base σ, with its calm spell.
     const vol = nextVolMark(volMarks[sym], volLevel(realizedSigma(logFor(sym), nowMs), DEFAULT_VOL[sym]), now);
     if (vol?.level !== volMarks[sym]?.level) {
@@ -448,8 +455,10 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
       if (next) d.crisis[sym] = next;
       else delete d.crisis[sym];
       markDirty();
-      if (next && !inCrisis(prev, now)) console.error(`[keeper] CRISIS ${sym}: ${next.feed} moved ${next.movePct.toFixed(2)}% within 5 minutes; pulling every ${sym} pool`);
-      if (!next && prev) console.log(`[keeper] crisis over on ${sym}: 15 calm minutes`);
+      if (next && !inCrisis(prev, now)) {
+        console.error(`[keeper] CRISIS ${sym}: ${next.feed} moved ${next.movePct.toFixed(2)}% within ${next.windowMins ?? 5} minutes; pulling every ${sym} pool`);
+      }
+      if (!next && prev) console.log(`[keeper] crisis over on ${sym}: ${Math.round(CRISIS_CALM_SECS / 60)} calm minutes`);
     }
   }
   return ticks;
@@ -457,9 +466,10 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
 
 /**
  * Every tick, for every pool still open: retry a pull that has not landed (and alert when it is
- * late), pull a touched pool that has no pull yet, pull every pool on an asset in crisis, and pull
- * a pool whose spot is inside its halt zone. Then prepare the withdraw of pools not yet prepared.
- * Returns the names of pools pulled for the first time.
+ * late), pull a touched pool that has no pull yet, pull every pool on an asset in crisis, pull every
+ * live pool on an asset in a volatility CRISIS (REGIME_BACKTEST §5 item 3; demo pools are exempt),
+ * and pull a pool whose spot is inside its halt zone. Then prepare the withdraw of pools not yet
+ * prepared. Returns the names of pools pulled for the first time.
  */
 export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Record<Sym, ServerTick>>, now: number = nowSecs()): Promise<string[]> {
   const haltPct = haltPctFromEnv();
@@ -487,7 +497,15 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
     }
     const c = crisis[m.symbol];
     if (c && inCrisis(c, now)) {
-      jobs.push({ m, reason: "crisis", detail: { movePct: round2(c.movePct) } });
+      jobs.push({ m, reason: "crisis", detail: { movePct: round2(c.movePct), windowMins: c.windowMins ?? 5 } });
+      fresh.push(m.name);
+      continue;
+    }
+    if (!m.demo && volMarks[m.symbol]?.level === "CRISIS") {
+      const realized = realizedSigma(logFor(m.symbol), Date.now());
+      const ratio = realized != null ? round2(realized / DEFAULT_VOL[m.symbol]) : undefined;
+      console.error(`[keeper] CRISIS pull ${m.name}: ${m.symbol} volatility${ratio != null ? ` ${ratio}x` : ""} over ${RISK.CRISIS_X}x base`);
+      jobs.push({ m, reason: "crisis", detail: ratio != null ? { sigmaRatio: ratio } : {} });
       fresh.push(m.name);
       continue;
     }
@@ -531,7 +549,7 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
   const c = loadStore().crisis?.[symbol];
   return regimeOf({
     symbol,
-    crisis: c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed } : null,
+    crisis: c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed, windowMins: c.windowMins ?? 5 } : null,
     vol: volMarks[symbol] ?? null,
     realized: realizedSigma(log, nowMs),
     base: DEFAULT_VOL[symbol],
@@ -558,13 +576,47 @@ export function regimesNow(nowMs: number = Date.now()): Partial<Record<Sym, Regi
 /** The words for a refused sale or pool while the asset is in the CRISIS regime, or null. */
 export const regimeBlock = (symbol: Sym, nowMs: number = Date.now()): string | null => regimeRefusal(symbol, regimeFor(symbol, nowMs));
 
-/** The public risk view: per asset, σ_eff for the buy page's model floor, any crisis pause, and the regime. */
+/**
+ * The mark at the start of the busy-side window (BUSY_MOVE_WINDOW_SECS, an hour) and now, from the
+ * keeper's log. With less than an hour logged (a restart), the oldest sample stands in for the start.
+ */
+function busyWindowPrices(symbol: Sym, nowMs: number): { fromPx: number | null; nowPx: number | null } {
+  const log = logFor(symbol);
+  const from = nowMs - RISK.BUSY_MOVE_WINDOW_SECS * 1000;
+  const first = log.find((x) => x.t >= from && x.t <= nowMs && x.mark > 0);
+  let last: PriceSample | undefined;
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (log[i].t <= nowMs && log[i].mark > 0) {
+      last = log[i];
+      break;
+    }
+  }
+  return { fromPx: first?.mark ?? null, nowPx: last?.mark ?? null };
+}
+
+/**
+ * Busy-side pricing for one side of an asset right now (REGIME_BACKTEST §5 item 5): cover sold on
+ * each side of the asset's unresolved live pools (the indexed trades), and the last hour's move.
+ */
+export function busyFor(symbol: Sym, side: Side, nowMs: number = Date.now()): BusySide {
+  const d = loadStore();
+  const sold = soldPayoutBySide(Object.values(d.markets), d.events, symbol);
+  return busySide({ side, sold, seedUsdc: keeperEnv().seedUsdc, ...busyWindowPrices(symbol, nowMs) });
+}
+
+/** The public risk view: per asset, σ_eff for the buy page's model floor, any crisis pause, the regime and busy-side pricing. */
 export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetRisk>> {
   const crisis = loadStore().crisis ?? {};
   const out: Partial<Record<Sym, AssetRisk>> = {};
   for (const s of SYMBOLS) {
     const r = regimeFor(s, nowMs);
-    out[s] = { ...assetRisk(s, logFor(s), crisis[s], nowMs), regime: r.regime, regimeReason: r.reason, feedAgeSecs: r.feedAgeSecs };
+    out[s] = {
+      ...assetRisk(s, logFor(s), crisis[s], nowMs),
+      regime: r.regime,
+      regimeReason: r.reason,
+      feedAgeSecs: r.feedAgeSecs,
+      busy: { long: busyFor(s, "long", nowMs), short: busyFor(s, "short", nowMs) },
+    };
   }
   return out;
 }

@@ -3,14 +3,15 @@
  * reflection-principle probability used to seed a new cover pool.
  */
 import { capitalPhi } from "@pm-amm/sdk/math";
+import { RISK } from "../risk/config";
 import type { Dir, PriceSource, Sym, TouchRule } from "../types";
 
 /** Default annualised vol used to seed pools. */
 export const DEFAULT_VOL: Record<Sym, number> = { SOL: 0.85, BTC: 0.55, ETH: 0.65 };
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600;
-export const SEED_BPS_MIN = 300; // 3% floor so LPs never underprice tail risk
-export const SEED_BPS_MAX = 9500;
+export const SEED_BPS_MIN = RISK.SEED_BPS_MIN; // 3% floor so LPs never underprice tail risk
+export const SEED_BPS_MAX = RISK.SEED_BPS_MAX;
 /** A Pyth price whose conf/price is above this does not count (Phoenix is still used). */
 export const PYTH_MAX_CONF_RATIO = 0.005;
 /** A Pyth price published longer ago than this does not count. */
@@ -37,8 +38,14 @@ export function touchProbability(
   return Math.min(1, 2 * capitalPhi(-d));
 }
 
-export function seedPriceBps(spot: number, strike: number, sigma: number, secs: number): number {
-  const bps = Math.round(touchProbability(spot, strike, sigma, secs) * 10_000);
+/**
+ * A new pool's opening price: clamp(mult × p_model, SEED_BPS_MIN..SEED_BPS_MAX), in basis points.
+ * `mult` is 1 for a demo pool and PRICE_MULT × the busy-side multiplier for a live one
+ * (REGIME_BACKTEST §5 items 1 and 5; src/lib/risk/pricing.ts `seedMult`).
+ */
+export function seedPriceBps(spot: number, strike: number, sigma: number, secs: number, mult = 1): number {
+  const m = Number.isFinite(mult) && mult > 0 ? mult : 1;
+  const bps = Math.round(touchProbability(spot, strike, sigma, secs) * m * 10_000);
   return Math.max(SEED_BPS_MIN, Math.min(SEED_BPS_MAX, bps));
 }
 

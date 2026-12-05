@@ -8,7 +8,7 @@
  */
 import { fmtUsd } from "../format";
 import { SYMBOLS, type KeeperState, type Regime, type Sym } from "../types";
-import { RISK } from "./config";
+import { CRISIS_CLEAR_SECS, RISK } from "./config";
 import { worstRegime } from "./regime";
 
 export const UNAVAILABLE = "unavailable";
@@ -33,9 +33,11 @@ export interface RiskRulesView {
 export const RISK_RULE_LINES: readonly string[] = [
   `Cover pays at most your verified Phoenix margin and ${fmtUsd(RISK.MAX_PAYOUT_PER_COVER_USDC, 0)} per policy, checked by the server against Phoenix itself. The simulated preset is exempt.`,
   `No cover for a position within ${RISK.MIN_POS_DIST_TO_LIQ_PCT}% of its liquidation price, or without one.`,
-  "No sale once a pool is touched, inside its halt zone, or in the last minute before it ends.",
-  `No sale on a price older than ${RISK.STALE_SALES_SECS} s; older than ${RISK.STALE_CRISIS_SECS} s, the asset is in CRISIS.`,
-  "CRISIS pauses new cover on that asset. Covers already bought keep tracking and settle as usual.",
+  `No sale once a pool is touched, within ${RISK.HALT_ZONE_PCT}% of its trigger (its halt zone), or in the last minute before it ends. A live 5-minute trigger sits at least ${RISK.LIVE_5M_MIN_STRIKE_PCT}% away.`,
+  `No sale on a price older than ${RISK.STALE_SALES_SECS} s; older than ${RISK.STALE_CRISIS_SECS} s, the asset is in CRISIS and sells nothing until the price is fresh.`,
+  `CRISIS when volatility passes ${RISK.CRISIS_X}x its usual level or the price ranges ${RISK.CRISIS_MOVE_5M_PCT}% in 5 minutes or ${RISK.CRISIS_MOVE_60M_PCT}% in an hour: new cover on that asset pauses, the keeper withdraws its liquidity from its pools there, and sales resume after ${Math.round(CRISIS_CLEAR_SECS / 60)} calm minutes. Covers already bought keep tracking and settle as usual.`,
+  `Live 24h cover is paused while volatility is elevated, and open 24h pools hold at most ${RISK.MAX_24H_SEED_FRAC * 100}% of the keeper's capital.`,
+  `Live pools are priced at ${RISK.PRICE_MULT}x the model's touch odds, more on the side buyers are crowding into or the price is moving toward (the busy-side surcharge).`,
 ];
 
 const UTIL_WARN_PCT = 60;

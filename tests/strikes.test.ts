@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   bucketStrikes,
   chooseStrike,
+  LIVE_5M_MIN_STRIKE,
+  LIVE_5M_TOO_CLOSE,
+  LIVE_HALT_ZONE,
+  LIVE_IN_HALT_ZONE,
+  minStrikeDistance,
+  STRIKE_BAND_MIN,
+  strikeInBand,
   CREATE_PAD_SECS,
   defaultTrigger,
   DURATION_SECS,
@@ -56,9 +63,71 @@ describe("strike grid", () => {
     expect(roundStrike("SOL", 67.54, "long")).toBe(67.54);
   });
   it("adds the ±0.25% bucket only for 5m Fast", () => {
-    expect(bucketStrikes("SOL", "long", 100, "5m").map((b) => b.strike)).toEqual([99.75, 97, 95, 92, 88]);
-    expect(bucketStrikes("SOL", "long", 100, "1h").map((b) => b.strike)).toEqual([97, 95, 92, 88]);
-    expect(bucketStrikes("SOL", "short", 100, "1h").map((b) => b.strike)).toEqual([103, 105, 108, 112]);
+    expect(bucketStrikes("SOL", "long", 100, "5m", true).map((b) => b.strike)).toEqual([99.75, 97, 95, 92, 88]);
+    expect(bucketStrikes("SOL", "long", 100, "1h", true).map((b) => b.strike)).toEqual([97, 95, 92, 88]);
+    expect(bucketStrikes("SOL", "short", 100, "1h", true).map((b) => b.strike)).toEqual([103, 105, 108, 112]);
+  });
+  it("REGIME_BACKTEST §5 item 2: the ±0.25% 5m bucket is demo-grade only; a live 5m pool has none", () => {
+    expect(bucketStrikes("SOL", "long", 100, "5m", false).map((b) => b.strike)).toEqual([97, 95, 92, 88]);
+    expect(bucketStrikes("SOL", "short", 100, "5m", false).map((b) => b.strike)).toEqual([103, 105, 108, 112]);
+    expect(bucketStrikes("SOL", "long", 100, "1h", false).map((b) => b.strike)).toEqual([97, 95, 92, 88]);
+  });
+});
+
+describe("REGIME_BACKTEST §5 item 2: live 5m Fast strikes sit at least 1.5% away", () => {
+  const live = { symbol: "SOL" as const, spot: 100, duration: "5m" as const, demo: false, now: NOW, pools: [] };
+  it("the minimum is 1.5% for a live 5m pool, the 1% halt zone for other live windows, the band's 0.2% for demo", () => {
+    expect(LIVE_5M_MIN_STRIKE).toBeCloseTo(0.015, 12);
+    expect(LIVE_HALT_ZONE).toBeCloseTo(0.01, 12);
+    expect(minStrikeDistance("5m", false)).toBeCloseTo(0.015, 12);
+    expect(minStrikeDistance("5m", true)).toBe(STRIKE_BAND_MIN);
+    expect(minStrikeDistance("15m", true)).toBe(STRIKE_BAND_MIN);
+    expect(minStrikeDistance("15m", false)).toBeCloseTo(0.01, 12);
+    expect(minStrikeDistance("24h", false)).toBeCloseTo(0.01, 12);
+  });
+  it("a live 5m price-move trigger under 1.5% is refused; 1.5% and up opens; demo keeps 1%", () => {
+    const r = chooseStrike({ ...live, side: "long", liqPrice: null, movePct: 1 });
+    expect(r).toEqual({ kind: "uninsurable", reason: LIVE_5M_TOO_CLOSE });
+    expect(chooseStrike({ ...live, side: "short", liqPrice: null, movePct: 1 }).kind).toBe("uninsurable");
+    expect(chooseStrike({ ...live, side: "long", liqPrice: null, movePct: 2 })).toEqual({ kind: "custom", strike: 98 });
+    expect(chooseStrike({ ...live, side: "long", liqPrice: null, movePct: 1.5 })).toEqual({ kind: "custom", strike: 98.5 });
+    expect(chooseStrike({ ...live, demo: true, side: "long", liqPrice: null, movePct: 1 })).toEqual({ kind: "custom", strike: 99 });
+    // Other live windows: the trigger must clear the flat 1% halt zone (§5 item 2), so the 1% move is refused.
+    expect(chooseStrike({ ...live, duration: "15m", side: "long", liqPrice: null, movePct: 1 })).toEqual({ kind: "uninsurable", reason: LIVE_IN_HALT_ZONE });
+    expect(chooseStrike({ ...live, duration: "24h", side: "short", liqPrice: null, movePct: 1 })).toEqual({ kind: "uninsurable", reason: LIVE_IN_HALT_ZONE });
+    expect(chooseStrike({ ...live, duration: "15m", side: "long", liqPrice: null, movePct: 2 })).toEqual({ kind: "custom", strike: 98 });
+  });
+  it("a live 5m liquidation trigger closer than 1.5% is refused; a farther one opens at the buffer", () => {
+    // Liquidation 1.5% under spot: the strike would sit 1.0% away.
+    expect(chooseStrike({ ...live, side: "long", liqPrice: 98.5 })).toEqual({ kind: "uninsurable", reason: LIVE_5M_TOO_CLOSE });
+    // The same position on a 1h window: its ~1.0% strike is inside the 1% halt zone, so refused too.
+    expect(chooseStrike({ ...live, duration: "1h", side: "long", liqPrice: 98.5 })).toEqual({ kind: "uninsurable", reason: LIVE_IN_HALT_ZONE });
+    // Liquidation 2% under spot on 1h: the buffer strike is 1.5% away and opens.
+    expect(chooseStrike({ ...live, duration: "1h", side: "long", liqPrice: 98 }).kind).toBe("custom");
+    // A demo 5m pool keeps the Fast bucket.
+    expect(chooseStrike({ ...live, demo: true, side: "long", liqPrice: 98.5 })).toEqual({ kind: "bucket", strike: 99.75, offset: 0.0025 });
+    // Liquidation 2.5% under spot: the buffer strike is 2.0% away.
+    expect(chooseStrike({ ...live, side: "long", liqPrice: 97.5 })).toEqual({ kind: "custom", strike: 97.99 });
+    // 25x (liq −4%) lands on the −3% bucket, live or demo.
+    expect(chooseStrike({ ...live, side: "long", liqPrice: 96 })).toEqual({ kind: "bucket", strike: 97, offset: 0.03 });
+  });
+  it("the keeper's last check refuses a live 5m strike under 1.5% and keeps the band otherwise", () => {
+    expect(strikeInBand("SOL", "long", 100, 99, { duration: "5m", demo: false })).toBe(false);
+    expect(strikeInBand("SOL", "long", 100, 98.5, { duration: "5m", demo: false })).toBe(true);
+    expect(strikeInBand("SOL", "short", 100, 101.49, { duration: "5m", demo: false })).toBe(false);
+    expect(strikeInBand("SOL", "short", 100, 101.5, { duration: "5m", demo: false })).toBe(true);
+    expect(strikeInBand("SOL", "long", 100, 99.75, { duration: "5m", demo: true })).toBe(true);
+    // Other live windows: strictly outside the 1% halt zone, measured from the strike as the halt check does.
+    expect(strikeInBand("SOL", "long", 100, 99, { duration: "15m", demo: false })).toBe(false);
+    expect(strikeInBand("SOL", "long", 100, 98.9, { duration: "15m", demo: false })).toBe(true);
+    expect(strikeInBand("SOL", "short", 100, 101.01, { duration: "1h", demo: false })).toBe(false);
+    expect(strikeInBand("SOL", "short", 100, 101.02, { duration: "1h", demo: false })).toBe(true);
+    expect(strikeInBand("SOL", "long", 100, 99, { duration: "15m", demo: true })).toBe(true);
+    expect(strikeInBand("SOL", "long", 100, 99)).toBe(true);
+  });
+  it("an existing live 5m pool is still joined (the halt zone, not the strike rule, closes it)", () => {
+    const p = { pda: "x", symbol: "SOL" as const, dir: "DN" as const, strike: 98.5, endTs: NOW + 300, demo: false, touched: false, resolved: false };
+    expect(chooseStrike({ ...live, side: "long", liqPrice: null, movePct: 1.5, pools: [p] })).toMatchObject({ kind: "existing", strike: 98.5 });
   });
 });
 

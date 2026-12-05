@@ -12,6 +12,7 @@ import {
   haltDistancePct,
   inCrisis,
   largestMove,
+  LOG_KEEP_SECS,
   openDistancePct,
   parseHaltPct,
   realizedSigma,
@@ -33,16 +34,18 @@ import {
   TOUCHED_CLOSED_TEXT,
 } from "../src/lib/engine/model-floor";
 import { quoteCover, syntheticMarket } from "../src/lib/engine/quote";
-import { BUCKET_OFFSETS, CREATE_PAD_SECS, DURATION_SECS, FAST_OFFSET, MOVE_OPTIONS } from "../src/lib/engine/strikes";
+import { BUCKET_OFFSETS, CREATE_PAD_SECS, DURATION_SECS, DURATIONS, FAST_OFFSET, MOVE_OPTIONS, newStrikeDistanceOk } from "../src/lib/engine/strikes";
 import type { KeeperMarket, PoolPull } from "../src/lib/types";
 
 const T0 = 1_796_400_000;
 
 describe("halt zone (U9)", () => {
-  it("HALT_PCT comes from the environment: a positive percent up to 10, else 1%", () => {
+  it("HALT_PCT comes from the environment: a percent up to 10 that can only widen the 1% zone (REGIME_BACKTEST §5 item 2), else 1%", () => {
     expect(parseHaltPct(undefined)).toBe(1);
     expect(parseHaltPct("")).toBe(1);
-    expect(parseHaltPct("0.5")).toBe(0.5);
+    // §5 item 2: the zone is never under 1.0% (was: "0.5" read as 0.5).
+    expect(parseHaltPct("0.5")).toBe(1);
+    expect(parseHaltPct("1.5")).toBe(1.5);
     expect(parseHaltPct("10")).toBe(10);
     expect(parseHaltPct("0")).toBe(1);
     expect(parseHaltPct("-1")).toBe(1);
@@ -51,7 +54,7 @@ describe("halt zone (U9)", () => {
   });
 
   it("spot 0.9% from a DN strike halts the pool; 1.1% does not", () => {
-    const pool = { dir: "DN" as const, strike: 100, openDistPct: 3 };
+    const pool = { dir: "DN" as const, strike: 100, openDistPct: 3, demo: false };
     expect(haltCheck(pool, { mark: 100.9, oracle: 100.9 }, 1)).toMatchObject({ halt: true, haltPct: 1 });
     expect(haltCheck(pool, { mark: 100.9, oracle: 100.9 }, 1)!.distPct).toBeCloseTo(0.9, 9);
     expect(haltCheck(pool, { mark: 101.1, oracle: 101.1 }, 1)!.halt).toBe(false);
@@ -60,28 +63,54 @@ describe("halt zone (U9)", () => {
   });
 
   it("one feed alone cannot halt a pool: DN reads the higher feed, UP the lower", () => {
-    expect(haltCheck({ dir: "DN", strike: 100, openDistPct: 3 }, { mark: 100.9, oracle: 101.5 }, 1)!.halt).toBe(false);
+    expect(haltCheck({ dir: "DN", strike: 100, openDistPct: 3, demo: false }, { mark: 100.9, oracle: 101.5 }, 1)!.halt).toBe(false);
     expect(distanceToStrikePct("DN", 100, { mark: 100.9, oracle: 101.5 })).toBeCloseTo(1.5, 9);
-    expect(haltCheck({ dir: "UP", strike: 100, openDistPct: 3 }, { mark: 99.1, oracle: 98 }, 1)!.halt).toBe(false);
-    expect(haltCheck({ dir: "UP", strike: 100, openDistPct: 3 }, { mark: 99.1, oracle: 99.1 }, 1)!.halt).toBe(true);
+    expect(haltCheck({ dir: "UP", strike: 100, openDistPct: 3, demo: false }, { mark: 99.1, oracle: 98 }, 1)!.halt).toBe(false);
+    expect(haltCheck({ dir: "UP", strike: 100, openDistPct: 3, demo: false }, { mark: 99.1, oracle: 99.1 }, 1)!.halt).toBe(true);
     // Past the strike the distance is negative, and the pool is (of course) halted.
     expect(distanceToStrikePct("UP", 100, { mark: 100.5, oracle: 100.4 })).toBeCloseTo(-0.4, 9);
     // No usable feed: no answer.
-    expect(haltCheck({ dir: "DN", strike: 100 }, { mark: 0, oracle: Number.NaN }, 1)).toBeNull();
+    expect(haltCheck({ dir: "DN", strike: 100, demo: false }, { mark: 0, oracle: Number.NaN }, 1)).toBeNull();
   });
 
-  it("no pool is born halted: every bucket, Fast and move trigger opens outside its halt zone", () => {
+  it("no demo pool is born halted: every bucket, Fast and move trigger opens outside its halt zone", () => {
     const offsets = [FAST_OFFSET, ...BUCKET_OFFSETS, ...MOVE_OPTIONS.map((m) => m / 100), 0.002];
     for (const off of offsets) {
       for (const dir of ["DN", "UP"] as const) {
         const spot = 100;
         const strike = dir === "DN" ? spot * (1 - off) : spot * (1 + off);
         const open = openDistancePct(spot, strike)!;
-        const h = haltCheck({ dir, strike, openDistPct: open }, { mark: spot, oracle: spot }, 1)!;
+        const h = haltCheck({ dir, strike, openDistPct: open, demo: true }, { mark: spot, oracle: spot }, 1)!;
         expect(h.halt, `${dir} ${off * 100}%`).toBe(false);
         expect(h.haltPct).toBeLessThanOrEqual(1);
       }
     }
+  });
+
+  it("no live pool is born halted: every strike a new live pool may open at sits outside the flat 1% zone (REGIME_BACKTEST §5 item 2)", () => {
+    const offsets = [FAST_OFFSET, ...BUCKET_OFFSETS, ...MOVE_OPTIONS.map((m) => m / 100), 0.002, 0.01, 0.0101, 0.0102, 0.015];
+    for (const duration of DURATIONS) {
+      for (const off of offsets) {
+        for (const dir of ["DN", "UP"] as const) {
+          if (!newStrikeDistanceOk(duration, false, off)) continue;
+          const spot = 100;
+          const strike = dir === "DN" ? spot * (1 - off) : spot * (1 + off);
+          const h = haltCheck({ dir, strike, openDistPct: openDistancePct(spot, strike), demo: false }, { mark: spot, oracle: spot }, 1)!;
+          expect(h.halt, `${duration} ${dir} ${off * 100}%`).toBe(false);
+          expect(h.haltPct).toBe(1);
+        }
+      }
+    }
+    // The ones a live pool may not open at: Fast 0.25%, the 1% move, and anything under 1.5% for 5m.
+    for (const duration of DURATIONS) {
+      expect(newStrikeDistanceOk(duration, false, FAST_OFFSET)).toBe(false);
+      expect(newStrikeDistanceOk(duration, false, 0.01)).toBe(false);
+      // Just over 1% from spot is still under 1% from a short-side strike: refused.
+      expect(newStrikeDistanceOk(duration, false, 0.0101)).toBe(false);
+    }
+    expect(newStrikeDistanceOk("5m", false, 0.0149)).toBe(false);
+    expect(newStrikeDistanceOk("5m", false, 0.015)).toBe(true);
+    expect(newStrikeDistanceOk("15m", false, 0.0102)).toBe(true);
   });
 
   it("the halt distance is min(HALT_PCT, half the opening distance); unknown opening distance gets HALT_PCT", () => {
@@ -93,6 +122,17 @@ describe("halt zone (U9)", () => {
     expect(haltDistancePct(undefined, 1)).toBe(1);
     expect(haltDistancePct(null, 0.5)).toBe(0.5);
     expect(haltDistancePct(0, 1)).toBe(1);
+  });
+
+  it("a live pool's halt distance is a flat HALT_PCT, whatever its opening distance (REGIME_BACKTEST §5 item 2)", () => {
+    expect(haltDistancePct(0.25, 1, true)).toBe(1);
+    expect(haltDistancePct(1.5, 1, true)).toBe(1);
+    expect(haltDistancePct(12, 1, true)).toBe(1);
+    expect(haltDistancePct(null, 1.5, true)).toBe(1.5);
+    // The same 1.5% pool: demo halts at 0.75%, live at 1%.
+    const tick = { mark: 100.9, oracle: 100.9 };
+    expect(haltCheck({ dir: "DN", strike: 100, openDistPct: 1.5, demo: true }, tick, 1)!.halt).toBe(false);
+    expect(haltCheck({ dir: "DN", strike: 100, openDistPct: 1.5, demo: false }, tick, 1)!.halt).toBe(true);
   });
 });
 
@@ -129,15 +169,18 @@ describe("σ_eff (R-VOL)", () => {
     expect(sigmaEffective("BTC", Number.NaN)).toBe(DEFAULT_VOL.BTC);
   });
 
-  it("the price log keeps 20 minutes and ignores out-of-order samples", () => {
+  it("the price log keeps 65 minutes (the 60-minute CRISIS window, REGIME_BACKTEST §5 item 3; was 20) and ignores out-of-order samples", () => {
+    expect(LOG_KEEP_SECS).toBe(3900);
     const log: PriceSample[] = [];
     recordSample(log, { t: T0 * 1000, mark: 100, oracle: 100 });
     recordSample(log, { t: T0 * 1000 - 1, mark: 99, oracle: 99 });
     expect(log).toHaveLength(1);
-    recordSample(log, { t: (T0 + 1201) * 1000, mark: 101, oracle: 101 });
-    expect(log.map((s) => s.mark)).toEqual([101]);
-    recordSample(log, { t: (T0 + 1202) * 1000, mark: 0, oracle: Number.NaN });
-    expect(log).toHaveLength(1);
+    recordSample(log, { t: (T0 + 3900) * 1000, mark: 100.5, oracle: 100.5 });
+    expect(log.map((s) => s.mark)).toEqual([100, 100.5]);
+    recordSample(log, { t: (T0 + 3901) * 1000, mark: 101, oracle: 101 });
+    expect(log.map((s) => s.mark)).toEqual([100.5, 101]);
+    recordSample(log, { t: (T0 + 3902) * 1000, mark: 0, oracle: Number.NaN });
+    expect(log).toHaveLength(2);
   });
 });
 
@@ -153,14 +196,15 @@ describe("crisis", () => {
     expect(largestMove([], now)).toBeNull();
   });
 
-  it("a 2.5% move starts a crisis that lasts until 15 calm minutes have passed", () => {
-    expect(updateCrisis(null, { feed: "mark", movePct: 2.49 }, T0)).toBeNull();
-    const c = updateCrisis(null, { feed: "pyth", movePct: 2.5 }, T0)!;
-    expect(c).toEqual({ since: T0, lastBreach: T0, movePct: 2.5, feed: "pyth" });
+  it("a 1.5% move (REGIME_BACKTEST §5 item 3; was 2.5%) starts a crisis that lasts until 20 calm minutes have passed (was 15)", () => {
+    expect(CRISIS_CALM_SECS).toBe(1200);
+    expect(updateCrisis(null, { feed: "mark", movePct: 1.49 }, T0)).toBeNull();
+    const c = updateCrisis(null, { feed: "pyth", movePct: 1.5 }, T0)!;
+    expect(c).toEqual({ since: T0, lastBreach: T0, movePct: 1.5, feed: "pyth", windowMins: 5 });
     // A smaller move later keeps it; a new breach extends it and keeps the largest move.
     expect(updateCrisis(c, { feed: "mark", movePct: 1 }, T0 + 600)).toBe(c);
     const again = updateCrisis(c, { feed: "mark", movePct: 3.1 }, T0 + 600)!;
-    expect(again).toEqual({ since: T0, lastBreach: T0 + 600, movePct: 3.1, feed: "mark" });
+    expect(again).toEqual({ since: T0, lastBreach: T0 + 600, movePct: 3.1, feed: "mark", windowMins: 5 });
     expect(inCrisis(again, T0 + 600 + CRISIS_CALM_SECS - 1)).toBe(true);
     expect(inCrisis(again, T0 + 600 + CRISIS_CALM_SECS)).toBe(false);
     expect(updateCrisis(again, { feed: "mark", movePct: 0.3 }, T0 + 600 + CRISIS_CALM_SECS)).toBeNull();
@@ -168,8 +212,9 @@ describe("crisis", () => {
 
   it("the refusal says what happened and when pools open again", () => {
     const c = { since: T0, lastBreach: T0, movePct: 3.14, feed: "mark" };
+    // §5 item 3: 20 calm minutes (the 5-minute hysteresis plus the 15-minute cooldown; was 15).
     expect(crisisRefusal("ETH", c, T0 + 60)).toBe(
-      "Cover on ETH is paused: a price feed moved 3.1% within 5 minutes. New pools open after 15 calm minutes (about 14 min from now).",
+      "Cover on ETH is paused: a price feed moved 3.1% within 5 minutes. New pools open after 20 calm minutes (about 19 min from now).",
     );
     expect(crisisRefusal("ETH", c, T0 + CRISIS_CALM_SECS - 5)).toContain("(about 1 min from now)");
   });

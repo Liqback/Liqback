@@ -10,11 +10,11 @@ import { coverBase, type CoverBaseKind } from "./engine/cover-base";
 import { errorText, feedBlocker, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuote, type PoolSeed } from "./engine/quote";
-import { modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "./engine/model-floor";
+import { busyMultFrom, floorMultFrom, modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "./engine/model-floor";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import { verifyMargin } from "./risk/margin";
-import { lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
+import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
 import { saleQuote } from "./engine/sale-quote";
 import type {
   CoverMarketResponse,
@@ -35,6 +35,8 @@ export interface CoverState {
   quote: CoverQuote | null;
   /** True when no pool exists yet and the quote is modelled from the seed. */
   indicative: boolean;
+  /** REGIME_BACKTEST §5 item 5: the busy-side multiplier on this cover's side (1 = no surcharge; demo always 1). */
+  busyMult: number;
   /** Unix seconds when the live pool's reserves were last read from chain (null for an indicative quote). */
   poolReadAt: number | null;
   insurable: boolean;
@@ -129,9 +131,11 @@ export function useCover(
   // A missing or stale Phoenix price blocks quoting and arming outright.
   const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
   // P0-3: no sale on a price older than 10 s (R-DATA-1), and none while the asset is in CRISIS (R-VOL-1).
+  // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   const saleHold = position
     ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
-      regimeRefusal(position.symbol, { regime: keeper?.risk?.[position.symbol]?.regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }))
+      regimeRefusal(position.symbol, { regime: keeper?.risk?.[position.symbol]?.regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) ??
+      dayCoverBlocker(position.symbol, duration, demo, keeper?.risk?.[position.symbol]?.regime))
     : null;
 
   // The seed of the last "no pool yet" answer, filed under the exact cover it answered (see indicativeSeed).
@@ -220,8 +224,11 @@ export function useCover(
           strike: pool.strike,
           sigma: sigmaEff,
           secsLeft: pool.endTs - now,
+          mult: floorMultFrom(keeper, pool),
         })
       : null;
+  // REGIME_BACKTEST §5 item 5: the busy-side multiplier on this cover's side, for the quote breakdown (1 = none).
+  const busyMult = position && !(pool?.demo ?? demo) ? busyMultFrom(keeper, position.symbol, position.side === "long" ? "DN" : "UP") : 1;
   // R-HALT-3: the last minute before a pool's end sells nothing.
   const lastMinute = pool ? lastMinuteBlocker(pool.endTs, now) : null;
   // R-GAME-1/2: the server's margin check, run early on this page's copy of the position so the card
@@ -345,6 +352,7 @@ export function useCover(
         strike: market.strike,
         sigma: sigmaEffFrom(keeper, market.symbol),
         secsLeft: market.endTs - landingNow(),
+        mult: floorMultFrom(keeper, market),
       });
       if (floor) {
         setError(floor);
@@ -454,6 +462,7 @@ export function useCover(
     error,
     requote,
     marginExempt: demo,
+    busyMult,
     activate,
     clearError: () => setError(null),
   };

@@ -12,10 +12,15 @@
  * feed nearest the trigger, as in the touch rule. This guards the page only: a direct on-chain
  * buyer is stopped by the keeper pulling its liquidity (keeper/pull.ts).
  *
+ * A live pool's floor is that touch probability times `floorMult` (REGIME_BACKTEST §5 items 1 and 5,
+ * src/lib/risk/pricing.ts): 0.85 × PRICE_MULT × the busy-side multiplier the keeper reports for the
+ * pool's side, never under 1. A demo pool keeps the plain floor.
+ *
  * Closed pools: a pool the keeper has pulled its liquidity from (touched, halt zone, crisis) is
  * never quoted again; these are the words the page shows for it.
  */
 import { fmtPct, fmtPrice } from "../format";
+import { floorMult } from "../risk/pricing";
 import type { Dir, KeeperMarket, KeeperState, Sym } from "../types";
 import { DEFAULT_VOL, touchProbability } from "./barrier";
 
@@ -24,6 +29,17 @@ export function sigmaEffFrom(keeper: Pick<KeeperState, "risk"> | null | undefine
   const reported = keeper?.risk?.[symbol]?.sigmaEff;
   const base = DEFAULT_VOL[symbol];
   return typeof reported === "number" && Number.isFinite(reported) ? Math.max(base, reported) : base;
+}
+
+/** The busy-side multiplier the keeper reports for one side of an asset; 1 when it reports none. */
+export function busyMultFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, symbol: Sym, dir: Dir): number {
+  const m = keeper?.risk?.[symbol]?.busy?.[dir === "DN" ? "long" : "short"]?.mult;
+  return typeof m === "number" && Number.isFinite(m) && m >= 1 ? m : 1;
+}
+
+/** The model floor's multiplier on p_model for a pool: 1 for demo, else 0.85 × PRICE_MULT × busy (never under 1). */
+export function floorMultFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, pool: Pick<KeeperMarket, "symbol" | "dir" | "demo">): number {
+  return floorMult(pool.demo, busyMultFrom(keeper, pool.symbol, pool.dir));
 }
 
 /** The feed nearest the trigger: the lower of mark and oracle for a DN barrier, the higher for UP. */
@@ -37,18 +53,19 @@ export function spotTowardStrike(dir: Dir, tick: { mark: number; oracle: number 
 export const MODEL_FLOOR_TEXT =
   "This pool is priced below the current odds of a touch, so it is not selling cover right now. It sells again once the price moves away from the trigger; another window or trigger may have a pool.";
 
-/** The touch probability the pool's price must be at or above. */
-export function modelFloor(a: { spot: number; strike: number; sigma: number; secsLeft: number }): number {
-  return touchProbability(a.spot, a.strike, a.sigma, a.secsLeft);
+/** The price the pool must be at or above: the touch probability times `mult` (1 when not given). */
+export function modelFloor(a: { spot: number; strike: number; sigma: number; secsLeft: number; mult?: number }): number {
+  const mult = a.mult != null && Number.isFinite(a.mult) ? Math.max(1, a.mult) : 1;
+  return touchProbability(a.spot, a.strike, a.sigma, a.secsLeft) * mult;
 }
 
 /** Pools are seeded in whole basis points, so a fresh pool may sit up to half of one under the exact model. */
 export const MODEL_FLOOR_TOLERANCE = 0.0001;
 
 /** The refusal for a pool priced under the model (by more than the tolerance), or null when it may sell. */
-export function modelFloorRefusal(a: { poolPrice: number; spot: number | null; strike: number; sigma: number; secsLeft: number }): string | null {
+export function modelFloorRefusal(a: { poolPrice: number; spot: number | null; strike: number; sigma: number; secsLeft: number; mult?: number }): string | null {
   if (a.spot == null || !(a.secsLeft > 0)) return null;
-  const floor = modelFloor({ spot: a.spot, strike: a.strike, sigma: a.sigma, secsLeft: a.secsLeft });
+  const floor = modelFloor({ spot: a.spot, strike: a.strike, sigma: a.sigma, secsLeft: a.secsLeft, mult: a.mult });
   return a.poolPrice >= floor - MODEL_FLOOR_TOLERANCE ? null : MODEL_FLOOR_TEXT;
 }
 
@@ -68,8 +85,13 @@ export function poolClosedText(m: Pick<KeeperMarket, "symbol" | "strike" | "touc
     return `Pool closed to new cover: ${m.symbol} came ${zone} of the ${trigger} trigger, so the keeper withdrew its liquidity. Cover already bought still pays if it is touched.`;
   }
   if (p.reason === "crisis") {
+    // A volatility CRISIS pull carries no move (and its σ ratio only when the keeper had measured one).
+    if (p.movePct == null) {
+      const level = p.sigmaRatio != null ? `reached ${p.sigmaRatio.toFixed(1)}x its usual level` : "rose far over its usual level";
+      return `Pool closed to new cover: ${m.symbol} volatility ${level}, so the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
+    }
     const move = p.movePct != null ? ` ${fmtPct(p.movePct, 1)}` : "";
-    return `Pool closed to new cover: ${m.symbol} moved${move} within 5 minutes, so the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
+    return `Pool closed to new cover: ${m.symbol} moved${move} within ${p.windowMins ?? 5} minutes, so the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
   }
   if (p.state === "pending") return "Pool closing: the keeper is withdrawing its liquidity. Cover already bought still pays if it is touched.";
   return `Pool closed to new cover: the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
