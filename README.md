@@ -4,220 +4,308 @@
 
 **Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.
 
-Airbag is one-click liquidation insurance for [Phoenix](https://phoenix.trade) perp traders. The cover is a
-prediction-market position — YES shares of *"Will SOL touch $K before 14:05?"* — priced by
-[Predict's pm-AMM](https://predict-pm-amm.dev) and settled by a keeper that watches the Phoenix mark and oracle
-prices. If the market wicks through your liquidation price, the pool pays you.
+Airbag is one-click liquidation cover for [Phoenix](https://phoenix.trade) perp traders: pay a small premium, and if the
+price touches a line just before your liquidation price inside the window, the pool pays you.
+The cover is a YES share in a [Predict pm-AMM](https://predict-pm-amm.dev) pool on Solana, so the premium is a live
+on-chain quote and the payout is fixed and held in the pool's vault before you buy.
+Why: a stop-loss sells your position on the wick. Airbag leaves the position alone and pays you for the wick.
 
 > Payout locks in on touch, claimable at settlement.
 
 `Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)`
 
-**Live (Public Beta · Devnet): https://airbag-seven.vercel.app** · keeper: https://airbag-keeper.fly.dev/health
+**Live:** https://airbag-seven.vercel.app · keeper liveness: https://airbag-keeper.fly.dev/live · keeper health
+with its alerts (JSON): https://airbag-keeper.fly.dev/health
 
 Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark pm-AMM bounty.
 
----
+![Airbag's Get Covered page: the tagline, the Arm, Wick, Paid strip and the simulated 25x Long SOL position](artifacts/screenshots/brand-desktop-light.png)
 
-## Try it in 60 seconds
+## Test it in 30 seconds
 
-1. Open the app. A burner wallet is created in your browser and funded with mUSDC from the Predict faucet. If the
-   faucet sends no devnet SOL for transaction fees, the keeper sends a little.
-2. The preset shows a simulated **25x Long SOL** position ($500 collateral, opened at the live Phoenix price, so
-   its liquidation line starts 4% below it), drawn against the live price.
-3. Pick a window (5m / 15m / 1h / 24h), what triggers the payout (the liquidation line, or a 1–8% price move) and a
-   cover level (50% / 80% / 100%). The premium is a **live pm-AMM quote**.
-4. Tap **Activate Airbag**. That is one real devnet swap: mUSDC → YES. The card flips to **AIRBAG ARMED**.
-5. Tap the badged **DEMO TOOL · Simulate -4% Scam Wick**. Position liquidated, airbag deployed, payout locked.
-6. At expiry the keeper resolves the pool on-chain and **Claim** redeems YES for $1.00 each.
-7. Share the receipt card: **Download PNG**, or **Post to X** — the link is the policy page, and its preview image
-   is the same receipt, drawn from the keeper's record of that pool.
-8. Open **Earn Yield** (`/earn`, in the header next to **Get Covered**) and deposit into the pool as the other side of the trade.
+No wallet, no extension, no sign-up. Open https://airbag-seven.vercel.app in a fresh private window.
 
-The simulator only ever acts on sandbox pools (names ending `:D`) and every result it produces is tagged
-**Simulated wick**. Real pools resolve only from prices the keeper recorded.
+1. A burner wallet is made in your browser and funded with test mUSDC from Predict's faucet. Wait for the green dot
+   and an mUSDC balance in the wallet pill (top right). Then tap `Try it now — no wallet needed`.
+2. The card shows a simulated **25x Long SOL** position ($500 collateral, opened at the live Phoenix price, so its
+   liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h) and a cover level (50% / 80% / 100%).
+   The premium is a live pm-AMM quote: about 4% of margin for full cover on a 5-minute window when the pool has its
+   full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool.
+3. Tap **Activate Airbag**. That is one real devnet swap, mUSDC → YES. The card reads **AIRBAG ARMED**, with the
+   transaction on Solscan.
+4. Tap the badged **Demo tool · Simulate -4% Scam Wick**. The keeper writes a touch memo on-chain, marked `sim=1`,
+   and the payout locks.
+5. The claim opens when the pool ends (a 5-minute pool runs 5 min 25 s). **Claim** pays $1.00 for each YES.
 
-**How to show it cleanly**
+Then, in any order:
 
-- Use a fresh incognito window: no wallet extension is needed, and it proves the zero-wallet path.
-- Wait until the wallet pill (top right) shows a green dot and an mUSDC balance. That is the burner, funded.
-- Leave the preset on **25x Long SOL** and the window on **5m Fast**, so the on-chain claim opens within about five and
-  a half minutes (a 5-minute pool runs 5 min 25 s).
-- Activate → Simulate Wick → Download PNG. Then open **Earn Yield** while the pool runs out: the pool you just
-  triggered is marked **Touched**, with no yield estimate, because it is about to pay you. Deposit $50 to see the
-  underwriter's side, and come back to **Claim** when the countdown ends. The deposit is then settled under
-  **Your settled pools → Claim residuals**; the receipt says how much came back, and after that the row reads
-  **Claimed** and offers nothing more to press.
-- On a phone the quote and the one tap follow you in a bar at the bottom of the screen. Once a policy is armed the
-  same bar carries its status and countdown, then the **Claim** itself when it opens. Tapping the wick takes the page
-  to the chart, and the result is shown under the chart instead of over it.
+- **Short side.** Switch the demo position to Short. The wick button becomes +4% and the cover pays on an up-wick.
+- **Real positions.** **Try a real trader** opens a public Phoenix mainnet account, and **Paste Phoenix wallet**
+  reads yours. Both are read-only.
+- **Cash-Out.** An armed policy shows **Cover value now** and can be sold back to the pool before a touch.
+- **Guardian.** Turn it on and it arms cover by itself for new positions and ones near liquidation (details below).
+- **Earn Yield** (`/earn`). The underwriter's side of the same pools.
 
-## The 2-minute judge walkthrough
+The wick simulator only acts on sandbox pools (names ending `:D`), and everything it produces is labelled
+simulated. Real pools resolve only from prices the keeper recorded or Phoenix's own candles.
 
-| Time | Beat | What to show |
-|---|---|---|
-| 0:00 | **Hook** | The headline: *One tap and your liquidation pays you.* A stop-loss sells your position on the wick; Airbag pays you for it and leaves the trade alone. |
-| 0:15 | **One-click cover** | `Try it now — no wallet needed`. The 25x Long SOL card is drawn on the live Phoenix price; the orange band is the payout zone. The premium is a live `quoteSwap` quote from a pm-AMM pool: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool. Tap **Activate Airbag**: one real devnet swap, `AIRBAG ARMED`, with the cover transaction on Solscan. |
-| 0:45 | **Wick and lock** | The badged **Demo tool**: *Simulate -4% Scam Wick*. `POSITION LIQUIDATED` → `AIRBAG DEPLOYED — PAYOUT LOCKED` → the emerald counter. Point at the honest line: *Payout locks in on touch, claimable at settlement* — the claim button shows a countdown, not a fake instant payout. |
-| 1:10 | **Resolution** | The policy page: touch price, time, the min/max path and the proof memo the keeper wrote on-chain. At expiry the keeper resolves the pool and **Claim** pays $1.00 per YES, a real transaction. |
-| 1:30 | **Real positions** | *Paste Phoenix wallet*: a real mainnet account, read-only, badged `ON-CHAIN · MAINNET READ`. Cross-margin accounts whose liquidation price is too far to use get price-move cover instead of being turned away; a position Phoenix reports no liquidation price for gets none, because its margin cannot be verified. |
-| 1:45 | **The other side, and traction** | **Earn Yield**: the same pool from the LP side, with yield labelled as an estimate. The bar under the header counts wallets, policies and volume straight from chain — if it says zero, it is zero. |
-| 1:55 | **Close** | No token, 100% TypeScript, built on Predict's deployed pm-AMM — no new on-chain trust. Download the share card. |
+## How it works
 
-## What a trader can do with it
+```mermaid
+flowchart LR
+  subgraph Mainnet["Phoenix · mainnet (read-only)"]
+    PX["Phoenix API<br/>positions · mark · oracle<br/>1-min candles · liquidation fills"]
+  end
+  subgraph Site["Airbag site · Next.js on Vercel"]
+    UI["Get Covered · Earn Yield<br/>burner wallet in the browser"]
+  end
+  subgraph Keeper["Airbag keeper · Fly.io"]
+    K["tick every 2 s: sample prices,<br/>open pools, pull on touch,<br/>write the proof memo, resolve"]
+  end
+  subgraph Devnet["Solana devnet"]
+    AMM["Predict pm-AMM pools<br/>ABG:SYM:DN|UP:K:endTs"]
+    MEMO["Touch proof memo"]
+  end
+  PX -->|"prices, positions"| UI
+  PX -->|"prices, candles"| K
+  UI -->|"find or open a pool"| K
+  K -->|"initializeMarket + depositLiquidity"| AMM
+  UI -->|"swap mUSDC to YES = the cover"| AMM
+  K -->|"first touch: withdraw, then memo"| MEMO
+  K -->|"resolveMarket after endTs"| AMM
+  AMM -->|"claimWinnings: $1.00 per YES"| UI
+```
 
-- **Liquidation cover.** The barrier sits 0.5% to 1.5% on the safe side of the liquidation price, so the payout
-  locks just before Phoenix liquidates. Inside that band Airbag joins the open pool nearest the liquidation price;
-  with none open it uses a standard strike (a round distance below the live price) when one falls in the band, and
-  0.5% from liquidation otherwise. The quote is marked "indicative" until the pool exists, and the armed policy
-  shows the strike it actually bought. Cover is sized as a share of the margin (50 / 80 / 100%). On a cross-margin
-  account the collateral belongs to every position at once, so there the share is of what this one position loses
-  between the live price and its liquidation price (`size x distance`), never of the whole account's collateral.
-- **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead. Cover is sized as a share
-  of the loss that move causes (`notional x move`), and the position stays open. This exists because of what real
-  Phoenix accounts look like: reading live mainnet traders showed cross-margin accounts, many positions on one pool
-  of collateral, with per-position liquidation prices 100%+ away or missing, which liquidation cover cannot price.
-  A position with no liquidation price at all gets no cover of either kind: the server cannot verify it.
-  A trigger that would sit past the liquidation line cannot be picked: it is greyed out, and says why. Such a position is shown as what it is:
-  its own value, the collateral it shares and with how many positions, and the account's overall leverage, not
-  one perp divided by the whole account's collateral.
-- **Paste a Phoenix wallet** (or use the connected Solflare address) to read real mainnet positions, read-only.
-  Every open SOL / BTC / ETH perp can be covered; the app starts each one on the trigger that fits it.
-  A policy stays beside the position it was bought for, through a reload too. If Phoenix stops listing that
-  position (closed, or liquidated), the card shows it as recorded at purchase and says so.
-  Phoenix's public API allows only two to three requests a second per address, so the three prices travel in
-  one request, and when Phoenix says "wait" the page says so and reads again by itself in a few seconds.
-- **Stay covered.** Auto-renew rebuys the same cover each time a window closes untouched (3 or 10 windows), while
-  the tab is open, and never pays more than 1.5x the first premium.
-- **My policies.** Every policy bought in this browser with its live status, a one-tap claim, and premiums paid
-  versus payouts received. Optional system notifications when cover is touched or a claim opens.
+1. **Strike.** The barrier sits 0.5% to 1.5% on the safe side of the liquidation price, so the payout locks just
+   before Phoenix liquidates. Inside that band Airbag joins the open pool nearest the liquidation price. With none
+   open it uses a standard strike (a round distance from the live price) when one falls in the band, and 0.5% from
+   liquidation otherwise. Cover is sized as a share of the margin (50 / 80 / 100%).
+2. **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead of the liquidation line.
+   It exists because many real Phoenix accounts are cross-margin, with liquidation prices far from the mark. A
+   position Phoenix reports no liquidation price for gets no cover of either kind: the server cannot verify its margin.
+3. **Pool.** If no pool fits, the keeper opens one with `initializeMarket` + `depositLiquidity` in one transaction
+   and seeds it from its own mUSDC. Every pool gets a 25s pad for clock skew and landing time, so a 5-minute pool
+   runs 5 min 25 s. Pools are named `ABG:{SYM}:{DN|UP}:{strike}:{endTs}[:D]`, so each one describes itself on-chain.
+   The keeper also keeps standing pools open on its own: one 24 h pool per asset and side at a 5% move, seeded
+   1,000 mUSDC and never opened in a crisis pause, so a visitor at any hour finds a pool to buy from or underwrite.
+4. **Cover.** The trader's one tap is a pm-AMM swap from mUSDC into YES. For a real position it needs a quote the
+   server signed after reading that position from Phoenix itself. The burner (or Solflare) signs the swap; Airbag
+   never takes custody.
+5. **Watch.** The keeper watches every open pool. Every 2 seconds it samples Phoenix **mark** and **oracle** (and Pyth Hermes when a key is configured)
+   and tracks each open pool's running min/max. Once a touch is confirmed it withdraws its own liquidity, then writes
+   the proof memo (see *Solvency & Safety*).
+6. **Settle.** After `endTs` the keeper resolves the pool, and each YES holder redeems with `claimWinnings`.
 
-## Why a prediction market, and why pm-AMM
+The site is Next.js 15 App Router on Vercel; every keeper request goes through it to one keeper worker on Fly.io,
+so one process signs with the keeper key.
 
-A liquidation is a *barrier event*: did the price touch K before T? That is exactly a binary market, and binary
-markets have one property a perp stop-loss does not — the payout is fixed and pre-funded. No slippage, no partial
-fill, no "the stop didn't trigger in the wick".
+**The pages**
 
-| | Stop-loss | Options | Airbag |
-|---|---|---|---|
-| Pays on a wick | No — you are closed out at a loss | Only if you hold to expiry | Yes — touch locks the payout |
-| Price known up front | No | Yes | Yes |
-| Counterparty | The order book, at that moment | A market maker | A pool funded in advance |
-| Works for a 5-minute window | — | No liquid market | Yes |
+| Page | What it is |
+|---|---|
+| `/` Get Covered | The position card, the live quote and **Activate Airbag**, with **My policies**, **Cash-Out** on each armed policy, **Guardian**, and the proof strip with the Wick Tape (Phoenix's real liquidations, last 24 h). |
+| `/cover/[market]` | The policy page: the pool, the touch price and time, the min/max path, the proof memo and Solscan links, and the share card. |
+| `/earn` Earn Yield | The underwriter's side. Safe and Boost tranches over a house book, shown as backtest estimates; tranche deposits are switched off in this beta. Direct deposits into a single pool work with test mUSDC. |
+| `/stats` | Traction and pm-AMM usage counted from chain, each number linked to its source. Our own test wallets are left out, and the left-out trades are counted. |
+| `/safety` | Proof of Solvency: every open pool's vault against what it owes, on Solscan, plus a crash test on the live pools. |
+| `/replay` | A Phoenix wallet's recent real liquidations, each beside what an Airbag cover would have paid and cost (modelled). |
+| `/embed`, `/embed/docs` | A 360×220 cover card any perp UI can iframe (no script inside), and a cover link, `/?wallet=…&symbol=SOL`. |
 
-The pm-AMM is the right engine for this because its liquidity runs on the clock: it decays toward expiry as
-`L_eff = L0·√(T−t)`, which spreads the underwriters' loss to arbitrage evenly over the pool's life instead of piling
-it up at the bell. That is what a short-dated barrier market needs — a pool that can quote a 5-minute market without
-its underwriters being picked off in the last seconds. Airbag uses `@pm-amm/sdk@0.2.0` unmodified — no custom Rust,
-no fork, no token.
+**Cash-Out.** Before a touch, an armed policy shows **Cover value now** (what the pool would pay today) and can sell
+back to the pool in two steps. After a touch the pool stops trading, so there is no sell-back: the claim pays $1.00
+per YES at expiry.
 
-## Why Solana
+**Guardian.** Reads the card's positions every 15 seconds while the tab is open. It arms a 1-hour, 80% cover
+on a position that is new or within 5% of its liquidation price, at most 3 an hour, 5 a day and $25 of premium a day.
+It stops after 24 hours, and a later cover never costs more than 1.5x the first. It buys with a signed quote, through
+the same pool lookup and checks as **Activate Airbag**.
 
-- A touch has to be observed and recorded in seconds. The keeper samples every 2s and writes the proof on-chain for a
-  fraction of a cent.
-- Arming cover is a single transaction that confirms before the trader looks back at the chart.
-- The position (Phoenix) and the hedge (Predict) are both Solana programs. Today they are on different clusters; the
-  day both are on mainnet the cover can be armed in the same transaction as the trade.
+## Why a pm-AMM, not a CPMM or an order book
 
-## How settlement works (the trust note)
+A liquidation is a *barrier event*: did the price touch K before T? That is a binary market, and its payout is fixed
+and held in the pool before anyone buys. There is no slippage at the moment of the wick and no stop that fails to
+fill.
 
-Airbag v0.1 is **keeper-resolved**, and we say so in the product.
+| For short-dated liquidation cover | What goes wrong |
+|---|---|
+| Stop-loss | Closes the perp on the wick and loses the rebound. |
+| Options / order book | Short-dated, exact-strike cover has no liquid book. Spreads eat the hedge, and a 5-minute window has no market maker. |
+| CPMM (Uniswap-style) | Underwriters bleed to loss-versus-rebalancing as expiry nears, and most of it lands in the last minutes. |
+| **pm-AMM** | Liquidity decays as `L·√(T−t)`, so the underwriters' loss is spread evenly to expiry. No LP wipe at the bell, and no book is needed: the pool quotes any window from 5 minutes up. |
 
-- The keeper wallet creates every cover pool and is that pool's market authority.
-- Every 2 seconds it samples Phoenix **mark** and **oracle** (and Pyth Hermes when a key is configured) and tracks
-  the running min/max for each open pool.
-- **Touch rule:** a down barrier is touched when the Phoenix **mark** (what Phoenix liquidates on) is ≤ K, or when
+Airbag uses `@pm-amm/sdk@0.2.0` unmodified: no custom Rust, no fork, no token, and no program of its own.
+
+## Solvency & Safety
+
+Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tests and devnet runs.
+
+- **Each pool backs itself.** A pm-AMM pool's vault holds one mUSDC for each complete YES+NO set, so it can pay every
+  winning token whichever way it settles, and an underwriter loses at most their seed. `/safety` reads this pool
+  by pool from chain: vault, owed if touched, owed if not, LP seed, premiums in and maximum LP loss, with Solscan
+  links for each pool, vault and YES mint. The badge reads FULLY BACKED only when every open pool was read and is
+  backed, UNKNOWN when any read fails and UNDERFUNDED when one is short by 0.01 mUSDC or more. A gap under 0.01
+  mUSDC, left by pm-AMM's withdraw rounding, reads BACKED · ROUNDING DUST with the exact gap shown. The badge is
+  never green by default.
+- **Pull on touch.** On a touch the keeper withdraws all of its liquidity from the pool in one priority-fee
+  transaction, prepared in advance, and redeems the YES+NO pairs. A later buy fails with InsufficientLiquidity
+  (6004), and cover already sold still pays. The touch memo goes out only after the withdraw lands. On devnet, a
+  script tried to buy at +1 s, +5 s and +30 s after a touch: on the final code every buy it sent failed with 6004.
+- **Halt zone.** A pool stops selling within min(1%, half the strike's opening distance) of the strike, measured
+  from the price feed furthest from it, so no pool opens already halted.
+- **Crisis pause.** If any feed moves 2.5% or more within 5 minutes, the keeper pulls every pool on that asset and
+  opens none there until 15 calm minutes have passed. An asset is also in CRISIS when its newest price is older than
+  30 s or its realized σ is over 2.5× the base σ. Get Covered then shows **COVER PAUSED — MARKET VOLATILITY**, and
+  covers already bought keep tracking and settle as usual.
+- **Sale rules.** A cover for a real position needs a quote the server signs after reading the position from Phoenix
+  itself: an open position on that side, a real liquidation price at least 1% from the mark, at least $10 of
+  collateral, and a payout of at most the margin and $500. The quote is good for 20 s, is bound to the buyer, the
+  account, the pool and the payout, and is limited to 20 a minute per visitor; the keeper refuses a live sale without
+  one. Nothing sells on a price older than 10 s, in a pool's last 60 s, or on an asset in CRISIS. The simulated
+  preset is exempt, and badged so.
+- **Price floor.** New pools are seeded at σ_eff = max(base σ, 1.25 × 15-minute realized σ), never under a 3%
+  price, and the buy page refuses a price under the touch probability at σ_eff.
+- **Caps.** One policy pays at most $500. A pool's seed is up to $5,000 or half the keeper's mUSDC, whichever is
+  less. Seed in open pools stays within 80% of the keeper's mUSDC overall and 40% per asset. Open pools are capped
+  (`KEEPER_MAX_OPEN_MARKETS`, default 16, never over 40). A per-side cap is not enforced yet, and `/safety` says so.
+- **Touch rule.** A down barrier is touched when the Phoenix **mark** (what Phoenix liquidates on) is ≤ K, or when
   two of mark, oracle and Pyth are ≤ K within 0.3% of each other; an up barrier the same way with ≥ K. Either way
-  it must hold in two consecutive samples at least 2 s apart, so one bad print on one feed pays nothing. With the
-  2-second poll a touch is recorded about one sample after the first print through K. Pyth counts only when its
-  `publish_time` is within 10 s and its confidence interval is within 0.5% of price.
-- On the first touch it publishes a **proof memo** on-chain
-  (`ABG-TOUCH/1|name|px=…|src=…|ts=…|mark=…|oracle=…|min=…|max=…|sim=0`, with `pyth=…` after `oracle` when Pyth
-  counted, then `|rule=…|cts=…|cpx=…|mts=…|ots=…|pts=…` on a live touch) in a transaction that also references the
-  market account, so anyone can find it from the market's history. `ts` and the prices are the first sample through
-  K; `rule` is `mark` or `2of3`, `cts`/`cpx` are the confirming sample's time and price, and `mts`/`ots`/`pts` are
-  the feeds' own timestamps (Phoenix mark, Phoenix oracle, Pyth `publish_time`). Receipts from before this rule,
-  demo wicks and candle back-fills end at `sim`.
-- The pm-AMM program only allows resolution after `endTs`. At expiry the keeper resolves **YES** if a touch was
-  recorded. Otherwise it waits two minutes, so the last 1-minute candle is final, re-checks the chain for a proof
-  memo, and reads Phoenix's 1-minute mark candles for the pool's own window (by time, however late it runs). It
-  resolves **NO** only when every minute of the window is there and none reaches K. A failed read, a missing
-  minute, or an edge minute that reaches K outside the window holds the pool and logs an alert instead, so a
-  keeper restart or a Phoenix outage cannot turn a real touch into a NO, and a price from before or after the
-  window cannot turn into a YES.
-- One keeper ticks at a time: a lease file next to its store, refreshed every tick. A second keeper process on
-  the same disk stands by.
-- Holders redeem with the standard pm-AMM `claimWinnings`. Airbag never takes custody: the burner or wallet signs
-  every swap and claim itself.
+  it must hold in two consecutive samples at least 2 s apart, so one bad print on one feed pays nothing. Pyth counts
+  only when its `publish_time` is within 10 s and its confidence interval is within 0.5% of price. The live keeper
+  runs without Pyth, so there a touch is the mark at or through K twice, 2 s apart.
+- **Proof memo.** `ABG-TOUCH/1|name|px=…|src=…|ts=…|mark=…|oracle=…|min=…|max=…|sim=0`, with `pyth=…` after `oracle`
+  when Pyth counted, then `|rule=…|cts=…|cpx=…|mts=…|ots=…|pts=…` on a live touch: the rule that fired, the
+  confirming sample's time and price, and each feed's own timestamp. It sits in a transaction that also references
+  the market account, so it shows in the market's history. A memo that fails to land is retried on later keeper
+  ticks, up to eight times in the hour after the pool ends.
+- **Resolution.** A pool with a touch memo resolves YES just after `endTs`. Any other pool waits until two minutes
+  after `endTs`, so the last 1-minute candle is final, and is judged from evidence about its own window: a
+  keeper-signed memo in the market's history, or Phoenix's 1-minute mark candles for the window. It resolves NO only
+  when every minute of the window has a candle and none reaches K. A failed read, a missing minute or a cross only
+  at the window's edge holds the pool and raises an alert. A one-minute candle cannot show two samples, so a whole
+  candle through K still counts as YES there. One keeper ticks at a time, under a lease file on its volume.
+- **Resolution verifier.** Every 5 minutes a separate checker (`keeper/verifier.ts`, sharing no code with the
+  resolver) re-derives the outcome of every pool resolved in the last hour from Phoenix's candles and the touch
+  receipts. A mismatch turns health red, and the last run's counts are in `/api/health`.
+- **Program pin.** The pm-AMM program is pinned by its deploy slot and code hash and re-checked every 2 minutes. An
+  upgrade turns health red.
+- **Health.** `/api/health` (site) and `/health` (keeper) report green, amber or red with the alerts behind it, and
+  answer 503 when red. Fly's machine check asks `/live` instead (has the keeper run a pass in the last 60 s?),
+  because a red alert is not something a restart fixes.
+- **Spend limits.** Opening a pool costs the keeper rent it never gets back, so a new pool is allowed 5 a minute and
+  6 an hour per visitor IP, and 5 a minute and 12 an hour across everyone. Joining an open pool is free. The
+  simulated wick is limited to 10 a minute per IP and a manual keeper tick to 30 a minute, and a tick that arrives
+  within 2 seconds of the last pass shares it. Request bodies over 4 KB are refused. A pool for a live position
+  opens only after the keeper reads that position from Phoenix itself, so a browser cannot send it a made-up
+  liquidation price.
+- **Fee sponsorship.** When Predict's faucet sends no devnet SOL, the keeper sends that burner 0.012 devnet SOL,
+  only to wallets that already hold faucet mUSDC and are out of SOL: once per wallet per hour and at most 5 times per
+  wallet ever, at most 60 grants an hour in total, within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and
+  never below the keeper's own 1 SOL reserve.
 
-What you are trusting: that the keeper reports the price honestly. What you can verify: the pool, the swap, the
-proof memo, the resolution and the claim are all on Solscan, linked from every policy page.
+## What is real and what is simulated
 
-## Verified on devnet
+| | Real | Simulated or estimated |
+|---|---|---|
+| Prices, candles, positions | Phoenix mainnet, read-only | — |
+| The default position | Opened at the live Phoenix price | The position itself: badged SIMULATED · DEMO |
+| Cover, pools, resolution, claims | Real transactions on Solana devnet, through Predict's pm-AMM program | — |
+| Money | — | mUSDC is a devnet test token from Predict's faucet, with no value |
+| The −4% / +4% wick | — | The Demo tool button: sandbox pools (`:D`) only, memo `sim=1` |
+| A touch on a non-sandbox pool | The keeper's own Phoenix samples, or Phoenix candles | — |
+| Wick Tape | Phoenix's real liquidation fills, last 24 h, mainnet | — |
+| Replay | The wallet's real Phoenix liquidations | What Airbag would have cost and paid: modelled |
+| `/safety` | Vaults and supplies read from chain | The crash test: a simulation on live pool state |
+| Earn Yield | The pools and their deposits on devnet | Safe/Boost yield: backtest estimate; tranche deposits off |
+| `/embed` card | The position, read from Phoenix | The price: an estimate; the final quote is on Airbag |
+| Traction (`/stats`, top bar) | Read from chain | — (our own test wallets and sandbox pools are left out) |
 
-`npm run smoke` runs the whole loop through the same code the app uses. A green run from 2 Dec 2026:
+## Devnet proof
+
+Pools the live keeper opened, read from `GET /api/keeper/state` and checked on Solscan. These are our own test runs,
+not user traction.
+
+The whole loop, with the pull before the memo: sandbox pool `ABG:SOL:DN:55.4000:1796509040:D`
+([`2kH6QH…`](https://solscan.io/account/2kH6QHggiQwxkwxU8PVWUFabDobZ4PLUEeRAzMMZkQ5T?cluster=devnet)), 5 Dec 2026.
 
 | Step | Transaction |
 |---|---|
-| Keeper opens `ABG:SOL:DN:69.1000:1796270511:D` | [4F5R4W…](https://solscan.io/tx/4F5R4WVd1sBdoPG4GiuunDqs2cfYRzSBYZhjh6H7zKGXMhPHdjPxjQmrLRTA2tJW6kM8Mc5shfUKeyRBQjkLZSeE?cluster=devnet) |
-| Keeper sponsors the buyer's fees | [2sUUUo…](https://solscan.io/tx/2sUUUoQZg6zZct6RfQuB2BYXnuSJnQyXcS1RooKjwRZQr8UMq1NGfnNrbHnVssA4MyMjTGBXjotREe6KQugchZnA?cluster=devnet) |
-| Buyer arms cover: $30.21 → 251.30 YES | [3XdbpT…](https://solscan.io/tx/3XdbpT3WHe1WsGbzVTdHoYrjC9Dt8gXTh6HW9b13UMzUwS7ybrwChXqWD3kGPjjdYCuT1LWj3WKRt3qAeBEmyM3g?cluster=devnet) |
-| Touch proof memo (demo wick, `sim=1`) | [3MpkyR…](https://solscan.io/tx/3MpkyR2drZKwqSxyMraPXCGiNnu3zKX8Aagg5Nxp86GmpJuvGvRRzjdag8vTu4QcgBSM2dXqN1obQLd5h5zKjjNA?cluster=devnet) |
-| Keeper resolves YES after expiry | [2EwCT9…](https://solscan.io/tx/2EwCT9CB9SnPigWMcsiTnov2KctoJxPKmw6LndRYXYQ9LiZJhFcmLDDdAP7UEEawv7eEoccFA1JMxvdeuYr39L3a?cluster=devnet) |
-| Buyer claims $251.30 | [2gXUEk…](https://solscan.io/tx/2gXUEktveHVsv6vjk2NTzUwKDtsPT7NBWRFyqnWnqrdEZ6omm4ZVm6cnbFipLUfxCaRpSZke9XMcU8Ph8zHQ2ZPq?cluster=devnet) |
+| Keeper creates and seeds the pool | [`4QGDny…`](https://solscan.io/tx/4QGDnyrcDVrnYDjEMAf6HdJuAGUo5HtCLYpkwv216fP6BzZmeN7oqdaX1unJjxoUiUa4n8Q7JB7fVSrf8eBnDT8V?cluster=devnet) |
+| Buyer arms cover (swap mUSDC → YES) | [`4S2BsF…`](https://solscan.io/tx/4S2BsFmh3QVdFf8yy9tF5DJNJ65CzjY4kLVPcyTFq8Ut9Q8BYgscVPJ2Mgx9ivkRbtkQTP2QBoPmjzo6aUB8xrxg?cluster=devnet) |
+| Simulated wick: keeper withdraws its liquidity | [`3KyrBz…`](https://solscan.io/tx/3KyrBz1NHFnmJgLHmcrbsiqw2Z6KJKPG125r5WgM6oUgjxxrGDfhNJq1TjCm5smeQkD1Y4cQBraF7MYY8jKniikB?cluster=devnet) |
+| Touch proof memo, after the withdraw (`sim=1`) | [`3SwMpg…`](https://solscan.io/tx/3SwMpggYbwbFuhh3P1hBsBogvw4f7ZTbGQgw71xCrXDgRNtNaVHbmzejNNnDjR3pJEEDv6fjmT5ub6kWCFGpxdY3?cluster=devnet) |
+| Keeper resolves YES after expiry | [`2f1LEr…`](https://solscan.io/tx/2f1LEr4mFBv2Gg1ofwHVeEy252NLksteFawPw4b2xpSAnSvoPVKPNTYAyYBKf5HDeYfgHkVGZ6ZCnjQZmHWcEWt9?cluster=devnet) |
+| Buyer claims | [`2aDuJH…`](https://solscan.io/tx/2aDuJHMiB2YbeVSKkys3mWPBSFHnZUbWJKfjZmn6oVmUQLB1ZH93ZoiUo41kPwwrK3MFZYJN2nYyTo4zX2C5humg?cluster=devnet) |
 
-The same loop on the deployed site (https://airbag-seven.vercel.app, keeper on Fly), 3 Dec 2026, with a fresh
-browser wallet:
+A pool nobody touched resolves NO from Phoenix's candles, two minutes after it ends: `ABG:BTC:DN:42567.0000:1796508685`
+([`2wcZNd…`](https://solscan.io/account/2wcZNdzMrzz2EkiqnjtxvMvUB71ipPq8k3sMAfACVg8y?cluster=devnet)).
 
 | Step | Transaction |
 |---|---|
-| Buyer arms cover in the browser: $10.93 → 250.21 YES | [3ej9mG…](https://solscan.io/tx/3ej9mG3JzNvZoeYFGgNabxbmty4Pm9kztgjop3JZ91GpMvBauPDUGgmr9dC6eMDtWEmTgmXiHvN1PyaRn4Kw65Hj?cluster=devnet) |
-| Touch proof memo (demo wick, `sim=1`) | [3AJ6Ed…](https://solscan.io/tx/3AJ6Ed1hqV4s1iJxG8o4ExNbTzu95mP1fxzjA2eAJ427VpAqYxqXE8WLjDLxqYqdZZPyvv72jZuSFuuVJz97NL9Y?cluster=devnet) |
-| Hosted keeper resolves YES after expiry | [2x2kkz…](https://solscan.io/tx/2x2kkzTCP7gLr4YNJ46LSXFZTep37zAC3QTAD92kguZJvsAbRD43Gg51RZ8SwhqSjgcFiLDZQfU4QqgZ2J5ZQ356?cluster=devnet) |
-| Buyer claims $250.21 | [4Q6yrA…](https://solscan.io/tx/4Q6yrAFyesDysDAHeGVmzdQEuDavu7fdtjRkZSNgNAFbuDevk844i2wn6qswDUJiH1eeS9bFiuukWBxQVeLpc22V?cluster=devnet) |
+| Keeper creates and seeds the pool | [`2VonkF…`](https://solscan.io/tx/2VonkfNtNC5JFxtN36fydidxpiJpYD7FNkQwXFTSQ24f6SCtJHEifchnDJfdSgzab4kz1JGYJBcCQBkQbwsNCeXy?cluster=devnet) |
+| Keeper resolves NO | [`3ABQcC…`](https://solscan.io/tx/3ABQcCjeYwrdNKU2zWhpxUFWS6YtnvtawRkZPTCNzz3rYXi8t39o12SyZzXQKUvvSwcUXaPsdyMGVgLgUDtYjCMQ?cluster=devnet) |
 
-A later smoke run (3 Dec 2026) added a keeper restart in the middle of the window and repeated, concurrent ticks
-after resolution: the touch and the min/max path came back from disk, and the pool was resolved exactly once.
-Its signatures are in [`PROGRESS.md`](PROGRESS.md) and the full output in
+The site's proof strip and `/stats` pick their links live from the keeper. `npm run smoke` runs the whole loop through
+the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`](PROGRESS.md), the latest output in
 [`artifacts/smoke-latest.log`](artifacts/smoke-latest.log).
 
-These pools are our own test runs — not user traction. The traction bar does not count them as users: see
-"Traction numbers" below.
+## pm-AMM usage (PREDICT bounty)
 
-## Known limitations
+- **Every cover is a pm-AMM pool.** Airbag deploys no program. It uses `@pm-amm/sdk@0.2.0` and Predict's burner
+  kit (`src/lib/pmamm-kit/`, copied unmodified) against the devnet program and Predict's mUSDC.
+- **Instructions used on-chain:** `InitializeMarket` + `DepositLiquidity` (one transaction per pool, so the `endTs` in
+  the pool's name is the one in the account), `Swap` (buy cover, and sell it back on Cash-Out), `WithdrawLiquidity` +
+  `RedeemPair` (the pull on touch, and underwriter exits), `ResolveMarket`, `ClaimWinnings` and `ClaimLpResiduals`.
+  Between them, the histories of the two pool accounts linked above hold every one.
+- **Both sides of each pool.** Traders buy YES on Get Covered. Underwriters deposit liquidity on Earn Yield and
+  claim their residuals after settlement.
+- **Pricing through the kit's quote.** Every premium comes from `quoteSwap`. The solver scans geometrically for a
+  bracket, then bisects 15 steps inside `(0, yStar·1.03]`, always with `minOutput`. Executable quotes are priced 3
+  seconds ahead, because a swap lands a few seconds after it is quoted and pm-AMM liquidity decays in between. When a pool
+  is too shallow, a fair-fill guard sells less at a fair price instead of the full amount at a poor one: the average
+  fill may be at most 2.5× the pool's marginal price.
+- **Time decay is the point.** Windows run from 5 minutes to 24 hours, the range where `L·√(T−t)` matters most.
+- **Counted from chain.** `/stats` counts Airbag's pools, swaps and fees on pm-AMM, with our own test swaps shown
+  apart from traction.
+- **Where to read it:** `src/lib/engine/quote.ts` (pricing), `keeper/core.ts` (pool creation and caps),
+  `keeper/pull.ts` (pull on touch), `keeper/resolver.ts` (resolution), `src/lib/safety/` (the solvency ledger).
 
-- **Cover is devnet mUSDC.** Positions are read from Phoenix mainnet; no real money moves anywhere in v0.1.
-- **Out of scope for v0.1:** cover on mainnet, placing or routing orders on Phoenix (Airbag only reads positions),
-  and any token or companion coin.
-- **Keeper-resolved, not oracle-resolved.** See above. A production version resolves from a signed oracle feed.
-- **Post-touch sniping.** After a touch the pool keeps quoting YES at the AMM price until expiry, so a late buyer
-  can pick up near-certain winners cheaply at the LPs' expense. v0.1 does not close this; the fix is to pause or
-  early-resolve the pool on touch, which needs a program-level hook.
-- **Early exit pays pool price, not $1.** Selling cover back before expiry — even after a touch — returns the AMM
-  price minus the fee. The UI says this before you confirm.
-- **Depth bounds cover.** A pool can sell roughly its seed in YES, and price impact scales with payout ÷ depth.
+## Honest limits
+
+- **Parametric.** Airbag pays when the price touches the strike, not when Phoenix actually liquidates you. It can
+  pay when you were not liquidated, and it does not pay if you are liquidated without the price touching the strike
+  in the window (for example, after your margin changed).
+- **Keeper-resolved.** The keeper wallet creates every pool, is its market authority and resolves it. You trust that
+  it reports the price honestly. You can check it: the pool, the swap, the memo, the resolution and the claim are all
+  on Solscan, linked from every policy page.
+- **Permissionless pools.** Anyone can create a pm-AMM market or add liquidity to one. Only `ABG:` pools the keeper
+  created are Airbag cover. Underwriters lose when a barrier is touched.
+- **Devnet play money.** Cover is devnet mUSDC. Positions are read from Phoenix mainnet; no real money moves anywhere.
+  Airbag never places or routes orders on Phoenix.
+- **Unaudited.** Neither Airbag nor the pm-AMM program has had an audit.
+- **Depth bounds cover.** A pool can sell roughly its seed in YES, and price impact grows with payout ÷ depth.
   Measured at a 3% seed price on a 5-minute pool: a $5,000 pool sells a $400 payout for $14.56 (27.5x); a $500
-  pool sells $200 for $14.51. The keeper seeds up to $5,000 mUSDC per pool (or half its balance, whichever is
-  less) and caps a policy at $500.
-- **Fair-fill guard.** When a pool is too shallow to fill the cover you asked for at a sane price, Airbag sells a
-  smaller amount at a fair price instead of the full amount at a poor one: the average fill may be at most 2.5× the
-  pool's marginal price. On devnet we watched an unguarded $500 order against a shallow pool quote at 2.1x; with the
-  guard the same pool offered $71 of cover for $5.27 (13.5x) and told the trader why. Underwriter deposits lift the cap.
-- **The keeper is the first underwriter.** Its depth is its mUSDC balance, which on devnet grows by one faucet claim
-  (1,000 mUSDC) an hour. Every demo wick pays policyholders out of that seed, so repeated wick demos thin the next
-  pool until the faucet catches up.
-- **LP yield is an estimate**, labelled as such — never a fee APR. Underwriters lose when barriers are touched.
-- **Traction numbers are read from chain**, not invented, and our own testing is left out of them. Wallets,
-  policies and volume skip the keeper, the wallets our smoke test uses (a family derived from the keeper's key, so
-  the keeper recognises them and nobody else can make one) and the test wallets listed in
-  `TRACTION_EXCLUDE_WALLETS` (see [`fly.toml`](fly.toml)). Those trades still appear in the live feed, because they
-  did happen on-chain. Pools are counted as they are. If the bar says zero, no outside wallet has bought cover yet.
-  A rehearsal on the live site from a fresh browser wallet does count, until that wallet's address is added to the
-  list.
-- **The keeper's memory is bounded.** It keeps its record of about 400 pools (past that, the oldest settled ones
-  are dropped; an open pool never is) and of the last 2,000 events: cover bought and sold, deposits, withdrawals
-  and claims. Past that the traction bar undercounts, and the policy page of a dropped pool loses the keeper's
-  record of its touch (price, time, path). The pool, the proof memo and the resolution stay on-chain.
+  pool sells $200 for $14.51. The keeper is the first underwriter, and repeated wick demos thin the next pool until
+  Predict's faucet refills it.
+- **Selling back pays the pool's price, not $1**, minus the fee. The UI says so before you confirm.
+- **Estimates are estimates.** Earn Yield figures are backtest estimates, never a promise. The embed card's price is
+  an estimate. Replay is modelled.
+- **The keeper's memory is bounded.** It keeps about 400 pools and the last 2,000 events. Past that the counts on the
+  site undercount; the pools, memos and resolutions stay on-chain.
+- **Price sources.** The public beta's keeper runs without a Pyth key, so its touches come from the Phoenix mark
+  alone, and it uses the public devnet RPC.
+
+## What's next
+
+- **Finish the hardening in flight:** a mainnet-beta profile with its caps, a kill switch and seed recycling; a
+  per-side cap; and the published regime risk rules.
+- **Mainnet, in this order:**
+  1. **Audit first**, of the keeper and of how it uses pm-AMM.
+  2. **A mainnet beta with tiny caps**, on its own deployment and a fresh keeper key: a wallet adapter only (no
+     burner, no faucet, no fee sponsorship), per-cover and per-wallet limits, and a kill switch that stops sales but
+     never resolution or claims.
+  3. **Outside LPs** in the Safe and Boost tranches, only after the audit.
+- A multisig keeper authority, and resolution from a signed oracle feed instead of the keeper's own samples.
+- Once Phoenix and Predict share a cluster, arm the cover in the same transaction as the trade.
 
 ## Run it
 
@@ -240,8 +328,8 @@ measured (4 Dec 2026). Without it, and above the 1 SOL reserve it keeps for sett
 | `npm run keeper` | Standalone keeper worker with an HTTP control port |
 | `npm run seed` | Pre-opens the demo pools |
 | `npm run smoke` | End-to-end devnet run: pool → faucet-funded buyer → quote → swap → wick → resolve → claim. `-- --no-wick` lets the pool expire untouched, which costs the keeper nothing |
-| `npm test` | Unit tests: strikes, quotes and cover sizing, the barrier rule and proof codec, Phoenix parsing and rate limits, the keeper's feed, traction and fee-sponsorship rules, Earn Yield (underwriting), the header nav, auto-renew, Solflare, failure handling, and checks that this README's figures match the code |
-| `npm run test:e2e` | Playwright against a production build and real devnet: the judge path, share-card PNG, Phoenix lookup, Earn Yield (underwriting), the Solflare wallet path (connect, refuse, sign, exit), a visual audit and a fault-injection suite, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
+| `npm test` | Unit tests (Vitest), including checks that this README's figures match the code |
+| `npm run test:e2e` | Playwright against a production build and real devnet, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
 | `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
 
 Both `npm run smoke` and `npm run test:e2e` send their test winnings back to the keeper when they finish, so running
@@ -270,8 +358,11 @@ Get-Content .env.local | Select-String '^(KEEPER_SECRET_KEY|SOLANA_RPC_URL|KEEPE
 
 ```bash
 fly deploy --ha=false                        # one machine: never run two keepers on one key
-curl https://<your-app>.fly.dev/health       # {"ok":true,"lastTickAgeSecs":…}
+curl https://<your-app>.fly.dev/live         # {"ok":true,"lastTickAgeSecs":…}
 ```
+
+`fly.toml`'s machine check asks `/live` (a pass in the last 60 s). `/health` is the full status with its alerts and
+answers 503 on any red one, such as low SOL, which a restart cannot fix.
 
 Two things that bit the first deploy:
 
@@ -307,7 +398,7 @@ is set, nor on a Vercel preview.
 
 - `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE** (the
   status is shown at tablet width and up, not on a phone).
-- Run the 60-second walkthrough on the live URL, through to **Claim**.
+- Run *Test it in 30 seconds* on the live URL, through to **Claim**.
 - Keep the keeper at ≥ 2 devnet SOL. Its mUSDC balance is the depth of every new pool. Under 2 SOL the top bar
   reads **KEEPER LOW ON SOL**; under its 1 SOL reserve it opens no pool and pays no new wallet's fees, and the bar
   reads **KEEPER OUT OF SOL**.
@@ -320,136 +411,16 @@ account setting, not the code), so a red or missing check on a commit says nothi
 change is the full local gate, Playwright suite included, logged with its results in [`PROGRESS.md`](PROGRESS.md).
 The three fonts are files in the repo (`src/assets/webfonts`), so the build downloads nothing.
 
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Mainnet["Phoenix · mainnet (read-only)"]
-    PX["Phoenix REST API<br/>positions · mark · oracle · 1m candles"]
-  end
-  subgraph App["Airbag web app · Next.js"]
-    UI["Get Covered / Earn Yield UI<br/>burner wallet in the browser"]
-    ENG["Engine (pure TypeScript)<br/>strike choice · quoteSwap premium search · barrier rule"]
-  end
-  subgraph Keeper["Airbag keeper · worker"]
-    TICK["tick(): sample prices,<br/>running min / max, first touch"]
-    STORE[("JSON store<br/>survives restarts")]
-  end
-  subgraph Devnet["Solana devnet"]
-    AMM["Predict pm-AMM program<br/>pool ABG:SYM:DN|UP:K:endTs"]
-    MEMO["Touch proof memo"]
-  end
-  PX -->|"prices, positions"| ENG
-  PX -->|"prices"| TICK
-  UI --> ENG
-  ENG -->|"find or create pool"| TICK
-  TICK -->|"initializeMarket + seed"| AMM
-  UI -->|"swap mUSDC to YES = cover"| AMM
-  TICK <--> STORE
-  TICK -->|"on first touch"| MEMO
-  TICK -->|"resolveMarket after endTs"| AMM
-  AMM -->|"claimWinnings: $1.00 per YES"| UI
-```
-
-Read left to right: Phoenix prices and positions feed the engine, which picks a strike and prices the cover with the
-kit's `quoteSwap`; the trader's one tap is a swap into YES shares of a pm-AMM pool; the keeper records the price
-path, stamps a proof on the first touch, resolves the pool after `endTs`, and the trader claims.
-
-```
-src/app            Next.js 15 App Router — Get Covered (/), Earn Yield (/earn), /cover/[market] policy page, API routes
-src/components     Option D "Swiss Safety Manual" UI
-src/lib/engine     Pure logic: strikes, liquidation math, cover sizing, quote solver, barrier rule, proof codec,
-                   policy state, auto-renew, Underwrite lists, guards
-src/lib/adapters   Phoenix read-only API client, price feed (Phoenix mark + oracle, optional Pyth)
-src/lib/pmamm-kit  Burner wallet + pm-AMM helpers, copied verbatim from the Predict hackathon kit
-src/lib/server     Request schemas, keeper proxy, pool lookup, drawing of the link-preview cards
-                   (served by /opengraph-image and /api/og/payout)
-src/assets         The three fonts: woff2 for the site, woff for the link-preview images
-keeper/            Watcher, resolver, on-chain indexer, fee sponsorship, JSON store, standalone worker
-scripts/           Keeper keygen, pool seeding, devnet smoke test
-tests/             Vitest
-e2e/               Playwright: judge path, Phoenix lookup, Earn Yield, Solflare, visual audit, fault injection
-```
-
-Cover pools are named `ABG:{SYM}:{DN|UP}:{strike}:{endTs}[:D]`, so every pool is self-describing on-chain and the
-keeper can rebuild its state from the program alone.
-
-Link previews are honest by construction: `/api/og/payout` takes the asset, strike, touched-or-not and the
-demo/real badge from the keeper, never from the link. Only the two amounts and the leverage figure ride in the
-URL; the amounts are capped at the keeper's per-policy limit (plus the 1% a fill can land over), and a link to a
-pool the keeper does not know gets the plain site card.
-
-### Deviations from the build spec
-
-- **Premium solver bounds.** The spec's lower bound of `yStar` is above the answer (a premium is a fraction of the
-  payout). The solver scans geometrically for a bracket, then bisects 15 steps inside `(0, yStar·1.03]`, always
-  through the kit's `quoteSwap` and always with `minOutput`.
-- **Strike choice.** Among strikes that still trigger before liquidation, Airbag picks the one *closest* to the
-  liquidation price — the cheapest cover that still pays in time — rather than the highest.
-- **Price-move cover for positions whose liquidation price is too far to use.** Reading live mainnet accounts showed
-  most rows are cross-margin with liquidation 100%+ away. Those rows are never offered *liquidation* cover; they can
-  buy cover on a 1–8% price move instead, sized against the loss that move causes. A row whose liquidation price is
-  missing (Phoenix's -1) is refused outright, as the spec says: the server cannot verify its margin.
-- **Seed size.** Raised from the spec's figure to a $5,000 target (see *Depth bounds cover*), with an hourly keeper
-  faucet top-up.
-- **Fee sponsorship (`POST /api/cover/gas`).** Predict's faucet supplies the mUSDC, but its devnet-SOL drip can
-  be switched off, which leaves a burner unable to sign. The keeper then sends that burner 0.012 devnet SOL (about
-  four first trades, since each pool opens a token account) — only to wallets that already hold faucet mUSDC and
-  are out of SOL, once per wallet per hour and at most 5 times per wallet ever, at most 60 grants an hour in total,
-  within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and never below the keeper's own 1 SOL reserve. It is
-  not an mUSDC faucet; that is still Predict's.
-- **Abuse limits on everything that spends.** Opening a pool costs the keeper rent it never gets back, so a new
-  pool is allowed 5 a minute and 6 an hour per visitor IP, and 5 a minute and 12 an hour across everyone (looking
-  up or joining an open pool is free and not limited). The simulated wick is limited to 10 a minute per IP and a
-  manual keeper tick to 30 a minute, and a tick that arrives within 2 seconds of the last pass shares it. The
-  counts live in the keeper's store on its volume, so a restart does not reset them, and IPs are kept only as
-  salted hashes. The visitor IP the site forwards is believed only with a secret the site and the keeper share
-  (`KEEPER_PROXY_SECRET`); the operator's own local test server is held only to the per-minute cap. Request bodies over 4 KB are refused. A refusal is a 429 (or a 503 when the keeper is short of
-  funds) with `retryAfter` and a `Retry-After` header. Before it opens a pool for a live position, the keeper reads
-  the position from Phoenix itself; the liquidation price, collateral or strike a browser sends are never used to
-  spend keeper funds.
-- **Landing allowance.** A swap lands a few seconds after it is quoted and pm-AMM liquidity decays in between, so
-  an order quoted at "now" fills a hair under target (measured −0.08% on a 5-minute pool). Executable quotes are
-  priced 3 seconds ahead, and the receipt records the YES that actually landed, not the quote.
-- **Proof memo.** The receipt transaction is a Memo instruction plus a 0-lamport self-transfer that carries the
-  market account as a read-only key, which is what makes it show up in the market's history. (Our first attempt
-  referenced the market by calling the program's `accrue`; on devnet that ran out of compute and the receipt
-  failed, so it was replaced. A receipt that fails to land is retried on later keeper ticks, up to eight times
-  in the hour after the pool ends; the chain is checked first, so one that did land is not sent twice.)
-- **Solflare** connects through the extension's injected provider rather than the Wallet Adapter packages: one
-  wallet, no extra dependencies. Airbag sends every transaction itself over its devnet connection; Solflare only
-  signs. What comes back is checked before anything is sent: the connected account must have signed it. A declined
-  request, a request thrown back as a plain object, and a request that never answers (Solflare's window was closed)
-  are each reported as what they are, and the button can always be tapped again. The last Solflare address is
-  remembered in the browser, so cover bought with it offers "Reconnect Solflare" after a reload. The e2e suite
-  drives this path with a stand-in for the extension that signs real devnet transactions with the test wallet; the
-  extension's own approval window is the one part no automated test can tap.
-- **Pool creation** composes `initializeMarket` + `depositLiquidity` directly so the `endTs` in the pool name is
-  exactly the `endTs` in the account. Every pool gets a 25s pad for clock skew and landing time, so a 5-minute
-  pool runs 5 min 25 s.
-
-## Design
-
-The interface is **Option D, "Swiss Safety Manual"**: bone paper `#F4F1EA` with a 24px graph grid, jet-black ink, one
-rescue-orange accent `#FF4D00`, emerald only for money received, Space Grotesk / Inter / JetBrains Mono, and
-**logo C, "Catch"** (orange tile, a white bar falling onto a white dome cushion that catches it). Bone paper is the
-default and what every visitor sees first; it is deliberately not a dark trading terminal. A **dark theme** is there
-for those who want it: the sun/moon key in the header swaps the paper for dark gray `#1C1B19` with bone ink, keeps
-the same orange, and lifts green and red for contrast. The choice is remembered in the browser and applied before
-the page paints; a dark-mode system setting on its own changes nothing. The share card and the link previews stay
-on bone paper in both. The e2e suite checks the palette, the fonts, the logo's colour and shapes, and the contrast of
-every text run, in both themes, on every run.
-
 ## Credits
 
 - **[Predict / pm-AMM](https://predict-pm-amm.dev)** — the AMM, the SDK, the devnet faucet and the burner-wallet kit.
-- **[Phoenix](https://phoenix.trade)** — perp positions, mark and oracle prices, candles.
+- **[Phoenix](https://phoenix.trade)** — perp positions, mark and oracle prices, candles and liquidation fills.
 - **[Pyth](https://pyth.network)** — optional third price source via Hermes. The public beta's keeper runs without
-  a Hermes key, so today it settles on Phoenix mark and oracle alone.
+  a Hermes key, so today its touches come from the Phoenix mark alone.
 - **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. The app
   marks one of them "live" only when its RPC URL actually points there; the public beta currently runs on the public
   devnet endpoint.
-- **[Solana Spark](https://www.solanaspark.com)** — the PREDICT bounty.
+- **Solana Spark** — the PREDICT bounty.
 
 On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint
 `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Airbag deploys no program of its own.
