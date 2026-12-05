@@ -196,11 +196,60 @@ export interface PhoenixCandle {
   markClose: number;
 }
 
+/**
+ * The newest `limit` 1-minute candles, for the price chart. Never for resolution: the window slides with
+ * the clock, so a late read misses the minutes it was meant to check (use fetchCandleWindow).
+ */
 export const fetchCandles = (baseUrl: string, symbol: Sym, limit: number) =>
   phoenixGet<PhoenixCandle[]>(
     baseUrl,
     `/v1/candles/${symbol}?timeframe=1m&limit=${Math.max(1, Math.min(1500, Math.ceil(limit)))}`,
   );
+
+/** Minutes asked for per candle request; a longer window is paged. Well under the 1,500 rows the API serves. */
+export const CANDLE_PAGE_MINUTES = 1000;
+const CANDLE_MAX_PAGES = 40;
+
+/**
+ * Every 1-minute candle that overlaps [startSec, endSec] (unix seconds), oldest first, one per minute.
+ *
+ * Phoenix takes `startTime`/`endTime` in MILLISECONDS and returns each candle that overlaps the range: the
+ * one containing startTime and the one containing endTime included (one probe of the live API on
+ * 2026-12-05, recorded in tests/fixtures/phoenix-candles-window.json). The request starts at the minute
+ * containing startSec. A page that comes back short (the API's own row cap, or a gap) is continued from
+ * the minute after its newest candle; a minute Phoenix never returns is simply absent, and the caller
+ * decides what a gap means.
+ */
+export async function fetchCandleWindow(
+  baseUrl: string,
+  symbol: Sym,
+  startSec: number,
+  endSec: number,
+  pageMinutes = CANDLE_PAGE_MINUTES,
+): Promise<PhoenixCandle[]> {
+  const byMinute = new Map<number, PhoenixCandle>();
+  let cursor = Math.floor(startSec / 60) * 60;
+  for (let page = 0; cursor <= endSec; page++) {
+    if (page >= CANDLE_MAX_PAGES) throw new Error(`Phoenix candles ${symbol}: window needs more than ${CANDLE_MAX_PAGES} pages`);
+    const pageEnd = Math.min(endSec, cursor + pageMinutes * 60 - 1);
+    const rows = await phoenixGet<unknown>(
+      baseUrl,
+      `/v1/candles/${symbol}?timeframe=1m&startTime=${cursor * 1000}&endTime=${pageEnd * 1000}&limit=${pageMinutes + 1}`,
+    );
+    if (!Array.isArray(rows)) throw new Error(`Phoenix candles ${symbol}: the answer is not a list`);
+    let newest = -1;
+    for (const c of rows as PhoenixCandle[]) {
+      const start = Math.floor(Number(c?.time) / 1000);
+      if (!Number.isFinite(start) || start % 60 !== 0) continue;
+      if (start + 60 <= startSec || start > endSec) continue;
+      byMinute.set(start, c);
+      newest = Math.max(newest, start);
+    }
+    // Short page: ask again from the minute after the newest candle; otherwise move on to the next page.
+    cursor = rows.length > 0 && newest >= cursor && newest + 60 <= pageEnd ? newest + 60 : Math.floor(pageEnd / 60) * 60 + 60;
+  }
+  return [...byMinute.keys()].sort((a, b) => a - b).map((k) => byMinute.get(k)!);
+}
 
 export const fetchMarketsMeta = (baseUrl: string) =>
   phoenixGet<PhoenixMarketMeta[]>(baseUrl, `/v1/view/exchange/markets`);

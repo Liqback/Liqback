@@ -46,7 +46,7 @@ export interface KeeperHealth {
   keeperPubkey: string | null;
   lastTickAgeSecs: number | null;
   lastTickAgeMs: number | null;
-  /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8); null until the lease ships. */
+  /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8, keeper/lease.ts); null when no keeper holds it. */
   leaseHolder: string | null;
   keeperSol: number | null;
   keeperUsdc: number | null;

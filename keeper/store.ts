@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 import { repairEvents } from "./classify";
+import type { CoverageProof } from "./coverage";
 import { keeperEnv } from "./env";
 import type { GasLog } from "./gas";
 import type { RateLog } from "./limits";
@@ -31,6 +32,10 @@ export interface StoredMarket extends KeeperMarket {
   /** Proof-memo publication bookkeeping (retried until it lands). */
   memoAttempts?: number;
   lastMemoAttemptMs?: number;
+  /** The candle coverage a NO was decided on (invariant I9; see ./coverage). */
+  coverage?: CoverageProof;
+  /** Resolution held for want of evidence: why, since when, last check (unix seconds; see ./resolver). */
+  resolveHold?: { reason: string; since: number; lastCheck: number };
 }
 
 export interface StoreData {

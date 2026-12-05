@@ -63,6 +63,7 @@ import {
   type HealthInput,
   type KeeperHealth,
 } from "./health";
+import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, markTestEvents, redactError, stateMarkets, toPublic } from "./public";
 import { resolveSigDue } from "./resolve-log";
@@ -146,6 +147,8 @@ export interface TickResult {
   error?: string;
   /** Answered with the pass that had just finished, instead of starting another. */
   coalesced?: boolean;
+  /** Another keeper holds the tick lease (./lease): this pass did nothing. */
+  standby?: { holder: string; untilMs: number };
 }
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
@@ -233,6 +236,11 @@ async function runTick(): Promise<TickResult> {
   const result: TickResult = { ok: true, now, open: 0, touched: [], resolved: [] };
   const env = keeperEnv();
   if (!env.keypair) return { ...result, ok: false, error: "KEEPER_SECRET_KEY is not configured" };
+  // One writer at a time (invariant I8): a keeper without the lease does nothing this pass.
+  const blocked = tickBlocker();
+  if (blocked) return { ...result, ok: false, error: blocked };
+  const lease = holdLease();
+  if (!lease.held) return { ...result, standby: { holder: lease.holder, untilMs: lease.expiresMs } };
 
   const d = loadStore();
   try {
@@ -270,6 +278,7 @@ async function runTick(): Promise<TickResult> {
   // 2. resolve what is due
   for (const m of markets) {
     if (m.resolved || now < m.endTs) continue;
+    if (!holdLease().held) break; // refreshed before every send; lost mid-pass means another keeper took over
     try {
       const outcome = await resolveIfDue(m, now);
       if (outcome === "resolved") result.resolved.push(m.name);
@@ -410,7 +419,7 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     openPools: markets.filter((m) => !m.resolved && m.endTs > now).length,
     standingEnabled: env.standingPools,
     standing: rt.standing,
-    leaseHolder: null,
+    leaseHolder: readLease()?.holder ?? null,
     deployed: known ? { seededOpenUsdc: seededOpen, capUsdc: GLOBAL_SEED_CAP_FRAC * (b.usdc + seededOpen) } : null,
     overdueResolves: overdueResolves(markets, now),
     unpulledTouchedPools: unpulledTouchedPools(markets, now),
