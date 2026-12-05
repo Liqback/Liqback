@@ -11,7 +11,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { DEFAULT_VOL, seedPriceBps } from "../src/lib/engine/barrier";
+import { seedPriceBps } from "../src/lib/engine/barrier";
 import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
 import { getTick, pythEnabled } from "../src/lib/adapters/price";
@@ -33,18 +33,21 @@ import {
   keeperBalances,
   keeperPubkey,
   withRpc,
+  sleep,
 } from "./chain";
 import { keeperEnv } from "./env";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
+import { openDistancePct } from "./halt";
 import {
   firstBreach,
   forgetEvent,
   GLOBAL_SEED_CAP_FRAC,
   KEEPER_MIN_SOL,
+  PER_ASSET_SEED_CAP_FRAC,
   poolLimits,
   pruneRateLog,
   recordEvent,
-  seedCapAllows,
+  seedCapBreach,
   secretMatches,
   simLimits,
   TICK_COALESCE_SECS,
@@ -63,8 +66,20 @@ import {
   type HealthInput,
   type KeeperHealth,
 } from "./health";
+import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, markTestEvents, redactError, stateMarkets, toPublic } from "./public";
+import {
+  crisisBlock,
+  guardOpenPools,
+  keeperLiquidityIn,
+  observePrices,
+  pullKeeperLiquidity,
+  pullThenPublish,
+  riskView,
+  sigmaEffFor,
+  touchReleased,
+} from "./pull";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -88,6 +103,10 @@ const UNDERFUNDED_RETRY_SECS = 600;
 const LONG_POOL_INDEX_MS = 30_000;
 /** How often the standing set is looked at (each look reads three prices). */
 const STANDING_CHECK_MS = 5_000;
+/** ...and when one asset's pools are at their seed cap (a 5-minute pool settles in about that long). */
+const AT_CAP_RETRY_SECS = 300;
+/** The demo wick answers once the keeper's liquidity is out, or after this long (the tick keeps retrying). */
+const SIM_PULL_WAIT_MS = 12_000;
 
 interface Runtime {
   ticking: Promise<TickResult> | null;
@@ -146,6 +165,8 @@ export interface TickResult {
   error?: string;
   /** Answered with the pass that had just finished, instead of starting another. */
   coalesced?: boolean;
+  /** Another keeper holds the tick lease (./lease): this pass did nothing. */
+  standby?: { holder: string; untilMs: number };
 }
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
@@ -233,6 +254,11 @@ async function runTick(): Promise<TickResult> {
   const result: TickResult = { ok: true, now, open: 0, touched: [], resolved: [] };
   const env = keeperEnv();
   if (!env.keypair) return { ...result, ok: false, error: "KEEPER_SECRET_KEY is not configured" };
+  // One writer at a time (invariant I8): a keeper without the lease does nothing this pass.
+  const blocked = tickBlocker();
+  if (blocked) return { ...result, ok: false, error: blocked };
+  const lease = holdLease();
+  if (!lease.held) return { ...result, standby: { holder: lease.holder, untilMs: lease.expiresMs } };
 
   const d = loadStore();
   try {
@@ -244,21 +270,38 @@ async function runTick(): Promise<TickResult> {
   const markets = Object.values(d.markets);
   result.open = markets.filter((m) => !m.resolved).length;
 
-  // 1. prices → running min/max → touch receipts
+  // 0. all three assets in one read: the price log behind σ_eff and the crisis marks
+  let ticks: Awaited<ReturnType<typeof observePrices>> = {};
+  try {
+    ticks = await observePrices();
+  } catch (e) {
+    rt.lastError = `prices: ${(e as Error).message}`;
+  }
+
+  // 1. prices → running min/max → touch → pull the keeper's liquidity → only then the receipt
   try {
     const touches = await sampleOpenMarkets(markets, now);
     for (const { market, proof } of touches) {
       result.touched.push(market.name);
       console.log(`[keeper] TOUCH ${market.name} @ ${proof.price} (${proof.source})`);
-      flushStore(true); // persist before any network call
-      await publishTouchProof(market, proof);
     }
+    await pullThenPublish(
+      touches.map((t) => t.market),
+      publishTouchProof,
+    );
   } catch (e) {
     rt.lastError = `sample: ${(e as Error).message}`;
   }
 
-  // 1b. a receipt that did not land earlier is retried (one per tick)
-  const unproven = markets.find((m) => m.touch && !m.touch.memoSig && now - m.endTs < 3600);
+  // 1a. halt zone and crisis pulls, and pulls that have not landed yet
+  try {
+    await guardOpenPools(markets, ticks, now);
+  } catch (e) {
+    rt.lastError = `guard: ${(e as Error).message}`;
+  }
+
+  // 1b. a receipt that did not land earlier is retried (one per tick), once its pull is out
+  const unproven = markets.find((m) => m.touch && !m.touch.memoSig && touchReleased(m) && now - m.endTs < 3600);
   if (unproven) {
     try {
       if (await ensureTouchProof(unproven)) flushStore(true);
@@ -270,6 +313,7 @@ async function runTick(): Promise<TickResult> {
   // 2. resolve what is due
   for (const m of markets) {
     if (m.resolved || now < m.endTs) continue;
+    if (!holdLease().held) break; // refreshed before every send; lost mid-pass means another keeper took over
     try {
       const outcome = await resolveIfDue(m, now);
       if (outcome === "resolved") result.resolved.push(m.name);
@@ -361,7 +405,7 @@ async function maintainStanding(now: number): Promise<void> {
   const slot = status.next;
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
   const spot = spots[slot.symbol];
-  if (spot == null) return;
+  if (spot == null || crisisBlock(slot.symbol)) return; // paused: a new pool would be pulled at once
   const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
   if (openCount >= env.maxOpenMarkets - STANDING_OPEN_ROOM) return;
   const strike = standingStrike(slot, spot, now);
@@ -395,7 +439,7 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
   const env = keeperEnv();
   const d = loadStore();
   const markets = Object.values(d.markets);
-  const seededOpen = seededOpenUsdc();
+  const seededOpen = deployedSeeds().reduce((sum, x) => sum + x.seedUsdc, 0);
   const known = b != null && b.at > 0;
   return {
     configured: Boolean(env.keypair),
@@ -410,7 +454,7 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     openPools: markets.filter((m) => !m.resolved && m.endTs > now).length,
     standingEnabled: env.standingPools,
     standing: rt.standing,
-    leaseHolder: null,
+    leaseHolder: readLease()?.holder ?? null,
     deployed: known ? { seededOpenUsdc: seededOpen, capUsdc: GLOBAL_SEED_CAP_FRAC * (b.usdc + seededOpen) } : null,
     overdueResolves: overdueResolves(markets, now),
     unpulledTouchedPools: unpulledTouchedPools(markets, now),
@@ -542,6 +586,7 @@ export async function getState(): Promise<KeeperState> {
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
     error: rt.lastError ? redactError(rt.lastError) : undefined,
+    risk: riskView(),
   };
 }
 
@@ -576,7 +621,8 @@ export interface CoverMarketRequest {
 }
 
 function candidates(): PoolCandidate[] {
-  return Object.values(loadStore().markets).map((m) => ({
+  // A pool the keeper has pulled its liquidity from (touch, halt zone, crisis) is never offered again.
+  return Object.values(loadStore().markets).filter((m) => !m.pull).map((m) => ({
     pda: m.pda,
     symbol: m.symbol,
     dir: m.dir,
@@ -591,15 +637,20 @@ function candidates(): PoolCandidate[] {
 /** The seed a new pool would get from `usdc` of free keeper mUSDC. */
 const seedFor = (usdc: number): number => Math.floor(Math.min(keeperEnv().seedUsdc, usdc * 0.5));
 
-/** mUSDC seeded into pools that have not resolved yet (pools from before the seed was recorded count at the configured seed). */
-function seededOpenUsdc(): number {
+/**
+ * mUSDC the keeper still has in open pools, per pool (pools from before the seed was recorded count
+ * at the configured seed). A pool the keeper has pulled its liquidity from no longer counts.
+ */
+function deployedSeeds(): { symbol: Sym; seedUsdc: number }[] {
   const fallback = keeperEnv().seedUsdc;
   return Object.values(loadStore().markets)
-    .filter((m) => !m.resolved)
-    .reduce((sum, m) => sum + (m.seedUsdc ?? fallback), 0);
+    .filter(keeperLiquidityIn)
+    .map((m) => ({ symbol: m.symbol, seedUsdc: m.seedUsdc ?? fallback }));
 }
 
 class Underfunded extends Error {}
+/** A seed cap (all pools, or one asset) has no room for another pool right now. */
+class AtCap extends Error {}
 
 async function createPool(
   symbol: Sym,
@@ -610,19 +661,27 @@ async function createPool(
   spot: number,
   opts: { seedUsdc?: number; standing?: boolean } = {},
 ): Promise<StoredMarket> {
+  // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job).
+  const paused = crisisBlock(symbol);
+  if (paused) throw new Error(paused);
   const { client } = chain();
   const authority = keeperPubkey()!;
   const b = await balances(true);
   if (b.sol < KEEPER_MIN_SOL) throw new Underfunded(`keeper is low on devnet SOL (${b.sol.toFixed(3)})`);
   const seed = Math.min(seedFor(b.usdc), opts.seedUsdc ?? Infinity);
   if (seed < MIN_SEED_USDC) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
-  if (!seedCapAllows({ freeUsdc: b.usdc, seededOpenUsdc: seededOpenUsdc(), newSeedUsdc: seed })) {
-    throw new Underfunded("keeper mUSDC is at its seed cap");
+  const breach = seedCapBreach({ freeUsdc: b.usdc, deployed: deployedSeeds(), next: { symbol, seedUsdc: seed } });
+  if (breach === "global") throw new Underfunded("keeper mUSDC is at its seed cap");
+  if (breach === "asset") {
+    throw new AtCap(`${symbol} cover is at its cap: at most ${PER_ASSET_SEED_CAP_FRAC * 100}% of the keeper's mUSDC sits in open ${symbol} pools. Try again when one settles.`);
   }
+  if (breach) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
 
   const window = DURATION_SECS[duration];
   const durationSecs = window + CREATE_PAD_SECS;
-  const priceBps = seedPriceBps(spot, strike, DEFAULT_VOL[symbol], window);
+  // Seeded at σ_eff over the pool's whole life (window and pad), so a new pool does not open under
+  // the buy page's model floor (R-PRICE-2), which reads the time left to endTs.
+  const priceBps = seedPriceBps(spot, strike, sigmaEffFor(symbol), durationSecs);
   const endTs = nowSecs() + durationSecs;
   const name = encodeMarketName({ symbol, dir: dirForSide(side), strike, endTs, demo });
 
@@ -654,6 +713,7 @@ async function createPool(
     createSig: signature,
     seedUsdc: seed,
     ...(opts.standing ? { standing: true } : {}),
+    openDistPct: openDistancePct(spot, strike) ?? undefined,
     minPx: null,
     maxPx: null,
     samples: 0,
@@ -702,6 +762,9 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   const spot = tick.mark;
   const demo = req.demo && env.demoSimEnabled;
   const now = nowSecs();
+  // Crisis on this asset: every pool on it has been pulled, and none opens until it is calm.
+  const paused = crisisBlock(req.symbol, now);
+  if (paused) return { ok: false, code: "uninsurable", error: paused, spot };
 
   // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
   // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
@@ -729,7 +792,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   }
 
   const window = DURATION_SECS[req.duration];
-  const seedBps = seedPriceBps(spot, choice.strike, DEFAULT_VOL[req.symbol], window);
+  const seedBps = seedPriceBps(spot, choice.strike, sigmaEffFor(req.symbol), window + CREATE_PAD_SECS);
   if (req.findOnly) {
     const b = env.keypair ? await balances() : null;
     return {
@@ -787,13 +850,14 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   } catch (e) {
     const msg = (e as Error).message;
     const underfunded = e instanceof Underfunded;
+    const atCap = e instanceof AtCap;
     return {
       ok: false,
-      code: underfunded ? "underfunded" : "error",
+      code: underfunded ? "underfunded" : atCap ? "busy" : "error",
       error: `Could not open a cover pool: ${redactError(msg)}`,
       strike: choice.strike,
       spot,
-      ...(underfunded ? { retryAfter: UNDERFUNDED_RETRY_SECS } : {}),
+      ...(underfunded ? { retryAfter: UNDERFUNDED_RETRY_SECS } : atCap ? { retryAfter: AT_CAP_RETRY_SECS } : {}),
     };
   }
 }
@@ -829,8 +893,12 @@ export async function simulateWick(pda: string, caller: Caller, adminToken?: str
   const tick = await getTick(m.symbol);
   const proof = applySimWick(m, tick, now);
   flushStore(true);
-  // Publish the (clearly labelled sim=1) receipt without holding up the UI.
-  void publishTouchProof(m, proof).then(() => flushStore());
+  // As on a real touch, the keeper's liquidity comes out of the pool before anything announces the
+  // touch. Then the (clearly labelled sim=1) receipt goes out without holding up the UI. A pull that
+  // has not landed by the deadline is retried by the tick, which publishes the receipt after it.
+  await Promise.race([pullKeeperLiquidity(m, "touch").catch(() => null), sleep(SIM_PULL_WAIT_MS)]);
+  flushStore(true);
+  if (touchReleased(m)) void publishTouchProof(m, proof).then(() => flushStore());
   return { ok: true, market: toPublic(m), proof };
 }
 

@@ -205,7 +205,11 @@ describe("health signals from the store", () => {
   });
 
   it("counts touched open pools whose keeper liquidity was not pulled within 10 s", () => {
-    expect(unpulledTouchedPools([m({ touch: touch(NOW - 11) }), m({ touch: touch(NOW - 5) }), m({ touch: touch(NOW - 60), pull: { ts: NOW - 58 } })], NOW)).toBe(1);
+    const pull = (state: "pending" | "landed" | "none" | "expired") =>
+      ({ state, reason: "touch", requestedAt: NOW - 60, landedAt: state === "landed" ? NOW - 58 : null, withdrawSig: null, redeemSig: null, redeemedUsdc: null }) as const;
+    expect(unpulledTouchedPools([m({ touch: touch(NOW - 11) }), m({ touch: touch(NOW - 5) }), m({ touch: touch(NOW - 60), pull: pull("landed") })], NOW)).toBe(1);
+    // A pull still in flight, or one that never landed, leaves the keeper's liquidity in the pool.
+    expect(unpulledTouchedPools([m({ touch: touch(NOW - 60), pull: pull("pending") }), m({ touch: touch(NOW - 60), pull: pull("expired") }), m({ touch: touch(NOW - 60), pull: pull("none") })], NOW)).toBe(2);
   });
 
   it("counts buys after a touch, but not the keeper's own and not before the touch", () => {

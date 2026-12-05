@@ -8,6 +8,7 @@
 import "./load-env";
 import { tick, getState } from "./core";
 import { keeperEnv } from "./env";
+import { leaseFile, leaseSelf, releaseLease } from "./lease";
 import { flushStore } from "./store";
 import { startServer } from "./server";
 
@@ -21,6 +22,7 @@ async function main() {
   console.log(`[keeper] wallet   ${state.keeper}`);
   console.log(`[keeper] rpc      ${new URL(env.rpcUrl).host}`);
   console.log(`[keeper] pools    ${state.markets.length} known · sim ${env.demoSimEnabled ? "on" : "off"} · pyth ${state.pythEnabled ? "on" : "off"}`);
+  console.log(`[keeper] lease    ${leaseFile()} as ${leaseSelf().id} (one keeper ticks at a time)`);
 
   startServer(Number(process.env.PORT || process.env.KEEPER_PORT || 8787));
 
@@ -28,6 +30,7 @@ async function main() {
   const stop = () => {
     stopping = true;
     flushStore(true);
+    releaseLease(); // a restart on this volume takes over at once instead of waiting out the TTL
     process.exit(0);
   };
   process.on("SIGINT", stop);

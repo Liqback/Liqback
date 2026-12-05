@@ -46,7 +46,7 @@ export interface KeeperHealth {
   keeperPubkey: string | null;
   lastTickAgeSecs: number | null;
   lastTickAgeMs: number | null;
-  /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8); null until the lease ships. */
+  /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8, keeper/lease.ts); null when no keeper holds it. */
   leaseHolder: string | null;
   keeperSol: number | null;
   keeperUsdc: number | null;
@@ -200,19 +200,21 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
 
 // ---- signals read from the store (pure, so they are unit-tested) -----------
 
-type Pool = Pick<KeeperMarket, "pda" | "endTs" | "resolved" | "touch"> & { pull?: unknown };
+type Pool = Pick<KeeperMarket, "pda" | "endTs" | "resolved" | "touch" | "pull">;
 
 /** Pools that ended more than OVERDUE_SECS ago and are still not resolved. */
 export const overdueResolves = (markets: Pool[], now: number): number =>
   markets.filter((m) => !m.resolved && now > m.endTs + OVERDUE_SECS).length;
 
 /**
- * Touched, unresolved pools whose keeper liquidity was not recorded as pulled within
- * PULL_DEADLINE_SECS of the touch (invariant I4). Until pull-on-touch ships, nothing is pulled, so
- * every open touched pool counts: that is the as-built state the plan rates critical.
+ * Touched, unresolved pools that still hold keeper liquidity PULL_DEADLINE_SECS after the touch
+ * (invariant I4): no pull recorded, or one still pending or never landed (keeper/pull.ts). A pull
+ * that landed, or found no keeper shares to take, clears the pool.
  */
 export const unpulledTouchedPools = (markets: Pool[], now: number): number =>
-  markets.filter((m) => m.touch && !m.resolved && !m.pull && now - m.touch.ts > PULL_DEADLINE_SECS).length;
+  markets.filter(
+    (m) => m.touch && !m.resolved && !(m.pull && (m.pull.state === "landed" || m.pull.state === "none")) && now - m.touch.ts > PULL_DEADLINE_SECS,
+  ).length;
 
 /** Buys by anyone but the keeper that landed on a pool after its touch, over the last day of touches. */
 export function swapsAfterTouch(

@@ -1,0 +1,533 @@
+/**
+ * Pull on touch, halt zone and crisis: the keeper takes its own liquidity out of a pool before a
+ * stale pool price can be sniped (REAL_MONEY_TEST_PLAN §1.1 and §1.2; SOLVENCY_ANTIGAMING_SPEC
+ * R-GUARD-2, R-HALT, R-VOL).
+ *
+ * pm-AMM keeps selling YES at the last traded price until endTs, whatever the spot price does. So
+ * once a pool is touched (or spot is in its halt zone, or its asset is in crisis) the keeper
+ * withdraws all of its LP shares in one priority-fee transaction, then redeems the YES+NO pairs
+ * that come back for mUSDC. With the keeper's liquidity gone, a buyer's swap fails with
+ * InsufficientLiquidity (6004). Cover already sold still pays: every YES is backed by the pool
+ * vault, and the pool still resolves at endTs.
+ *
+ * Order on a touch: the withdraw lands first, and only then do the touch receipt (the memo) and
+ * `/state` announce the touch. Until it lands, `/state` shows the pool as closing without saying
+ * why. A pull that has not landed is retried every tick, and logged as an ALERT once it is more
+ * than PULL_ALERT_SECS late.
+ *
+ * Other LPs' liquidity stays in the pool: only the keeper's own shares are withdrawn.
+ *
+ * Entry points:
+ *   pullKeeperLiquidity(market, reason)  any caller (kill switch, standing pools): idempotent
+ *   pullThenPublish(touched, publish)    the touch step of runTick
+ *   observePrices() / guardOpenPools()   every tick: price log, crisis marks, halt zone, retries
+ *   recycleSteps(market)                 what recycleSeed still has to claim after a pull
+ */
+import { ComputeBudgetProgram, PublicKey, Transaction, type Connection, type TransactionInstruction } from "@solana/web3.js";
+import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { mapAnchorError } from "@pm-amm/sdk";
+import { getTicksTogether, type ServerTick } from "../src/lib/adapters/price";
+import { SYMBOLS, type AssetRisk, type PoolPull, type PullReason, type Sym, type TouchProof } from "../src/lib/types";
+import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
+import { keeperEnv } from "./env";
+import {
+  assetRisk,
+  crisisRefusal,
+  haltCheck,
+  haltPctFromEnv,
+  inCrisis,
+  largestMove,
+  realizedSigma,
+  recordSample,
+  sigmaEffective,
+  updateCrisis,
+  type PriceSample,
+} from "./halt";
+import { flushStore, loadStore, markDirty, type StoredMarket, type StoredPull } from "./store";
+
+/** Priority fee on the withdraw (micro-lamports per compute unit). Devnet is quiet; this buys the next slot when it is not. */
+export const PULL_PRIORITY_MICROLAMPORTS = 50_000;
+/**
+ * Compute limit for the withdraw transaction: the SDK's own figure for withdrawLiquidity. Its cost
+ * depends on the pool's state: 53,471 CU in D3's first run on 5 Dec, but more than the 172,872
+ * left under a 200,000 limit in its second ("exceeded CUs meter"; the pull failed and the snipes
+ * filled). Never trim it to a measured figure. At 50k µlamports the priority fee is 0.00007 SOL.
+ */
+export const PULL_CU = 1_400_000;
+export const REDEEM_CU = 400_000;
+/** A cached blockhash is refreshed this often and used for a first send while younger than BLOCKHASH_MAX_AGE_MS. */
+const BLOCKHASH_REFRESH_MS = 20_000;
+const BLOCKHASH_MAX_AGE_MS = 45_000;
+/** Open pools whose withdraw is prepared per tick (one LP-position read each, once per pool). */
+const PREPARE_PER_TICK = 4;
+/** A sent withdraw is polled this many times, this far apart (about 30 s), before the tick retries the pull. */
+const CONFIRM_POLLS = 75;
+const CONFIRM_POLL_MS = 400;
+/** A pull that has not landed this long after its touch (or request) is logged as an ALERT. */
+export const PULL_ALERT_SECS = 10;
+/** Pools pulled at once (a crisis can pull every pool on an asset). */
+const PULL_BATCH = 4;
+/** A price older than this decides nothing. */
+const STALE_TICK_MS = 15_000;
+
+const nowSecs = () => Math.floor(Date.now() / 1000);
+const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** A pull that is no longer in flight: its withdraw landed, there was nothing to withdraw, or the window closed. */
+export const pullSettled = (p: PoolPull | null | undefined): boolean => p != null && p.state !== "pending";
+
+/** The touch receipt (memo and `/state`) may go out: no pull is in flight on this pool. */
+export const touchReleased = (m: Pick<StoredMarket, "pull">): boolean => !m.pull || m.pull.state !== "pending";
+
+/** The keeper's seed is still in this pool (it is open and the keeper has not taken its liquidity out). */
+export const keeperLiquidityIn = (m: Pick<StoredMarket, "resolved" | "pull">): boolean =>
+  !m.resolved && !(m.pull && (m.pull.state === "landed" || m.pull.state === "none"));
+
+// ---- the pull itself ------------------------------------------------------------------------
+
+export interface PullDetail {
+  distPct?: number;
+  haltPct?: number;
+  movePct?: number;
+}
+
+/** A withdraw built ahead of a touch (ixs null: the keeper held no shares in the pool when it was read). */
+interface PreparedPull {
+  ixs: TransactionInstruction[] | null;
+  shares: string;
+  at: number;
+}
+interface CachedBlockhash {
+  blockhash: string;
+  lastValidBlockHeight: number;
+  at: number;
+}
+
+const g = globalThis as unknown as {
+  __airbagPulls?: Map<string, Promise<PoolPull | null>>;
+  __airbagPriceLog?: Partial<Record<Sym, PriceSample[]>>;
+  __airbagPrepared?: Map<string, PreparedPull>;
+  __airbagBlockhash?: CachedBlockhash;
+};
+const inflight = (g.__airbagPulls ??= new Map());
+const prepared = (g.__airbagPrepared ??= new Map());
+/** An empty read is checked again after this long (a pool read before its create transaction showed up). */
+const EMPTY_RECHECK_MS = 60_000;
+
+/** Record that the keeper is pulling from `m` (synchronously, so it is persisted with the touch). */
+function startPull(m: StoredMarket, reason: PullReason, detail: PullDetail = {}): StoredPull {
+  if (!m.pull) {
+    m.pull = {
+      state: "pending",
+      reason,
+      requestedAt: nowSecs(),
+      landedAt: null,
+      withdrawSig: null,
+      redeemSig: null,
+      redeemedUsdc: null,
+      attempts: 0,
+      ...detail,
+    };
+    markDirty();
+  }
+  return m.pull;
+}
+
+/**
+ * Take all of the keeper's liquidity out of `m`: withdraw every keeper LP share (priority fee),
+ * then redeem the YES+NO pairs that came back for mUSDC. Idempotent: a pool already pulled is
+ * left alone (an unredeemed remainder is redeemed), and a concurrent call shares the one in
+ * flight. The pull is recorded on the market (`m.pull`) with its reason, times and signatures.
+ *
+ * For callers outside the tick: the kill switch (session 9) and standing pools (session 1).
+ * Returns the pull record, or null when the keeper has no key.
+ */
+export async function pullKeeperLiquidity(m: StoredMarket, reason: PullReason, detail: PullDetail = {}): Promise<PoolPull | null> {
+  if (!keeperPubkey()) return null;
+  startPull(m, reason, detail);
+  const running = inflight.get(m.pda);
+  if (running) return running;
+  const p = attempt(m).finally(() => inflight.delete(m.pda));
+  inflight.set(m.pda, p);
+  return p;
+}
+
+async function attempt(m: StoredMarket): Promise<PoolPull> {
+  const p = m.pull!;
+  if (p.state === "pending") {
+    // No swap lands after endTs, and the program rejects a withdraw after resolution: recycleSeed takes over.
+    if (m.resolved || nowSecs() >= m.endTs) {
+      p.state = "expired";
+      markDirty();
+      return p;
+    }
+    await withdrawAll(m, p);
+    // A prepared send that did not land is tried again at once the slow way (shares read fresh),
+    // not a tick later: the pool is open to snipes until a withdraw lands.
+    if (p.state === "pending" && p.attempts === 1) await withdrawAll(m, p);
+  }
+  if (p.state === "landed" && p.redeemedUsdc == null && !m.resolved) await redeemPairs(m, p);
+  return p;
+}
+
+const ata = (mint: PublicKey, owner: PublicKey) => getAssociatedTokenAddressSync(mint, owner);
+
+/** Raw token balance; a missing account is 0, any other failure throws (never read as 0). */
+async function rawBalance(connection: Connection, account: PublicKey): Promise<bigint> {
+  try {
+    const b = await connection.getTokenAccountBalance(account, "confirmed");
+    return BigInt(b.value.amount);
+  } catch (e) {
+    if (/could not find account|Invalid param: could not find/i.test(errText(e))) return 0n;
+    throw e;
+  }
+}
+
+type Shares = Parameters<ReturnType<typeof chain>["client"]["ix"]["withdrawLiquidity"]>[0]["sharesToBurn"];
+
+/** The withdraw transaction for `shares` of the keeper's LP shares in `pda` (pure: no reads). */
+async function withdrawIxs(pda: PublicKey, shares: Shares): Promise<TransactionInstruction[]> {
+  const signer = keeperPubkey()!;
+  const { client } = chain();
+  const yesMint = client.yesMint(pda);
+  const noMint = client.noMint(pda);
+  return [
+    cuIx(PULL_CU),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PULL_PRIORITY_MICROLAMPORTS }),
+    createAssociatedTokenAccountIdempotentInstruction(signer, ata(yesMint, signer), signer, yesMint),
+    createAssociatedTokenAccountIdempotentInstruction(signer, ata(noMint, signer), signer, noMint),
+    await client.ix.withdrawLiquidity({ signer, market: pda, sharesToBurn: shares }),
+  ];
+}
+
+/** A transaction error from getSignatureStatuses, in the words mapAnchorError reads. */
+function txErrText(err: unknown): string {
+  const ie = (err as { InstructionError?: [number, unknown] } | null)?.InstructionError;
+  const detail = ie?.[1];
+  if (detail && typeof detail === "object" && "Custom" in detail) {
+    return `custom program error: 0x${Number((detail as { Custom: number }).Custom).toString(16)}`;
+  }
+  return JSON.stringify(err);
+}
+
+/**
+ * The first send of a pull: the withdraw prepared by an earlier tick, signed here with a cached
+ * blockhash and sent raw (no preflight, no reads before it). Null when nothing usable is prepared
+ * or the send itself fails; the caller then reads the shares and sends the slow way.
+ */
+async function sendPrepared(m: StoredMarket): Promise<string | null> {
+  const prep = prepared.get(m.pda);
+  const bh = g.__airbagBlockhash;
+  const kp = keeperEnv().keypair;
+  prepared.delete(m.pda);
+  if (!prep?.ixs || !bh || Date.now() - bh.at > BLOCKHASH_MAX_AGE_MS || !kp) return null;
+  const tx = new Transaction({ feePayer: kp.publicKey, blockhash: bh.blockhash, lastValidBlockHeight: bh.lastValidBlockHeight }).add(...prep.ixs);
+  tx.sign(kp);
+  const raw = tx.serialize();
+  try {
+    return await withRpc(({ connection }) => connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 3 }));
+  } catch (e) {
+    console.error(`[keeper] pull ${m.name}: prepared send failed, reading shares instead: ${errText(e).replace(/https?:\/\/\S+/gi, "[url]").slice(0, 160)}`);
+    return null;
+  }
+}
+
+/** Poll a sent withdraw (no websocket) until it is confirmed; throw on a transaction error or a timeout. */
+async function confirmSent(sig: string): Promise<void> {
+  for (let i = 0; i < CONFIRM_POLLS; i++) {
+    await sleep(CONFIRM_POLL_MS);
+    const st = await withRpc(({ connection }) => connection.getSignatureStatuses([sig]))
+      .then((r) => r.value[0])
+      .catch(() => null);
+    if (!st) continue;
+    if (st.err) throw new Error(txErrText(st.err));
+    if (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized") return;
+  }
+  throw new Error(`withdraw ${sig} sent but not confirmed after ${Math.round((CONFIRM_POLLS * CONFIRM_POLL_MS) / 1000)} s of polling`);
+}
+
+/**
+ * Every tick: build the withdraw for open pools ahead of time, and keep a recent blockhash, so a
+ * touch costs one signed send and no reads. D3 on 5 Dec: with an LP read, a blockhash fetch, a
+ * preflight and a websocket confirm in front of it, the withdraw landed two slots after a buy sent
+ * one second after the touch. The keeper deposits only in a pool's create transaction, so its
+ * share count does not change while the pool is open. Failures here only cost speed: a touch on
+ * an unprepared pool reads its shares first, as before.
+ */
+export async function preparePulls(markets: StoredMarket[], now: number = nowSecs()): Promise<void> {
+  const signer = keeperPubkey();
+  if (!signer) return;
+  const open = new Set<string>();
+  const todo: StoredMarket[] = [];
+  for (const m of markets) {
+    if (m.resolved || now >= m.endTs || m.pull) continue;
+    open.add(m.pda);
+    const prep = prepared.get(m.pda);
+    if (!prep || (!prep.ixs && Date.now() - prep.at > EMPTY_RECHECK_MS)) todo.push(m);
+  }
+  for (const pda of [...prepared.keys()]) if (!open.has(pda)) prepared.delete(pda);
+  if (open.size === 0) return;
+  const bh = g.__airbagBlockhash;
+  if (!bh || Date.now() - bh.at > BLOCKHASH_REFRESH_MS) {
+    try {
+      const fresh = await withRpc(({ connection }) => connection.getLatestBlockhash("confirmed"));
+      g.__airbagBlockhash = { blockhash: fresh.blockhash, lastValidBlockHeight: fresh.lastValidBlockHeight, at: Date.now() };
+    } catch {
+      // tried again next tick; a touch meanwhile reads and sends the slow way
+    }
+  }
+  todo.sort((a, b) => a.endTs - b.endTs);
+  for (const m of todo.slice(0, PREPARE_PER_TICK)) {
+    try {
+      const pda = new PublicKey(m.pda);
+      const lp = await withRpc(({ client }) => client.fetchLpPosition(pda, signer));
+      const has = lp != null && !lp.shares.isZero();
+      prepared.set(m.pda, { ixs: has ? await withdrawIxs(pda, lp.shares) : null, shares: has ? lp.shares.toString() : "0", at: Date.now() });
+    } catch {
+      // not prepared: tried again next tick
+    }
+  }
+}
+
+/** Whether a pool's withdraw is ready to send at once (for tests and the D3 script). */
+export const pullPrepared = (pda: string): boolean => Boolean(prepared.get(pda)?.ixs) && g.__airbagBlockhash != null;
+
+async function withdrawAll(m: StoredMarket, p: StoredPull): Promise<void> {
+  const signer = keeperPubkey()!;
+  const pda = new PublicKey(m.pda);
+  p.attempts += 1;
+  p.lastAttemptMs = Date.now();
+  markDirty();
+  // On disk before anything is sent: a keeper that dies after the withdraw lands restarts knowing a
+  // pull was under way and that an attempt was made, so it finds the shares gone and records the
+  // pull as landed (not lost, and not "none"). Session 9's P6 replay found both without this.
+  flushStore(true);
+  try {
+    // First attempt: the withdraw prepared by an earlier tick, sent at once. A retry reads the
+    // keeper's shares first, which also tells a send that landed unconfirmed from one that did not.
+    let sig = p.attempts === 1 ? await sendPrepared(m) : null;
+    const how = sig ? "prepared" : "read";
+    if (sig) {
+      await confirmSent(sig);
+    } else {
+      const lp = await withRpc(({ client }) => client.fetchLpPosition(pda, signer));
+      const shares = lp?.shares;
+      if (!shares || shares.isZero()) {
+        // Nothing to withdraw: the keeper never had shares here, or an earlier send landed and only
+        // its confirmation was lost.
+        p.state = p.attempts > 1 ? "landed" : "none";
+        p.landedAt = nowSecs();
+        if (p.state === "none") p.redeemedUsdc = 0;
+        delete p.lastError;
+        markDirty();
+        flushStore(true);
+        return;
+      }
+      sig = await chain().client.sendIxs(await withdrawIxs(pda, shares));
+    }
+    p.state = "landed";
+    p.withdrawSig = sig;
+    p.landedAt = nowSecs();
+    delete p.lastError;
+    markDirty();
+    flushStore(true);
+    console.log(`[keeper] PULL ${m.name} (${p.reason}): keeper liquidity withdrawn in ${Date.now() - (p.lastAttemptMs ?? Date.now())} ms, ${how} (${sig})`);
+  } catch (e) {
+    const mapped = mapAnchorError(e);
+    if (mapped?.name === "MarketAlreadyResolved" || mapped?.name === "MarketExpired") {
+      p.state = "expired";
+    }
+    p.lastError = (mapped?.name ?? errText(e)).replace(/https?:\/\/\S+/gi, "[url]").slice(0, 200);
+    markDirty();
+    console.error(`[keeper] pull ${m.name} failed (attempt ${p.attempts}): ${p.lastError}`);
+  }
+}
+
+/** Turn the YES+NO pairs the withdraw returned back into mUSDC. Not urgent: retried on later ticks. */
+async function redeemPairs(m: StoredMarket, p: StoredPull): Promise<void> {
+  const signer = keeperPubkey()!;
+  const pda = new PublicKey(m.pda);
+  try {
+    const { client } = chain();
+    const [yes, no] = await withRpc(({ connection }) =>
+      Promise.all([rawBalance(connection, ata(client.yesMint(pda), signer)), rawBalance(connection, ata(client.noMint(pda), signer))]),
+    );
+    const pairs = yes < no ? yes : no;
+    if (pairs <= 0n) {
+      p.redeemedUsdc = 0;
+      markDirty();
+      return;
+    }
+    const sig = await client.sendIxs([
+      cuIx(REDEEM_CU),
+      ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PULL_PRIORITY_MICROLAMPORTS }),
+      await client.ix.redeemPair({ signer, market: pda, amount: pairs }),
+    ]);
+    p.redeemSig = sig;
+    p.redeemedUsdc = Number(pairs) / 1_000_000;
+    markDirty();
+    flushStore(true);
+    console.log(`[keeper] PULL ${m.name}: redeemed ${p.redeemedUsdc.toFixed(6)} YES+NO pairs for mUSDC (${sig})`);
+  } catch (e) {
+    p.lastError = `redeem: ${(mapAnchorError(e)?.name ?? errText(e)).replace(/https?:\/\/\S+/gi, "[url]")}`.slice(0, 200);
+    markDirty();
+    console.error(`[keeper] pull ${m.name}: redeem failed: ${p.lastError}`);
+  }
+}
+
+/** Log one ALERT line for a pull still not landed PULL_ALERT_SECS after its touch (or request). */
+export function alertIfLate(m: StoredMarket, now: number = nowSecs()): boolean {
+  const p = m.pull;
+  if (!p || p.state !== "pending" || p.alertedAt) return false;
+  const from = p.reason === "touch" && m.touch ? m.touch.ts : p.requestedAt;
+  if (now - from <= PULL_ALERT_SECS) return false;
+  p.alertedAt = now;
+  markDirty();
+  console.error(
+    `[keeper] ALERT pull not landed on ${m.name}: keeper liquidity still in the pool ${now - from}s after the ${p.reason} (attempt ${p.attempts}${p.lastError ? `: ${p.lastError}` : ""})`,
+  );
+  return true;
+}
+
+// ---- the touch step ---------------------------------------------------------------------------
+
+/**
+ * The touch step of runTick (and of the demo wick): pull the keeper's liquidity from every newly
+ * touched pool, and only once that has landed publish its touch receipt. A pull that does not land
+ * leaves the receipt unpublished; the tick retries the pull, then publishes.
+ */
+export async function pullThenPublish(
+  touched: StoredMarket[],
+  publish: (m: StoredMarket, proof: TouchProof) => Promise<unknown>,
+): Promise<void> {
+  if (touched.length === 0) return;
+  for (const m of touched) startPull(m, "touch");
+  flushStore(true); // the touch and its pending pull are on disk before any network call
+  await Promise.all(touched.map((m) => pullKeeperLiquidity(m, "touch").catch(() => null)));
+  for (const m of touched) {
+    alertIfLate(m);
+    if (m.touch && !m.touch.memoSig && touchReleased(m)) await publish(m, m.touch);
+  }
+}
+
+// ---- every tick: prices, crisis, halt zone, retries --------------------------------------------
+
+const priceLog = (g.__airbagPriceLog ??= {});
+const logFor = (s: Sym): PriceSample[] => (priceLog[s] ??= []);
+
+/**
+ * Read all three assets in one Phoenix request, add them to the keeper's price log, and update
+ * each asset's crisis mark. Runs first in every tick; the touch watcher then reads the same
+ * prices from the one-second cache.
+ */
+export async function observePrices(nowMs: number = Date.now()): Promise<Partial<Record<Sym, ServerTick>>> {
+  const ticks = await getTicksTogether([...SYMBOLS], { waitMs: 3000 });
+  const d = loadStore();
+  const now = Math.floor(nowMs / 1000);
+  for (const sym of SYMBOLS) {
+    const t = ticks[sym];
+    if (!t || nowMs - t.ts > STALE_TICK_MS) continue;
+    recordSample(logFor(sym), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
+    const prev = d.crisis?.[sym] ?? null;
+    const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now);
+    if (next?.lastBreach !== prev?.lastBreach || (next == null) !== (prev == null)) {
+      d.crisis ??= {};
+      if (next) d.crisis[sym] = next;
+      else delete d.crisis[sym];
+      markDirty();
+      if (next && !inCrisis(prev, now)) console.error(`[keeper] CRISIS ${sym}: ${next.feed} moved ${next.movePct.toFixed(2)}% within 5 minutes; pulling every ${sym} pool`);
+      if (!next && prev) console.log(`[keeper] crisis over on ${sym}: 15 calm minutes`);
+    }
+  }
+  return ticks;
+}
+
+/**
+ * Every tick, for every pool still open: retry a pull that has not landed (and alert when it is
+ * late), pull a touched pool that has no pull yet, pull every pool on an asset in crisis, and pull
+ * a pool whose spot is inside its halt zone. Then prepare the withdraw of pools not yet prepared.
+ * Returns the names of pools pulled for the first time.
+ */
+export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Record<Sym, ServerTick>>, now: number = nowSecs()): Promise<string[]> {
+  const haltPct = haltPctFromEnv();
+  const crisis = loadStore().crisis ?? {};
+  const jobs: { m: StoredMarket; reason: PullReason; detail?: PullDetail }[] = [];
+  const fresh: string[] = [];
+  for (const m of markets) {
+    if (m.resolved || now >= m.endTs) {
+      if (m.pull?.state === "pending") {
+        m.pull.state = "expired";
+        markDirty();
+      }
+      continue;
+    }
+    if (m.pull) {
+      if (m.pull.state === "pending") alertIfLate(m, now);
+      if (m.pull.state === "pending" || (m.pull.state === "landed" && m.pull.redeemedUsdc == null)) jobs.push({ m, reason: m.pull.reason });
+      continue;
+    }
+    if (m.touch) {
+      // A touch recorded before this keeper pulled on touch, or by another process with the same key.
+      jobs.push({ m, reason: "touch" });
+      fresh.push(m.name);
+      continue;
+    }
+    const c = crisis[m.symbol];
+    if (c && inCrisis(c, now)) {
+      jobs.push({ m, reason: "crisis", detail: { movePct: round2(c.movePct) } });
+      fresh.push(m.name);
+      continue;
+    }
+    const t = ticks[m.symbol];
+    if (!t || Date.now() - t.ts > STALE_TICK_MS) continue;
+    const h = haltCheck(m, t, haltPct);
+    if (h?.halt) {
+      console.log(`[keeper] HALT ${m.name}: spot ${h.distPct.toFixed(3)}% from the strike (halt distance ${h.haltPct.toFixed(3)}%)`);
+      jobs.push({ m, reason: "halt-zone", detail: { distPct: round2(h.distPct), haltPct: round2(h.haltPct) } });
+      fresh.push(m.name);
+    }
+  }
+  for (let i = 0; i < jobs.length; i += PULL_BATCH) {
+    await Promise.all(jobs.slice(i, i + PULL_BATCH).map((j) => pullKeeperLiquidity(j.m, j.reason, j.detail).catch(() => null)));
+  }
+  if (jobs.length) flushStore();
+  await preparePulls(markets, now).catch(() => undefined);
+  return fresh;
+}
+
+// ---- reads for the rest of the keeper -------------------------------------------------------------
+
+/** σ_eff for an asset right now (seeds new pools; R-PRICE-2). */
+export const sigmaEffFor = (symbol: Sym, nowMs: number = Date.now()): number => sigmaEffective(symbol, realizedSigma(logFor(symbol), nowMs));
+
+/** The words for a refused pool request while the asset is in crisis, or null. */
+export function crisisBlock(symbol: Sym, now: number = nowSecs()): string | null {
+  const c = loadStore().crisis?.[symbol];
+  return c && inCrisis(c, now) ? crisisRefusal(symbol, c, now) : null;
+}
+
+/** The public risk view: per asset, σ_eff for the buy page's model floor and any crisis pause. */
+export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetRisk>> {
+  const crisis = loadStore().crisis ?? {};
+  const out: Partial<Record<Sym, AssetRisk>> = {};
+  for (const s of SYMBOLS) out[s] = assetRisk(s, logFor(s), crisis[s], nowMs);
+  return out;
+}
+
+/**
+ * What recycleSeed still has to claim on a resolved pool. After a pull the keeper has no LP shares
+ * left (the withdraw also claimed their residuals), so the only thing left is winning tokens the
+ * keeper still holds (the unpaired side of the withdraw). None left means the recycle is done, not
+ * an error to retry. Throws when the balance cannot be read, so the caller tries again later.
+ */
+export async function recycleSteps(m: StoredMarket): Promise<("claimLpResiduals" | "claimWinnings")[]> {
+  if (!m.pull || (m.pull.state !== "landed" && m.pull.state !== "none")) return ["claimLpResiduals", "claimWinnings"];
+  const signer = keeperPubkey();
+  if (!m.resolved || !signer) return [];
+  const pda = new PublicKey(m.pda);
+  const held = await withRpc(({ client, connection }) =>
+    rawBalance(connection, ata(m.resolved!.side === "yes" ? client.yesMint(pda) : client.noMint(pda), signer)),
+  );
+  return held > 0n ? ["claimWinnings"] : [];
+}

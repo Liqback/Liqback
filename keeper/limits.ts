@@ -182,3 +182,52 @@ export function seedCapAllows(a: { freeUsdc: number; seededOpenUsdc: number; new
   const total = a.freeUsdc + a.seededOpenUsdc;
   return a.newSeedUsdc > 0 && a.seededOpenUsdc + a.newSeedUsdc <= GLOBAL_SEED_CAP_FRAC * total + 1e-6;
 }
+
+/**
+ * Seed in open pools on any one asset (SOL, BTC or ETH), plus a new pool's seed there, may be at
+ * most this share of the keeper's mUSDC (free + seeded): a correlated crash on one asset can only
+ * reach that much of the book (REAL_MONEY_TEST_PLAN §1.2, invariant I7).
+ */
+export const PER_ASSET_SEED_CAP_FRAC = 0.4;
+
+/** Seed the keeper still has in one open pool. A pool it has pulled its liquidity from does not count. */
+export interface DeployedSeed {
+  symbol: string;
+  seedUsdc: number;
+}
+
+export type SeedCapBreach = "global" | "asset" | "empty";
+
+const toMicros = (usdc: number): bigint => BigInt(Math.round((Number.isFinite(usdc) ? Math.max(0, usdc) : 0) * 1_000_000));
+/** floor(capital × frac), in micro-mUSDC, with the fraction taken to whole basis points. */
+const capMicros = (capital: bigint, frac: number): bigint => (capital * BigInt(Math.round(frac * 10_000))) / 10_000n;
+
+/**
+ * The first seed cap a new pool would break, or null when it fits. Exact to the micro-mUSDC: a pool
+ * that brings a total to its cap goes in, one micro-mUSDC more is refused.
+ *   global  all open pools' seed ≤ globalFrac (80%) of capital
+ *   asset   one asset's open pools' seed ≤ perAssetFrac (40%) of capital
+ * Capital is the keeper's free mUSDC plus every seed counted in `deployed`.
+ * The fractions are parameters so a profile (mainnet-beta) can pass its own.
+ */
+export function seedCapBreach(a: {
+  freeUsdc: number;
+  deployed: DeployedSeed[];
+  next: DeployedSeed;
+  globalFrac?: number;
+  perAssetFrac?: number;
+}): SeedCapBreach | null {
+  const next = toMicros(a.next.seedUsdc);
+  if (next <= 0n) return "empty";
+  let deployed = 0n;
+  let onAsset = 0n;
+  for (const d of a.deployed) {
+    const m = toMicros(d.seedUsdc);
+    deployed += m;
+    if (d.symbol === a.next.symbol) onAsset += m;
+  }
+  const capital = toMicros(a.freeUsdc) + deployed;
+  if (deployed + next > capMicros(capital, a.globalFrac ?? GLOBAL_SEED_CAP_FRAC)) return "global";
+  if (onAsset + next > capMicros(capital, a.perAssetFrac ?? PER_ASSET_SEED_CAP_FRAC)) return "asset";
+  return null;
+}

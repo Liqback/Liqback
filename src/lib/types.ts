@@ -99,6 +99,48 @@ export interface KeeperMarket {
   residualsClaimed?: boolean;
   /** Opened by the keeper's standing job (keeper/standing.ts), not for a visitor. Lost with the keeper's disk; nothing depends on it. */
   standing?: boolean;
+  /**
+   * The keeper took its own liquidity out of this pool (keeper/pull.ts): the pool sells no more
+   * cover from the keeper's seed. Cover already bought still pays if the pool is touched.
+   */
+  pull?: PoolPull;
+}
+
+/** Why the keeper pulled its liquidity from a pool. */
+export type PullReason = "touch" | "halt-zone" | "crisis" | "kill-switch" | "standing" | "manual";
+
+/** A keeper liquidity pull, as `/state` shows it. */
+export interface PoolPull {
+  /**
+   * pending: the withdraw has not landed yet (sales are stopped meanwhile).
+   * landed: the keeper's LP shares in the pool are 0.
+   * none: the keeper had no shares in the pool to pull.
+   * expired: the window closed before the withdraw landed (no swap can land after endTs).
+   */
+  state: "pending" | "landed" | "none" | "expired";
+  /** Withheld (null) while a pull after a touch is still in flight, so the state does not announce the touch first. */
+  reason: PullReason | null;
+  requestedAt: number | null;
+  landedAt: number | null;
+  withdrawSig: string | null;
+  redeemSig: string | null;
+  /** mUSDC the keeper got back by redeeming YES+NO pairs; null until that step has run. */
+  redeemedUsdc: number | null;
+  /** Halt zone: spot's distance from the strike when the pool halted, and the halt distance in force (% of the strike). */
+  distPct?: number;
+  haltPct?: number;
+  /** Crisis: the 5-minute move on the asset that set it off (%). */
+  movePct?: number;
+}
+
+/** The keeper's risk view of one asset (keeper/halt.ts). */
+export interface AssetRisk {
+  /** Volatility for the model floor: max(base σ, 1.25 × 15-minute realized σ), annualised. */
+  sigmaEff: number;
+  /** 15-minute realized σ, annualised; null until there are enough samples. */
+  realizedSigma: number | null;
+  /** Set while the asset is in a crisis pause: no new pools until `calmAt`. */
+  crisis: { movePct: number; feed: string; calmAt: number } | null;
 }
 
 export interface PolicyEvent {
@@ -141,6 +183,8 @@ export interface KeeperState {
   maxPayoutUsdc: number;
   keeperSol?: number;
   error?: string;
+  /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
+  risk?: Partial<Record<Sym, AssetRisk>>;
 }
 
 export type CoverMarketResponse =

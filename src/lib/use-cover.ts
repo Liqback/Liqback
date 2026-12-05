@@ -10,6 +10,7 @@ import { coverBase, type CoverBaseKind } from "./engine/cover-base";
 import { errorText, feedBlocker, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuote, type PoolSeed } from "./engine/quote";
+import { modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "./engine/model-floor";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import type {
@@ -63,6 +64,10 @@ export function friendlyError(e: unknown): string {
   if (mapped) {
     if (mapped.name === "SlippageExceeded") return "Price moved while signing. Tap again for a fresh quote.";
     if (mapped.name === "MarketExpired") return "That cover window just closed. Tap again to open a new one.";
+    // The keeper pulled its liquidity (touch, halt zone, crisis): the pool has nothing left to trade against.
+    if (mapped.name === "InsufficientLiquidity") {
+      return "This pool is closed: the keeper withdrew its liquidity (it was touched, or came too close to its trigger). Cover already bought still pays if it is touched.";
+    }
     return mapped.msg ?? mapped.name;
   }
   // A wallet can reject with a plain object; String() of that reads "[object Object]".
@@ -78,7 +83,7 @@ export function useCover(
   coverPct: CoverPct,
   trigger: Trigger = "liq",
 ): CoverState {
-  const { burner, keeper, addPolicy, refreshKeeper, now, feed } = useApp();
+  const { burner, keeper, addPolicy, refreshKeeper, now, feed, prices } = useApp();
   const [stage, setStage] = useState<ActivateStage>("idle");
   const [error, setError] = useState<string | null>(null);
   const [requote, setRequote] = useState<CoverQuote | null>(null);
@@ -193,6 +198,19 @@ export function useCover(
   }, [position?.collateralUsd, coverBaseUsd, position?.notionalUsd, alpha, maxPayoutUsdc, pool, account, synthetic, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const indicative = !(pool && account) && Boolean(synthetic);
+  // A pool the keeper has closed is never quoted; a live pool priced under the model floor does not sell.
+  const closedText = pool ? poolClosedText(pool) : null;
+  const sigmaEff = position ? sigmaEffFrom(keeper, position.symbol) : null;
+  const floorText =
+    pool && account && quote && !requote && sigmaEff != null
+      ? modelFloorRefusal({
+          poolPrice: quote.poolPrice,
+          spot: spotTowardStrike(pool.dir, prices[pool.symbol]),
+          strike: pool.strike,
+          sigma: sigmaEff,
+          secsLeft: pool.endTs - now,
+        })
+      : null;
   const blocker =
     !position
       ? null
@@ -206,7 +224,11 @@ export function useCover(
           ? lookup.error
           : lookup && !lookup.ok && lookup.code !== "not-found"
             ? lookup.error
-            : newPoolBlocker(keeper, lookup);
+            : closedText
+              ? closedText
+              : floorText
+                ? floorText
+                : newPoolBlocker(keeper, lookup);
 
   const activate = useCallback(async (): Promise<PolicyReceipt | null> => {
     if (busy.current || !position || !lookupBody) return null;
@@ -233,6 +255,11 @@ export function useCover(
         return null;
       }
       const market = res.market;
+      const closed = poolClosedText(market);
+      if (closed) {
+        setError(closed);
+        return null;
+      }
       const pda = new PublicKey(market.pda);
 
       // 2. fresh quote from the real account, right before signing
@@ -253,6 +280,18 @@ export function useCover(
       });
       if (!q) {
         setError("This pool is too thin to fill the cover right now. Underwriters can deepen it.");
+        return null;
+      }
+      // Model floor (R-PRICE-1): never sell cover cheaper than the odds of a touch at the live price.
+      const floor = modelFloorRefusal({
+        poolPrice: q.poolPrice,
+        spot: spotTowardStrike(market.dir, prices[market.symbol]),
+        strike: market.strike,
+        sigma: sigmaEffFrom(keeper, market.symbol),
+        secsLeft: market.endTs - landingNow(),
+      });
+      if (floor) {
+        setError(floor);
         return null;
       }
       const shown = requote ?? quote;
@@ -342,7 +381,7 @@ export function useCover(
       setStage("idle");
     }
     });
-  }, [position, lookupBody, stale, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper]);
+  }, [position, lookupBody, stale, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper, keeper, prices]);
 
   return {
     pool,
