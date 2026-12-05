@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-05 08:02 CST
+- Last update: 2026-12-05 08:04 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -890,3 +890,9 @@
 - Every commit id changed with it, so the 54 ids quoted in this log (49 commits) now give the new id of the same commit.
 - The old history stays in this clone as `backup/pre-email-rewrite` until the new one is on GitHub and checked.
 - Not pushed: putting it on GitHub replaces the history there (a force-push), which waits for approval. Unchanged: the author name `nbirkes28`, and the first name this log records approvals under.
+
+### 2026-12-05 08:04 CST — Release: the rewritten history is on GitHub (approved: "Yes, force-push")
+- Force-pushed `ea55382...ea7d05a` (guarded: the push only went ahead because GitHub still had `ea55382`, the old tip).
+- **Checked on GitHub:** `main` is `ea7d05a`; all 72 commits carry the project address as author and committer. The repo is still private (checked: `PRIVATE`).
+- This clone's `main` now follows the new history. `backup/pre-email-rewrite` holds the old history in this clone only (never pushed); delete it at cleanup.
+- No site or keeper deploy: nothing they run changed.
