@@ -20,7 +20,7 @@ const SOURCE_LABEL: Record<string, string> = {
   "phoenix-mark": "Phoenix mark price",
   "phoenix-oracle": "Phoenix oracle price",
   pyth: "Pyth Hermes",
-  "demo-sim": "Demo simulator (not a real price)",
+  "demo-sim": "Wick simulator (not a real price)",
 };
 
 export default function PolicyPage() {
@@ -141,7 +141,7 @@ export default function PolicyPage() {
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <span className="label">Cover pool</span>
           {!(market || policy) ? null : demo ? (
-            <span className="badge">Demo pool · simulator eligible</span>
+            <span className="badge">Sandbox pool · wick simulator allowed</span>
           ) : (
             <span className="badge badge-green">Resolves from recorded prices</span>
           )}

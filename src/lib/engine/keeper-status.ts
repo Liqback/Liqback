@@ -74,7 +74,7 @@ export const NO_NEW_POOL =
   "No cover pool is open for this window and trigger, and the keeper is out of devnet SOL, so it cannot open one. A pool that is already open can still be joined: another window or trigger may have one.";
 
 /** The same, on Underwrite, where the one pool on offer is the SOL demo pool. */
-export const NO_DEMO_POOL = "The keeper is out of devnet SOL, so it cannot open the SOL demo pool right now.";
+export const NO_DEMO_POOL = "The keeper is out of devnet SOL, so it cannot open the SOL sandbox pool right now.";
 
 /** The keeper reported a balance under its pool floor. A balance it did not report claims nothing. */
 export function keeperCannotOpenPool(keeper: Pick<Seen, "keeperSol"> | null | undefined): boolean {

@@ -128,7 +128,7 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
         return (await res.json()) as { ok: boolean; proof?: TouchProof; error?: string };
       });
       if (!body.ok || !body.proof) {
-        setError(body.error ?? "The demo simulator did not respond.");
+        setError(body.error ?? "The wick simulator did not respond.");
         return null;
       }
       updatePolicy(policy.id, { demoWickAt: Date.now() });

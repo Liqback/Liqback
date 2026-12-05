@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/app-context";
-import { CLUSTER_LABEL } from "@/lib/config";
+import { CLUSTER_LABEL, RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
 import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
@@ -39,9 +39,18 @@ export function TopBar() {
     <header className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone sm:static sm:z-auto sm:border-b-0 sm:bg-transparent" data-part="top-bar">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-2.5 px-4 py-3 sm:flex-nowrap sm:px-6">
-          <Link href="/" aria-label="Airbag home" className="shrink-0">
-            <AirbagLockup size={36} />
-          </Link>
+          <div className="flex min-w-0 items-center gap-3">
+            <Link href="/" aria-label="Airbag home" className="shrink-0">
+              <AirbagLockup size={36} />
+            </Link>
+            {/* The release label: what this is (a public beta on devnet) and what is next, with no date.
+                Beside the logo on a wide screen; under lg it moves to the status strip, so the phone's
+                sticky bar stays two rows (logo + wallet, then the nav). */}
+            <span className="hidden flex-col items-start gap-[3px] lg:flex" data-part="release">
+              <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none">{RELEASE_LABEL}</span>
+              <span className="mono pl-0.5 text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
+            </span>
+          </div>
 
           {/* Safety-manual nav: plain words, the current page underlined in orange. No pills. */}
           <nav
@@ -56,7 +65,7 @@ export function TopBar() {
                   href={x.href}
                   aria-current={active ? "page" : undefined}
                   data-part="nav-link"
-                  className={`font-display py-1 text-[15px] font-semibold tracking-[-0.01em] underline-offset-[7px] ${
+                  className={`font-display relative -top-[2px] py-1 text-[16px] font-semibold tracking-[-0.01em] underline-offset-[7px] ${
                     active
                       ? "text-ink underline decoration-orange decoration-[2.5px]"
                       : "text-ink-2 hover:text-ink hover:underline hover:decoration-ink/30 hover:decoration-[1.5px]"
@@ -101,6 +110,10 @@ export function TopBar() {
       {/* cluster honesty + live on-chain traction (zero is shown as zero) */}
       <div className="border-b border-ink/15 bg-bone sm:border-b-0 sm:border-t sm:bg-transparent" data-part="status-strip">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-1.5 sm:px-6">
+          <span className="flex items-center gap-2 lg:hidden" data-part="release">
+            <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none">{RELEASE_LABEL}</span>
+            <span className="mono text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
+          </span>
           <span className="mono text-[10.5px] text-ink-3">{CLUSTER_LABEL}</span>
           <dl className="mono flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-ink-3" aria-label="On-chain traction">
             <div className="flex gap-1.5">

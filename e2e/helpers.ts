@@ -4,10 +4,13 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { SCREENSHOT_DIR } from "./paths";
 
 export const HEADLINE = "One tap and your liquidation pays you.";
-export const CTA = "Try the demo — no wallet needed";
+export const CTA = "Try it now — no wallet needed";
 export const HONEST_LINE = "Payout locks in on touch, claimable at settlement.";
 export const CLUSTER_LABEL = "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
 export const FOOTER = "AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT";
+export const RELEASE_LABEL = "Public Beta · Devnet";
+export const RELEASE_NOTE = "Mainnet coming soon";
+export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
 
 /** Option D. Anything on this list is a dark-theme remnant or an off-palette accent. */
 const FORBIDDEN_HEX = ["#0B0E14", "#131823", "#222B3B", "#FF7A00", "#10B981", "#EF4444"];
@@ -213,11 +216,17 @@ export async function expectMonoNumerals(page: Page): Promise<void> {
   expect(bad, "mono numerals must use tabular figures").toEqual([]);
 }
 
-/** The frame every page keeps: logo, cluster honesty, footer. */
+/** The frame every page keeps: logo, release label, cluster honesty, footer and its money disclosure. */
 export async function expectChrome(page: Page): Promise<void> {
   await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
+  // One release label shows: beside the logo from lg up, in the status strip below that.
+  const release = page.locator("[data-part='release']:visible");
+  await expect(release).toHaveCount(1);
+  await expect(release.getByText(RELEASE_LABEL, { exact: true })).toBeVisible();
+  await expect(release.getByText(RELEASE_NOTE, { exact: true })).toBeVisible();
   await expect(page.getByText(CLUSTER_LABEL)).toBeVisible();
   await expect(page.getByText(FOOTER)).toBeVisible();
+  await expect(page.locator("[data-part='funds-disclosure']")).toHaveText(FUNDS_DISCLOSURE);
 }
 
 /** One of the four figures on the position card (Mark, Entry, Liq price, Margin): the value under its label. */

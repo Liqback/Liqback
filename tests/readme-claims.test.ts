@@ -27,7 +27,7 @@ describe("README figures are the code's figures", () => {
     expect(readme).toContain(`> ${SETTLEMENT_LINE}`);
     expect(readme).toContain(`\`${CLUSTER_LABEL}\``);
     expect(readme).toContain("`AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`");
-    expect(readme).toContain("`Try the demo — no wallet needed`");
+    expect(readme).toContain("`Try it now — no wallet needed`");
   });
 
   it("the demo position: 25x Long SOL on $500, liquidation 4% below its entry", () => {

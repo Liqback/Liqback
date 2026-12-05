@@ -34,7 +34,7 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
           {events.map((e) => {
             const m = markets.get(e.market);
             const pool = m
-              ? `${m.symbol} ${m.dir === "DN" ? "↓" : "↑"} ${fmtPrice(m.symbol, m.strike)}${m.demo ? " demo" : ""} pool`
+              ? `${m.symbol} ${m.dir === "DN" ? "↓" : "↑"} ${fmtPrice(m.symbol, m.strike)}${m.demo ? " sandbox" : ""} pool`
               : "pool";
             return (
               <li key={`${e.sig}:${e.kind}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-ink/12 py-2.5 last:border-0">

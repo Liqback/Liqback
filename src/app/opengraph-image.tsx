@@ -1,9 +1,9 @@
 import { ImageResponse } from "next/og";
-import { TAGLINE } from "@/lib/config";
+import { RELEASE_LABEL, TAGLINE } from "@/lib/config";
 import { OG_SIZE, ogFonts, siteCard } from "@/lib/server/og";
 
 export const runtime = "nodejs";
-export const alt = `Airbag — ${TAGLINE}`;
+export const alt = `Airbag (${RELEASE_LABEL}) — ${TAGLINE}`;
 export const size = OG_SIZE;
 export const contentType = "image/png";
 

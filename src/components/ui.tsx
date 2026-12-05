@@ -34,15 +34,17 @@ export function Pills<T extends string | number>({
   onChange,
   label,
   disabled,
+  className = "",
 }: {
   options: { value: T; label: string; disabled?: boolean; title?: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="pill-group" role="group" aria-label={label}>
+    <div className={`pill-group ${className}`.trim()} role="group" aria-label={label}>
       {options.map((o) => (
         <button
           key={String(o.value)}

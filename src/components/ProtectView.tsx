@@ -428,7 +428,7 @@ export function ProtectView() {
   return (
     <div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+        <div className="flex lg:col-span-7">
           <PositionCard
             position={position}
             strike={strike}
@@ -496,8 +496,8 @@ export function ProtectView() {
                 <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
                   {policyView.touch?.simulated
                     ? policyView.status === "claimed"
-                      ? "This was a demo wick on a demo pool. The cover purchase, the keeper's on-chain resolution and your claim are all real devnet transactions."
-                      : "This was a demo wick on a demo pool. The cover purchase is a real devnet transaction, and the keeper resolves the pool on-chain at expiry — then the claim button goes live."
+                      ? "This was a simulated wick on a sandbox pool. The cover purchase, the keeper's on-chain resolution and your claim are all real devnet transactions."
+                      : "This was a simulated wick on a sandbox pool. The cover purchase is a real devnet transaction, and the keeper resolves the pool on-chain at expiry — then the claim button goes live."
                     : "The keeper recorded the touch from Phoenix prices and published the proof receipt on-chain."}
                 </p>
               </div>

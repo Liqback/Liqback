@@ -279,6 +279,60 @@ test.describe("Option D visual audit", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
+  test("instrument: the two cards end level, no trigger pill alone on a row, chart tags clear and inside the card", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const wide = info.project.name !== "mobile";
+    await page.goto("/");
+    const instrument = page.locator("#instrument");
+    await expect(instrument.locator("svg[role='img']")).toBeVisible({ timeout: 30_000 });
+    await instrument.scrollIntoViewIfNeeded();
+
+    // Side by side, the position card ends where the cover card ends: no empty band under it.
+    const cover = page.locator("section.card", { has: page.getByRole("heading", { name: "Crash cover" }) });
+    const [p, c] = [(await instrument.boundingBox())!, (await cover.boundingBox())!];
+    if (wide) {
+      expect(Math.abs(p.y + p.height - (c.y + c.height)), "the two cards end level").toBeLessThan(2);
+      const chart = (await instrument.locator("svg[role='img']").boundingBox())!;
+      expect(chart.height, "the chart takes the spare height").toBeGreaterThanOrEqual(300);
+    }
+
+    // Six trigger choices: every row holds at least two, and none spills out of the card.
+    const trigger = page.getByRole("group", { name: "Cover trigger" });
+    const rows = await trigger.locator("button").evaluateAll((els) => {
+      const byTop = new Map<number, number>();
+      for (const el of els) {
+        const top = Math.round(el.getBoundingClientRect().top);
+        byTop.set(top, (byTop.get(top) ?? 0) + 1);
+      }
+      return [...byTop.values()];
+    });
+    expect(rows.reduce((a, b) => a + b, 0)).toBe(6);
+    expect(rows.every((n) => n >= 2), `pills per row: ${rows.join(" + ")}`).toBe(true);
+    const spill = await trigger.locator("button").evaluateAll((els) => {
+      const card = els[0].closest("section")!.getBoundingClientRect();
+      return els.filter((el) => el.getBoundingClientRect().right > card.right - 16).length;
+    });
+    expect(spill, "trigger pills inside the card").toBe(0);
+
+    // The K / LIQ tags: no axis price under them, and they end in line with the card's text.
+    const clash = await instrument.evaluate((card) => {
+      const tags = Array.from(card.querySelectorAll("[data-part='chart-tag'] rect")).map((r) => r.getBoundingClientRect());
+      const prices = Array.from(card.querySelectorAll("[data-part='axis-price']")).map((t) => t.getBoundingClientRect());
+      const header = card.querySelector("header")!.getBoundingClientRect();
+      const textRight = header.right - parseFloat(getComputedStyle(card.querySelector("header")!).paddingRight);
+      const overlaps = tags.flatMap((a) =>
+        prices.filter((b) => a.left < b.right && b.left < a.right && a.top - 2 < b.bottom && b.top < a.bottom + 2),
+      ).length;
+      return { tags: tags.length, overlaps, overhang: Math.max(0, ...tags.map((t) => t.right - textRight)) };
+    });
+    expect(clash.tags, "K and LIQ tags drawn").toBeGreaterThanOrEqual(1);
+    expect(clash.overlaps, "axis prices under a tag").toBe(0);
+    expect(clash.overhang, "tags past the card's text edge (px)").toBeLessThanOrEqual(1);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "instrument-layout", { viewport: true });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
   test("keyboard: the demo CTA is reachable by Tab, with an orange focus ring @desktop-only", async ({ page }) => {
     await page.goto("/");
     const cta = page.getByRole("button", { name: CTA });

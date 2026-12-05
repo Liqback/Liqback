@@ -18,7 +18,7 @@ export interface ShareCardData {
   strike: number;
   liqPrice: number | null;
   /** Mandatory honesty badge. */
-  mode: "SIMULATED · DEMO" | "ON-CHAIN · DEVNET";
+  mode: "SIMULATED WICK" | "ON-CHAIN · DEVNET";
   serial: string;
   host: string;
   /** Recent mark path for the sparkline (oldest → newest). */

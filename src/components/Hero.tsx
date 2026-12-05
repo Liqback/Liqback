@@ -29,7 +29,7 @@ export function Hero() {
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <button type="button" className="key key-primary px-6 py-4 text-[16px]" onClick={() => scrollTo("protect")}>
-          Try the demo — no wallet needed
+          Try it now — no wallet needed
         </button>
         <button type="button" className="key key-outline px-6 py-4 text-[16px]" onClick={() => scrollTo("how-it-works")}>
           How it works

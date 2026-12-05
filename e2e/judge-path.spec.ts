@@ -117,12 +117,12 @@ test.describe("judge path", () => {
     expect(entryAtPurchase).toMatch(/^\$\d+\.\d{2}$/);
     expect(liqAtPurchase).toMatch(/^\$\d+\.\d{2}$/);
 
-    // Demo tool: clearly badged, demo pools only.
+    // Demo tool: clearly badged, sandbox pools only.
     await expect(page.getByText("Demo tool", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /Simulate -4% Scam Wick/ }).click();
     const instrument = page.locator("#instrument");
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 60_000 });
-    await expect(instrument.getByText("Demo trigger", { exact: true })).toBeVisible();
+    await expect(instrument.getByText("Simulated trigger", { exact: true })).toBeVisible();
     await expect(instrument.getByText(/simulated wick/i)).toBeVisible();
     const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
     await expect(counter).toBeVisible({ timeout: 20_000 });
@@ -137,7 +137,7 @@ test.describe("judge path", () => {
 
     // Honest settlement: payout is locked, the on-chain claim opens at expiry.
     await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
-    await expect(page.getByText(/Demo settlement · the on-chain claim opens at expiry/i)).toBeVisible();
+    await expect(page.getByText(/Simulated wick · the on-chain claim opens at expiry/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Claim in \d+:\d{2}$/ })).toBeDisabled();
     await expect(page.getByRole("link", { name: /^cover tx / })).toHaveAttribute("href", coverTx);
 

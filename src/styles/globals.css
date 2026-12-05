@@ -153,6 +153,16 @@ body {
   gap: 6px;
   flex-wrap: wrap;
 }
+/* Six pills: two even rows of three in a narrow card, one tighter row once the card has room. */
+.pill-group.pill-six {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pill-group.pill-six .pill { padding-inline: 8px; }
+@container (min-width: 392px) {
+  .pill-group.pill-six { display: flex; flex-wrap: nowrap; }
+  .pill-group.pill-six .pill { padding-inline: 11px; }
+}
 .pill {
   font-family: var(--font-sans);
   font-weight: 600;

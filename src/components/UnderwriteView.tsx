@@ -339,7 +339,7 @@ export function UnderwriteView() {
               <div className="px-3">
                 <h2 className="font-display text-[22px] font-bold">No open pools right now.</h2>
                 <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-ink-2">
-                  Cover pools open when a trader arms a position and close at expiry. Open the SOL demo pool to see both
+                  Cover pools open when a trader arms a position and close at expiry. Open the SOL sandbox pool to see both
                   sides of the market.
                 </p>
                 <button
@@ -348,7 +348,7 @@ export function UnderwriteView() {
                   onClick={() => void openDemoPool()}
                   disabled={opening || !keeper?.configured || !prices.SOL || keeperCannotOpenPool(keeper)}
                 >
-                  {opening ? "Opening pool…" : "Open the SOL demo pool"}
+                  {opening ? "Opening pool…" : "Open the SOL sandbox pool"}
                 </button>
                 {!keeper?.configured && keeper && (
                   <p className="mt-3 text-[12.5px] text-ink-2">The keeper wallet is not configured on this deployment.</p>
@@ -418,7 +418,7 @@ export function UnderwriteView() {
             <ul className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
               <li>· You are selling crash insurance. A touched pool pays policyholders $1 per YES from pool collateral.</li>
               <li>· Yield figures are model estimates from the pm-AMM curve, not a promise and not fee APR.</li>
-              <li>· Demo pools can be triggered by the labelled wick simulator. Expect them to pay out.</li>
+              <li>· Sandbox pools can be triggered by the labelled wick simulator. Expect them to pay out.</li>
               <li>· Everything here is Solana devnet with test mUSDC.</li>
             </ul>
           </Card>
@@ -558,7 +558,7 @@ function PoolCard({
             <h3 className="font-display text-[19px] font-bold leading-none">
               {m.symbol} {m.dir === "DN" ? "crash" : "squeeze"} cover
             </h3>
-            {m.demo ? <span className="badge">Demo pool</span> : <span className="badge badge-green">Live prices</span>}
+            {m.demo ? <span className="badge">Sandbox pool</span> : <span className="badge badge-green">Live prices</span>}
             {touched && <span className="badge badge-orange">Touched</span>}
           </div>
           <p className="mono mt-1.5 text-[11.5px] text-ink-2">
@@ -633,7 +633,7 @@ function PoolCard({
       </div>
       {touched && (
         <p className="mt-2 text-[12.5px] leading-snug text-ink-2">
-          This pool&apos;s barrier has been touched{m.touch?.simulated ? " (demo wick)" : ""}. It resolves YES at expiry and its collateral pays the
+          This pool&apos;s barrier has been touched{m.touch?.simulated ? " (simulated wick)" : ""}. It resolves YES at expiry and its collateral pays the
           policyholders, so the yield estimate no longer applies to a deposit made now.
         </p>
       )}

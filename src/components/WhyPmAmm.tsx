@@ -101,7 +101,7 @@ export function HowItWorks() {
             <ul className="mt-2 flex flex-col gap-1.5 text-[14px] leading-relaxed text-ink-2">
               <li>· Prices and positions are read live from Phoenix on mainnet.</li>
               <li>· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.</li>
-              <li>· The demo wick is a labelled simulator that only works on demo pools.</li>
+              <li>· The wick simulator is labelled and only works on sandbox pools.</li>
               <li>· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.</li>
             </ul>
           </div>

@@ -64,7 +64,7 @@ export function ShareCard({
       costUsdc,
       strike: policy.strike,
       liqPrice,
-      mode: touch && !touch.simulated ? "ON-CHAIN · DEVNET" : "SIMULATED · DEMO",
+      mode: touch && !touch.simulated ? "ON-CHAIN · DEVNET" : "SIMULATED WICK",
       serial: serial(policy.symbol, policy.leverage),
       host,
       path: base,

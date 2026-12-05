@@ -98,7 +98,7 @@ export function PositionCard(p: Props) {
         <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2">
           <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">AIRBAG DEPLOYED — PAYOUT LOCKED</div>
           <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
-            {p.wick.simulated ? "Demo trigger" : "Phoenix price trigger verified"}
+            {p.wick.simulated ? "Simulated trigger" : "Phoenix price trigger verified"}
           </div>
         </div>
         {p.wick.phase >= 3 && (
@@ -108,7 +108,7 @@ export function PositionCard(p: Props) {
             </div>
             {!p.wick.settled && (
               <div className="mono mt-1 text-[10.5px] uppercase tracking-wider text-green">
-                {p.wick.simulated ? "Demo settlement · " : ""}claimable on-chain at expiry
+                {p.wick.simulated ? "Simulated wick · " : ""}claimable on-chain at expiry
               </div>
             )}
           </div>
@@ -117,7 +117,7 @@ export function PositionCard(p: Props) {
     ) : null;
 
   return (
-    <Card id="instrument" className="p-5 sm:p-7">
+    <Card id="instrument" className="flex w-full flex-col p-5 sm:p-7">
       <header className="flex flex-wrap items-start justify-between gap-3 pl-3 pr-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -223,7 +223,8 @@ export function PositionCard(p: Props) {
         </p>
       )}
 
-      <div id="wick-stage" className="relative mt-5">
+      {/* The chart takes whatever height the row has spare, so this card ends level with the cover card. */}
+      <div id="wick-stage" className="relative mt-5 flex min-h-[300px] flex-1 flex-col">
         {pos ? (
           <PriceChart
             symbol={pos.symbol}
@@ -234,9 +235,10 @@ export function PositionCard(p: Props) {
             strike={p.strike}
             armed={p.armed}
             wick={wickView}
+            fill
           />
         ) : (
-          <div className="flex h-[300px] items-center justify-center">
+          <div className="flex min-h-[300px] flex-1 items-center justify-center">
             <span className="mono max-w-[44ch] px-4 text-center text-[12px] text-ink-3">
               {p.mode !== "demo"
                 ? "Paste a Phoenix wallet, or switch back to the demo position."
