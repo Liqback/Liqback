@@ -19,7 +19,7 @@
 
 ## Standing notes
 - `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` lived in Nathan's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them. On 4 Dec 2026 (cycle 27) they were no longer there; §7 was taken from the copy read earlier in the session.
-- **Deliberate deviation from spec §5.3 ("skip rows with `liqPrice === null`").** Nathan approved price-move cover on 2026-12-03 after live mainnet reads showed real Phoenix accounts are cross-margin with no usable liquidation price. Such rows are never offered *liquidation* cover (that pill is disabled); they can buy cover on a 1–8% price move instead. Recorded in the README under "Deviations from the build spec".
+- **Deliberate deviation from spec §5.3 ("skip rows with `liqPrice === null`").** Nathan approved price-move cover on 2026-12-03 after live mainnet reads showed real Phoenix accounts are cross-margin with no usable liquidation price. Such rows are never offered *liquidation* cover (that pill is disabled); they can buy cover on a 1–8% price move instead. Recorded in the README under "Deviations from the build spec". **Superseded 2026-12-05 by P0-3 item 1** (DEV_POLISH_ROUND: the server-side quote "requires … a valid liq price (not `-1`)"): a live row with no liquidation price now gets no cover and says Airbag cannot verify it; a row with a far liquidation price still gets price-move cover. The rule is one branch in `src/lib/risk/margin.ts`; Nathan can restore the Dec 3 behaviour there.
 - Production: web https://airbag-seven.vercel.app (Vercel, manual CLI deploys), keeper https://airbag-keeper.fly.dev (Fly). RPC is the public devnet endpoint: no Helius / OrbitFlare URL has been provided, so neither is credited as a live integration.
 
 ## Log
