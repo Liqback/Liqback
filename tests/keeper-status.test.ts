@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  KEEPER_FEE_FLOOR_SOL,
-  KEEPER_POOL_FLOOR_SOL,
+  KEEPER_FLOOR_SOL,
+  KEEPER_LOW_SOL,
   KEEPER_TICK_FRESH_SECS,
   NO_DEMO_POOL,
   NO_NEW_POOL,
@@ -22,25 +22,25 @@ const ticking = (keeperSol?: number) => ({ configured: true, now: NOW, lastTickT
 
 describe("what the header says about the keeper", () => {
   it("a keeper that ticks and holds enough SOL is LIVE", () => {
-    expect(keeperStatus(ticking(1.14), false)).toEqual({ label: "LIVE", tone: "live", note: null });
-    expect(keeperStatus(ticking(KEEPER_FEE_FLOOR_SOL), false).label).toBe("LIVE"); // at the floor it still sponsors
+    expect(keeperStatus(ticking(8.93), false)).toEqual({ label: "LIVE", tone: "live", note: null });
+    expect(keeperStatus(ticking(KEEPER_LOW_SOL), false).label).toBe("LIVE");
   });
 
-  it("under the fee floor it opens pools but pays no new wallet's fees: LOW ON SOL", () => {
-    const s = keeperStatus(ticking(0.2999), false);
+  it("close to its 1 SOL reserve it still opens pools and pays fees: LOW ON SOL", () => {
+    const s = keeperStatus(ticking(1.9999), false);
     expect(s.label).toBe("LOW ON SOL");
     expect(s.tone).toBe("warn");
-    expect(s.note).toContain("0.300 devnet SOL"); // the figure as the keeper's own refusals print it, three places
-    expect(s.note).toContain("still opens pools");
-    expect(keeperStatus(ticking(KEEPER_POOL_FLOOR_SOL), false).label).toBe("LOW ON SOL"); // at the pool floor it still opens one
+    expect(s.note).toContain("2.000 devnet SOL"); // the figure as the keeper's own refusals print it, three places
+    expect(s.note).toContain("still opens pools and pays new wallets' fees");
+    expect(keeperStatus(ticking(KEEPER_FLOOR_SOL), false).label).toBe("LOW ON SOL"); // at the floor it still opens one
   });
 
-  it("under the pool floor a first tap is refused: OUT OF SOL", () => {
-    const s = keeperStatus(ticking(0.07), false);
+  it("under the reserve a first tap is refused and no fee is paid: OUT OF SOL", () => {
+    const s = keeperStatus(ticking(0.97), false);
     expect(s.label).toBe("OUT OF SOL");
     expect(s.tone).toBe("down");
-    expect(s.note).toContain("0.070 devnet SOL");
-    expect(s.note).toContain("cannot open a new one");
+    expect(s.note).toContain("0.970 devnet SOL");
+    expect(s.note).toContain("cannot open a new one or pay a new wallet's fees");
     expect(s.note).toContain("still watches and settles"); // open policies are not at risk
     expect(keeperStatus(ticking(0), false).label).toBe("OUT OF SOL");
   });
@@ -68,34 +68,30 @@ describe("what the header says about the keeper", () => {
   });
 });
 
-describe("the floors are the keeper's own", () => {
+describe("the floor is the keeper's own", () => {
   const root = process.cwd();
   const core = readFileSync(join(root, "keeper/core.ts"), "utf8");
 
-  it("the pool floor is the balance under which createPool refuses", () => {
-    expect(core).toContain(`const MIN_KEEPER_SOL = ${KEEPER_POOL_FLOOR_SOL};`);
-    expect(core).toMatch(/if \(b\.sol < MIN_KEEPER_SOL\) throw new Error\(`keeper is low on devnet SOL/);
+  it("is the keeper's KEEPER_MIN_SOL, under which createPool refuses and no fee grant is sent", async () => {
+    const { KEEPER_MIN_SOL } = await import("../keeper/limits");
+    expect(KEEPER_FLOOR_SOL).toBe(KEEPER_MIN_SOL);
+    expect(core).toMatch(/if \(b\.sol < KEEPER_MIN_SOL\) throw new Underfunded\(`keeper is low on devnet SOL/);
+    expect(core).toMatch(/if \(keeperSol < KEEPER_MIN_SOL\) \{/);
   });
 
-  it("the fee floor is the balance under which no fee grant is sent", () => {
-    expect(core).toContain(`const GAS_KEEPER_FLOOR_SOL = ${KEEPER_FEE_FLOOR_SOL};`);
-    expect(core).toMatch(/if \(keeperSol < GAS_KEEPER_FLOOR_SOL\) \{/);
-  });
-
-  it("the README gives the same two floors, the labels, and what a pool and a new wallet cost", () => {
+  it("the README gives the floor, the warning, the labels, and what a pool and a new wallet cost", () => {
     const prose = readFileSync(join(root, "README.md"), "utf8").replace(/\s+/g, " ");
     expect(prose).toContain(
-      `Under ${KEEPER_FEE_FLOOR_SOL} SOL it stops paying new wallets' fees and the top bar reads **KEEPER LOW ON SOL**; under ${KEEPER_POOL_FLOOR_SOL} SOL it cannot open a pool and the bar reads **KEEPER OUT OF SOL**.`,
+      `Under ${KEEPER_LOW_SOL} SOL the top bar reads **KEEPER LOW ON SOL**; under its ${KEEPER_FLOOR_SOL} SOL reserve it opens no pool and pays no new wallet's fees, and the bar reads **KEEPER OUT OF SOL**.`,
     );
     // The grant is the keeper's constant; the rent is a measurement (0.0278 SOL on 2026-12-04), stated as one.
-    expect(core).toMatch(/const GAS_GRANT_SOL = 0\.012;/);
     expect(prose).toContain("each new wallet it sponsors costs 0.012");
     expect(prose).toContain("Each new pool costs it about 0.028 SOL of rent");
-    // "2 SOL is about forty first-time demos": a pool and a fee grant each, down to the fee floor.
-    const demos = (2 - KEEPER_FEE_FLOOR_SOL) / (0.0278 + 0.012);
-    expect(demos).toBeGreaterThan(40);
-    expect(demos).toBeLessThan(45);
-    expect(prose).toContain("2 SOL is about forty first-time demos");
+    // "2 SOL is about twenty-five first-time demos": a pool and a fee grant each, down to the reserve.
+    const demos = (2 - KEEPER_FLOOR_SOL) / (0.0278 + 0.012);
+    expect(demos).toBeGreaterThan(24);
+    expect(demos).toBeLessThan(26);
+    expect(prose).toContain("2 SOL is about twenty-five first-time demos");
   });
 });
 
@@ -104,11 +100,11 @@ describe("before the tap: a cover the keeper would have to open a pool for, and 
 
   it("is refused before the tap only when no pool is open and the keeper is under its pool floor", () => {
     expect(newPoolBlocker({ keeperSol: 0.05 }, notFound)).toBe(NO_NEW_POOL);
-    expect(newPoolBlocker({ keeperSol: KEEPER_POOL_FLOOR_SOL - 0.0001 }, notFound)).toBe(NO_NEW_POOL);
+    expect(newPoolBlocker({ keeperSol: KEEPER_FLOOR_SOL - 0.0001 }, notFound)).toBe(NO_NEW_POOL);
     // At the floor the keeper still opens one (it refuses below it, not at it).
-    expect(newPoolBlocker({ keeperSol: KEEPER_POOL_FLOOR_SOL }, notFound)).toBeNull();
-    // Under the fee floor but over the pool floor: pools still open.
-    expect(newPoolBlocker({ keeperSol: 0.21 }, notFound)).toBeNull();
+    expect(newPoolBlocker({ keeperSol: KEEPER_FLOOR_SOL }, notFound)).toBeNull();
+    // Low but over the floor: pools still open.
+    expect(newPoolBlocker({ keeperSol: 1.5 }, notFound)).toBeNull();
   });
 
   it("never stops a cover that joins a pool already open: that costs the keeper nothing", () => {

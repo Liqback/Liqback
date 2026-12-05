@@ -12,6 +12,7 @@ import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 import { repairEvents } from "./classify";
 import { keeperEnv } from "./env";
 import type { GasLog } from "./gas";
+import type { RateLog } from "./limits";
 
 export interface StoredMarket extends KeeperMarket {
   /** Last time a live price sample was folded into min/max (ms). */
@@ -25,6 +26,8 @@ export interface StoredMarket extends KeeperMarket {
   /** Bookkeeping for filling in a missing resolution signature from chain. */
   resolveSigAttempts?: number;
   lastResolveSigAttemptMs?: number;
+  /** mUSDC the keeper seeded this pool with (the global seed cap counts it while the pool is open). */
+  seedUsdc?: number;
   /** Proof-memo publication bookkeeping (retried until it lands). */
   memoAttempts?: number;
   lastMemoAttemptMs?: number;
@@ -37,8 +40,12 @@ export interface StoreData {
   lastTickTs: number | null;
   lastDiscoverMs: number;
   lastFaucetMs: number;
-  /** Fee sponsorship: burner address → unix seconds of its SOL grants in the last hour (see ./gas). */
+  /** Fee sponsorship: burner address → unix seconds of its SOL grants in the last day (see ./gas). */
   gas: GasLog;
+  /** Fee sponsorship: burner address → grants it has ever had (the lifetime cap, see ./gas). */
+  gasLifetime: Record<string, number>;
+  /** Abuse limits: limit key (hashed IP, never the address) → unix seconds of counted events (see ./limits). */
+  rate: RateLog;
 }
 
 const empty = (): StoreData => ({
@@ -49,6 +56,8 @@ const empty = (): StoreData => ({
   lastDiscoverMs: 0,
   lastFaucetMs: 0,
   gas: {},
+  gasLifetime: {},
+  rate: {},
 });
 
 const MAX_EVENTS = 2000;

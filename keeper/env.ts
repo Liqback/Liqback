@@ -4,6 +4,8 @@
 import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import { assertDevnet, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT } from "../src/lib/config";
+import { GAS_DAILY_BUDGET_SOL } from "./gas";
+import { MAX_OPEN_POOLS_CEILING } from "./limits";
 import { parseWalletList } from "./public";
 
 const num = (v: string | undefined, fallback: number): number => {
@@ -28,6 +30,12 @@ export interface KeeperEnv {
   phoenixUrl: string;
   keypair: Keypair | null;
   adminToken: string;
+  /** Shared with the site: lets the keeper believe the visitor IP the site forwards (see ./limits). */
+  proxySecret: string;
+  /** Optional: when set, POST /tick must carry it (an external pinger); the keeper's own loop needs none. */
+  tickSecret: string;
+  /** Fee sponsorship budget across all wallets, devnet SOL per day. */
+  gasDailyBudgetSol: number;
   demoSimEnabled: boolean;
   pollMs: number;
   maxPayoutUsdc: number;
@@ -76,12 +84,15 @@ export function keeperEnv(): KeeperEnv {
     phoenixUrl: process.env.NEXT_PUBLIC_PHOENIX_API_URL || "https://perp-api.phoenix.trade",
     keypair,
     adminToken: process.env.KEEPER_ADMIN_TOKEN || "",
+    proxySecret: process.env.KEEPER_PROXY_SECRET || "",
+    tickSecret: process.env.KEEPER_TICK_SECRET || "",
+    gasDailyBudgetSol: Math.max(0, num(process.env.GAS_DAILY_BUDGET_SOL, GAS_DAILY_BUDGET_SOL)),
     demoSimEnabled: bool(process.env.DEMO_SIM_ENABLED, true),
     pollMs: Math.max(1000, num(process.env.KEEPER_POLL_MS, 2000)),
     maxPayoutUsdc: num(process.env.COVER_MAX_PAYOUT_USDC, 500),
     seedUsdc: num(process.env.COVER_SEED_USDC, 5000),
     autoFaucet: bool(process.env.KEEPER_AUTO_FAUCET, true),
-    maxOpenMarkets: num(process.env.KEEPER_MAX_OPEN_MARKETS, 16),
+    maxOpenMarkets: Math.min(MAX_OPEN_POOLS_CEILING, num(process.env.KEEPER_MAX_OPEN_MARKETS, 16)),
     tractionExclude: parseWalletList(process.env.TRACTION_EXCLUDE_WALLETS),
     storePath:
       process.env.KEEPER_STORE_PATH ||

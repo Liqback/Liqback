@@ -2,32 +2,65 @@
  * Keeper HTTP surface (node:http, no framework):
  *   GET  /health     liveness + last tick age
  *   GET  /state      touches / min-max / resolutions / traction
- *   POST /tick       run one idempotent pass now
+ *   POST /tick       run one idempotent pass now (shared with a pass that just ended; KEEPER_TICK_SECRET when set)
  *   GET  /market     one pool by address (?pda=), including pools too old for /state
  *   POST /market     find-or-create a cover pool
+ *   POST /gas        fee sponsorship for a burner out of devnet SOL
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
+ *
+ * Bodies are capped at 4 KB. The spending endpoints are rate-limited per caller
+ * and globally (./limits); a refusal carries `retryAfter` and a Retry-After header.
  */
 import http from "node:http";
-import { coverMarketSchema, gasSchema, simWickSchema } from "../src/lib/server/schemas";
-import { findOrCreateMarket, getMarket, getState, simulateWick, sponsorGas, tick } from "./core";
+import { coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
+import { findOrCreateMarket, getMarket, getState, requestTick, simulateWick, sponsorGas } from "./core";
+import { keeperEnv } from "./env";
+import { identifyCaller, type Caller } from "./limits";
 import { coverMarketStatus, isAddress } from "./public";
 import { loadStore } from "./store";
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+  const headers: Record<string, string> = { "content-type": "application/json", "cache-control": "no-store" };
+  const wait = (body as { retryAfter?: unknown } | null)?.retryAfter;
+  if (typeof wait === "number" && Number.isFinite(wait) && wait > 0) headers["retry-after"] = String(Math.ceil(wait));
+  res.writeHead(status, headers);
   res.end(JSON.stringify(body));
 }
 
+class BodyTooLarge extends Error {}
+
+/** The JSON body, or null when there is none or it is not JSON. Throws BodyTooLarge past MAX_BODY_BYTES. */
 async function readJson(req: http.IncomingMessage): Promise<unknown> {
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new BodyTooLarge();
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
     size += (c as Buffer).length;
-    if (size > 16_384) throw new Error("body too large");
+    if (size > MAX_BODY_BYTES) throw new BodyTooLarge();
     chunks.push(c as Buffer);
   }
   if (chunks.length === 0) return null;
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+const header = (req: http.IncomingMessage, name: string): string | null => {
+  const v = req.headers[name];
+  return typeof v === "string" ? v : Array.isArray(v) ? (v[0] ?? null) : null;
+};
+
+/** Who is calling: the visitor IP the site forwards (with the proxy secret), else the address that reached us. */
+function callerOf(req: http.IncomingMessage): Caller {
+  return identifyCaller({
+    proxySecret: keeperEnv().proxySecret,
+    presentedSecret: header(req, "x-airbag-proxy"),
+    forwardedIp: header(req, "x-airbag-client-ip"),
+    directIp: header(req, "fly-client-ip") ?? req.socket.remoteAddress ?? null,
+  });
 }
 
 export function startServer(port: number): http.Server {
@@ -40,7 +73,10 @@ export function startServer(port: number): http.Server {
         return send(res, age != null && age < 60 ? 200 : 503, { ok: age != null && age < 60, lastTickAgeSecs: age });
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
-      if (req.method === "POST" && url.pathname === "/tick") return send(res, 200, await tick());
+      if (req.method === "POST" && url.pathname === "/tick") {
+        const r = await requestTick(callerOf(req), header(req, "x-tick-secret"));
+        return r.ok ? send(res, r.result.ok ? 200 : 503, r.result) : send(res, r.status, r);
+      }
       if (req.method === "GET" && url.pathname === "/market") {
         const pda = url.searchParams.get("pda");
         if (!isAddress(pda)) return send(res, 400, { ok: false, error: "Invalid pool address." });
@@ -50,7 +86,7 @@ export function startServer(port: number): http.Server {
       if (req.method === "POST" && url.pathname === "/market") {
         const parsed = coverMarketSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, code: "error", error: "Invalid request." });
-        const r = await findOrCreateMarket(parsed.data);
+        const r = await findOrCreateMarket(parsed.data, callerOf(req));
         return send(res, coverMarketStatus(r), r);
       }
       if (req.method === "POST" && url.pathname === "/gas") {
@@ -62,13 +98,14 @@ export function startServer(port: number): http.Server {
       if (req.method === "POST" && url.pathname === "/sim/wick") {
         const parsed = simWickSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
-        const token = req.headers["x-admin-token"];
-        const r = await simulateWick(parsed.data.market, typeof token === "string" ? token : undefined);
+        const r = await simulateWick(parsed.data.market, callerOf(req), header(req, "x-admin-token") ?? undefined);
         return send(res, r.ok ? 200 : r.status, r);
       }
       return send(res, 404, { ok: false, error: "not found" });
     } catch (e) {
-      return send(res, 500, { ok: false, error: (e as Error).message });
+      if (e instanceof BodyTooLarge) return send(res, 413, { ok: false, error: "Request body too large." });
+      console.error("[keeper] request failed:", (e as Error).message);
+      return send(res, 500, { ok: false, error: "The keeper could not complete that request." });
     }
   });
   server.listen(port, () => console.log(`[keeper] http on :${port}  (GET /health, GET /state)`));

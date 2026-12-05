@@ -23,6 +23,7 @@ import "../keeper/load-env";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/core";
+import { OPERATOR } from "../keeper/limits";
 import { returnTestFunds } from "./lib/return-funds";
 import { freshTestWallet } from "./lib/test-wallet";
 import { keeperEnv } from "../keeper/env";
@@ -88,7 +89,7 @@ async function main() {
   );
 
   step(3, "Find-or-create the 5m demo cover pool (keeper signs)");
-  const found = await findOrCreateMarket({ symbol: "SOL", side: "long", liqPrice: liq, duration: "5m", demo: true });
+  const found = await findOrCreateMarket({ symbol: "SOL", side: "long", liqPrice: liq, duration: "5m", demo: true }, OPERATOR);
   if (!found.ok) throw new Error(found.error);
   const m = found.market;
   console.log(`    ${m.name}  ${found.created ? "created" : "joined"}  ${m.pda}`);
@@ -143,7 +144,7 @@ async function main() {
     const liveMax = sampled.maxPx as number;
 
     step(6, "DEMO TOOL: simulate the wick (records a touch; cannot resolve early)");
-    const sim = await simulateWick(m.pda);
+    const sim = await simulateWick(m.pda, OPERATOR);
     if (!sim.ok) throw new Error(sim.error);
     console.log(`    touch @ ${sim.proof.price} (${sim.proof.source})  PAYOUT LOCKED`);
 

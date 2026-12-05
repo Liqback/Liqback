@@ -217,7 +217,7 @@ The keeper needs ~2 devnet SOL for rent, fees and sponsoring burner fees, from h
 no longer works on devnet: the cluster's RPC faucet answered "closed" on 4 Dec 2026.) It tops up its own mUSDC from the Predict faucet hourly. Its SOL is another
 matter. Each new pool costs it about 0.028 SOL of rent (the pm-AMM program has no instruction that returns it) and
 each new wallet it sponsors costs 0.012; the faucet's own SOL drip cannot be counted on, and was off when this was
-measured (4 Dec 2026). Without it, 2 SOL is about forty first-time demos.
+measured (4 Dec 2026). Without it, and above the 1 SOL reserve it keeps for settling, 2 SOL is about twenty-five first-time demos.
 
 | Command | What it does |
 |---|---|
@@ -292,9 +292,9 @@ chain memos at resolve time, but pools resolve late.
 - `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE** (the
   status is shown at tablet width and up, not on a phone).
 - Run the 60-second demo on the live URL, through to **Claim**.
-- Keep the keeper at ≥ 1 devnet SOL. Its mUSDC balance is the depth of every new pool. Under 0.3 SOL it stops
-  paying new wallets' fees and the top bar reads **KEEPER LOW ON SOL**; under 0.08 SOL it cannot open a pool and
-  the bar reads **KEEPER OUT OF SOL**.
+- Keep the keeper at ≥ 2 devnet SOL. Its mUSDC balance is the depth of every new pool. Under 2 SOL the top bar
+  reads **KEEPER LOW ON SOL**; under its 1 SOL reserve it opens no pool and pays no new wallet's fees, and the bar
+  reads **KEEPER OUT OF SOL**.
 - Once the worker is live, add the same `NEXT_PUBLIC_KEEPER_URL` to your local `.env.local`, so `npm run dev` on
   your laptop does not act as a second keeper on the same key.
 
@@ -379,8 +379,19 @@ pool the keeper does not know gets the plain site card.
 - **Fee sponsorship (`POST /api/cover/gas`).** Predict's faucet supplies the mUSDC, but its devnet-SOL drip can
   be switched off, which leaves a burner unable to sign. The keeper then sends that burner 0.012 devnet SOL (about
   four first trades, since each pool opens a token account) — only to wallets that already hold faucet mUSDC and
-  are out of SOL, at most four times per wallet per hour, at most 60 grants an hour in total, and never below the
-  keeper's own 0.3 SOL floor. It is not an mUSDC faucet; that is still Predict's.
+  are out of SOL, once per wallet per hour and at most 5 times per wallet ever, at most 60 grants an hour in total,
+  within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and never below the keeper's own 1 SOL reserve. It is
+  not an mUSDC faucet; that is still Predict's.
+- **Abuse limits on everything that spends.** Opening a pool costs the keeper rent it never gets back, so a new
+  pool is allowed 5 a minute and 6 an hour per visitor IP, and 5 a minute and 12 an hour across everyone (looking
+  up or joining an open pool is free and not limited). The simulated wick is limited to 10 a minute per IP and a
+  manual keeper tick to 30 a minute, and a tick that arrives within 2 seconds of the last pass shares it. The
+  counts live in the keeper's store on its volume, so a restart does not reset them, and IPs are kept only as
+  salted hashes. The visitor IP the site forwards is believed only with a secret the site and the keeper share
+  (`KEEPER_PROXY_SECRET`); the operator's own local test server is held only to the per-minute cap. Request bodies over 4 KB are refused. A refusal is a 429 (or a 503 when the keeper is short of
+  funds) with `retryAfter` and a `Retry-After` header. Before it opens a pool for a live position, the keeper reads
+  the position from Phoenix itself; the liquidation price, collateral or strike a browser sends are never used to
+  spend keeper funds.
 - **Landing allowance.** A swap lands a few seconds after it is quoted and pm-AMM liquidity decays in between, so
   an order quoted at "now" fills a hair under target (measured −0.08% on a 5-minute pool). Executable quotes are
   priced 3 seconds ahead, and the receipt records the YES that actually landed, not the quote.

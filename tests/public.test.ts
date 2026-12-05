@@ -275,8 +275,8 @@ describe("the HTTP status of a find-or-create answer", () => {
     const server = readFileSync("keeper/server.ts", "utf8");
     const route = readFileSync("src/app/api/cover/market/route.ts", "utf8");
     expect(server).toContain("send(res, coverMarketStatus(r), r)");
-    expect(route).toContain("status: isCoverMarketAnswer(r.json) ? 200 : r.status");
-    expect(route).toContain("status: coverMarketStatus(res)");
+    expect(route).toContain("jsonAnswer(r.json, isCoverMarketAnswer(r.json) ? 200 : r.status)");
+    expect(route).toContain("jsonAnswer(res, coverMarketStatus(res))");
     for (const src of [server, route]) expect(src).not.toMatch(/\b422\b/);
   });
 });

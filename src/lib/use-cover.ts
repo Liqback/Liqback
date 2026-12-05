@@ -7,7 +7,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
 import { coverBase, type CoverBaseKind } from "./engine/cover-base";
-import { errorText, feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
+import { errorText, feedBlocker, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuote, type PoolSeed } from "./engine/quote";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
@@ -98,9 +98,12 @@ export function useCover(
             ...(movePct != null ? { movePct } : {}),
             duration,
             demo,
+            // A live position names its Phoenix account: before opening a pool the keeper reads the
+            // position from Phoenix itself instead of taking this page's liquidation price.
+            ...(!demo && isSolanaAddress(position.authority) ? { authority: position.authority } : {}),
           }
         : null,
-    [position?.symbol, position?.side, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
+    [position?.symbol, position?.side, position?.authority, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes. On a
   // position that shares its collateral (cross margin) there is no margin of its own to replace:

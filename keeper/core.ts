@@ -12,7 +12,7 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { DEFAULT_VOL, seedPriceBps } from "../src/lib/engine/barrier";
-import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, type PoolCandidate } from "../src/lib/engine/strikes";
+import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
 import { getTick, pythEnabled } from "../src/lib/adapters/price";
 import { feedBlocker, feedHealth } from "../src/lib/engine/guards";
@@ -34,9 +34,26 @@ import {
   keeperPubkey,
 } from "./chain";
 import { keeperEnv } from "./env";
-import { gasRefusal, pruneGasLog } from "./gas";
+import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
+import {
+  firstBreach,
+  forgetEvent,
+  KEEPER_MIN_SOL,
+  poolLimits,
+  pruneRateLog,
+  recordEvent,
+  seedCapAllows,
+  secretMatches,
+  simLimits,
+  TICK_COALESCE_SECS,
+  tickLimits,
+  waitWords,
+  type Caller,
+  type Limit,
+} from "./limits";
+import { readTraderPositions } from "../src/lib/server/phoenix-positions";
 import { indexMarket, notUsers, traction } from "./indexer";
-import { listMarkets, lookupMarket, markTestEvents, toPublic } from "./public";
+import { listMarkets, lookupMarket, markTestEvents, redactError, toPublic } from "./public";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, recycleSeed, resolveIfDue } from "./resolver";
 import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
@@ -45,16 +62,17 @@ import { applySimWick, sampleOpenMarkets } from "./watcher";
 const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
 const BALANCE_TTL_MS = 30_000;
-/** createMarket needs endTs >= chain clock + 300; pad for clock skew and landing time. */
 const MIN_SEED_USDC = 5;
-const MIN_KEEPER_SOL = 0.08;
+/** Seconds a refused caller is told to wait when the keeper itself is short of funds. */
+const UNDERFUNDED_RETRY_SECS = 600;
 
 interface Runtime {
   ticking: Promise<TickResult> | null;
   creating: Map<string, Promise<StoredMarket>>;
   balances: { at: number; sol: number; usdc: number } | null;
   lastError: string | null;
-  createdRecently: number[];
+  /** The last finished pass, shared with POST /tick callers that arrive within TICK_COALESCE_SECS. */
+  lastTick: { endMs: number; result: TickResult } | null;
 }
 const g = globalThis as unknown as { __airbagKeeper?: Runtime };
 const rt: Runtime = (g.__airbagKeeper ??= {
@@ -62,7 +80,7 @@ const rt: Runtime = (g.__airbagKeeper ??= {
   creating: new Map(),
   balances: null,
   lastError: null,
-  createdRecently: [],
+  lastTick: null,
 });
 
 export interface TickResult {
@@ -72,6 +90,8 @@ export interface TickResult {
   touched: string[];
   resolved: string[];
   error?: string;
+  /** Answered with the pass that had just finished, instead of starting another. */
+  coalesced?: boolean;
 }
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
@@ -252,10 +272,52 @@ export function tick(): Promise<TickResult> {
       rt.lastError = (e as Error).message;
       return { ok: false, now: nowSecs(), open: 0, touched: [], resolved: [], error: rt.lastError };
     })
+    .then((result) => {
+      rt.lastTick = { endMs: Date.now(), result };
+      return result;
+    })
     .finally(() => {
       rt.ticking = null;
     });
   return rt.ticking;
+}
+
+/** Count `caller` against `limits` now, or say how long to wait. Persisted with the store. */
+function takeSlot(limits: Limit[], now: number): { ok: true } | { ok: false; retryAfter: number } {
+  if (limits.length === 0) return { ok: true };
+  const d = loadStore();
+  d.rate = pruneRateLog(d.rate, now);
+  const breach = firstBreach(d.rate, limits, now);
+  if (breach) return { ok: false, retryAfter: breach.retryAfter };
+  recordEvent(d.rate, limits, now);
+  markDirty();
+  return { ok: true };
+}
+
+export type TickRequest =
+  | { ok: true; result: TickResult }
+  | { ok: false; status: number; error: string; retryAfter?: number };
+
+/**
+ * POST /tick from outside the keeper's own loop (an uptime pinger, a browser, a test). Needs
+ * KEEPER_TICK_SECRET when one is set. A pass that finished in the last TICK_COALESCE_SECS is
+ * shared instead of starting another, and each caller may ask a limited number of times a minute.
+ */
+export async function requestTick(caller: Caller, presentedSecret?: string | null): Promise<TickRequest> {
+  const env = keeperEnv();
+  if (env.tickSecret && !secretMatches(presentedSecret, env.tickSecret)) {
+    return { ok: false, status: 401, error: "This keeper runs on its own loop; scheduled ticks need the tick secret." };
+  }
+  const last = rt.lastTick;
+  if (last && Date.now() - last.endMs < TICK_COALESCE_SECS * 1000) {
+    return { ok: true, result: { ...last.result, coalesced: true } };
+  }
+  if (rt.ticking) return { ok: true, result: await rt.ticking };
+  const slot = takeSlot(tickLimits(caller), nowSecs());
+  if (!slot.ok) {
+    return { ok: false, status: 429, error: `Too many keeper ticks from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
+  }
+  return { ok: true, result: await tick() };
 }
 
 export async function getState(): Promise<KeeperState> {
@@ -277,7 +339,7 @@ export async function getState(): Promise<KeeperState> {
     traction: traction(),
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
-    error: rt.lastError ?? undefined,
+    error: rt.lastError ? redactError(rt.lastError) : undefined,
   };
 }
 
@@ -296,7 +358,10 @@ export function getMarket(pda: unknown): { market: KeeperMarket; now: number; ma
 export interface CoverMarketRequest {
   symbol: Sym;
   side: Side;
-  /** Missing for accounts with no liquidation price (price-move cover only). */
+  /**
+   * The liquidation price the page shows. Only used to look up an existing pool: before opening a
+   * pool for a live position the keeper reads the position from Phoenix and uses Phoenix's figure.
+   */
   liqPrice?: number | null;
   /** Price-move cover: barrier this many % from the live price. */
   movePct?: number;
@@ -304,6 +369,8 @@ export interface CoverMarketRequest {
   demo: boolean;
   /** When true, only look for an existing pool; never spend keeper SOL. */
   findOnly?: boolean;
+  /** The Phoenix trader account of a live position (required to open a pool for one). */
+  authority?: string;
 }
 
 function candidates(): PoolCandidate[] {
@@ -319,6 +386,19 @@ function candidates(): PoolCandidate[] {
   }));
 }
 
+/** The seed a new pool would get from `usdc` of free keeper mUSDC. */
+const seedFor = (usdc: number): number => Math.floor(Math.min(keeperEnv().seedUsdc, usdc * 0.5));
+
+/** mUSDC seeded into pools that have not resolved yet (pools from before the seed was recorded count at the configured seed). */
+function seededOpenUsdc(): number {
+  const fallback = keeperEnv().seedUsdc;
+  return Object.values(loadStore().markets)
+    .filter((m) => !m.resolved)
+    .reduce((sum, m) => sum + (m.seedUsdc ?? fallback), 0);
+}
+
+class Underfunded extends Error {}
+
 async function createPool(
   symbol: Sym,
   side: Side,
@@ -327,13 +407,15 @@ async function createPool(
   demo: boolean,
   spot: number,
 ): Promise<StoredMarket> {
-  const env = keeperEnv();
   const { client } = chain();
   const authority = keeperPubkey()!;
   const b = await balances(true);
-  if (b.sol < MIN_KEEPER_SOL) throw new Error(`keeper is low on devnet SOL (${b.sol.toFixed(3)})`);
-  const seed = Math.floor(Math.min(env.seedUsdc, b.usdc * 0.5));
-  if (seed < MIN_SEED_USDC) throw new Error(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
+  if (b.sol < KEEPER_MIN_SOL) throw new Underfunded(`keeper is low on devnet SOL (${b.sol.toFixed(3)})`);
+  const seed = seedFor(b.usdc);
+  if (seed < MIN_SEED_USDC) throw new Underfunded(`keeper is low on mUSDC (${b.usdc.toFixed(2)})`);
+  if (!seedCapAllows({ freeUsdc: b.usdc, seededOpenUsdc: seededOpenUsdc(), newSeedUsdc: seed })) {
+    throw new Underfunded("keeper mUSDC is at its seed cap");
+  }
 
   const window = DURATION_SECS[duration];
   const durationSecs = window + CREATE_PAD_SECS;
@@ -354,7 +436,6 @@ async function createPool(
   ];
   const signature = await client.sendIxs(ixs);
   rt.balances = null;
-  rt.createdRecently.push(Date.now());
   console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps (${signature})`);
 
   const stored = upsertMarket({
@@ -368,6 +449,7 @@ async function createPool(
     demo,
     createdAt: nowSecs(),
     createSig: signature,
+    seedUsdc: seed,
     minPx: null,
     maxPx: null,
     samples: 0,
@@ -378,8 +460,36 @@ async function createPool(
   return stored;
 }
 
-export async function findOrCreateMarket(req: CoverMarketRequest): Promise<CoverMarketResponse> {
+/**
+ * The liquidation price the keeper itself trusts for a live position: Phoenix's, read now (or at
+ * most two minutes ago when Phoenix is briefly unreachable). The browser's figure is never used to
+ * spend keeper funds.
+ */
+async function verifiedLiq(
+  req: CoverMarketRequest,
+): Promise<{ ok: true; liqPrice: number | null } | { ok: false; res: CoverMarketResponse }> {
+  if (!req.authority) {
+    return { ok: false, res: { ok: false, code: "uninsurable", error: "Load the Phoenix position again to open a cover pool for it." } };
+  }
+  const read = await readTraderPositions(req.authority);
+  if (!read.ok) {
+    return read.busy
+      ? { ok: false, res: { ok: false, code: "busy", error: "Phoenix is busy. Try again in a few seconds.", retryAfter: read.retryAfterSecs ?? 5 } }
+      : { ok: false, res: { ok: false, code: "error", error: "Could not read the position from Phoenix right now." } };
+  }
+  const pos = read.positions.find((p) => p.symbol === req.symbol && p.side === req.side);
+  if (!pos) {
+    return { ok: false, res: { ok: false, code: "uninsurable", error: `Phoenix shows no open ${req.symbol} ${req.side} position for this account.` } };
+  }
+  const liq = pos.liqPrice != null && Number.isFinite(pos.liqPrice) && pos.liqPrice > 0 ? pos.liqPrice : null;
+  return { ok: true, liqPrice: liq };
+}
+
+export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller): Promise<CoverMarketResponse> {
   const env = keeperEnv();
+  if (req.demo && !env.demoSimEnabled && !req.findOnly) {
+    return { ok: false, code: "unconfigured", error: "The simulated demo position is switched off on this deployment." };
+  }
   const tick = await getTick(req.symbol);
   // A pool is never opened or matched against a missing or stale price.
   const feed = feedHealth(tick?.ts, Date.now());
@@ -389,10 +499,19 @@ export async function findOrCreateMarket(req: CoverMarketRequest): Promise<Cover
   const demo = req.demo && env.demoSimEnabled;
   const now = nowSecs();
 
+  // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
+  // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
+  let liqPrice = req.liqPrice ?? null;
+  if (!req.findOnly && !demo) {
+    const v = await verifiedLiq(req);
+    if (!v.ok) return { ...v.res, spot } as CoverMarketResponse;
+    liqPrice = v.liqPrice;
+  }
+
   const choice = chooseStrike({
     symbol: req.symbol,
     side: req.side,
-    liqPrice: req.liqPrice ?? null,
+    liqPrice,
     movePct: req.movePct ?? null,
     spot,
     duration: req.duration,
@@ -416,28 +535,46 @@ export async function findOrCreateMarket(req: CoverMarketRequest): Promise<Cover
       strike: choice.strike,
       spot,
       seedBps,
-      seedUsdc: b ? Math.floor(Math.min(env.seedUsdc, b.usdc * 0.5)) : env.seedUsdc,
+      seedUsdc: b ? seedFor(b.usdc) : env.seedUsdc,
     };
   }
   if (!env.keypair) {
     return { ok: false, code: "unconfigured", error: "Keeper wallet is not configured on this deployment.", strike: choice.strike, spot };
   }
+  if (!strikeInBand(req.symbol, req.side, spot, choice.strike)) {
+    return { ok: false, code: "uninsurable", error: "That trigger is too close to (or too far from) the live price for a new pool.", strike: choice.strike, spot };
+  }
 
   const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
   if (openCount >= env.maxOpenMarkets) {
-    return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot };
-  }
-  rt.createdRecently = rt.createdRecently.filter((t) => Date.now() - t < 60_000);
-  if (rt.createdRecently.length >= 6) {
-    return { ok: false, code: "busy", error: "Pool creation is rate-limited. Try again in a minute.", strike: choice.strike, spot };
+    return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot, retryAfter: 60 };
   }
 
   const key = `${req.symbol}:${req.side}:${choice.strike}:${req.duration}:${demo ? "D" : "R"}`;
   let pending = rt.creating.get(key);
   if (!pending) {
-    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, spot).finally(() =>
-      rt.creating.delete(key),
-    );
+    // A new pool counts against the caller's and the global limits; an identical request already
+    // in flight shares that one.
+    const limits = poolLimits(caller);
+    const slot = takeSlot(limits, now);
+    if (!slot.ok) {
+      return {
+        ok: false,
+        code: "busy",
+        error: `New cover pools are rate-limited. Try again in ${waitWords(slot.retryAfter)}.`,
+        strike: choice.strike,
+        spot,
+        retryAfter: slot.retryAfter,
+      };
+    }
+    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, spot)
+      .catch((e: unknown) => {
+        // No pool was opened: hand the slot back.
+        forgetEvent(loadStore().rate, limits, now);
+        markDirty();
+        throw e;
+      })
+      .finally(() => rt.creating.delete(key));
     rt.creating.set(key, pending);
   }
   try {
@@ -445,12 +582,14 @@ export async function findOrCreateMarket(req: CoverMarketRequest): Promise<Cover
     return { ok: true, created: true, market: toPublic(m), spot };
   } catch (e) {
     const msg = (e as Error).message;
+    const underfunded = e instanceof Underfunded;
     return {
       ok: false,
-      code: /low on/.test(msg) ? "underfunded" : "error",
-      error: `Could not open a cover pool: ${msg}`,
+      code: underfunded ? "underfunded" : "error",
+      error: `Could not open a cover pool: ${redactError(msg)}`,
       strike: choice.strike,
       spot,
+      ...(underfunded ? { retryAfter: UNDERFUNDED_RETRY_SECS } : {}),
     };
   }
 }
@@ -459,16 +598,16 @@ export async function findOrCreateMarket(req: CoverMarketRequest): Promise<Cover
 
 export type SimResponse =
   | { ok: true; market: KeeperMarket; proof: TouchProof }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; retryAfter?: number };
 
 /**
  * DEMO TOOL. Records a simulated touch on a ":D" demo pool only. It cannot
  * touch a real pool, and it cannot resolve anything before endTs — the keeper
  * still resolves on-chain at expiry like any other touch.
  */
-export async function simulateWick(pda: string, adminToken?: string): Promise<SimResponse> {
+export async function simulateWick(pda: string, caller: Caller, adminToken?: string): Promise<SimResponse> {
   const env = keeperEnv();
-  if (!env.demoSimEnabled && !(env.adminToken && adminToken === env.adminToken)) {
+  if (!env.demoSimEnabled && !secretMatches(adminToken, env.adminToken)) {
     return { ok: false, status: 403, error: "The demo simulator is disabled on this deployment." };
   }
   if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
@@ -478,6 +617,10 @@ export async function simulateWick(pda: string, adminToken?: string): Promise<Si
   const now = nowSecs();
   if (m.resolved || now >= m.endTs) return { ok: false, status: 409, error: "This pool has already expired." };
   if (m.touch) return { ok: true, market: toPublic(m), proof: m.touch };
+  const slot = takeSlot(simLimits(caller), now);
+  if (!slot.ok) {
+    return { ok: false, status: 429, error: `Too many simulated wicks from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
+  }
 
   const tick = await getTick(m.symbol);
   const proof = applySimWick(m, tick, now);
@@ -489,22 +632,21 @@ export async function simulateWick(pda: string, adminToken?: string): Promise<Si
 
 // ---- fee sponsorship --------------------------------------------------------
 
-const GAS_GRANT_SOL = 0.012; // ~4 first trades (each opens a token account)
 const GAS_LOW_SOL = 0.003;
-const GAS_KEEPER_FLOOR_SOL = 0.3; // never spend the SOL the keeper needs to open pools
 const GAS_MIN_MUSDC = 1;
 
 export type GasResponse =
   | { ok: true; sent: boolean; sol: number; sig?: string }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; retryAfter?: number };
 
 /**
  * Predict's faucet funds a burner with mUSDC, but its devnet-SOL drip is not
  * always enabled, and a wallet with no SOL cannot sign its own swap. The
  * keeper covers that: a small fee grant to a wallet that already holds faucet
  * mUSDC and is out of SOL, repeatable a few times an hour for a wallet that
- * keeps trading (budget in ./gas). Devnet SOL only; capped per wallet and
- * globally; never below the keeper's own floor.
+ * keeps trading (budget in ./gas). Devnet SOL only; capped per wallet per
+ * hour and for life, and by a daily budget; never below the keeper's own
+ * KEEPER_MIN_SOL floor.
  */
 export async function sponsorGas(wallet: string): Promise<GasResponse> {
   const env = keeperEnv();
@@ -538,8 +680,11 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
   const key = to.toBase58();
   const log = pruneGasLog(store.gas, now);
   store.gas = log;
-  const refusal = gasRefusal(log, key, now);
-  if (refusal) return { ok: false, status: 429, error: refusal };
+  store.gasLifetime ??= {};
+  const refusal = gasRefusal(log, key, now, { lifetime: store.gasLifetime[key] ?? 0, dailyBudgetSol: env.gasDailyBudgetSol });
+  if (refusal) {
+    return { ok: false, status: 429, error: refusal.error, ...(refusal.retryAfter != null ? { retryAfter: refusal.retryAfter } : {}) };
+  }
   // Read the keeper balance directly: a failed read must not look like "0 SOL".
   let keeperSol: number;
   try {
@@ -547,12 +692,13 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
   } catch {
     return { ok: false, status: 503, error: "Devnet RPC is rate-limiting; fee sponsorship will retry shortly." };
   }
-  if (keeperSol < GAS_KEEPER_FLOOR_SOL) {
-    return { ok: false, status: 503, error: "The keeper is low on devnet SOL and cannot sponsor fees right now." };
+  if (keeperSol < KEEPER_MIN_SOL) {
+    return { ok: false, status: 503, error: "The keeper is low on devnet SOL and cannot sponsor fees right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
   }
 
   // Reserve the slot before sending so parallel requests cannot double-grant.
   (log[key] ??= []).push(now);
+  store.gasLifetime[key] = (store.gasLifetime[key] ?? 0) + 1;
   markDirty();
   try {
     const tx = new Transaction().add(
@@ -571,7 +717,10 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
     const mine = (log[key] ?? []).filter((ts) => ts !== now);
     if (mine.length) log[key] = mine;
     else delete log[key];
+    const life = (store.gasLifetime[key] ?? 1) - 1;
+    if (life > 0) store.gasLifetime[key] = life;
+    else delete store.gasLifetime[key];
     markDirty();
-    return { ok: false, status: 502, error: `Fee grant failed: ${(e as Error).message.slice(0, 140)}` };
+    return { ok: false, status: 502, error: `Fee grant failed: ${redactError((e as Error).message).slice(0, 140)}` };
   }
 }

@@ -123,6 +123,17 @@ export function isCoverMarketAnswer(body: unknown): boolean {
   return ok === false && typeof code === "string" && Object.prototype.hasOwnProperty.call(COVER_MARKET_STATUS, code) && COVER_MARKET_STATUS[code as CoverMarketRefusal] === 200;
 }
 
+/**
+ * An error message fit to send to a browser: URLs (an RPC URL can carry an API key) and anything
+ * that looks like a key or token are cut out, and it is kept short.
+ */
+export function redactError(msg: string): string {
+  return msg
+    .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/\b(api[-_]?key|token|secret)\s*[=:]\s*\S+/gi, "$1=[hidden]")
+    .slice(0, 200);
+}
+
 /** A comma / space separated list of wallet addresses from an env var. Anything that is not an address is dropped. */
 export function parseWalletList(raw: string | undefined | null): string[] {
   if (!raw) return [];

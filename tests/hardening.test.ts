@@ -477,7 +477,8 @@ describe("several prices for one upstream request", () => {
     expect(route).toContain("getTicksTogether(symbols, { waitMs: PRICE_WAIT_MS })");
     expect(route).toContain("const pending = priceReadsInFlight();");
     expect(route).toContain("if (pending) after(pending);");
-    expect(readFileSync("src/app/api/phoenix/position/route.ts", "utf8")).toContain("getTicksTogether(SYMBOLS),");
+    // The wallet lookup (shared by the route and the keeper) reads all three prices in one request.
+    expect(readFileSync("src/lib/server/phoenix-positions.ts", "utf8")).toContain("getTicksTogether(SYMBOLS),");
   });
 });
 
@@ -569,7 +570,8 @@ describe("GET /api/phoenix/position under Phoenix failures", () => {
       expect(r.body.ok).toBe(false);
     }
     expect(traderCalls).toBe(0);
-  });
+    // The first test here pays for importing the route fresh (vi.resetModules), which under a full parallel run can pass 5 s.
+  }, 20_000);
 
   it("a good read spends three upstream requests: the trader, the lot sizes, and one for every price", async () => {
     const r = await call(AUTH);

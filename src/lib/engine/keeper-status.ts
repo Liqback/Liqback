@@ -4,20 +4,21 @@
  * "LIVE" used to mean one thing: the keeper ticked in the last 30 seconds. But a keeper that ticks
  * can still be unable to do what a tap asks of it. Every new pool costs it rent in devnet SOL that
  * the pm-AMM program never returns (measured 2026-12-04: 0.0278 SOL a pool), and a new wallet whose
- * faucet claim brought no SOL costs it a 0.012 SOL fee grant. Nothing refills it. Below its own
- * floors it refuses, and the header should not call that LIVE:
+ * faucet claim brought no SOL costs it a 0.012 SOL fee grant. Nothing refills it. It keeps a 1 SOL
+ * reserve for settling the pools already open, and the header should not call a keeper near or
+ * under that reserve LIVE:
  *
- *   under the fee floor    it no longer sponsors a new wallet's fees        LOW ON SOL
- *   under the pool floor   it cannot open a pool: a first tap is refused    OUT OF SOL
+ *   under KEEPER_LOW_SOL     it still opens pools and pays fees, close to its reserve   LOW ON SOL
+ *   under KEEPER_FLOOR_SOL   no new pool and no fee grant: a first tap is refused       OUT OF SOL
  *
- * The two floors are the keeper's own constants (keeper/core.ts); a test holds these copies to them.
- * A balance the keeper could not read is unknown, and unknown claims nothing.
+ * The floor is the keeper's own constant (keeper/limits.ts KEEPER_MIN_SOL); a test holds this copy
+ * to it. A balance the keeper could not read is unknown, and unknown claims nothing.
  */
 
-/** keeper/core.ts `MIN_KEEPER_SOL`: below it `createPool` refuses. */
-export const KEEPER_POOL_FLOOR_SOL = 0.08;
-/** keeper/core.ts `GAS_KEEPER_FLOOR_SOL`: below it the keeper sponsors no fees. */
-export const KEEPER_FEE_FLOOR_SOL = 0.3;
+/** keeper/limits.ts `KEEPER_MIN_SOL`: below it the keeper opens no pool and sends no fee grant. */
+export const KEEPER_FLOOR_SOL = 1.0;
+/** Below this the header warns that the keeper is close to its reserve. */
+export const KEEPER_LOW_SOL = 2.0;
 /** A keeper that has not ticked for this long is not watching. */
 export const KEEPER_TICK_FRESH_SECS = 30;
 
@@ -46,18 +47,18 @@ export function keeperStatus(keeper: Seen | null | undefined, unreachable: boole
   if (!ticking) return { label: "IDLE", tone: "quiet", note: null };
   const sol = keeper.keeperSol;
   if (typeof sol === "number" && Number.isFinite(sol)) {
-    if (sol < KEEPER_POOL_FLOOR_SOL) {
+    if (sol < KEEPER_FLOOR_SOL) {
       return {
         label: "OUT OF SOL",
         tone: "down",
-        note: `The keeper holds ${sol.toFixed(3)} devnet SOL. It still watches and settles open pools, but it cannot open a new one.`,
+        note: `The keeper holds ${sol.toFixed(3)} devnet SOL, under its ${KEEPER_FLOOR_SOL} SOL reserve. It still watches and settles open pools, but it cannot open a new one or pay a new wallet's fees.`,
       };
     }
-    if (sol < KEEPER_FEE_FLOOR_SOL) {
+    if (sol < KEEPER_LOW_SOL) {
       return {
         label: "LOW ON SOL",
         tone: "warn",
-        note: `The keeper holds ${sol.toFixed(3)} devnet SOL. It still opens pools, but it no longer pays a new wallet's transaction fees.`,
+        note: `The keeper holds ${sol.toFixed(3)} devnet SOL. It still opens pools and pays new wallets' fees, but it is close to its ${KEEPER_FLOOR_SOL} SOL reserve.`,
       };
     }
   }
@@ -66,7 +67,7 @@ export function keeperStatus(keeper: Seen | null | undefined, unreachable: boole
 
 /**
  * Said before the tap, not after it. With no pool open for a cover, the tap asks the keeper to open
- * one, and under its pool floor the keeper refuses. The card used to show an indicative price for
+ * one, and under its floor the keeper refuses. The card used to show an indicative price for
  * such a cover, and only the tap said "Could not open a cover pool: keeper is low on devnet SOL".
  * Joining a pool that is already open costs the keeper nothing, so other covers still go through.
  */
@@ -76,10 +77,10 @@ export const NO_NEW_POOL =
 /** The same, on Underwrite, where the one pool on offer is the SOL demo pool. */
 export const NO_DEMO_POOL = "The keeper is out of devnet SOL, so it cannot open the SOL demo pool right now.";
 
-/** The keeper reported a balance under its pool floor. A balance it did not report claims nothing. */
+/** The keeper reported a balance under its floor. A balance it did not report claims nothing. */
 export function keeperCannotOpenPool(keeper: Pick<Seen, "keeperSol"> | null | undefined): boolean {
   const sol = keeper?.keeperSol;
-  return typeof sol === "number" && Number.isFinite(sol) && sol < KEEPER_POOL_FLOOR_SOL;
+  return typeof sol === "number" && Number.isFinite(sol) && sol < KEEPER_FLOOR_SOL;
 }
 
 /**

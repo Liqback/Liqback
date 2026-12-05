@@ -384,17 +384,17 @@ test.describe("resilience", () => {
     await expect(status).toHaveText("LIVE", { timeout: 30_000 });
     await expect(status).not.toHaveAttribute("title", /.+/);
 
-    // Under the fee floor (0.3): pools still open, a new wallet's fees are no longer paid.
-    sol = 0.21;
+    // Close to the 1 SOL reserve (under 2): pools still open and fees are still paid.
+    sol = 1.21;
     await expect(status).toHaveText("LOW ON SOL", { timeout: 30_000 });
-    await expect(status).toHaveAttribute("title", /holds 0\.210 devnet SOL\. It still opens pools, but it no longer pays a new wallet's transaction fees\./);
+    await expect(status).toHaveAttribute("title", /holds 1\.210 devnet SOL\. It still opens pools and pays new wallets' fees, but it is close to its 1 SOL reserve\./);
     if (wide) await expect(status).toBeVisible();
     await expect(page.getByText("You pay")).toBeVisible();
 
-    // Under the pool floor (0.08): a first tap would be refused.
-    sol = 0.05;
+    // Under the 1 SOL reserve: a first tap would be refused.
+    sol = 0.85;
     await expect(status).toHaveText("OUT OF SOL", { timeout: 30_000 });
-    await expect(status).toHaveAttribute("title", /holds 0\.050 devnet SOL\. It still watches and settles open pools, but it cannot open a new one\./);
+    await expect(status).toHaveAttribute("title", /holds 0\.850 devnet SOL, under its 1 SOL reserve\. It still watches and settles open pools, but it cannot open a new one or pay a new wallet's fees\./);
     await expect(page.getByText(/Application error/)).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "resilience-keeper-low-sol");
@@ -430,8 +430,8 @@ test.describe("resilience", () => {
     const notice = page.getByText(/^No cover pool is open for this window and trigger, and the keeper is out of devnet SOL/);
     const key = page.getByRole("button", { name: "Activate Airbag" }).first();
 
-    // Under the pool floor (0.08 SOL).
-    sol = 0.05;
+    // Under the 1 SOL reserve.
+    sol = 0.85;
     await expect(page.locator("[data-part='keeper-status']")).toHaveText("OUT OF SOL", { timeout: 30_000 });
     // A cover nobody buys in the test runs, so the keeper has no pool open for it: 24h, 2% move.
     await pills(page, "Cover window").getByRole("button", { name: "24h" }).click();

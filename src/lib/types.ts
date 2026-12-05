@@ -153,6 +153,8 @@ export type CoverMarketResponse =
       /** Seed price / depth a new pool would open with: drives the indicative quote. */
       seedBps?: number;
       seedUsdc?: number;
+      /** Seconds until asking again can succeed (rate limits, a keeper short of funds). */
+      retryAfter?: number;
     };
 
 export type PolicyStatus =

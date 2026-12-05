@@ -85,6 +85,22 @@ export function strikeBounds(side: Side, liqPrice: number): { lo: number; hi: nu
     : { lo: liqPrice * (1 - MAX_STRIKE_GAP), hi: liqPrice * (1 - LIQ_BUFFER) };
 }
 
+/** Nearest a new pool's strike may sit to the live price (a hair under the 5m Fast bucket). */
+export const STRIKE_BAND_MIN = 0.002;
+/** Furthest a new pool's strike may sit from the live price. */
+export const STRIKE_BAND_MAX = MAX_LIQ_DISTANCE + LIQ_BUFFER;
+
+/**
+ * Last check before the keeper spends on a new pool: the strike is on the grid, on the side of the
+ * live price the cover pays on, and inside the band of distances any offered cover can produce.
+ */
+export function strikeInBand(symbol: Sym, side: Side, spot: number, strike: number): boolean {
+  if (!(spot > 0) || !(strike > 0) || !Number.isFinite(strike)) return false;
+  if (roundStrike(symbol, strike, side) !== Number(strike.toFixed(4))) return false;
+  const dist = side === "long" ? (spot - strike) / spot : (strike - spot) / spot;
+  return dist >= STRIKE_BAND_MIN - 1e-9 && dist <= STRIKE_BAND_MAX + 1e-9;
+}
+
 export function strikeQualifies(side: Side, liqPrice: number, strike: number): boolean {
   const { lo, hi } = strikeBounds(side, liqPrice);
   return strike >= lo - 1e-9 && strike <= hi + 1e-9;

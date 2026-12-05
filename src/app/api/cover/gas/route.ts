@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { sponsorGas } from "@keeper/core";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
+import { clientIp, jsonAnswer, readJsonBody } from "@/lib/server/request";
 import { gasSchema } from "@/lib/server/schemas";
 
 export const runtime = "nodejs";
@@ -10,23 +10,25 @@ export const maxDuration = 30;
 /**
  * POST fee sponsorship. Predict's faucet supplies the mUSDC; when its devnet
  * SOL drip is off, the keeper sends a burner the few thousand lamports it
- * needs to sign its own cover swap. Devnet only, at most four grants per
- * wallet per hour (sixty an hour in all), and only to wallets that already
- * hold faucet mUSDC and are out of SOL.
+ * needs to sign its own cover swap. Devnet only, and only to wallets that
+ * already hold faucet mUSDC and are out of SOL: one grant per wallet per hour,
+ * a lifetime cap per wallet and a daily SOL budget (keeper/gas.ts).
  */
 export async function POST(req: Request) {
-  const parsed = gasSchema.safeParse(await req.json().catch(() => null));
+  const body = await readJsonBody(req);
+  if (!body.ok) return body.res;
+  const parsed = gasSchema.safeParse(body.json);
   if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    return jsonAnswer({ ok: false, error: "Invalid request." }, 400);
   }
   if (hasWorker()) {
-    const r = await forward("/gas", { method: "POST", body: parsed.data });
-    return NextResponse.json(r.json, { status: r.status });
+    const r = await forward("/gas", { method: "POST", body: parsed.data, clientIp: clientIp(req) });
+    return jsonAnswer(r.json, r.status);
   }
   try {
     const res = await sponsorGas(parsed.data.wallet);
-    return NextResponse.json(res, { status: res.ok ? 200 : res.status });
-  } catch (e) {
-    return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
+    return jsonAnswer(res, res.ok ? 200 : res.status);
+  } catch {
+    return jsonAnswer({ ok: false, error: "Fee sponsorship failed right now." }, 500);
   }
 }

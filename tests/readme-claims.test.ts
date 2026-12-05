@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GAS_TOTAL_GRANTS, GAS_WALLET_GRANTS, GAS_WINDOW_SECS } from "../keeper/gas";
+import {
+  GAS_DAILY_BUDGET_SOL,
+  GAS_GRANT_SOL,
+  GAS_TOTAL_GRANTS,
+  GAS_WALLET_GRANTS,
+  GAS_WALLET_LIFETIME,
+  GAS_WINDOW_SECS,
+} from "../keeper/gas";
+import { KEEPER_MIN_SOL, POOL_LIMITS, SIM_PER_IP_PER_MINUTE, TICK_COALESCE_SECS, TICK_PER_IP_PER_MINUTE } from "../keeper/limits";
+import { MAX_BODY_BYTES } from "../src/lib/server/schemas";
 import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, SETTLEMENT_LINE, sourceLink, TAGLINE } from "@/lib/config";
 import { PYTH_MAX_CONF_RATIO, SEED_BPS_MIN } from "@/lib/engine/barrier";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
@@ -99,9 +108,18 @@ describe("README figures are the code's figures", () => {
   it("the keeper's rules", () => {
     expect(prose).toContain(`A Pyth sample whose confidence interval exceeds ${PYTH_MAX_CONF_RATIO * 100}% of price is ignored`);
     expect(GAS_WINDOW_SECS).toBe(3600);
-    expect(GAS_WALLET_GRANTS).toBe(4);
-    expect(prose).toContain("at most four times per wallet per hour");
+    expect(GAS_WALLET_GRANTS).toBe(1);
+    expect(prose).toContain(`once per wallet per hour and at most ${GAS_WALLET_LIFETIME} times per wallet ever`);
     expect(prose).toContain(`at most ${GAS_TOTAL_GRANTS} grants an hour in total`);
+    expect(prose).toContain(`within a daily budget of ${GAS_DAILY_BUDGET_SOL} SOL (\`GAS_DAILY_BUDGET_SOL\`)`);
+    expect(prose).toContain(`never below the keeper's own ${KEEPER_MIN_SOL} SOL reserve`);
+    expect(prose).toContain(
+      `a new pool is allowed ${POOL_LIMITS.perIpPerMinute} a minute and ${POOL_LIMITS.perIpPerHour} an hour per visitor IP, and ${POOL_LIMITS.globalPerMinute} a minute and ${POOL_LIMITS.globalPerHour} an hour across everyone`,
+    );
+    expect(prose).toContain(`limited to ${SIM_PER_IP_PER_MINUTE} a minute per IP and a manual keeper tick to ${TICK_PER_IP_PER_MINUTE} a minute`);
+    expect(prose).toContain(`within ${TICK_COALESCE_SECS} seconds of the last pass shares it`);
+    expect(MAX_BODY_BYTES).toBe(4096);
+    expect(prose).toContain("Request bodies over 4 KB are refused");
     // Constants that are private to the keeper: read where they are declared.
     const store = readFileSync(join(root, "keeper/store.ts"), "utf8");
     expect(store).toMatch(/const MAX_MARKETS = 400;/);
@@ -109,10 +127,9 @@ describe("README figures are the code's figures", () => {
     expect(prose).toContain("about 400 pools");
     expect(prose).toContain("the last 2,000 events");
     const core = readFileSync(join(root, "keeper/core.ts"), "utf8");
-    expect(core).toMatch(/const GAS_GRANT_SOL = 0\.012;/);
-    expect(core).toMatch(/const GAS_KEEPER_FLOOR_SOL = 0\.3;/);
+    expect(GAS_GRANT_SOL).toBe(0.012);
+    expect(core).toMatch(/if \(keeperSol < KEEPER_MIN_SOL\) \{/);
     expect(prose).toContain("sends that burner 0.012 devnet SOL");
-    expect(prose).toContain("never below the keeper's own 0.3 SOL floor");
     const resolver = readFileSync(join(root, "keeper/resolver.ts"), "utf8");
     expect(resolver).toMatch(/const MEMO_MAX_ATTEMPTS = 8;/);
     expect(prose).toContain("up to eight times in the hour after the pool ends");
