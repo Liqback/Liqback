@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { PublicKey } from "@solana/web3.js";
 import { AccountLayout, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { LpPositionAccount, MarketAccount } from "@pm-amm/sdk";
@@ -18,6 +19,8 @@ import { fetchMarkets, marketState } from "@/lib/pmamm-kit/pm-amm-helpers";
 import type { CoverMarketResponse, KeeperMarket } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
 import { fetchPool } from "@/lib/use-market";
+import { LP_FEE_SHARE } from "@/lib/yield/params";
+import { EarnYieldPanel } from "./EarnYieldPanel";
 import { PolicyFeed } from "./PolicyFeed";
 import { Card, Pills, TxLink } from "./ui";
 
@@ -192,6 +195,8 @@ export function UnderwriteView() {
       return { ...r, claim, claimed: claim === "claimed" && note?.pda !== r.market.pda };
     });
   const settledList = listSettled(mine, allClaimed);
+  // Pools this wallet backs directly with something still in them: counted on the Advanced summary.
+  const yours = openRows.filter((r) => r.lp).length + mine.filter((r) => r.claim !== "claimed").length;
 
   const balance = burner.balances?.usdc ?? 0;
   const amount = chip === "max" ? Math.max(0, Math.floor(balance - 1)) : chip;
@@ -318,112 +323,138 @@ export function UnderwriteView() {
       <p className="mt-5 max-w-[70ch] text-[19px] font-medium leading-snug text-ink sm:text-[21px]" data-part="page-subtitle">
         {EARN_YIELD_SUBTITLE}
       </p>
-      <p className="mt-4 max-w-[64ch] text-[16px] leading-relaxed text-ink-2">
-        Fund Predict pm-AMM cover pools. Liquidity-release yield is an estimate — not swap-fee APR. Swap fees go to the
-        protocol and the market creator, not LPs. LP return comes from pm-AMM liquidity release (dC<sub>t</sub>) and from
-        premiums on pools that expire untouched. If a pool is touched, its collateral pays the policyholders.
-      </p>
 
-      <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-8">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="label">Deposit size</span>
-              <Pills label="Deposit size" options={CHIPS} value={chip} onChange={setChip} />
-            </div>
-            <span className="mono text-[12px] text-ink-2">wallet {fmtNum(balance, 2)} mUSDC</span>
-          </div>
+      <EarnYieldPanel />
 
-          {openRows.length === 0 ? (
-            <Card className="p-6 sm:p-8">
-              <div className="px-3">
-                <h2 className="font-display text-[22px] font-bold">No open pools right now.</h2>
-                <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-ink-2">
-                  Cover pools open when a trader arms a position and close at expiry. Open the SOL sandbox pool to see both
-                  sides of the market.
-                </p>
-                <button
-                  type="button"
-                  className="key key-primary mt-5 px-5 py-3 text-[14px]"
-                  onClick={() => void openDemoPool()}
-                  disabled={opening || !keeper?.configured || !prices.SOL || keeperCannotOpenPool(keeper)}
-                >
-                  {opening ? "Opening pool…" : "Open the SOL sandbox pool"}
-                </button>
-                {!keeper?.configured && keeper && (
-                  <p className="mt-3 text-[12.5px] text-ink-2">The keeper wallet is not configured on this deployment.</p>
-                )}
-                {keeper?.configured && keeperCannotOpenPool(keeper) && (
-                  <p className="mt-3 text-[12.5px] text-ink-2" data-part="no-demo-pool">
-                    {NO_DEMO_POOL}
-                  </p>
-                )}
-                {note && note.pda === "" && <p className="mt-3 text-[13px] text-red">{note.text}</p>}
+      {/* YIELD_SPEC §2.6: the direct per-pool deposit bypasses the tranches and has the run problem, so it
+          sits under a collapsed Advanced section. Its reads still run, so a wallet's positions are counted
+          on the summary line and nothing it holds is out of sight. */}
+      <details className="group mt-12 rounded-[12px] border-[1.5px] border-ink" data-part="direct-pools">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[10px] bg-card px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+          <h2 className="font-display min-w-0 text-[17px] font-bold leading-snug sm:text-[20px]">
+            Advanced: back one pool directly (no tranche, pro-rata)
+          </h2>
+          <span className="flex shrink-0 items-center gap-2">
+            {yours > 0 && (
+              <span className="badge badge-orange" data-part="direct-positions">
+                {yours} yours
+              </span>
+            )}
+            <ChevronDown size={20} className="transition-transform group-open:rotate-180" aria-hidden />
+          </span>
+        </summary>
+        <div className="border-t-[1.5px] border-ink px-4 pb-6 pt-5 sm:px-6">
+          <p className="max-w-[72ch] text-[15px] leading-relaxed text-ink-2" data-part="direct-pool-copy">
+            Fund one Predict pm-AMM cover pool yourself, pro-rata with everyone else in it: no Safe or Boost, no seniority and no
+            withdrawal queue. Liquidity-release yield is an estimate — not swap-fee APR. Direct pool LPs get no creator-fee
+            share: the pm-AMM swap fee goes to the protocol and the market creator, and the {Math.round(LP_FEE_SHARE * 100)}% of
+            the creator fee set aside for LPs reaches only Safe and Boost, through the book. LP return here comes from pm-AMM
+            liquidity release (dC<sub>t</sub>) and from premiums on pools that expire untouched. If a pool is touched, its
+            collateral pays the policyholders.
+          </p>
+
+          <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="label">Deposit size</span>
+                  <Pills label="Deposit size" options={CHIPS} value={chip} onChange={setChip} />
+                </div>
+                <span className="mono text-[12px] text-ink-2">wallet {fmtNum(balance, 2)} mUSDC</span>
               </div>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {openRows.map((r) => (
-                <PoolCard
-                  key={r.market.pda}
-                  row={r}
-                  now={now}
-                  amount={amount}
-                  balance={balance}
-                  stats={eventsByMarket.get(r.market.pda) ?? { policies: 0, outstanding: 0 }}
-                  busy={busy}
-                  note={note?.pda === r.market.pda ? note : null}
-                  ready={burner.status === "ready"}
-                  onDeposit={() => void deposit(r.market.pda)}
-                  onWithdraw={() => void withdraw(r.market.pda)}
-                />
-              ))}
-            </div>
-          )}
 
-          {mine.length > 0 && (
-            <div className="mt-6">
-              <span className="label">Your settled pools</span>
-              <ul className="mt-3 flex flex-col gap-2">
-                {settledList.shown.map((r) => (
-                  <SettledRow
-                    key={r.market.pda}
-                    row={r}
-                    claim={r.claim}
-                    note={note?.pda === r.market.pda ? note : null}
-                    busy={busy}
-                    onClaim={() => void settle(r.market.pda)}
-                  />
-                ))}
-              </ul>
-              {(settledList.hidden > 0 || allClaimed) && (
-                <button
-                  type="button"
-                  className="mono mt-2 text-[11.5px] text-ink-2 underline underline-offset-2"
-                  onClick={() => setAllClaimed((x) => !x)}
-                >
-                  {allClaimed ? "Show fewer claimed pools" : `Show ${settledList.hidden} more claimed ${settledList.hidden === 1 ? "pool" : "pools"}`}
-                </button>
+              {openRows.length === 0 ? (
+                <Card className="p-6 sm:p-8">
+                  <div className="px-3">
+                    <h2 className="font-display text-[22px] font-bold">No open pools right now.</h2>
+                    <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-ink-2">
+                      Cover pools open when a trader arms a position and close at expiry. Open the SOL sandbox pool to see both
+                      sides of the market.
+                    </p>
+                    <button
+                      type="button"
+                      className="key key-primary mt-5 px-5 py-3 text-[14px]"
+                      onClick={() => void openDemoPool()}
+                      disabled={opening || !keeper?.configured || !prices.SOL || keeperCannotOpenPool(keeper)}
+                    >
+                      {opening ? "Opening pool…" : "Open the SOL sandbox pool"}
+                    </button>
+                    {!keeper?.configured && keeper && (
+                      <p className="mt-3 text-[12.5px] text-ink-2">The keeper wallet is not configured on this deployment.</p>
+                    )}
+                    {keeper?.configured && keeperCannotOpenPool(keeper) && (
+                      <p className="mt-3 text-[12.5px] text-ink-2" data-part="no-demo-pool">
+                        {NO_DEMO_POOL}
+                      </p>
+                    )}
+                    {note && note.pda === "" && <p className="mt-3 text-[13px] text-red">{note.text}</p>}
+                  </div>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {openRows.map((r) => (
+                    <PoolCard
+                      key={r.market.pda}
+                      row={r}
+                      now={now}
+                      amount={amount}
+                      balance={balance}
+                      stats={eventsByMarket.get(r.market.pda) ?? { policies: 0, outstanding: 0 }}
+                      busy={busy}
+                      note={note?.pda === r.market.pda ? note : null}
+                      ready={burner.status === "ready"}
+                      onDeposit={() => void deposit(r.market.pda)}
+                      onWithdraw={() => void withdraw(r.market.pda)}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {mine.length > 0 && (
+                <div className="mt-6">
+                  <span className="label">Your settled pools</span>
+                  <ul className="mt-3 flex flex-col gap-2">
+                    {settledList.shown.map((r) => (
+                      <SettledRow
+                        key={r.market.pda}
+                        row={r}
+                        claim={r.claim}
+                        note={note?.pda === r.market.pda ? note : null}
+                        busy={busy}
+                        onClaim={() => void settle(r.market.pda)}
+                      />
+                    ))}
+                  </ul>
+                  {(settledList.hidden > 0 || allClaimed) && (
+                    <button
+                      type="button"
+                      className="mono mt-2 text-[11.5px] text-ink-2 underline underline-offset-2"
+                      onClick={() => setAllClaimed((x) => !x)}
+                    >
+                      {allClaimed ? "Show fewer claimed pools" : `Show ${settledList.hidden} more claimed ${settledList.hidden === 1 ? "pool" : "pools"}`}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        <aside className="lg:col-span-4">
-          <Card className="p-5" crosshairs={false}>
-            <PolicyFeed limit={3} />
-          </Card>
-          <Card className="mt-4 p-5" crosshairs={false}>
-            <span className="label">Read before you underwrite</span>
-            <ul className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
-              <li>· You are selling crash insurance. A touched pool pays policyholders $1 per YES from pool collateral.</li>
-              <li>· Yield figures are model estimates from the pm-AMM curve, not a promise and not fee APR.</li>
-              <li>· Sandbox pools can be triggered by the labelled wick simulator. Expect them to pay out.</li>
-              <li>· Everything here is Solana devnet with test mUSDC.</li>
-            </ul>
-          </Card>
-        </aside>
-      </div>
+            <aside className="lg:col-span-4">
+              <Card className="p-5" crosshairs={false}>
+                <PolicyFeed limit={3} />
+              </Card>
+              <Card className="mt-4 p-5" crosshairs={false}>
+                <span className="label">Read before you underwrite</span>
+                <ul className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
+                  <li>· You are selling crash insurance. A touched pool pays policyholders $1 per YES from pool collateral.</li>
+                  <li>· Yield figures are model estimates from the pm-AMM curve, not a promise and not fee APR.</li>
+                  <li>· Sandbox pools can be triggered by the labelled wick simulator. Expect them to pay out.</li>
+                  <li>· Everything here is Solana devnet with test mUSDC.</li>
+                </ul>
+              </Card>
+            </aside>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }
