@@ -7,6 +7,7 @@ import { PolicyFeed } from "@/components/PolicyFeed";
 import { ProtectView } from "@/components/ProtectView";
 import { TopBar } from "@/components/TopBar";
 import { HowItWorks } from "@/components/WhyPmAmm";
+import { WickTape } from "@/components/WickTape";
 
 /** Get Covered: the trader's flow is the home page. Underwriting lives at /earn (Earn Yield). */
 export default function Home() {
@@ -32,6 +33,10 @@ export default function Home() {
         </section>
         <section className="card mt-5 p-5" aria-label="Live policy feed">
           <PolicyFeed limit={3} />
+        </section>
+        {/* F3 Wick Tape, mounted on its own until the P0-5 proof strip takes the one-line stat (<WickTape list={false} />). */}
+        <section className="card mt-5 p-5" aria-label="Wick tape: Phoenix liquidations" data-part="wick-tape-mount">
+          <WickTape />
         </section>
         <HowItWorks />
       </main>

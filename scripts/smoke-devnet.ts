@@ -10,6 +10,9 @@
  * is stubbed):
  *   - Phoenix `stats/latest` for SOL/BTC/ETH and `trader/state` for a real
  *     mainnet authority return parseable bodies
+ *   - the Wick Tape job reads Phoenix's 24h liquidation fills inside its
+ *     request budget, its counts match an independent recount of the raw
+ *     pages, and the snapshot lands in the keeper store
  *   - the touch and running min/max survive a keeper restart (store re-read
  *     from disk)
  *   - tick() is idempotent: concurrent and repeated ticks after resolution do
@@ -40,6 +43,9 @@ import { DEMO_PRESET, liqPriceIsolated } from "../src/lib/engine/liq";
 import { landingNow, quoteCover } from "../src/lib/engine/quote";
 import { createBurnerClient, fundBurner, getBalances } from "../src/lib/pmamm-kit/burner";
 import { solscanTx } from "../src/lib/config";
+import { TAPE_MAX_REQUESTS } from "../src/config/tape";
+import { runTapeJob } from "../keeper/tape";
+import { compareWithRecount, pagesInOrder, type Pages } from "./lib/tape-recount";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const step = (n: number | string, msg: string) => console.log(`\n[${n}] ${msg}`);
@@ -91,6 +97,22 @@ async function main() {
     livePositions.every((p) => p.sizeBase > 0 && Number.isFinite(p.leverage) && (p.liqPrice === null || p.liqPrice > 0)),
     `parsed ${livePositions.length} open SOL/BTC/ETH position(s): ${livePositions.map((p) => `${p.side} ${p.symbol} ${p.leverage.toFixed(2)}x liq ${p.liqPrice ?? "none"}`).join(" · ") || "none open"}`,
   );
+
+  step("2c", "Wick Tape: one keeper pass over Phoenix's live fills feed (24h, at most 80 requests)");
+  const tapePages: Pages = [];
+  const tapeRun = await runTapeJob({ onPage: (asset, page) => tapePages.push({ asset, page }) });
+  if (!tapeRun.ok) throw new Error(`tape pass failed: ${tapeRun.error}`);
+  const tape = tapeRun.tape;
+  check(tape.requests <= TAPE_MAX_REQUESTS, `${tape.requests} Phoenix requests (budget ${TAPE_MAX_REQUESTS})`);
+  const tapeOrder = pagesInOrder(tapePages);
+  for (const l of tapeOrder.lines) console.log(`    ${l}`);
+  check(tapeOrder.ok, "fills pages run newest → oldest without overlap");
+  const tapeCmp = compareWithRecount(tape, tapePages);
+  for (const l of tapeCmp.lines) console.log(`    ${l}`);
+  check(tapeCmp.ok, "tape counts match an independent recount of the raw pages (within 2%)");
+  check(loadStore().tape?.asOf === tape.asOf, "the snapshot is in the keeper store (served as `tape` by /state)");
+  if (!tape.total.complete) console.log("    NOTE: the request budget ran out before 24h; the page shows lower bounds");
+  const tapeLine = `${tape.total.fills} liquidation fills · ${tape.total.txs} txs · $${tape.total.notionalUsd.toFixed(2)} · ${tape.requests} requests`;
 
   step(3, "Find-or-create the 5m demo cover pool (keeper signs)");
   const found = await findOrCreateMarket({ symbol: "SOL", side: "long", liqPrice: liq, duration: "5m", demo: true }, OPERATOR);
@@ -309,6 +331,7 @@ async function main() {
   console.log(`    resolve sig   ${final.resolved?.sig ?? "(none recorded)"}  → ${final.resolved?.side.toUpperCase()}`);
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
   console.log(`    returned      ${returned}`);
+  console.log(`    wick tape     ${tapeLine}`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);
 }

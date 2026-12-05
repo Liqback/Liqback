@@ -550,6 +550,7 @@ export async function getState(): Promise<KeeperState> {
     traction: traction(),
     maxPayoutUsdc: env.maxPayoutUsdc,
     keeperSol: b?.sol,
+    tape: d.tape ?? null,
     error: rt.lastError ? redactError(rt.lastError) : undefined,
   };
 }

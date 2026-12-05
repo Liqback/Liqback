@@ -12,8 +12,10 @@ import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 import { repairEvents } from "./classify";
 import type { CoverageProof } from "./coverage";
 import { keeperEnv } from "./env";
+import type { TapeSnapshot } from "../src/lib/tape/tape";
 import type { GasLog } from "./gas";
 import type { RateLog } from "./limits";
+import type { TapeJobState } from "./tape";
 
 export interface StoredMarket extends KeeperMarket {
   /** Last time a live price sample was folded into min/max (ms). */
@@ -51,6 +53,9 @@ export interface StoreData {
   gasLifetime: Record<string, number>;
   /** Abuse limits: limit key (hashed IP, never the address) → unix seconds of counted events (see ./limits). */
   rate: RateLog;
+  /** Wick Tape: the last good 24h Phoenix liquidation snapshot (see ./tape). Absent until the job has run. */
+  tape?: TapeSnapshot;
+  tapeJob?: TapeJobState;
 }
 
 const empty = (): StoreData => ({

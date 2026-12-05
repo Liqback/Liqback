@@ -11,6 +11,7 @@ import { keeperEnv } from "./env";
 import { leaseFile, leaseSelf, releaseLease } from "./lease";
 import { flushStore } from "./store";
 import { startServer } from "./server";
+import { startTapeLoop } from "./tape";
 
 async function main() {
   const env = keeperEnv();
@@ -25,10 +26,12 @@ async function main() {
   console.log(`[keeper] lease    ${leaseFile()} as ${leaseSelf().id} (one keeper ticks at a time)`);
 
   startServer(Number(process.env.PORT || process.env.KEEPER_PORT || 8787));
+  const stopTape = startTapeLoop(); // Wick Tape: Phoenix liquidation fills, every 10 min
 
   let stopping = false;
   const stop = () => {
     stopping = true;
+    stopTape();
     flushStore(true);
     releaseLease(); // a restart on this volume takes over at once instead of waiting out the TTL
     process.exit(0);

@@ -1,3 +1,5 @@
+import type { TapeSnapshot } from "./tape/tape";
+
 export type Sym = "SOL" | "BTC" | "ETH";
 export const SYMBOLS: Sym[] = ["SOL", "BTC", "ETH"];
 
@@ -140,6 +142,8 @@ export interface KeeperState {
   /** Server cap on a single policy's payout (COVER_MAX_PAYOUT_USDC). */
   maxPayoutUsdc: number;
   keeperSol?: number;
+  /** Wick Tape (F3): 24h Phoenix liquidation fills. null until the keeper's job has run; absent from an older keeper. */
+  tape?: TapeSnapshot | null;
   error?: string;
 }
 
