@@ -261,7 +261,7 @@ export type SignedQuoteResponse =
       exempt: "demo" | null;
       exp: number;
     }
-  | { ok: false; code: "refused" | "busy" | "unconfigured" | "error"; error: string; retryAfter?: number };
+  | { ok: false; code: "refused" | "busy" | "unconfigured" | "rate-limited" | "error"; error: string; retryAfter?: number };
 
 export type CoverMarketResponse =
   | { ok: true; created: boolean; market: KeeperMarket; spot: number }

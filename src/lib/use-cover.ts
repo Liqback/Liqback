@@ -15,6 +15,7 @@ import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import { verifyMargin } from "./risk/margin";
 import { lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
+import { saleQuote } from "./engine/sale-quote";
 import type {
   CoverMarketResponse,
   CoverPct,
@@ -288,13 +289,19 @@ export function useCover(
         strike,
         payoutUsdc: Number(target.toFixed(6)),
       });
-      if (!signed?.ok) {
-        setError(signed?.error ?? "Could not quote this cover right now.");
+      // Unsigned only for the simulated preset on a deployment with no quote key (./engine/sale-quote).
+      const sale = saleQuote(signed, lookupBody.demo);
+      if (!sale.ok) {
+        setError(sale.error);
         return null;
       }
 
       // 1. find-or-create the shared pool (keeper signs; it is the market authority)
-      const res = await postJson<CoverMarketResponse>("/api/cover/market", { ...lookupBody, buyer: owner.toBase58(), quote: signed.quote });
+      const res = await postJson<CoverMarketResponse>("/api/cover/market", {
+        ...lookupBody,
+        buyer: owner.toBase58(),
+        ...(sale.quote != null ? { quote: sale.quote } : {}),
+      });
       if (!res.ok) {
         // A pool that changed since the lookup: read it again so the next tap quotes the right one.
         if (res.code === "quote") void refreshLookup();
@@ -324,7 +331,7 @@ export function useCover(
         alpha,
         notionalUsd: position.notionalUsd,
         // Never more than the signed quote allows (the verified margin, trimmed when it moved).
-        maxPayoutUsdc: Math.min(maxPayoutUsdc, signed.payoutUsdc),
+        maxPayoutUsdc: Math.min(maxPayoutUsdc, signed?.ok ? signed.payoutUsdc : target),
         now: landingNow(),
       });
       if (!q) {

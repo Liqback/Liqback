@@ -18,7 +18,8 @@ import { errorText, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap 
 import { NO_NEW_POOL } from "@/lib/engine/keeper-status";
 import { modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "@/lib/engine/model-floor";
 import { landingNow, quoteCover } from "@/lib/engine/quote";
-import type { CoverMarketResponse, KeeperState, PerpPosition, PolicyReceipt, PriceTick, Sym } from "@/lib/types";
+import { saleQuote } from "@/lib/engine/sale-quote";
+import type { CoverMarketResponse, KeeperState, PerpPosition, PolicyReceipt, PriceTick, SignedQuoteResponse, Sym } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
 
 export interface BuyDeps {
@@ -44,15 +45,46 @@ const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
 export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<BuyResult> {
   if (position.liqPrice == null || !Number.isFinite(position.liqPrice)) return { ok: false, reason: "This position has no liquidation price." };
   const demo = position.source === "simulated";
+  const authority = !demo && isSolanaAddress(position.authority) ? position.authority : null;
+  const lookup = {
+    symbol: position.symbol,
+    side: position.side,
+    liqPrice: Number(position.liqPrice.toFixed(4)),
+    duration: GUARDIAN.DURATION,
+    demo,
+    // A live position names its Phoenix account: the keeper reads it from Phoenix itself.
+    ...(authority ? { authority } : {}),
+  };
   try {
-    const res = await postJson<CoverMarketResponse>("/api/cover/market", {
+    const base = coverBase(position, null);
+    const coverBaseUsdc = base.usd > 0 ? base.usd : position.collateralUsd;
+    const target = Math.min((GUARDIAN.COVER_PCT / 100) * coverBaseUsdc, d.maxPayoutUsdc);
+    if (!(target > 0)) return { ok: false, reason: "This position has no margin to cover." };
+
+    // A signed quote first, as Activate asks for one (P0-3, R-API-3): find the pool or its strike,
+    // then the server reads the position from Phoenix itself and signs the payout it allows.
+    const found = await postJson<CoverMarketResponse>("/api/cover/market", { ...lookup, findOnly: true });
+    const pool = found.ok ? found.market.pda : null;
+    const strike = found.ok ? found.market.strike : found.strike;
+    if (strike == null) return { ok: false, reason: found.ok ? "No strike for this position." : found.error };
+    const signed = await postJson<SignedQuoteResponse>("/api/cover/quote", {
+      buyer: d.owner.toBase58(),
       symbol: position.symbol,
       side: position.side,
-      liqPrice: Number(position.liqPrice.toFixed(4)),
       duration: GUARDIAN.DURATION,
       demo,
-      // A live position names its Phoenix account: the keeper reads it from Phoenix itself.
-      ...(!demo && isSolanaAddress(position.authority) ? { authority: position.authority } : {}),
+      ...(authority ? { authority } : {}),
+      pool,
+      strike,
+      payoutUsdc: Number(target.toFixed(6)),
+    });
+    const sale = saleQuote(signed, demo);
+    if (!sale.ok) return { ok: false, reason: sale.error };
+
+    const res = await postJson<CoverMarketResponse>("/api/cover/market", {
+      ...lookup,
+      buyer: d.owner.toBase58(),
+      ...(sale.quote != null ? { quote: sale.quote } : {}),
     });
     if (!res.ok) return { ok: false, reason: res.code === "underfunded" ? NO_NEW_POOL : res.error };
     const market = res.market;
@@ -62,14 +94,14 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
     const pda = new PublicKey(market.pda);
     const fresh = await d.client.fetchMarket(pda);
     if (!fresh) return { ok: false, reason: "The cover pool is not visible on devnet yet." };
-    const base = coverBase(position, null);
     const q = quoteCover({
       market: fresh,
       marginUsdc: position.collateralUsd,
-      coverBaseUsdc: base.usd > 0 ? base.usd : position.collateralUsd,
+      coverBaseUsdc,
       alpha: GUARDIAN.COVER_PCT / 100,
       notionalUsd: position.notionalUsd,
-      maxPayoutUsdc: d.maxPayoutUsdc,
+      // Never more than the signed quote allows (the verified margin).
+      maxPayoutUsdc: Math.min(d.maxPayoutUsdc, signed?.ok ? signed.payoutUsdc : target),
       now: landingNow(),
     });
     if (!q) return { ok: false, reason: "The pool is too thin to fill this cover right now." };
