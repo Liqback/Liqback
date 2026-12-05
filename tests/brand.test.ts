@@ -172,9 +172,15 @@ describe("private until launch: one switch (P0-7)", () => {
   it("there is exactly one switch: no other file decides indexing on its own", () => {
     const files = [...walk("src"), "next.config.ts"].filter((f) => /\.tsx?$/.test(f));
     const deciding = files.filter((f) => /noindex|X-Robots-Tag|disallow:|index: (true|false)/i.test(read(f)));
-    expect(deciding.sort()).toEqual(["next.config.ts", "src/app/layout.tsx", "src/app/robots.ts", "src/config/launch.ts"]);
-    for (const f of deciding.filter((f) => f !== "src/config/launch.ts")) {
+    // The embed card (F6) is a widget for other sites: never indexed, before or after launch.
+    const alwaysNoindex = ["src/app/embed/route.ts", "src/lib/embed/card.ts"];
+    expect(deciding.sort()).toEqual(["next.config.ts", "src/app/layout.tsx", "src/app/robots.ts", ...alwaysNoindex, "src/config/launch.ts"].sort());
+    for (const f of deciding.filter((f) => f !== "src/config/launch.ts" && !alwaysNoindex.includes(f))) {
       expect(read(f), f).toMatch(/SEARCH_INDEXING/);
+    }
+    for (const f of alwaysNoindex) {
+      expect(read(f), f).toMatch(/noindex/);
+      expect(read(f), f).not.toMatch(/SEARCH_INDEXING|index: true|allow:/i);
     }
     expect(read("src/config/launch.ts")).toMatch(/^export const SEARCH_INDEXING = (true|false);$/m);
   });

@@ -90,8 +90,12 @@ describe("framing headers", () => {
     }
   });
 
-  it("no path matches both rules, so a deny can never land on /embed", async () => {
-    const rules = ((await nextConfig.headers?.()) ?? []) as Rule[];
+  it("no path matches both framing rules, so a deny can never land on /embed", async () => {
+    const all = ((await nextConfig.headers?.()) ?? []) as Rule[];
+    const framing = (r: Rule) => r.headers.some((h) => /^(content-security-policy|x-frame-options)$/i.test(h.key));
+    // Any other rule (P0-7's noindex until launch) sets no framing header, so it can never carry a deny.
+    for (const r of all.filter((r) => !framing(r))) expect(r.headers.map((h) => h.key)).toEqual(["X-Robots-Tag"]);
+    const rules = all.filter(framing);
     expect(rules).toHaveLength(2);
     const [embed, rest] = rules.map((r) => new RegExp((buildCustomRoute("header", r) as { regex: string }).regex, "i"));
     for (const p of ["/embed", "/embed/", "/EMBED", "/", "/embed/docs", "/replay"]) {
