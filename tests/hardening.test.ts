@@ -372,6 +372,113 @@ describe("several prices for one upstream request", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("/v1/market/SOL/stats/latest");
   });
+
+  // A Phoenix that takes the request and never answers (until the test lets it).
+  const hang = () => {
+    let release: (r: Response) => void = () => {};
+    const answer = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    return { answer, release };
+  };
+  const SYMS = ["SOL", "BTC", "ETH"] as const;
+
+  it("a hung Phoenix: the capped answer comes in time with the last prices held, and the read carries on and fills the cache", async () => {
+    const calls: string[] = [];
+    let gate: ReturnType<typeof hang> | null = null;
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      calls.push(String(url));
+      return gate ? gate.answer : all({ SOL: 70, BTC: 60000, ETH: 1700 });
+    }) as typeof fetch;
+    const { getTicksTogether, priceReadsInFlight } = await import("@/lib/adapters/price");
+    const first = await getTicksTogether([...SYMS], { waitMs: 50 });
+    expect(priceReadsInFlight()).toBeNull();
+
+    gate = hang();
+    vi.setSystemTime(Date.now() + 1500);
+    const t0 = performance.now();
+    const held = await getTicksTogether([...SYMS], { waitMs: 50 });
+    const took = performance.now() - t0;
+    expect(took).toBeGreaterThanOrEqual(40);
+    expect(took).toBeLessThan(1000);
+    // The last prices, each with the time it was read: the page sees how old they are.
+    expect([held.SOL?.mark, held.BTC?.mark, held.ETH?.mark]).toEqual([70, 60000, 1700]);
+    expect(held.SOL?.ts).toBe(first.SOL?.ts);
+    // One read is hanging; no more were started beside it.
+    expect(calls).toHaveLength(2);
+    const pending = priceReadsInFlight();
+    expect(pending).not.toBeNull();
+
+    // A second ask while it hangs joins the same read.
+    await getTicksTogether([...SYMS], { waitMs: 20 });
+    expect(calls).toHaveLength(2);
+
+    // Phoenix answers after all: the read finishes on its own and the next ask is served from it.
+    gate.release(all({ SOL: 72, BTC: 61000, ETH: 1750 }));
+    await pending;
+    expect(priceReadsInFlight()).toBeNull();
+    const after = await getTicksTogether([...SYMS], { waitMs: 50 });
+    expect([after.SOL?.mark, after.BTC?.mark, after.ETH?.mark]).toEqual([72, 61000, 1750]);
+    expect(after.SOL!.ts).toBeGreaterThan(first.SOL!.ts);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("a cold start with Phoenix hanging: an answer in time, with no prices in it", async () => {
+    const gate = hang();
+    globalThis.fetch = vi.fn(async () => gate.answer) as typeof fetch;
+    const { getTicksTogether, priceReadsInFlight } = await import("@/lib/adapters/price");
+    const t0 = performance.now();
+    expect(await getTicksTogether([...SYMS], { waitMs: 50 })).toEqual({});
+    expect(performance.now() - t0).toBeLessThan(1000);
+    gate.release(all({ SOL: 70, BTC: 60000, ETH: 1700 }));
+    await priceReadsInFlight();
+  });
+
+  it("the one-symbol fallback is held to the same deadline", async () => {
+    const calls: string[] = [];
+    const gate = hang();
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const u = String(url);
+      calls.push(u);
+      return u.includes(ALL) ? new Response("not found", { status: 404 }) : gate.answer;
+    }) as typeof fetch;
+    const { getTicksTogether, priceReadsInFlight } = await import("@/lib/adapters/price");
+    const t0 = performance.now();
+    expect(await getTicksTogether([...SYMS], { waitMs: 80 })).toEqual({});
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(calls.filter((u) => !u.includes(ALL))).toHaveLength(3);
+    gate.release(json({ mark_price: 71, oracle_price: 71 }));
+    await priceReadsInFlight();
+    expect((await getTicksTogether(["SOL"], { waitMs: 50 })).SOL?.mark).toBe(71);
+  });
+
+  it("without a wait it waits for Phoenix, as before (the wallet lookup asks this way)", async () => {
+    const gate = hang();
+    globalThis.fetch = vi.fn(async () => gate.answer) as typeof fetch;
+    const { getTicksTogether } = await import("@/lib/adapters/price");
+    let done = false;
+    const asked = getTicksTogether([...SYMS]).then((t) => {
+      done = true;
+      return t;
+    });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(done).toBe(false);
+    gate.release(all({ SOL: 70, BTC: 60000, ETH: 1700 }));
+    expect((await asked).SOL?.mark).toBe(70);
+  });
+
+  it("the price route caps its wait and lets a running read finish; the wallet lookup is unchanged", async () => {
+    const { PRICE_WAIT_MS } = await import("@/lib/adapters/price");
+    // Well inside the 8-second timeout each Phoenix read has, and above a well Phoenix's 0.3 to 1.0 s.
+    expect(PRICE_WAIT_MS).toBeGreaterThanOrEqual(2000);
+    expect(PRICE_WAIT_MS).toBeLessThan(8000);
+    const { readFileSync } = await import("node:fs");
+    const route = readFileSync("src/app/api/price/route.ts", "utf8");
+    expect(route).toContain("getTicksTogether(symbols, { waitMs: PRICE_WAIT_MS })");
+    expect(route).toContain("const pending = priceReadsInFlight();");
+    expect(route).toContain("if (pending) after(pending);");
+    expect(readFileSync("src/app/api/phoenix/position/route.ts", "utf8")).toContain("getTicksTogether(SYMBOLS),");
+  });
 });
 
 describe("faucet refusals read like a person wrote them", () => {

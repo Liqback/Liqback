@@ -167,6 +167,40 @@ async function loadAll(): Promise<boolean> {
 }
 
 /**
+ * The longest the price route waits on Phoenix before it answers with the last prices it has.
+ * Phoenix answers in well under a second when it is well (0.3 to 1.0 s measured from the live site);
+ * a read that hangs runs into its own 8-second timeout, and the fallback after it into another 8.
+ */
+export const PRICE_WAIT_MS = 3000;
+
+/** `p`, or undefined once `ms` have passed; `p` runs on either way. No `ms`: wait for `p`. */
+function within<T>(p: Promise<T>, ms: number | undefined): Promise<T | undefined> {
+  if (ms === undefined) return p;
+  if (ms <= 0) return Promise.resolve(undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+const lastOf = (symbols: Sym[]): Partial<Record<Sym, ServerTick>> => {
+  const out: Partial<Record<Sym, ServerTick>> = {};
+  for (const s of symbols) {
+    const t = feed.last[s];
+    if (t) out[s] = t;
+  }
+  return out;
+};
+
+/** The reads of Phoenix still running, if any: what a route hands to `after()` once it has answered. */
+export function priceReadsInFlight(): Promise<unknown> | null {
+  const running: Promise<unknown>[] = [];
+  for (const p of [feed.inflightAll, ...Object.values(feed.inflight)]) if (p) running.push(p);
+  return running.length > 0 ? Promise.allSettled(running) : null;
+}
+
+/**
  * Several symbols for the price of one upstream request, for the web routes.
  *
  * Phoenix allows roughly two to three requests a second per address (measured 2026-12-04: at 3 a
@@ -176,24 +210,37 @@ async function loadAll(): Promise<boolean> {
  *
  * If that request cannot be used (not a rate limit: a rate limit means wait), each symbol still
  * missing is asked for on its own, as before, and the one-call read is left alone for a minute.
+ *
+ * With `waitMs`, the answer comes within that long: when Phoenix is slower, it is the last prices
+ * held, each with the time it was read, and the read carries on and fills the cache for the next
+ * ask. Before this a hung Phoenix held the price route for 16 seconds and more, and the page heard
+ * nothing at all in that time. Without `waitMs` it waits, as before.
  * The keeper keeps using `getTick` / `getTicks`: nothing here changes what it reads.
  */
-export async function getTicksTogether(symbols: Sym[]): Promise<Partial<Record<Sym, ServerTick>>> {
-  if (symbols.length < 2) return getTicks(symbols);
+export async function getTicksTogether(symbols: Sym[], opts: { waitMs?: number } = {}): Promise<Partial<Record<Sym, ServerTick>>> {
+  // performance.now, not Date.now: the deadline is about elapsed time only.
+  const until = opts.waitMs === undefined ? undefined : performance.now() + opts.waitMs;
+  const left = () => (until === undefined ? undefined : until - performance.now());
+  if (symbols.length < 2) {
+    await within(getTicks(symbols), left());
+    return lastOf(symbols);
+  }
   if (!symbols.every(isFresh) && Date.now() >= feed.backoffUntil && Date.now() >= (feed.allDownUntil ?? 0)) {
-    const running = (feed.inflightAll ??= loadAll().finally(() => {
-      delete feed.inflightAll;
-    }));
-    if (!(await running)) feed.allDownUntil = Date.now() + ALL_STATS_RETRY_MS;
+    const running = (feed.inflightAll ??= loadAll()
+      .then((ok) => {
+        if (!ok) feed.allDownUntil = Date.now() + ALL_STATS_RETRY_MS;
+        return ok;
+      })
+      .finally(() => {
+        delete feed.inflightAll;
+      }));
+    // Still waiting on Phoenix at the deadline: answer now. Asking each symbol on its own as well
+    // would only add three more reads to one that is already hanging.
+    if ((await within(running, left())) === undefined) return lastOf(symbols);
   }
   const missing = symbols.filter((s) => !isFresh(s));
-  if (missing.length > 0 && Date.now() >= feed.backoffUntil) await Promise.all(missing.map((s) => getTick(s)));
-  const out: Partial<Record<Sym, ServerTick>> = {};
-  for (const s of symbols) {
-    const t = feed.last[s];
-    if (t) out[s] = t;
-  }
-  return out;
+  if (missing.length > 0 && Date.now() >= feed.backoffUntil) await within(Promise.all(missing.map((s) => getTick(s))), left());
+  return lastOf(symbols);
 }
 
 export const getHistory = (symbol: Sym, limit = 240): ServerTick[] =>

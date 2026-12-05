@@ -3,14 +3,14 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 20:27 CST
+- Last update: 2026-12-04 21:05 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 377/377
+- vitest: 382/382
 - playwright: 63/63 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
 - smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
@@ -836,3 +836,12 @@
 - **Site (Vercel):** `airbag-92szuyb7o-…`, READY, aliased to https://airbag-seven.vercel.app. The served scripts carry the new copy: the no-new-pool notice, the Underwrite reason and "indicative: pool just opened, reading it".
 - **Checked on the live site, read-only:** home 200; `/favicon.ico` 200 `image/png`; a `findOnly` lookup (24h, 2% move) answers 200 "no pool yet" with its seed. The page in the browser pane's existing tab (its wallet already existed, so no new wallet, faucet claim or fee grant): KEEPER LIVE, a quote showing, no console errors, every API call 200. The notice itself is not visible live because the keeper has 9.78 SOL, far above the 0.08 floor; the e2e test covers it.
 - Keeper afterwards: 9.78 SOL. **Traction `0 · 0 · $0 · $0`** (pools 145).
+
+### 2026-12-04 21:05 CST — Phase 8, cycle 26 (the price route stops waiting on a Phoenix that has stopped answering)
+- **Why:** cycle 25's second gate run showed that when Phoenix takes a request and does not answer, the price route answered nothing for over 15 seconds. The combined read waited out its 8-second timeout, then each symbol was asked for on its own and waited out another 8; for the next minute every ask waited 8 seconds. The page ages the price on its own clock, so the delayed notice still appeared, but no answer at all reached it in that time, and a Phoenix that came back mid-wait was not seen until the wait ended.
+- **Fix:** the price route waits at most 3 seconds (`PRICE_WAIT_MS`). When Phoenix is slower, it answers with the last prices held, each with the time it was read, and the read carries on: Next's `after()` keeps it running past the answer, and it fills the cache for the next ask. A combined read still hanging at the deadline is not doubled with three single-symbol reads. The cap is opt-in (`getTicksTogether(symbols, { waitMs })`): the wallet lookup route still waits, and the keeper's reads (`getTick` / `getTicks`) are untouched, so the keeper needs no deploy. The fallback's one-minute pause on the combined read is now set by the read itself, so it holds even when no one is still waiting for it.
+- **Checked by hand, once, outside the suites** (they keep real Phoenix): a production build pointed at a local stand-in for Phoenix whose answers could be delayed. Phoenix well: 200 in 43 ms. Phoenix taking 6 s: 200 in 3.0 s with the previous price, read 5 s before the answer. Next ask, Phoenix still slow, after that first slow read had landed: 200 in 3.0 s with the slow read's newer price, so it finished after the route had answered and filled the cache. No server errors. (The first attempt's server outlived its script and was stopped by hand; the local build was redone against the real Phoenix URL afterwards.)
+- Tests added: `tests/hardening.test.ts` +5 (a hung Phoenix: the capped answer comes in 40 ms to 1 s with the last prices and their old timestamps, one read only, a second ask joins it, and when Phoenix answers the next ask is served from that read; a cold start with Phoenix hanging answers in time with no prices; the single-symbol fallback keeps the same deadline; without a wait it still waits; the price route uses the cap and `after()`, the wallet lookup does not, and the cap sits between 2 and 8 seconds). With the cap switched off, the three hang tests time out: they bite.
+- Tests run: tsc pass · lint pass · **vitest 382/382** · **playwright 63/63** (14.0 min) · build pass. Smoke not run: nothing the keeper runs changed (it imports `price.ts` but only `getTick` / `getTicks`, which are as they were).
+- Keeper afterwards: 9.67 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 149).
+- Remaining risks: not live; committed locally, not pushed. Site-only deploy. The gate itself never takes the capped path (real Phoenix answers in under a second), so the hand check above is its only end-to-end run.

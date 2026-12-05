@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { getHistory, getTicksTogether, pythEnabled } from "@/lib/adapters/price";
+import { after, NextResponse } from "next/server";
+import { getHistory, getTicksTogether, PRICE_WAIT_MS, priceReadsInFlight, pythEnabled } from "@/lib/adapters/price";
 import { fetchCandles } from "@/lib/adapters/phoenix";
 import { SYMBOLS, type Sym } from "@/lib/types";
 
@@ -40,7 +40,11 @@ export async function GET(req: Request) {
     .filter((s): s is Sym => (SYMBOLS as string[]).includes(s));
   const symbols = asked.length > 0 ? [...new Set(asked)] : (["SOL"] as Sym[]);
 
-  const ticks = await getTicksTogether(symbols);
+  // At most PRICE_WAIT_MS: a slow Phoenix gets the last prices held, with the time each was read, and the page
+  // ages them itself. A read still running finishes after the answer and fills the cache for the next ask.
+  const ticks = await getTicksTogether(symbols, { waitMs: PRICE_WAIT_MS });
+  const pending = priceReadsInFlight();
+  if (pending) after(pending);
   const body: Record<string, unknown> = {
     ok: Object.keys(ticks).length > 0,
     ticks,
