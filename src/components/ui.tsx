@@ -6,14 +6,20 @@ export function Card({
   className = "",
   crosshairs = true,
   id,
+  part,
+  labelledBy,
 }: {
   children: ReactNode;
   className?: string;
   crosshairs?: boolean;
   id?: string;
+  /** `data-part`, the hook tests find the card by. */
+  part?: string;
+  /** `aria-labelledby`: names the card as a region. */
+  labelledBy?: string;
 }) {
   return (
-    <section id={id} className={`card ${className}`}>
+    <section id={id} className={`card ${className}`} data-part={part} aria-labelledby={labelledBy}>
       {crosshairs && (
         <>
           <span className="crosshair tl" aria-hidden />

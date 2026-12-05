@@ -1,5 +1,15 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { expectNoHorizontalOverflow, goToEarnYield, goToGetCovered, pills, shot, trackPageErrors, waitForFundedWallet, walletBalance } from "./helpers";
+import {
+  expectNoHorizontalOverflow,
+  goToEarnYield,
+  goToGetCovered,
+  openDirectPools,
+  pills,
+  shot,
+  trackPageErrors,
+  waitForFundedWallet,
+  walletBalance,
+} from "./helpers";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 
 /**
@@ -456,6 +466,7 @@ test.describe("resilience", () => {
 
     // Earn Yield offers to open the sandbox pool only when nothing is open; then it says why it cannot.
     await goToEarnYield(page);
+    await openDirectPools(page);
     const empty = page.getByRole("heading", { name: "No open pools right now." });
     const anyDeposit = page.getByRole("button", { name: /^Deposit \$\d+ USDC$/ }).first();
     await expect(empty.or(anyDeposit)).toBeVisible({ timeout: 60_000 });

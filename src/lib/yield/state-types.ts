@@ -1,0 +1,74 @@
+/**
+ * The response of GET /api/yield/state: the devnet house book (YIELD_SPEC §2.6, §4.2 "Live house
+ * book"). The ledger (Y2) produces it and the Earn panel (Y3) reads it. Read-only, no user money.
+ * Fields may be added; none may be removed or change meaning without updating both sides.
+ * All amounts are USDC (devnet mUSDC); times are unix seconds.
+ */
+
+export interface YieldTrancheState {
+  /** Net asset value. */
+  nav: number;
+  /** Principal: net deposits (S0 / J0 in §2.2). */
+  principal: number;
+  shares: number;
+  /** nav / shares; 1 at the start. */
+  sharePrice: number;
+}
+
+/** One closed epoch (§2.2), newest first in `epochs`. */
+export interface YieldEpochRecord {
+  /** Epoch close, 00:00 UTC. */
+  closeTs: number;
+  /** Pools settled in the epoch. */
+  pools: number;
+  /** Σ inc_p: LP income (net premium + LP_FEE_SHARE × creator fee). */
+  inc: number;
+  /** Σ owe_p: claims paid to YES holders. */
+  owe: number;
+  /** Safe coupon paid this epoch. */
+  coupon: number;
+  /** Boost's net for the epoch (negative when it paid claims beyond its income). */
+  boostNet: number;
+  /** Σ rent_p of pools created this epoch, USDC at creation-time SOL price. */
+  rent: number;
+  /** Project share (1 − LP_FEE_SHARE of the creator fee) that went to the reserve after rent. */
+  reserveIn: number;
+  /** sha256 of the canonical epoch record (inputs with tx signatures, outputs, NAVs). */
+  hash: string;
+  /** The memo transaction that published `hash`; null until it lands. */
+  memoSig: string | null;
+}
+
+export interface YieldState {
+  /** Devnet: the keeper's own capital, labelled ⅔ Safe / ⅓ Boost. No outside deposits. */
+  mode: "house-book";
+  /** When the state was read. */
+  asOf: number;
+  safe: YieldTrancheState;
+  boost: YieldTrancheState;
+  /** First-loss reserve R. */
+  reserve: number;
+  /** Safe impairment Boost must repay first (Sdebt). */
+  safeDebt: number;
+  capacity: {
+    /** min(Safe + Boost active, Boost active / BOOST_FLOOR). */
+    capacityUsdc: number;
+    /** Seed currently in open pools, at cost. */
+    deployedUsdc: number;
+    /** deployedUsdc / capacityUsdc, 0 when capacity is 0. */
+    usedFrac: number;
+  };
+  /** Boost ≥ 50% of Safe. */
+  safeDepositsOpen: boolean;
+  params: {
+    kappa: number;
+    boostFloor: number;
+    boostTarget: number;
+    lpFeeShare: number;
+    rentPayer: "project" | "lp";
+  };
+  /** Newest first, at most 7. Empty before the first close. */
+  epochs: YieldEpochRecord[];
+  /** The next 00:00 UTC close. */
+  nextCloseTs: number;
+}

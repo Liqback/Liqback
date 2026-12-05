@@ -6,12 +6,14 @@ import {
   GREEN,
   SOLSCAN_DEVNET_TX,
   activate,
+  directPools,
   expectChrome,
   expectNoHorizontalOverflow,
   expectOptionD,
   goToEarnYield,
   goToGetCovered,
   openDemoInstrument,
+  openDirectPools,
   pickCheapestCover,
   pills,
   positionStat,
@@ -172,6 +174,8 @@ test.describe("judge path", () => {
     const strikeText = ((await page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]").textContent()) ?? "").trim();
     expect(strikeText).toMatch(/^\$[\d,]+\.\d+$/);
     await goToEarnYield(page);
+    // The pool cards live under "Advanced: back one pool directly", collapsed by default.
+    await openDirectPools(page);
     const touchedPool = page.locator("section.card").filter({ hasText: `barrier ${strikeText} touched` }).first();
     await expect(touchedPool).toBeVisible({ timeout: 60_000 });
     await expect(touchedPool.getByText("Touched", { exact: true })).toBeVisible();
@@ -217,6 +221,9 @@ test.describe("judge path", () => {
     // The underwriter's side settles too. The $50 put into the touched pool comes back through
     // "Claim residuals" (two more real transactions), and once it has, there is nothing left to press.
     await goToEarnYield(page);
+    // Collapsed, the Advanced section still says the wallet has a pool in there to settle.
+    await expect(directPools(page).locator("summary [data-part='direct-positions']")).toHaveText(/^\d+ yours$/, { timeout: 60_000 });
+    await openDirectPools(page);
     const settledRow = page.locator("li.card").filter({ hasText: `SOL ↓ ${strikeText}` }).first();
     await expect(settledRow).toBeVisible({ timeout: 60_000 });
     await expect(settledRow.getByText("resolved YES · touched · collateral paid policyholders")).toBeVisible();
@@ -241,8 +248,9 @@ test.describe("judge path", () => {
     expect(Math.abs(said - moved), `receipt says $${said}, the wallet moved by $${moved.toFixed(2)}`).toBeLessThan(0.011);
     // A reload forgets the receipt; the row must then read the chain and still offer nothing to press.
     await page.reload();
-    // Earn Yield is its own page now, so a reload stays on it.
+    // Earn Yield is its own page now, so a reload stays on it (with Advanced closed again).
     await expect(page).toHaveURL(/\/earn$/);
+    await openDirectPools(page);
     await expect(settledRow.getByText("Claimed", { exact: true })).toBeVisible({ timeout: 90_000 });
     await expect(settledRow.getByRole("button")).toHaveCount(0);
     // Claimed pools are a record, not a to-do: the three newest are listed and the rest sit behind one

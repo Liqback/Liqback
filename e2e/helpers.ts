@@ -263,6 +263,19 @@ export async function goToEarnYield(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
 }
 
+/** The section on Earn Yield that holds the direct per-pool deposit (YIELD_SPEC §2.6), collapsed by default. */
+export const directPools = (page: Page): Locator => page.locator("details[data-part='direct-pools']");
+
+/** Open "Advanced: back one pool directly" on Earn Yield, where the pool cards and their deposit keys live. */
+export async function openDirectPools(page: Page): Promise<void> {
+  const section = directPools(page);
+  if (!(await section.evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await section.locator("summary").click();
+  }
+  await expect(section).toHaveAttribute("open", "");
+  await expect(pills(page, "Deposit size")).toBeVisible();
+}
+
 export async function goToGetCovered(page: Page): Promise<void> {
   await mainNav(page).getByRole("link", { name: "Get Covered" }).click();
   await expect(page).toHaveURL(/:\d+\/$/);
