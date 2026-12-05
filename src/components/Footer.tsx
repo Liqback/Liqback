@@ -43,6 +43,20 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
             <Link href="/safety" data-part="safety-link" className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange">
               SOLVENCY LEDGER
             </Link>
+            <Link
+              href="/replay"
+              data-part="replay-footer-link"
+              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            >
+              REPLAY
+            </Link>
+            <Link
+              href="/embed/docs"
+              data-part="embed-footer-link"
+              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            >
+              EMBED
+            </Link>
             {source && (
               <a
                 href={source}
