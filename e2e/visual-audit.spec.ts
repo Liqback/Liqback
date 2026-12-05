@@ -88,6 +88,19 @@ test.describe("Option D visual audit", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
+  test("the icons a browser or a link preview asks for are there", async ({ page }) => {
+    // The page links /icon; link-preview bots and some browsers ask for /favicon.ico without reading it.
+    const icon = await page.request.get("/icon");
+    expect(icon.status()).toBe(200);
+    expect(icon.headers()["content-type"]).toBe("image/png");
+    const favicon = await page.request.get("/favicon.ico");
+    expect(favicon.status(), "/favicon.ico").toBe(200);
+    expect(favicon.headers()["content-type"]).toBe("image/png");
+    expect((await favicon.body()).equals(await icon.body()), "/favicon.ico is the same picture as /icon").toBe(true);
+    await page.goto("/");
+    await expect(page.locator("link[rel='icon']")).toHaveAttribute("href", /^\/icon(\?|$)/);
+  });
+
   test("a dark-mode system setting changes nothing", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");

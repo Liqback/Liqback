@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
     "/api/**": ["./keeper/**", "./src/assets/fonts/**"],
     "/opengraph-image": ["./src/assets/fonts/**"],
   },
+  // Pages link the generated icon (/icon), but link-preview bots and some browsers ask for
+  // /favicon.ico without reading the page. Same PNG; browsers take a PNG served under that name.
+  async rewrites() {
+    return [{ source: "/favicon.ico", destination: "/icon" }];
+  },
   webpack: (config, { isServer }) => {
     if (!isServer) {
       // Solana libs reference Node built-ins they never call in the browser.

@@ -3,17 +3,17 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 17:59 CST
+- Last update: 2026-12-04 18:38 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 - tsc --noEmit: pass
 - lint: pass (0 warnings)
-- vitest: 363/363
-- playwright: 57/57 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
+- vitest: 367/367
+- playwright: 61/61 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
 - next build: pass
-- smoke-devnet: GREEN 2026-12-04 17:35 CST (full log: `artifacts/smoke-latest.log`)
+- smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
 - lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
 - visual audit (390×844 + 1440×900): pass — screenshots in `artifacts/screenshots/`
 
@@ -797,3 +797,15 @@
 ### 2026-12-04 17:59 CST — Push: cycle 23 is on GitHub (Nathan approved: "Yes, push")
 - Pushed `b480e52..8b05a9e` (one test file, the e2e log and `PROGRESS.md`). No redeploy: nothing the site or the keeper runs changed.
 - CI not waited on (Actions billing; the local gate is the check of record). Locally on this commit: the full gate, 57/57.
+
+### 2026-12-04 18:38 CST — Phase 8, cycle 24 (what a judge sees with the browser's developer tools open)
+- **Why:** during cycle 22's check the live site's console showed a red "Failed to load resource … 422" line, and `/favicon.ico` answered 404. A technical judge opening DevTools sees red before reading anything.
+- **The 422 traced:** it is the cover lookup the page sends every 10 seconds. When a position cannot be covered with the chosen trigger (`uninsurable`: the price is already at the liquidation buffer, liquidation too far to touch in a window, no liquidation price), the keeper said so with HTTP 422. The page reads the reason from the body and shows it, and never looks at the status, but DevTools draws every 4xx as a red line, here once per lookup for as long as the position stays there. That is an insured demo position after a real fall, or a pasted trader close to liquidation: the very user Airbag is for. Reproduced on the live site with a read-only lookup (`findOnly`, liquidation line just under SOL's price): `422 {"code":"uninsurable","error":"Price is already at the liquidation buffer."}`.
+- **Fix:** a refusal that answers the question is now a 200 with `ok: false`, as "no pool yet" already was. Failures of the service keep error statuses (busy 429, unconfigured / underfunded 503, error 502). One rule, `COVER_MARKET_STATUS` / `coverMarketStatus` in `keeper/public.ts`, now used by the keeper server and the web route. The web route also turns an older keeper's 422 into a 200 (`isCoverMarketAnswer`), so the site fix stands on its own: the two deploys can go in either order. The keeper server's other refusals moved from a flat 503 to the web route's table (busy 429, error 502); nothing reads those statuses but the web route, which passes them on.
+- **`/favicon.ico`:** rewritten to `/icon` (`next.config.ts`), the same PNG the page already links. Chrome never asked for it; link-preview bots and some browsers do.
+- **Checked, not changed:** `/robots.txt` and `/sitemap.xml` still 404. Nothing on the page asks for them, so no browser shows it.
+- **Found while writing the test:** Playwright's console events never see "Failed to load resource" (DevTools draws that line itself from the response status; neither `page.on("console")` nor CDP `Log.entryAdded` reports it, checked with a one-image page). So the e2e test asserts the status of every lookup, which is what produces the line.
+- Tests added: `tests/public.test.ts` +4 (answers are 200, failures keep their status, every refusal code has a status, an answer is recognised in a worker's reply and junk is not, and both the keeper server and the route use the rule with no 422 left); `e2e/resilience.spec.ts` +1 on desktop and mobile (only the browser's SOL price lifted 6%, so the demo position opens with its liquidation line above the real price; the real keeper refuses; the page shows "Price is already at the liquidation buffer.", every lookup answers 200, twice in a row; with the real price back the position re-opens and is priced; screenshot `resilience-at-liq-buffer`); `e2e/visual-audit.spec.ts` +1 on desktop and mobile (`/icon` and `/favicon.ico` both 200 `image/png`, the same bytes; the page links `/icon`).
+- Tests run: tsc pass · lint pass · **vitest 367/367** · **playwright 61/61** (13.0 min) · build pass · **`npm run smoke` GREEN** (keeper opened `ABG:SOL:DN:54.9700:1796431042:D`, buyer test wallet #303, restart mid-window kept the touch and min/max 54.5856 / 56.86, claim +241.55 exactly; the RPC answered 429 119 times, each retried). Before the gate, an e2e run meant for the two new tests ran 37 (the projects' own tag filters override `-g`): 37/37.
+- Keeper afterwards: 10.12 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 133).
+- Remaining risks: not live. The live site and keeper still answer 422 until redeployed; the site alone is enough to stop the red line, the keeper makes its own answer match. Committed locally, not pushed.

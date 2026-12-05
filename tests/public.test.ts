@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  COVER_MARKET_STATUS,
   STATE_MARKETS,
   computeTraction,
+  coverMarketStatus,
+  isCoverMarketAnswer,
   isAddress,
   listMarkets,
   lookupMarket,
@@ -233,5 +236,47 @@ describe("a pool's published price path", () => {
   it("ignores a receipt field that is not a number (an old memo without min/max)", () => {
     const old = proof({ min: Number.NaN, max: Number.NaN });
     expect(pathExtremes({ minPx: 59.89, maxPx: 60.61, touch: old })).toEqual({ minPx: 58.1184, maxPx: 60.61 });
+  });
+});
+
+describe("the HTTP status of a find-or-create answer", () => {
+  const refusal = (code: keyof typeof COVER_MARKET_STATUS) => ({ ok: false as const, code, error: "x" });
+
+  it("answers the question with a 200, so a browser does not log a refusal the page shows as an error", () => {
+    expect(coverMarketStatus({ ok: true, created: false, market: market(1), spot: 60 })).toBe(200);
+    expect(coverMarketStatus(refusal("not-found"))).toBe(200);
+    expect(coverMarketStatus({ ...refusal("uninsurable"), error: "Price is already at the liquidation buffer.", spot: 57.1 })).toBe(200);
+  });
+
+  it("keeps an error status for a failure of the service", () => {
+    expect(coverMarketStatus(refusal("busy"))).toBe(429);
+    expect(coverMarketStatus(refusal("unconfigured"))).toBe(503);
+    expect(coverMarketStatus(refusal("underfunded"))).toBe(503);
+    expect(coverMarketStatus(refusal("error"))).toBe(502);
+    // Every refusal the type knows has a status: a new code without one fails the typecheck.
+    expect(Object.keys(COVER_MARKET_STATUS).sort()).toEqual(["busy", "error", "not-found", "unconfigured", "underfunded", "uninsurable"]);
+  });
+
+  it("knows an answer in what the keeper worker sends back, whatever status the worker gave it", () => {
+    expect(isCoverMarketAnswer({ ok: true, market: {} })).toBe(true);
+    expect(isCoverMarketAnswer({ ok: false, code: "uninsurable", error: "Price is already at the liquidation buffer." })).toBe(true);
+    expect(isCoverMarketAnswer({ ok: false, code: "not-found", error: "No pool yet." })).toBe(true);
+    // Failures keep the worker's own status.
+    for (const code of ["busy", "unconfigured", "underfunded", "error"]) expect(isCoverMarketAnswer({ ok: false, code, error: "x" })).toBe(false);
+    // A worker that cannot be reached, or sends something else entirely, is not an answer.
+    expect(isCoverMarketAnswer({ ok: false, error: "keeper worker unreachable (fetch failed)" })).toBe(false);
+    expect(isCoverMarketAnswer({ ok: false, code: "toString", error: "x" })).toBe(false);
+    expect(isCoverMarketAnswer({ ok: "true" })).toBe(false);
+    for (const junk of [null, undefined, "ok", 200, []]) expect(isCoverMarketAnswer(junk)).toBe(false);
+  });
+
+  it("is the rule both the keeper server and the web route use", async () => {
+    const { readFileSync } = await import("node:fs");
+    const server = readFileSync("keeper/server.ts", "utf8");
+    const route = readFileSync("src/app/api/cover/market/route.ts", "utf8");
+    expect(server).toContain("send(res, coverMarketStatus(r), r)");
+    expect(route).toContain("status: isCoverMarketAnswer(r.json) ? 200 : r.status");
+    expect(route).toContain("status: coverMarketStatus(res)");
+    for (const src of [server, route]) expect(src).not.toMatch(/\b422\b/);
   });
 });

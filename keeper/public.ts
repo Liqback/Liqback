@@ -7,8 +7,10 @@
  *   computeTraction the traction bar, from indexed on-chain events only
  *   markTestEvents  the feed's events, with the ones traction leaves out flagged
  *   pathExtremes    a pool's lowest and highest price, its touch receipt included
+ *   coverMarketStatus / isCoverMarketAnswer
+ *                   the HTTP status of a find-or-create answer
  */
-import type { KeeperMarket, PolicyEvent, Traction } from "../src/lib/types";
+import type { CoverMarketResponse, KeeperMarket, PolicyEvent, Traction } from "../src/lib/types";
 
 /** How many pools `/state` carries. It is polled every 3 seconds, so it stays small. */
 export const STATE_MARKETS = 80;
@@ -80,6 +82,45 @@ export function lookupMarket(markets: Record<string, KeeperMarket>, pda: unknown
   if (!isAddress(pda)) return null;
   if (!Object.prototype.hasOwnProperty.call(markets, pda)) return null;
   return toPublic(markets[pda]);
+}
+
+type CoverMarketRefusal = Extract<CoverMarketResponse, { ok: false }>["code"];
+
+/**
+ * HTTP status of each find-or-create refusal.
+ *
+ * A refusal that answers the question asked is a 200 with `ok: false`: there is no pool yet
+ * (`not-found`), or this position cannot be covered with that trigger (`uninsurable`: the price is
+ * already at the liquidation buffer, liquidation is too far to touch in a window, there is no
+ * liquidation price). The page reads the body and shows the reason; it never looks at the status.
+ * As a 422, every browser logged it as a red "Failed to load resource" line, again on each
+ * 10-second lookup, for as long as a position sat near its liquidation line (an insured position
+ * after a real fall, or a pasted trader close to liquidation). Only a failure of the service gets
+ * an error status.
+ */
+export const COVER_MARKET_STATUS: Record<CoverMarketRefusal, number> = {
+  "not-found": 200,
+  uninsurable: 200,
+  busy: 429,
+  unconfigured: 503,
+  underfunded: 503,
+  error: 502,
+};
+
+export function coverMarketStatus(r: CoverMarketResponse): number {
+  return r.ok ? 200 : (COVER_MARKET_STATUS[r.code] ?? 500);
+}
+
+/**
+ * True for a body that is an answer, not a failure: a pool, or a refusal whose status is 200.
+ * The web route uses it on what the keeper worker sends back, so an older worker's 422 still
+ * reaches the browser as a 200.
+ */
+export function isCoverMarketAnswer(body: unknown): boolean {
+  if (!body || typeof body !== "object") return false;
+  const { ok, code } = body as { ok?: unknown; code?: unknown };
+  if (ok === true) return true;
+  return ok === false && typeof code === "string" && Object.prototype.hasOwnProperty.call(COVER_MARKET_STATUS, code) && COVER_MARKET_STATUS[code as CoverMarketRefusal] === 200;
 }
 
 /** A comma / space separated list of wallet addresses from an env var. Anything that is not an address is dropped. */

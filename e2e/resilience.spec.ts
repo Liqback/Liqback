@@ -434,6 +434,64 @@ test.describe("resilience", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("a position at its liquidation buffer: the page says why it cannot be covered, and the answer is not an HTTP error", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    // The browser's SOL price, 6% above the real one, from the first load. The idle demo position
+    // opens there, so its liquidation line (4% under its entry) sits about 1.8% above the real price.
+    // The keeper prices from its own Phoenix read, so its answer is real: this cannot be covered.
+    // Lookups only (findOnly): nothing is bought and no pool is opened.
+    const LIFT = 1.06;
+    let lifted = true;
+    await page.route(
+      (url) => url.pathname === "/api/price",
+      async (route) => {
+        if (!lifted) return route.continue();
+        const res = await route.fetch();
+        const json = (await res.json()) as {
+          ticks?: Record<string, { mark: number; oracle: number | null }>;
+          history?: Array<{ mark: number }>;
+        };
+        const sol = json.ticks?.SOL;
+        const ticks = sol
+          ? { ...json.ticks, SOL: { ...sol, mark: sol.mark * LIFT, oracle: typeof sol.oracle === "number" ? sol.oracle * LIFT : sol.oracle } }
+          : json.ticks;
+        const history = json.history?.map((c) => ({ ...c, mark: c.mark * LIFT }));
+        return route.fulfill({ response: res, json: { ...json, ticks, ...(history ? { history } : {}) } });
+      },
+    );
+    // What the cover lookup answers. A 4xx here is what DevTools prints as a red "Failed to load
+    // resource" line (it draws that line itself from the status; Playwright's console events never
+    // see it), and the page asks again every 10 seconds.
+    const lookups: Array<{ status: number; code?: string; error?: string }> = [];
+    page.on("response", async (r) => {
+      if (new URL(r.url()).pathname !== "/api/cover/market" || r.request().method() !== "POST") return;
+      const body = (await r.json().catch(() => null)) as { code?: string; error?: string } | null;
+      lookups.push({ status: r.status(), code: body?.code, error: body?.error });
+    });
+
+    await page.goto("/");
+    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
+    const reason = page.getByText("Price is already at the liquidation buffer.");
+    await expect(reason).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("You pay")).toHaveCount(0);
+    // Asked again ten seconds later: the same answer, and still not an error.
+    await expect.poll(() => lookups.filter((l) => l.code === "uninsurable").length, { timeout: 45_000 }).toBeGreaterThanOrEqual(2);
+    const refused = lookups.filter((l) => l.code === "uninsurable");
+    expect(refused.map((l) => l.status), "a refusal the page shows is an answer, not an HTTP error").toEqual(refused.map(() => 200));
+    expect(refused[0].error).toBe("Price is already at the liquidation buffer.");
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "resilience-at-liq-buffer");
+
+    // The browser's price is the real one again: the idle demo position re-opens there and is priced.
+    lifted = false;
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 60_000 });
+    await expect(reason).toHaveCount(0);
+    expect(lookups.filter((l) => l.status >= 400), "no lookup answered with an error status").toEqual([]);
+    expect(errors, "uncaught page errors").toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("the keeper is unreachable on a cold load: the page renders, then fills in when it answers", async ({ page }) => {
     const errors = trackPageErrors(page);
     let down = true;

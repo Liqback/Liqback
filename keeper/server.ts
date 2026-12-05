@@ -10,7 +10,7 @@
 import http from "node:http";
 import { coverMarketSchema, gasSchema, simWickSchema } from "../src/lib/server/schemas";
 import { findOrCreateMarket, getMarket, getState, simulateWick, sponsorGas, tick } from "./core";
-import { isAddress } from "./public";
+import { coverMarketStatus, isAddress } from "./public";
 import { loadStore } from "./store";
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
@@ -51,7 +51,7 @@ export function startServer(port: number): http.Server {
         const parsed = coverMarketSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, code: "error", error: "Invalid request." });
         const r = await findOrCreateMarket(parsed.data);
-        return send(res, r.ok || r.code === "not-found" ? 200 : r.code === "uninsurable" ? 422 : 503, r);
+        return send(res, coverMarketStatus(r), r);
       }
       if (req.method === "POST" && url.pathname === "/gas") {
         const parsed = gasSchema.safeParse(await readJson(req));
