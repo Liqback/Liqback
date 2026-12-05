@@ -287,7 +287,7 @@ describe("payout and LP estimate copy", () => {
     expect(bar).toMatch(/\{RELEASE_NOTE\}/);
     expect(read("src/components/Footer.tsx")).toMatch(/\{FUNDS_DISCLOSURE\}/);
     const layout = read("src/app/layout.tsx");
-    expect(layout).toMatch(/const title = `Airbag \(\$\{RELEASE_LABEL\}\) — \$\{TAGLINE\}`/);
+    expect(layout).toMatch(/const title = `\$\{BRAND\} \(\$\{RELEASE_LABEL\}\) — \$\{BRAND_LINE\}`/);
     expect(layout).toMatch(/openGraph: \{ title,/);
     expect(layout).toMatch(/twitter: \{ card: "summary_large_image", title,/);
     expect(read("src/app/opengraph-image.tsx")).toMatch(/RELEASE_LABEL/);

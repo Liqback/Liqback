@@ -9,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReactElement, ReactNode } from "react";
-import { CLUSTER_LABEL, RELEASE_LABEL, TAGLINE } from "@/lib/config";
+import { BRAND, BRAND_LINE, CLUSTER_LABEL, RELEASE_LABEL, TAGLINE } from "@/lib/config";
 import { LOGO_BAR, LOGO_DOME_PATH, LOGO_TILE_RX } from "@/lib/logo";
 import type { KeeperMarket } from "@/lib/types";
 
@@ -210,7 +210,7 @@ export function siteCard(): ReactElement {
         </div>
       </div>
       <div style={{ display: "flex", marginTop: 18, fontFamily: SANS, fontWeight: 500, fontSize: 25, color: C.ink2 }}>
-        One-click liquidation insurance for Solana perp traders.
+        {`${BRAND} — ${BRAND_LINE}.`}
       </div>
       <div style={{ display: "flex", marginTop: 26 }}>
         <WickStrip width={1022} height={112} />

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SETTLEMENT_LINE } from "@/lib/config";
+import { BRAND, SETTLEMENT_LINE } from "@/lib/config";
 import PolicyPage from "./policy-page";
 
 type Props = {
@@ -21,12 +21,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     const v = sp[key];
     if (typeof v === "string" && AMOUNT.test(v)) q.set(key, v);
   }
-  const image = { url: `/api/og/payout?${q.toString()}`, width: 1200, height: 630, alt: "Airbag policy receipt" };
-  const title = "Airbag policy";
+  const image = { url: `/api/og/payout?${q.toString()}`, width: 1200, height: 630, alt: `${BRAND} policy receipt` };
+  const title = `${BRAND} policy`;
   return {
     title: "Policy",
     description: SETTLEMENT_LINE,
-    openGraph: { title, description: SETTLEMENT_LINE, type: "website", siteName: "Airbag", images: [image] },
+    openGraph: { title, description: SETTLEMENT_LINE, type: "website", siteName: BRAND, images: [image] },
     twitter: { card: "summary_large_image", title, description: SETTLEMENT_LINE, images: [image] },
   };
 }

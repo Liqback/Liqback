@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
 import { Providers } from "@/components/Providers";
-import { RELEASE_LABEL, TAGLINE } from "@/lib/config";
+import { SEARCH_INDEXING } from "@/config/launch";
+import { BRAND, BRAND_LINE, RELEASE_LABEL } from "@/lib/config";
 import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
 import { THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
-const title = `Airbag (${RELEASE_LABEL}) — ${TAGLINE}`;
-const description =
-  "One-click liquidation insurance for Phoenix perp traders — priced by Predict's pm-AMM and automatically settled by a keeper watching Phoenix oracle and mark.";
+const title = `${BRAND} (${RELEASE_LABEL}) — ${BRAND_LINE}`;
+const description = `${BRAND}: one-click liquidation cover for Phoenix perp traders, struck at your own liquidation price, priced by Predict's pm-AMM and settled by a keeper watching the Phoenix mark and oracle. Devnet test funds only.`;
 
 // Link previews need absolute image URLs. On Vercel the production domain is known without configuration.
 const siteUrl =
@@ -16,11 +16,15 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: title, template: "%s · Airbag" },
+  title: { default: title, template: `%s · ${BRAND}` },
   description,
-  applicationName: "Airbag",
-  openGraph: { title, description, type: "website", siteName: "Airbag" },
+  applicationName: BRAND,
+  openGraph: { title, description, type: "website", siteName: BRAND },
   twitter: { card: "summary_large_image", title, description },
+  // Private until launch: see src/config/launch.ts. Every page inherits this.
+  robots: SEARCH_INDEXING
+    ? { index: true, follow: true }
+    : { index: false, follow: false, googleBot: { index: false, follow: false } },
 };
 
 // Light unless the visitor picks dark with the header toggle; the system setting never switches it.

@@ -84,6 +84,13 @@ export const CLUSTER_LABEL =
   "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
 
 export const TAGLINE = "One tap and your liquidation pays you.";
+/**
+ * The product's name wherever it stands on its own: the page title, link previews, the manifest, the footer and the
+ * README. It sets us apart from another hackathon project also called Airbag. The on-page H1 stays the TAGLINE.
+ */
+export const BRAND = "Airbag for Phoenix";
+/** What the product is, in the words the page title and link previews use. */
+export const BRAND_LINE = "liquidation cover priced by pm-AMM";
 /** The release label: the header badge, the page title, link previews and the README. */
 export const RELEASE_LABEL = "Public Beta · Devnet";
 /** The small note under the release label. No date. */
