@@ -17,13 +17,12 @@ import fs from "node:fs";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { keeperEnv } from "../keeper/env";
-import { GLOBAL_SEED_CAP_FRAC } from "../keeper/limits";
+import { GLOBAL_SEED_CAP_FRAC, PER_ASSET_SEED_CAP_FRAC } from "../keeper/limits";
 import { redactError } from "../keeper/public";
 import { SAFETY_MAX_LP_SCANS, SHOCK_SECS, SHOCKS } from "../src/config/safety";
-import { crashTest } from "../src/lib/safety/crash";
+import { crashPools, crashTest } from "../src/lib/safety/crash";
 import { readPools } from "../src/lib/safety/read";
 import { buildSafetyReport, type HealthLike } from "../src/lib/safety/report";
-import { crashPools } from "../src/app/safety/SafetyView";
 import type { KeeperState, Sym } from "../src/lib/types";
 
 const arg = (name: string, fallback: string | null) => {
@@ -60,6 +59,8 @@ async function main() {
     },
     now: () => Math.floor(Date.now() / 1000),
     globalCapFrac: GLOBAL_SEED_CAP_FRAC,
+    // Block C enforces the per-asset cap (keeper/limits.ts seedCapBreach); no per-side cap exists yet.
+    assetCapFrac: PER_ASSET_SEED_CAP_FRAC,
   });
   const ms = Math.round(performance.now() - t0);
   console.log(`/safety report from ${local ? "the local keeper store" : site} + devnet in ${ms} ms: ${report.badge}. ${report.reason}`);

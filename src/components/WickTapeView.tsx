@@ -60,11 +60,20 @@ function Row({ r, now }: { r: TapeRow; now: number }) {
   );
 }
 
+/**
+ * Three mounts of one view:
+ *   full  (default)        the stat line, then "Latest liquidations"
+ *   stat  (list={false})   the stat line only, compact: the proof strip on the home page
+ *   list  (stat={false})   "Latest liquidations" only, with its own label: lower on the home page
+ */
+export type TapeMode = "full" | "stat" | "list";
+
 export function WickTapeView({
   tape,
   now,
   loading = false,
   list = true,
+  stat = true,
   rows = TAPE_LIST_ROWS,
 }: {
   tape: TapeSnapshot | null | undefined;
@@ -72,74 +81,135 @@ export function WickTapeView({
   now: number;
   /** The keeper state has not answered yet (not the same as "the job has not run"). */
   loading?: boolean;
-  /** Show the "Latest liquidations" list under the stat line. */
+  /** Show the "Latest liquidations" list. */
   list?: boolean;
+  /** Show the 24h stat line. */
+  stat?: boolean;
   rows?: number;
 }) {
   const t = isTapeSnapshot(tape) ? tape : null;
   const status = loading && !t ? "loading" : tapeStatus(t, now);
   const ge = (complete: boolean) => (complete ? "" : "≥ ");
+  const mode: TapeMode = !list ? "stat" : stat ? "full" : "list";
+
+  const label = (
+    <span className="badge badge-muted" data-part="wick-tape-label">
+      {TAPE_LABEL}
+    </span>
+  );
+
+  const statLine = (className: string) => (
+    <p className={`leading-snug text-ink ${className}`} data-part="wick-tape-stat" aria-live="polite">
+      <span className="text-ink-2">Phoenix liquidations, last 24h: </span>
+      {status === "loading" && <span className="mono text-ink-3">reading…</span>}
+      {status === "unavailable" && <span className="mono font-medium">unavailable</span>}
+      {status === "stale" && t && (
+        <>
+          <span className="mono font-medium text-orange">stale</span>
+          <span className="mono text-[12px] text-ink-3"> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})</span>
+        </>
+      )}
+      {status === "fresh" && t && (
+        <>
+          <span className="mono font-semibold">
+            {ge(t.total.complete)}
+            {count(t.total.fills)} fills
+          </span>
+          <span className="mono"> · {ge(t.total.complete)}{fmtCompactUsd(t.total.notionalUsd)}</span>
+          {SYMBOLS.map((s) => (
+            <span key={s} className="mono text-ink-2">
+              {" "}
+              · {s} {ge(t.byAsset[s].complete)}
+              {count(t.byAsset[s].fills)}
+            </span>
+          ))}
+        </>
+      )}
+    </p>
+  );
+
+  const asOfLine = (className: string) =>
+    status === "fresh" &&
+    t && (
+      <p className={`mono text-ink-3 ${className}`} data-part="wick-tape-asof">
+        as of {fmtCst(t.asOf)} · {count(t.total.txs)} liquidation txs · fill rows, not unique traders
+        {!t.total.complete && " · partial: request budget reached, counts are lower bounds"}
+      </p>
+    );
+
+  const latest = (heading: boolean) =>
+    t &&
+    status !== "loading" && (
+      <div className={heading ? "mt-3" : "mt-2"} data-part="wick-tape-latest">
+        <div className="flex items-baseline justify-between gap-2">
+          {heading && <span className="label">Latest liquidations</span>}
+          <span className="mono text-[10.5px] text-ink-3">
+            {status === "stale" ? (
+              <>
+                <span className="text-orange">stale</span> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})
+              </>
+            ) : (
+              <>as of {fmtCst(t.asOf)}</>
+            )}{" "}
+            · Solscan mainnet
+          </span>
+        </div>
+        {t.latest.length === 0 ? (
+          <p className="mono mt-2 text-[12.5px] text-ink-3">No SOL, BTC or ETH liquidations in the window.</p>
+        ) : (
+          <ul className="mt-1 flex flex-col">
+            {t.latest.slice(0, rows).map((r) => (
+              <Row key={`${r.sig}:${r.asset}:${r.liquidated}`} r={r} now={now} />
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+
+  if (mode === "stat") {
+    return (
+      <div data-part="wick-tape" data-mode="stat" data-state={status} className="min-w-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          {statLine("text-[13px]")}
+          {label}
+        </div>
+        {asOfLine("mt-0.5 text-[10.5px]")}
+      </div>
+    );
+  }
+
+  if (mode === "list") {
+    return (
+      <div data-part="wick-tape" data-mode="list" data-state={status} className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="label">Latest Phoenix liquidations</span>
+          {label}
+        </div>
+        {status === "loading" && (
+          <p className="mono mt-2 text-[12.5px] text-ink-3" data-part="wick-tape-list-state">
+            reading…
+          </p>
+        )}
+        {status === "unavailable" && (
+          <p className="mono mt-2 text-[12.5px] font-medium text-ink" data-part="wick-tape-list-state">
+            unavailable
+          </p>
+        )}
+        {latest(false)}
+      </div>
+    );
+  }
 
   return (
-    <div data-part="wick-tape" data-state={status} className="min-w-0">
+    <div data-part="wick-tape" data-mode="full" data-state={status} className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="label">Wick tape</span>
-        <span className="badge badge-muted" data-part="wick-tape-label">
-          {TAPE_LABEL}
-        </span>
+        {label}
       </div>
 
-      <p className="mt-2 text-[14px] leading-snug text-ink" data-part="wick-tape-stat" aria-live="polite">
-        <span className="text-ink-2">Phoenix liquidations, last 24h: </span>
-        {status === "loading" && <span className="mono text-ink-3">reading…</span>}
-        {status === "unavailable" && <span className="mono font-medium">unavailable</span>}
-        {status === "stale" && t && (
-          <>
-            <span className="mono font-medium text-orange">stale</span>
-            <span className="mono text-[12px] text-ink-3"> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})</span>
-          </>
-        )}
-        {status === "fresh" && t && (
-          <>
-            <span className="mono font-semibold">
-              {ge(t.total.complete)}
-              {count(t.total.fills)} fills
-            </span>
-            <span className="mono"> · {ge(t.total.complete)}{fmtCompactUsd(t.total.notionalUsd)}</span>
-            {SYMBOLS.map((s) => (
-              <span key={s} className="mono text-ink-2">
-                {" "}
-                · {s} {ge(t.byAsset[s].complete)}
-                {count(t.byAsset[s].fills)}
-              </span>
-            ))}
-          </>
-        )}
-      </p>
-      {status === "fresh" && t && (
-        <p className="mono mt-1 text-[11px] text-ink-3" data-part="wick-tape-asof">
-          as of {fmtCst(t.asOf)} · {count(t.total.txs)} liquidation txs · fill rows, not unique traders
-          {!t.total.complete && " · partial: request budget reached, counts are lower bounds"}
-        </p>
-      )}
-
-      {list && t && status !== "loading" && (
-        <div className="mt-3" data-part="wick-tape-latest">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="label">Latest liquidations</span>
-            <span className="mono text-[10.5px] text-ink-3">as of {fmtCst(t.asOf)} · Solscan mainnet</span>
-          </div>
-          {t.latest.length === 0 ? (
-            <p className="mono mt-2 text-[12.5px] text-ink-3">No SOL, BTC or ETH liquidations in the window.</p>
-          ) : (
-            <ul className="mt-1 flex flex-col">
-              {t.latest.slice(0, rows).map((r) => (
-                <Row key={`${r.sig}:${r.asset}:${r.liquidated}`} r={r} now={now} />
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {statLine("mt-2 text-[14px]")}
+      {asOfLine("mt-1 text-[11px]")}
+      {list && latest(true)}
     </div>
   );
 }

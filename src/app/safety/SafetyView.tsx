@@ -9,8 +9,10 @@ import { fmtCst } from "@/components/WickTapeView";
 import { solscanAccount } from "@/lib/config";
 import { fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { BACKTEST, CRASH_LABEL, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
-import { crashTest, type CrashPool, type CrashResult } from "@/lib/safety/crash";
+import { crashPools, crashTest, type CrashResult } from "@/lib/safety/crash";
 import type { Badge, LedgerPool } from "@/lib/safety/ledger";
+
+export { crashPools } from "@/lib/safety/crash";
 import type { SafetyReport } from "@/lib/safety/report";
 
 const BADGE_CLASS: Record<Badge, string> = {
@@ -228,21 +230,6 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
       )}
     </Card>
   );
-}
-
-export function crashPools(pools: LedgerPool[]): CrashPool[] {
-  return pools.map((p) => ({
-    pda: p.pda,
-    symbol: p.symbol,
-    dir: p.dir,
-    strike: p.strike,
-    endTs: p.endTs,
-    touched: p.touched,
-    vaultUsd: p.backingUsd,
-    owedUsd: p.owedUsd,
-    seedUsd: p.seedUsd,
-    keeperShare: p.keeperShare,
-  }));
 }
 
 const shockLabel = (s: number) => `${s > 0 ? "+" : "−"}${Math.abs(s)}%`;

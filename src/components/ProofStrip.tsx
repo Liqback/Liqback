@@ -98,13 +98,22 @@ export function ProofStrip({ children }: { children?: ReactNode }) {
     <section className="card mb-6 px-4 py-3 sm:px-5" aria-label="Devnet proof" aria-busy={!stats && !unavailable} data-part="proof-strip">
       <div className="flex items-center justify-between gap-3">
         <span className="label">Devnet proof · live</span>
-        <Link
-          href="/stats"
-          className="mono text-[11px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
-          data-part="stats-link"
-        >
-          All stats →
-        </Link>
+        <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5">
+          <Link
+            href="/safety"
+            className="mono text-[11px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            data-part="safety-strip-link"
+          >
+            Solvency ledger →
+          </Link>
+          <Link
+            href="/stats"
+            className="mono text-[11px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            data-part="stats-link"
+          >
+            All stats →
+          </Link>
+        </span>
       </div>
       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
         <Figure label="Pools created" value={show(f?.created)} />

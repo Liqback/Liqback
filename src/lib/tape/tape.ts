@@ -254,10 +254,17 @@ export function isTapeSnapshot(t: unknown): t is TapeSnapshot {
  * The tape in `/api/health` (P0-2): status, age and the headline. A stale or
  * missing tape carries no numbers, so nothing downstream can show an old count as current.
  */
-export function tapeHealth(
-  tape: TapeSnapshot | null | undefined,
-  nowSecs: number,
-): { status: TapeStatus; asOf: number | null; ageSecs: number | null; fills?: number; notionalUsd?: number; complete?: boolean } {
+/** The Wick Tape line of `/api/health`: its state and age, with numbers only while fresh. */
+export interface TapeHealth {
+  status: TapeStatus;
+  asOf: number | null;
+  ageSecs: number | null;
+  fills?: number;
+  notionalUsd?: number;
+  complete?: boolean;
+}
+
+export function tapeHealth(tape: TapeSnapshot | null | undefined, nowSecs: number): TapeHealth {
   const status = tapeStatus(tape, nowSecs);
   if (!isTapeSnapshot(tape)) return { status, asOf: null, ageSecs: null };
   const base = { status, asOf: tape.asOf, ageSecs: Math.max(0, Math.floor(nowSecs - tape.asOf)) };

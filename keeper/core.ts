@@ -87,6 +87,7 @@ import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } fro
 import { applySimWick, sampleOpenMarkets } from "./watcher";
 import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
 import { solBurn } from "../src/lib/safety/runway";
+import { tapeHealth } from "../src/lib/tape/tape";
 import {
   STANDING_EVERY_MS,
   STANDING_OPEN_ROOM,
@@ -480,7 +481,8 @@ export async function getHealth(): Promise<KeeperHealth> {
     const t = await getTick(sym).catch(() => null);
     if (t && t.mark > 0 && t.oracle > 0) feedDivergence[sym] = Math.abs(t.mark - t.oracle) / t.mark;
   }
-  return healthOf({ ...healthInput(nowSecs(), b), feedDivergence });
+  const now = nowSecs();
+  return { ...healthOf({ ...healthInput(now, b), feedDivergence }), tape: tapeHealth(loadStore().tape ?? null, now) };
 }
 
 /** The alert path: a log line each time the set of alerts changes (red on stderr). */

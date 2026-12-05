@@ -101,6 +101,16 @@ export function StatsView() {
             <Skeleton w="18em" />
           )}
         </p>
+        <p className="mt-3 text-[13px] text-ink-2" data-part="stats-safety">
+          Every open pool&apos;s vault against what it owes, read from chain:{" "}
+          <Link
+            href="/safety"
+            className="font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange"
+            data-part="safety-stats-link"
+          >
+            Solvency ledger →
+          </Link>
+        </p>
         {s?.scope === "recent" && (
           <p className="mono mt-2 max-w-[80ch] text-[11.5px] text-orange" data-part="stats-scope">
             This keeper build only shares its recent window: settlement and traction below are over its last {fmtNum(s.pools.counted, 0)} pools

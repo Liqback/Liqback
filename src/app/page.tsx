@@ -17,7 +17,12 @@ export default function Home() {
       <TopBar />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <Hero />
-        <ProofStrip />
+        <ProofStrip>
+          {/* F3: the 24h stat line in the strip; the latest liquidations are lower down (wick-tape-mount). */}
+          <div className="mt-2.5 border-t border-ink/12 pt-2" data-part="wick-tape-strip">
+            <WickTape list={false} />
+          </div>
+        </ProofStrip>
         <div id="protect">
           <ProtectView />
         </div>
@@ -36,9 +41,9 @@ export default function Home() {
         <section className="card mt-5 p-5" aria-label="Live policy feed">
           <PolicyFeed limit={3} />
         </section>
-        {/* F3 Wick Tape, mounted on its own until the P0-5 proof strip takes the one-line stat (<WickTape list={false} />). */}
-        <section className="card mt-5 p-5" aria-label="Wick tape: Phoenix liquidations" data-part="wick-tape-mount">
-          <WickTape />
+        {/* F3: the latest Phoenix liquidations; the 24h stat line is in the proof strip above. */}
+        <section className="card mt-5 p-5" aria-label="Latest Phoenix liquidations" data-part="wick-tape-mount">
+          <WickTape stat={false} />
         </section>
         <HowItWorks />
       </main>
