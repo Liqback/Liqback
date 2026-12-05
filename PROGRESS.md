@@ -3,7 +3,7 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-04 21:05 CST
+- Last update: 2026-12-04 21:39 CST
 - Branch: main
 - Last commit: (see `git log -1`)
 
@@ -845,3 +845,11 @@
 - Tests run: tsc pass · lint pass · **vitest 382/382** · **playwright 63/63** (14.0 min) · build pass. Smoke not run: nothing the keeper runs changed (it imports `price.ts` but only `getTick` / `getTicks`, which are as they were).
 - Keeper afterwards: 9.67 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 149).
 - Remaining risks: not live; committed locally, not pushed. Site-only deploy. The gate itself never takes the capped path (real Phoenix answers in under a second), so the hand check above is its only end-to-end run.
+
+### 2026-12-04 21:39 CST — Release: cycle 26 is live, site only (Nathan approved: "Yes, deploy")
+- Pushed `310e8bd..adaf79c`. The repo is still private (checked: `PRIVATE`). CI not waited on (Actions billing; the local gate is the check of record).
+- **Keeper:** not redeployed; it does not use the capped read.
+- **Site (Vercel):** `airbag-6ygoy2x3o-…`, READY, aliased to https://airbag-seven.vercel.app.
+- **Checked on the live site, read-only:** three price reads 3 s apart, 200 in 0.26–0.50 s, every tick read 0 s before the answer (Phoenix well, so the cap did not come into play); home 200; a `findOnly` lookup 200 "no pool yet". The page in the browser pane's existing tab: KEEPER LIVE, a quote showing, no console errors, slowest price call 122 ms.
+- **Noted:** on that load the pane's wallet (`2sb7…LAik`, made in cycle 24's check) was below the 0.003 SOL low mark, so the page asked the keeper for a fee grant (`POST /api/cover/gas` → 200), as it does for any visitor. The keeper's reported balance was the same before and after (9.666 SOL), so whether a grant was actually sent is not confirmed. Nothing was bought; traction is unaffected.
+- Keeper afterwards: 9.67 SOL. **Traction `0 · 0 · $0 · $0`** (pools 149).
