@@ -50,6 +50,14 @@ test.describe("resilience", () => {
     await expect(page.getByText(/^The SOL price is \d+s old: Phoenix has stopped answering\./)).toBeVisible();
     await expect(page.getByText("You pay")).toHaveCount(0);
     await expect(activate).toBeDisabled();
+    // A key to ask again now. Asking a stalled Phoenix again changes nothing: still delayed, still nothing armed.
+    const retry = page.locator("#instrument [data-part='feed-notice']").getByRole("button", { name: "Retry now" });
+    await expect(retry).toBeEnabled();
+    const asked = page.waitForRequest("**/api/price?symbols=SOL,BTC,ETH");
+    await retry.click();
+    await asked;
+    await expect(notice).toHaveText(/^Price delayed · Phoenix last answered \d+s ago\./);
+    await expect(activate).toBeDisabled();
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "resilience-price-delayed");
 
@@ -76,6 +84,7 @@ test.describe("resilience", () => {
     });
     await page.goto("/");
     await expect(page.locator("#instrument").getByText(/^Phoenix is not answering\. Retrying every 2 seconds/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("#instrument [data-part='feed-notice']").getByRole("button", { name: "Retry now" })).toBeEnabled();
     await expect(page.getByRole("button", { name: /Activate Airbag|Funding wallet…/ })).toBeDisabled();
     await expect(page.getByText("You pay")).toHaveCount(0);
 
@@ -188,6 +197,8 @@ test.describe("resilience", () => {
     const alert = page.locator("section.card").filter({ hasText: "Crash cover" }).getByRole("alert");
     await expect(alert).toHaveText(/Devnet RPC is rate-limiting\. Wait a few seconds and tap again\.|not visible on devnet yet|Devnet was slow to confirm/, { timeout: 120_000 });
     await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+    // Said calmly, with the tap again as a key of its own beside the words.
+    await expect(page.locator("section.card [data-part='activate-retry']").getByRole("button", { name: "Try again" })).toBeVisible();
     // Not stuck on "Arming…": the key is back on its idle label (the locator above only matches that label).
     // It is tappable again, with one honest exception: when no 5-minute pool was open, the tap itself opened
     // one. The card keeps the price that pool opened at while it reads it, for its first minute; a pool still
@@ -293,6 +304,13 @@ test.describe("resilience", () => {
     await expect(
       fresh.getByText("The wallet is not ready: Predict's devnet faucet is rate-limiting this wallet (one claim per wallet per hour); it works again later, and a wallet that already holds mUSDC keeps working. Open the wallet pill to retry."),
     ).toBeVisible({ timeout: 90_000 });
+    // The retry is on the card too, and it really asks the faucet again (refused here, as it would be for an hour).
+    const retryFunding = fresh.locator("[data-part='wallet-not-ready']").getByRole("button", { name: "Retry funding" });
+    await expect(retryFunding).toBeEnabled();
+    const askedAgain = fresh.waitForRequest((r) => /\/api\/faucet/.test(r.url()) && r.method() === "POST", { timeout: 30_000 });
+    await retryFunding.click();
+    await askedAgain;
+    await expect(fresh.locator("[data-part='wallet-not-ready']")).toBeVisible({ timeout: 30_000 });
     await expect(fresh.getByRole("button", { name: "Activate Airbag" })).toBeDisabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
@@ -357,12 +375,17 @@ test.describe("resilience", () => {
     await expect(policies).toHaveText(before as string);
     await expect(page.getByText("You pay")).toBeVisible();
     if (wide) await expect(keeperStatus).toHaveText("RETRYING");
+    // The cover card says it too, calmly, with a key to ask again now.
+    const keeperNotice = page.locator("[data-part='keeper-notice']");
+    await expect(keeperNotice).toContainText("The keeper is not answering right now.");
+    await expect(keeperNotice.getByRole("button", { name: "Retry now" })).toBeEnabled();
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "resilience-keeper-unreachable");
 
     down = false;
     if (wide) await expect(keeperStatus).toHaveText("LIVE", { timeout: 30_000 });
     await expect(page.getByText("You pay")).toBeVisible();
+    await expect(keeperNotice).toHaveCount(0, { timeout: 30_000 });
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

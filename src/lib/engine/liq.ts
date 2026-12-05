@@ -1,12 +1,16 @@
 /** Liquidation maths for the simulated demo perp and for display. */
 import type { PerpPosition, Side, Sym } from "../types";
 
+/** The simulated position. Long is the default (and the demo video's); the short mirrors it. */
 export const DEMO_PRESET = {
   symbol: "SOL" as Sym,
   side: "long" as Side,
   leverage: 25,
   collateralUsd: 500,
 };
+
+/** The simulated position's id, by side. */
+export const demoPositionId = (side: Side): string => (side === "long" ? "demo-sol-25x" : "demo-sol-25x-short");
 
 /**
  * Isolated-margin liquidation price with zero maintenance margin:
@@ -36,11 +40,12 @@ export const ANCHOR_MAX_AGE_SECS = 15 * 60;
  * sat for 15 minutes, or the price has moved so far that its liquidation line is no longer a
  * sensible thing to insure (closer than 2.5% or further than 5.5%).
  * This is for a position nobody has bought cover on. An insured position keeps its entry.
+ * Judged for the side on show: a price move that leaves the long sensible can leave the short not.
  */
-export function anchorIsStale(anchor: DemoAnchor | null, mark: number, nowSecs: number): boolean {
+export function anchorIsStale(anchor: DemoAnchor | null, mark: number, nowSecs: number, side: Side = DEMO_PRESET.side): boolean {
   if (!anchor || !(anchor.entryPrice > 0) || !Number.isFinite(anchor.openedAt)) return true;
   if (nowSecs - anchor.openedAt > ANCHOR_MAX_AGE_SECS) return true;
-  const { side, leverage } = DEMO_PRESET;
+  const { leverage } = DEMO_PRESET;
   const d = distanceToLiqPct(side, mark, liqPriceIsolated(side, anchor.entryPrice, leverage));
   return d == null || !Number.isFinite(d) || d < 2.5 || d > 5.5;
 }
@@ -142,7 +147,7 @@ export function policyPosition(a: {
   const { policy, live, tick } = a;
   if (policy.positionSource === "simulated") {
     const at = policyAnchor(policy) ?? a.anchor;
-    return tick && at ? demoPosition(at, tick.mark, tick.oracle) : null;
+    return tick && at ? demoPosition(at, tick.mark, tick.oracle, policy.side) : null;
   }
   // Same slot, same direction. A position closed and opened again the other way is not this one.
   const match = policy.positionId ? (live?.find((x) => x.id === policy.positionId && x.side === policy.side) ?? null) : null;
@@ -150,9 +155,9 @@ export function policyPosition(a: {
   return recordedPosition(policy, tick, live && policy.positionId ? "gone" : "as-bought");
 }
 
-/** The pre-loaded 25x Long SOL perp. Entry is fixed at first price; mark ticks live. */
-export function demoPosition(anchor: DemoAnchor, mark: number, oracle: number): PerpPosition {
-  const { symbol, side, leverage, collateralUsd } = DEMO_PRESET;
+/** The pre-loaded 25x SOL perp, Long unless asked for the Short. Entry is fixed at first price; mark ticks live. */
+export function demoPosition(anchor: DemoAnchor, mark: number, oracle: number, side: Side = DEMO_PRESET.side): PerpPosition {
+  const { symbol, leverage, collateralUsd } = DEMO_PRESET;
   const notionalAtEntry = collateralUsd * leverage;
   const sizeBase = notionalAtEntry / anchor.entryPrice;
   const liqPrice = liqPriceIsolated(side, anchor.entryPrice, leverage);
@@ -160,7 +165,7 @@ export function demoPosition(anchor: DemoAnchor, mark: number, oracle: number): 
   const pnl = Math.max(-collateralUsd, sizeBase * (mark - anchor.entryPrice) * (side === "long" ? 1 : -1));
   const notionalUsd = sizeBase * mark;
   return {
-    id: "demo-sol-25x",
+    id: demoPositionId(side),
     source: "simulated",
     authority: "demo",
     symbol,

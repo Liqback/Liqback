@@ -34,11 +34,15 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
   const { burner, now, updatePolicy, refreshKeeper } = useApp();
   const [busy, setBusy] = useState<PolicyBusy>(null);
   const [error, setError] = useState<string | null>(null);
+  // The keeper's own answer to a demo wick carries the touch it recorded. It is used at once, so the
+  // payout locks on screen the moment the keeper has it, not at the next poll of its state.
+  const [answered, setAnswered] = useState<{ market: string; touch: TouchProof } | null>(null);
 
   // The live list first; a policy on a pool too old for it asks the keeper for that pool by address,
   // so its touch proof and resolution signature do not vanish.
   const { market } = useMarket(policy?.market);
   const endTs = market?.endTs ?? policy?.endTs ?? 0;
+  const touch = market?.touch ?? (policy && answered?.market === policy.market ? answered.touch : null);
   const client = burner.client;
 
   // Chain is the source of truth for resolution: if the keeper API is slow or
@@ -56,7 +60,7 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
   const effective: Pick<KeeperMarket, "touch" | "resolved" | "endTs"> | null = policy
     ? {
         endTs,
-        touch: market?.touch ?? null,
+        touch,
         resolved:
           market?.resolved ??
           (onChain?.resolved ? { side: onChain.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs } : null),
@@ -131,6 +135,7 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
         setError(body.error ?? "The wick simulator did not respond.");
         return null;
       }
+      setAnswered({ market: policy.market, touch: body.proof });
       updatePolicy(policy.id, { demoWickAt: Date.now() });
       refreshKeeper();
       return body.proof;
@@ -145,7 +150,7 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
   return {
     status,
     market,
-    touch: market?.touch ?? null,
+    touch,
     secondsLeft: Math.max(0, endTs - now),
     payoutUsdc: policy ? policy.yesRaw / 1_000_000 : 0,
     premiumUsdc: policy ? policy.premiumRaw / 1_000_000 : 0,

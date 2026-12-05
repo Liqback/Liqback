@@ -53,8 +53,10 @@ export function ShareCard({
   }, []);
 
   const data = useMemo<Omit<ShareCardData, "fonts"> | null>(() => {
-    const base = path && path.length > 1 ? path : [policy.strike * 1.03, policy.strike * 1.028, policy.strike * 1.031];
     const long = policy.side === "long";
+    // No price history yet: a flat line on the safe side of K (above it for a long, below it for a short).
+    const safe = long ? [1.03, 1.028, 1.031] : [0.97, 0.972, 0.969];
+    const base = path && path.length > 1 ? path : safe.map((f) => policy.strike * f);
     const wickLow = touch?.price ?? (long ? policy.strike * 0.99 : policy.strike * 1.01);
     return {
       symbol: policy.symbol,

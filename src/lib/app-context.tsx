@@ -56,6 +56,10 @@ interface AppCtx {
   priceError: boolean;
   /** Per-symbol health of the Phoenix feed: live, stale (with its age), or down. */
   feed: Record<Sym, FeedHealth>;
+  /** Ask for the prices now, instead of at the next 2-second poll. */
+  refreshPrices: () => void;
+  /** Run the faucet check for the active wallet again (the wallet menu's "Retry funding"). */
+  retryFunding: () => void;
   keeper: KeeperState | undefined;
   /** The last keeper read failed: `keeper` is the last good state, not the current one. */
   keeperUnreachable: boolean;
@@ -140,11 +144,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [historySymbol]);
 
-  const { data: priceData, error: priceErr } = useSWR<PriceResponse>(
+  const { data: priceData, error: priceErr, mutate: mutatePrices } = useSWR<PriceResponse>(
     "/api/price?symbols=SOL,BTC,ETH",
     fetcher,
     { refreshInterval: 2000, dedupingInterval: 1000, revalidateOnFocus: true },
   );
+  const refreshPrices = useCallback(() => void mutatePrices(), [mutatePrices]);
   const prices = useMemo(() => priceData?.ticks ?? {}, [priceData]);
 
   // Feed health. The server keeps answering with its last good tick when Phoenix
@@ -255,6 +260,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => settleQuietly(rawRefresh), [rawRefresh]);
   burner = { ...burner, refresh };
 
+  const { exportKey, importKey } = burnerWallet;
+  const sfRefund = sf.refund;
+  const sfConnected = sf.connected;
+  const retryFunding = useCallback(() => {
+    if (sfConnected) return sfRefund();
+    const k = exportKey();
+    if (k) importKey(k); // re-runs the faucet check for the same wallet
+  }, [sfConnected, sfRefund, exportKey, importKey]);
+
   const persist = useCallback((next: PolicyReceipt[]) => {
     try {
       localStorage.setItem(POLICY_KEY, JSON.stringify(next.slice(-50)));
@@ -301,6 +315,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHistorySymbol,
     priceError: Boolean(priceErr) || priceData?.ok === false,
     feed,
+    refreshPrices,
+    retryFunding,
     keeper,
     keeperUnreachable: Boolean(keeperErr),
     refreshKeeper,
