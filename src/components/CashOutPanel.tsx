@@ -1,0 +1,151 @@
+"use client";
+
+/**
+ * F2 Cash-Out Now, parts (a) and (b), on an armed policy whose pool is still trading:
+ *  - the cover value meter: exactly what the pool would pay for this policy's YES right now
+ *    (quoteSwap yesToUsdc, 2% fee included), with the pool's market-implied touch chance;
+ *  - sell back: a two-step confirm that shows that quote and the 1% slippage floor the swap sends.
+ * A touched pool, or one the keeper pulled its liquidity from (pull-halt's `pull`), does not buy cover
+ * back, so there the panel says the cover pays at expiry instead. A crisis pause on the asset or a
+ * keeper-wide halt only adds a note while the pool still trades (in a crisis the keeper pulls the pool). Mounted by CoverCard's PolicyPanel; the rules live in src/lib/engine/cover-value.ts.
+ */
+import { useEffect, useState } from "react";
+import useSWR from "swr";
+import { PublicKey } from "@solana/web3.js";
+import type { MarketAccount } from "@pm-amm/sdk";
+import { CASHOUT, CASHOUT_COPY } from "@/config/cashout";
+import { useApp } from "@/lib/app-context";
+import { coverValue, readPoolTrading, readRiskSignals, sellBackGate, type PoolTrading } from "@/lib/engine/cover-value";
+import { fmtCountdown, fmtPct, fmtUsd } from "@/lib/format";
+import type { PolicyReceipt } from "@/lib/types";
+import type { PolicyView } from "@/lib/use-policy";
+
+const usd = (raw: number) => fmtUsd(raw / 1_000_000);
+
+export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyView }) {
+  const { burner, now, keeper } = useApp();
+  const [confirming, setConfirming] = useState(false);
+  // A sale refused with InsufficientLiquidity: the pool was pulled between the quote and the send.
+  const [pulledSeen, setPulledSeen] = useState(false);
+  useEffect(() => {
+    if (v.error === CASHOUT_COPY.pulledError) setPulledSeen(true);
+  }, [v.error]);
+
+  const open = (v.status === "active" || v.status === "triggered") && !policy.exitSig;
+  const pool: PoolTrading = pulledSeen ? { closed: "pulled" } : readPoolTrading(v.market);
+  const trading = open && v.status === "active" && pool.closed === null;
+  const client = burner.client;
+
+  // Same key and reader as the cover form's pool read, so the two share one cache entry.
+  // Only while the pool trades: a closed pool's quote is not something anyone can get.
+  const {
+    data: account,
+    error,
+    mutate,
+  } = useSWR<MarketAccount | null>(trading && client ? ["market-account", policy.market] : null, () => client!.fetchMarket(new PublicKey(policy.market)), {
+    refreshInterval: 15_000,
+    dedupingInterval: 5000,
+  });
+
+  if (!open) return null;
+
+  const risk = readRiskSignals(keeper, policy.symbol);
+  const gate = sellBackGate({ status: v.status, ownsWallet: v.ownsWallet, secondsLeft: v.secondsLeft, risk, pool });
+
+  if (!gate.ok && gate.code === "touched") {
+    return (
+      <p data-part="cashout-closed" className="mono mt-3 text-[11px] leading-snug text-ink-2">
+        {CASHOUT_COPY.claimLine} <span className="text-green">Claim {fmtUsd(v.payoutUsdc)} at expiry in {fmtCountdown(v.secondsLeft)}.</span>
+      </p>
+    );
+  }
+  if (!gate.ok && (gate.code === "pulled" || gate.code === "halted")) {
+    return (
+      <section aria-label="Cover value" data-part="cashout-paused" className="mt-4 rounded-xl border-[1.5px] border-ink/70 p-3">
+        <span className="mono text-[11px] font-bold uppercase tracking-wider text-ink">Sell back paused</span>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{CASHOUT_COPY.pausedLine}</p>
+      </section>
+    );
+  }
+
+  const value = coverValue(account ?? null, policy.yesRaw, now);
+  const reading = account === undefined && !error;
+  const slipPct = CASHOUT.SELL_SLIPPAGE_BPS / 100;
+
+  return (
+    <section aria-label="Cover value" data-part="cashout" className="mt-4 rounded-xl border-[1.5px] border-ink/70 p-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="mono text-[11px] font-bold uppercase tracking-wider text-ink">{CASHOUT_COPY.meterLabel}</span>
+        <span data-part="cover-value" className="mono text-[20px] font-bold leading-none text-ink">
+          {value ? usd(value.valueRaw) : reading ? "…" : "unavailable"}
+        </span>
+      </div>
+      <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{CASHOUT_COPY.meterSub}</p>
+      {value && (
+        <p data-part="cover-value-detail" className="mono mt-1 text-[11px] leading-snug text-ink-3">
+          market-implied touch chance {fmtPct(value.touchChance * 100)} · 2% fee {usd(value.feeRaw)} included · payout {fmtUsd(v.payoutUsdc)}
+        </p>
+      )}
+      {!value && !reading && (
+        <p className="mono mt-1 text-[11px] leading-snug text-ink-3">The pool could not be read just now. Nothing is sold without a fresh quote.</p>
+      )}
+      <p className="mono mt-2 text-[11px] leading-snug text-ink-2">{CASHOUT_COPY.keepLine}</p>
+
+      {(risk.salesHalted || risk.regime === "CRISIS") && (
+        <p data-part="cashout-halt" className="mono mt-2 text-[11px] leading-snug text-ink-2">
+          New cover is paused{risk.haltReason ? ` (${risk.haltReason})` : ""}. {CASHOUT_COPY.haltNote}
+        </p>
+      )}
+
+      <div className="mt-3">
+        {!gate.ok ? (
+          <p className="mono text-[11px] leading-snug text-ink-3">{gate.reason}</p>
+        ) : !confirming ? (
+          <>
+            <p className="text-[12.5px] leading-snug text-ink-2">{CASHOUT_COPY.sellPrompt}</p>
+            <button
+              type="button"
+              className="key key-outline mt-2 w-full py-3 text-[14px]"
+              disabled={!value || v.busy !== null}
+              onClick={() => {
+                setConfirming(true);
+                void mutate(); // the confirm step shows a fresh pool read
+              }}
+            >
+              {value ? `Sell back for ${usd(value.valueRaw)}` : "Sell back"}
+            </button>
+          </>
+        ) : (
+          <div role="group" aria-label="Confirm sell back" className="rounded-lg border border-ink/30 p-3">
+            {value ? (
+              <p data-part="sell-quote" className="text-[12.5px] leading-snug text-ink-2">
+                The pool pays <span className="mono font-bold text-ink">{usd(value.valueRaw)}</span> for your{" "}
+                <span className="mono">{(policy.yesRaw / 1_000_000).toFixed(2)}</span> YES (2% fee included). The swap refuses anything under{" "}
+                <span className="mono font-bold text-ink">{usd(value.minOutRaw)}</span> ({slipPct}% slippage floor, re-quoted at send). This cannot be undone.
+              </p>
+            ) : (
+              <p className="text-[12.5px] leading-snug text-ink-2">Reading a fresh quote…</p>
+            )}
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                className="key key-ink px-3 py-2 text-[12.5px]"
+                disabled={!value || v.busy !== null}
+                onClick={() =>
+                  void v.exit().then((ok) => {
+                    if (!ok) setConfirming(false);
+                  })
+                }
+              >
+                {v.busy === "exit" ? "Selling…" : "Sell back now"}
+              </button>
+              <button type="button" className="key key-outline px-3 py-2 text-[12.5px]" disabled={v.busy === "exit"} onClick={() => setConfirming(false)}>
+                Keep it
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
