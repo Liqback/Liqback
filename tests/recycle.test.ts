@@ -349,6 +349,16 @@ describe("picking and pacing", () => {
     expect(pickRecycle([tried], NOW_MS - 1000 + retryPauseMs(3))?.pda).toBe("b");
   });
 
+  it("the pool that just resolved goes first, ahead of a backlog of older ones not tried yet (the smoke's 8r, 5 Dec 17:51 CST)", () => {
+    // About 45 older resolutions adopted from chain, one per tick, while the smoke waited 45 ticks for its own.
+    const backlog = Array.from({ length: 45 }, (_, i) => market(`old${i}`, { endTs: NOW - 80_000 + i * 60 }));
+    const justResolved = market("new", { endTs: NOW - 2 });
+    expect(pickRecycle([...backlog, justResolved], NOW_MS)?.pda).toBe("new");
+    // A retry never jumps a pool not tried yet, however new it is.
+    const retried = market("retried", { endTs: NOW - 1, recycle: { attempts: 1, lastAttemptMs: NOW_MS - retryPauseMs(1) } });
+    expect(pickRecycle([retried, ...backlog], NOW_MS)?.pda).toBe("old44");
+  });
+
   it("the pause grows from a minute to at most 30 minutes", () => {
     expect([1, 2, 3, 6, 50].map(retryPauseMs)).toEqual([60_000, 120_000, 240_000, 1_800_000, 1_800_000]);
   });
@@ -358,8 +368,9 @@ describe("picking and pacing", () => {
     io.add("bad", { pendingNo: 1n });
     io.add("good", { pendingNo: 1n });
     io.failures.claimResiduals = [ACCOUNT_NOT_INITIALIZED];
-    const bad = market("bad", { endTs: NOW - 700 });
-    const good = market("good");
+    // The failing pool resolved last, so it is picked first.
+    const bad = market("bad");
+    const good = market("good", { endTs: NOW - 700 });
     await recycleTick([bad, good], NOW_MS, io);
     expect(bad.residualsClaimed).toBeUndefined();
     await recycleTick([bad, good], NOW_MS + 2000, io);

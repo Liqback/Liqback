@@ -56,7 +56,12 @@ export const SWEEP_EVERY_MS = 10_000;
 export const retryPauseMs = (attempts: number): number =>
   attempts <= 0 ? 0 : Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(20, attempts - 1));
 
-/** The next pool to recycle: resolved in the last 24 h, not recycled, and not waiting out a pause. */
+/**
+ * The next pool to recycle: resolved in the last 24 h, not recycled, and not waiting out a pause. Pools
+ * not tried yet come before retries (oldest attempt first), and of those the latest to resolve comes
+ * first: the pool that just resolved is recycled on the next tick, and a backlog (after an outage, or
+ * resolutions adopted from chain, one per tick) is worked through behind it instead of ahead of it.
+ */
 export function pickRecycle(markets: readonly StoredMarket[], nowMs: number): StoredMarket | null {
   const nowSecs = Math.floor(nowMs / 1000);
   const due = markets.filter((m) => {
@@ -64,7 +69,7 @@ export function pickRecycle(markets: readonly StoredMarket[], nowMs: number): St
     const r = m.recycle;
     return !r || nowMs - r.lastAttemptMs >= retryPauseMs(r.attempts);
   });
-  due.sort((a, b) => (a.recycle?.lastAttemptMs ?? 0) - (b.recycle?.lastAttemptMs ?? 0) || a.endTs - b.endTs);
+  due.sort((a, b) => (a.recycle?.lastAttemptMs ?? 0) - (b.recycle?.lastAttemptMs ?? 0) || b.endTs - a.endTs);
   return due[0] ?? null;
 }
 
