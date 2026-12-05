@@ -22,7 +22,9 @@ primary_region = "iad"
   # 2mzhGh… (2026-12-05): a one-off browser-test wallet from a worktree with no saved
   # test wallet. It was made at 12:56 CST (faucet + the site's 0.012 SOL grant), ran the
   # judge path once (buy, LP in/out, claim, 13:20-13:26) and was never used again.
-  TRACTION_EXCLUDE_WALLETS = "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1,FjhjeKDzWNxHBoHbGVu7mC2kCy8DMkcpquNHkdf2ksZw,D964gm1TAyqX2u26yDv7sxYpmFQDMQJt1QNMyUAdL2ph,AmEZq2LTgfXupcmRCzfgSqcUvLG275fDZXeCrBQVcM2h,3fixXVjkXZazNg2CuyWHQMueQiWhEQToV5th1Hwvg1q4,E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j,9Ht48FTxcjy6KmQ7nJ43ZpXxRvWxoPuYuUQEehtfAAJt,2mzhGhQXkNuPbTRmNEi3kDvdQHp55VTdBM7KVFfQjoYR"
+  # 5ttPb1… and 4E6KAn… (2026-12-05 12:59 and 14:23 CST): dev-server checks in a session's
+  # browser pane; faucet + the 0.012 SOL grant only, no trades. Listed before they can trade.
+  TRACTION_EXCLUDE_WALLETS = "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1,FjhjeKDzWNxHBoHbGVu7mC2kCy8DMkcpquNHkdf2ksZw,D964gm1TAyqX2u26yDv7sxYpmFQDMQJt1QNMyUAdL2ph,AmEZq2LTgfXupcmRCzfgSqcUvLG275fDZXeCrBQVcM2h,3fixXVjkXZazNg2CuyWHQMueQiWhEQToV5th1Hwvg1q4,E26C9QuaGJURQ9fmaaF7yxAqSUp6SFjpJsDwd67yg62j,9Ht48FTxcjy6KmQ7nJ43ZpXxRvWxoPuYuUQEehtfAAJt,2mzhGhQXkNuPbTRmNEi3kDvdQHp55VTdBM7KVFfQjoYR,5ttPb117cfi4kQzDhuK8HViyZmboNGuiWjjzCQJEvdAm,4E6KAnLzrDdbppxDsdqJUZh7G1ZTAWxHSb6t5qRp8Tk9"
   # Secrets are set with `fly secrets`, never here:
   #   KEEPER_SECRET_KEY, KEEPER_PROXY_SECRET (the same value as on the site), SOLANA_RPC_URL,
   #   and optionally KEEPER_ADMIN_TOKEN, KEEPER_TICK_SECRET, PYTH_HERMES_API_KEY
