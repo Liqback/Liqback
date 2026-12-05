@@ -24,7 +24,9 @@
 import "../keeper/load-env";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { findOrCreateMarket, simulateWick, sponsorGas, tick } from "../keeper/core";
+import { findOrCreateMarket, getStats, simulateWick, sponsorGas, tick } from "../keeper/core";
+import { indexMarket, tractionRules } from "../keeper/indexer";
+import { exclusions } from "../keeper/stats";
 import { OPERATOR } from "../keeper/limits";
 import { returnTestFunds } from "./lib/return-funds";
 import { freshTestWallet } from "./lib/test-wallet";
@@ -288,6 +290,30 @@ async function main() {
   if (!onTarget) console.log(`    NOTE: fill ${yesHeld.toFixed(4)} YES is under the $${q.payoutUsdc.toFixed(2)} target`);
   if (proofMissing) console.log("    NOTE: the touch proof memo did not land on-chain");
   const ok = paid && onTarget && !proofMissing;
+
+  step("8b", "Public stats (GET /stats): this pool counts, this buyer is not traction");
+  {
+    // Read this pool's transactions from chain now, as the keeper's indexer does on its own.
+    const stored = loadStore().markets[m.pda];
+    stored.lastIndexMs = 0;
+    await indexMarket(stored);
+    const buyerId = buyer.publicKey.toBase58();
+    const buys = loadStore().events.filter((e) => e.market === m.pda && e.wallet === buyerId && e.kind === "buy");
+    check(buys.some((e) => e.sig === buySig), "the buy is indexed from chain");
+    check(
+      exclusions(buys, tractionRules()).every((w) => w === "not-user"),
+      `the buyer is left out of traction as test wallet #${buyerIndex} of the keeper's family`,
+    );
+    const s = await getStats();
+    const settledHere = loadStore().markets[m.pda].resolved;
+    check(s.pools.created >= 1 && s.pools.settled >= 1, `stats: ${s.pools.created} pools created, ${s.pools.settled} settled, avg lag ${s.pools.avgSettleLagSecs ?? "n/a"} s`);
+    check(
+      s.lists.settled.items.some((i) => (settledHere?.sig ? i.sig === settledHere.sig : i.account === m.pda)),
+      "stats: this pool is in the settled list, with its resolve transaction",
+    );
+    check(!s.lists.wallets.items.some((i) => i.account === buyerId), "stats: this buyer is not among the unique wallets");
+    console.log(`    traction  ${s.traction.wallets} wallets · ${s.traction.policies} covers · ${s.excluded.trades} trades left out`);
+  }
 
   step(9, "Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)");
   let returned = "(not returned)";

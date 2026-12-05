@@ -2,6 +2,7 @@
  * Keeper HTTP surface (node:http, no framework):
  *   GET  /health     green/amber/red with the alerts behind it (./health); 503 when red
  *   GET  /state      touches / min-max / resolutions / traction
+ *   GET  /stats      all-time public numbers: pools, settlement, traction (R-TRACT-1), pm-AMM, proof (./stats)
  *   POST /tick       run one idempotent pass now (shared with a pass that just ended; KEEPER_TICK_SECRET when set)
  *   GET  /market     one pool by address (?pda=), including pools too old for /state
  *   POST /market     find-or-create a cover pool
@@ -13,7 +14,7 @@
  */
 import http from "node:http";
 import { coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
-import { findOrCreateMarket, getHealth, getMarket, getState, requestTick, simulateWick, sponsorGas } from "./core";
+import { findOrCreateMarket, getHealth, getMarket, getState, getStats, requestTick, simulateWick, sponsorGas } from "./core";
 import { healthHttpStatus } from "./health";
 import { keeperEnv } from "./env";
 import { identifyCaller, type Caller } from "./limits";
@@ -74,6 +75,7 @@ export function startServer(port: number): http.Server {
         return send(res, healthHttpStatus(h), { ok: alive, ...h });
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
+      if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, await getStats());
       if (req.method === "POST" && url.pathname === "/tick") {
         const r = await requestTick(callerOf(req), header(req, "x-tick-secret"));
         return r.ok ? send(res, r.result.ok ? 200 : 503, r.result) : send(res, r.status, r);

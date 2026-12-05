@@ -8,6 +8,7 @@ import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
+import { Skeleton } from "./Skeleton";
 import { ThemeToggle } from "./ThemeToggle";
 import { WalletPill } from "./WalletPill";
 
@@ -117,28 +118,48 @@ export function TopBar() {
             <span className="mono text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
           </span>
           <span className="mono text-[10.5px] leading-[1.4] text-ink-3 sm:leading-normal">{CLUSTER_LABEL}</span>
+          {/* User traction under R-TRACT-1 (keeper/stats.ts): simulated-wick pools, the keeper, test wallets and
+              over-insured wallets are left out, so it can read 0; the proof strip on the page shows the
+              system at work. Zero is 0, a first read in flight is a grey bar, a failed one says so.
+              The whole bar opens /stats. VOLUME joins KEEPER on wide screens: a phone keeps one row. */}
           <dl className="mono flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-ink-3" aria-label="On-chain traction">
-            <div className="flex gap-1.5">
-              <dt>WALLETS</dt>
-              <dd className="font-bold text-ink">{t ? fmtNum(t.wallets, 0) : "—"}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt>POLICIES</dt>
-              <dd className="font-bold text-ink">{t ? fmtNum(t.policies, 0) : "—"}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt>COVERED</dt>
-              <dd className="font-bold text-ink">{t ? fmtUsd(t.coverUsd, 0) : "—"}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt>VOLUME</dt>
-              <dd className="font-bold text-ink">{t ? fmtUsd(t.volumeUsd, 0) : "—"}</dd>
-            </div>
+            {!t && keeperUnreachable ? (
+              <div className="flex gap-1.5">
+                <dt>TRACTION</dt>
+                <dd className="font-bold text-ink" data-part="traction-unavailable">
+                  unavailable
+                </dd>
+              </div>
+            ) : (
+              <>
+                <div className="flex gap-1.5">
+                  <dt title="Unique wallets that bought cover in a live devnet pool. Identity is not verified.">
+                    <Link href="/stats" className="hover:text-ink hover:underline" data-part="traction-link">
+                      <span className="hidden sm:inline">UNIQUE </span>WALLETS (DEVNET)
+                    </Link>
+                  </dt>
+                  <dd className="font-bold text-ink">{t ? fmtNum(t.wallets, 0) : <Skeleton w="1.2em" />}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt>POLICIES</dt>
+                  <dd className="font-bold text-ink">{t ? fmtNum(t.policies, 0) : <Skeleton w="1.2em" />}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt>COVERED</dt>
+                  <dd className="font-bold text-ink">{t ? fmtUsd(t.coverUsd, 0) : <Skeleton w="2.4em" />}</dd>
+                </div>
+                <div className="hidden gap-1.5 sm:flex">
+                  <dt>VOLUME</dt>
+                  <dd className="font-bold text-ink">{t ? fmtUsd(t.volumeUsd, 0) : <Skeleton w="2.4em" />}</dd>
+                </div>
+              </>
+            )}
             <div className="hidden items-center gap-1.5 sm:flex">
               <span className={`h-1.5 w-1.5 rounded-full ${DOT[status.tone]}`} aria-hidden />
               <dt>KEEPER</dt>
               <dd className="font-bold text-ink" data-part="keeper-status" title={status.note ?? undefined}>
-                {status.label}
+                {/* "—" is the first read still in flight: a grey bar, as for the numbers. */}
+                {status.label === "—" ? <Skeleton w="2.4em" /> : status.label}
               </dd>
             </div>
           </dl>
