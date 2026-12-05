@@ -42,6 +42,11 @@ import { DEMO_PRESET, liqPriceIsolated } from "../src/lib/engine/liq";
 import { landingNow, quoteCover } from "../src/lib/engine/quote";
 import { createBurnerClient, fundBurner, getBalances } from "../src/lib/pmamm-kit/burner";
 import { solscanTx } from "../src/lib/config";
+import path from "node:path";
+import { forceClose, houseCapacityUsdc, ledgerFile, loadLedger, scanCaughtUp, yieldStep, yieldStepError } from "../keeper/yield/epoch";
+import { hashRecord, memoHash, readLedgerFile, replayBook } from "../keeper/yield/ledger";
+import { LP_FEE_SHARE } from "../src/lib/yield/params";
+import { serializeState } from "../src/lib/yield/waterfall";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const step = (n: number | string, msg: string) => console.log(`\n[${n}] ${msg}`);
@@ -65,10 +70,32 @@ async function main() {
   const env = keeperEnv();
   if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set. Run `npm run keeper:keygen`.");
   const connection = new Connection(env.rpcUrl, "confirmed");
+  // The house book (YIELD_SPEC §2.6) on a ledger of this run's own: a fresh genesis, and a forced test
+  // close that never touches the book a keeper keeps next to its store.
+  process.env.YIELD_LEDGER_PATH = path.join(path.dirname(env.storePath), `smoke-${Date.now()}.yield-ledger.json`);
+  const nowSecs = () => Math.floor(Date.now() / 1000);
 
   step(1, "Keeper wallet");
   const kb = await keeperBalances();
+  const lamports0 = await connection.getBalance(env.keypair.publicKey, "confirmed");
   console.log(`    ${env.keypair.publicKey.toBase58()}  ${kb.sol.toFixed(4)} SOL · ${kb.usdc.toFixed(2)} mUSDC`);
+
+  step("1y", "House book: genesis on this run's own ledger, before the pool exists (YIELD_SPEC §2.6)");
+  for (let i = 0; i < 40 && !loadLedger(); i++) {
+    await tick();
+    await yieldStep();
+    if (!loadLedger()) await sleep(env.pollMs);
+  }
+  const book0 = loadLedger();
+  if (!book0) throw new Error(`the house book did not start: ${yieldStepError() ?? "no genesis yet"}`);
+  const g0 = book0.genesis;
+  const bookNav0 = book0.book.safe.nav + book0.book.boost.nav;
+  console.log(`    ${ledgerFile()}`);
+  check(
+    Math.abs(bookNav0 - (g0.walletUsdc + g0.open.reduce((a, p) => a + p.cost, 0))) <= 0.01,
+    `book ${book0.bookId}: wallet ${g0.walletUsdc.toFixed(2)} + ${g0.open.length} open pool(s) at cost = Safe ${book0.book.safe.nav.toFixed(2)} + Boost ${book0.book.boost.nav.toFixed(2)}`,
+  );
+  check(Math.abs((houseCapacityUsdc() ?? -1) - bookNav0) <= 0.01, `at Boost ⅓ the seed-cap base is the whole book (capacity ${houseCapacityUsdc()?.toFixed(2)})`);
 
   step(2, "Live Phoenix price → 25x Long SOL demo position");
   const t = await getTick("SOL");
@@ -327,6 +354,110 @@ async function main() {
     console.log(`    NOTE: ${(e as Error).message}`);
   }
 
+  step(10, "House book: the scan files this run's transactions and the pool settles (§2.6)");
+  // A scan that started after step 9, with the signature-index lag behind it, has seen everything above.
+  const scanSince = nowSecs() + 20;
+  const settleBy = Date.now() + 20 * 60_000;
+  for (;;) {
+    await tick();
+    await yieldStep();
+    const p = loadLedger()?.pools[m.pda];
+    if (p?.settled && scanCaughtUp(scanSince)) break;
+    if (Date.now() > settleBy) {
+      throw new Error(`the pool did not settle in the house book: ${yieldStepError() ?? (p ? "waiting on the scan or the indexer" : "the pool is not in the book")}`);
+    }
+    const sm = loadStore().markets[m.pda];
+    const waiting = !p ? "the scan to file the pool" : !sm?.residualsClaimed ? "the seed to be recycled" : "the scan and the indexer";
+    process.stdout.write(`\r    waiting for ${waiting}…      `);
+    await sleep(env.pollMs);
+  }
+  const ps = loadLedger()!.pools[m.pda].settled!;
+  const rent = loadLedger()!.pools[m.pda].rent;
+  console.log(
+    `\n    seed ${ps.seed} → recovered ${ps.recovered} · creator fee ${ps.fee} · net premium ${ps.netPremium} (lpShare ${ps.lpShare}${ps.incRaised ? ", raised to the P&L" : ""})`,
+  );
+  if (rent) console.log(`    rent ${rent.sol.toFixed(6)} SOL ≈ $${rent.usdc.toFixed(4)} at SOL $${rent.solUsd ?? "?"}  (create ${rent.sig})`);
+  check(ps.sigs.premium.includes(buySig) && ps.sigs.fee.includes(buySig), "the buy is in the pool's premium and creator-fee records");
+
+  step(11, "House book: force this epoch's close now (a test close, marked in its memo; real closes are at 00:00 UTC)");
+  let fc: Awaited<ReturnType<typeof forceClose>> | null = null;
+  for (let i = 0; !fc; i++) {
+    try {
+      fc = await forceClose();
+    } catch (e) {
+      if (i >= 10) throw e;
+      await tick();
+      await yieldStep();
+      await sleep(env.pollMs);
+    }
+  }
+  const rec = fc.entry.record;
+  const tt = rec.totals;
+  console.log(
+    `    epoch ${rec.epoch} at ${new Date(rec.closeTs * 1000).toISOString()}: ${rec.settled.length} pool(s) · inc ${tt.inc.toFixed(6)} · owe ${tt.owe.toFixed(6)} · coupon ${tt.coupon.toFixed(6)} · Boost net ${tt.boostNet.toFixed(6)}`,
+  );
+  let memoSig = fc.memoSig;
+  for (let i = 0; i < 30 && !memoSig; i++) {
+    await sleep(env.pollMs * 2);
+    await tick();
+    await yieldStep();
+    memoSig = loadLedger()!.epochs.find((e) => e.record.closeTs === rec.closeTs)?.memoSig ?? null;
+  }
+  check(Boolean(memoSig), memoSig ? `epoch memo  ${solscanTx(memoSig)}` : "the epoch memo never landed");
+
+  const mine = rec.settled.find((s) => s.pool === m.pda);
+  check(Boolean(mine), `this run's pool is booked by the close (inc ${mine?.inc.toFixed(6)} · pnl ${mine?.pnl.toFixed(6)} · owe ${mine?.owe.toFixed(6)})`);
+  const safeGot = rec.afterWaterfall.safe.nav - rec.before.safe.nav;
+  check(tt.coupon > 0 && Math.abs(safeGot - tt.coupon - tt.repaid) <= 1e-6, `Safe is credited its coupon and nothing else: +${safeGot.toFixed(6)}`);
+  check(Math.abs(mine!.inc - (ps.netPremium + LP_FEE_SHARE * ps.fee)) <= 1e-6, `inc = net premium ${ps.netPremium} + ${LP_FEE_SHARE} × creator fee ${ps.fee}`);
+  if (ps.side === "no") {
+    step("12a", "T-I1: untouched pool → owe ≈ 0, its income is the premium and the fee share");
+    check(Math.abs(mine!.owe) <= 0.01, `owe ${mine!.owe.toFixed(6)} ≈ 0`);
+    check(Math.abs(ps.recovered - ps.seed - ps.netPremium) <= 0.01, `recovered − seed ${(ps.recovered - ps.seed).toFixed(6)} = net premium ${ps.netPremium}`);
+  } else {
+    step("12a", "T-I2: touched pool → owe ≈ the YES claims, and Boost, not Safe, carries it");
+    const keeperWallet = env.keypair.publicKey.toBase58();
+    const holders = loadStore().events.filter((e) => e.market === m.pda && e.wallet !== keeperWallet);
+    const yesOut = holders.reduce((a, e) => a + (e.kind === "buy" ? e.yes : e.kind === "sell" ? -e.yes : 0), 0);
+    check(Math.abs(mine!.owe - yesOut * ps.lpShare) <= 0.01, `owe ${mine!.owe.toFixed(6)} ≈ YES claims ${yesOut.toFixed(6)} × lpShare ${ps.lpShare} (this run's buyer held ${yesHeld.toFixed(6)})`);
+    check(mine!.pnl < 0 && mine!.inc - mine!.owe < 0, `the pool lost money (pnl ${mine!.pnl.toFixed(6)}): Boost pays it`);
+  }
+
+  step("12b", "T-I3: Σ NAV + reserve (+ in flight) = book wallet + open seed at cost, within $0.01");
+  let recon = fc.reconciliation;
+  for (let i = 0; i < 20 && !recon; i++) {
+    await sleep(env.pollMs * 2);
+    await tick();
+    await yieldStep();
+    recon = loadLedger()!.epochs.find((e) => e.record.closeTs === rec.closeTs)?.reconciliation ?? null;
+  }
+  check(Boolean(recon), "the wallet was read at a quiet moment after the close");
+  check(
+    Math.abs(recon!.diff) <= 0.01,
+    `ledger ${recon!.ledgerUsdc.toFixed(6)} vs wallet ${recon!.walletUsdc.toFixed(6)} + pools at cost ${recon!.inPoolsUsdc.toFixed(6)} → diff ${recon!.diff.toFixed(6)}`,
+  );
+
+  step("12c", "T-I4: the memo on chain carries the sha256 of the record on disk, and the record replays");
+  let memoText: string | null = null;
+  for (let i = 0; i < 6 && !memoText; i++) {
+    if (i > 0) await sleep(1500 * i);
+    const tx = await connection.getParsedTransaction(memoSig!, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }).catch(() => null);
+    const ix = tx?.transaction.message.instructions.find((x) => "parsed" in x && typeof x.parsed === "string" && x.parsed.includes("ABG-EPOCH"));
+    memoText = ix && "parsed" in ix ? (ix.parsed as string) : null;
+  }
+  const onChainMemo = memoHash(memoText);
+  check(Boolean(onChainMemo), `memo text: ${memoText}`);
+  const fresh = readLedgerFile(ledgerFile())!;
+  const stored = fresh.epochs.find((e) => e.record.closeTs === rec.closeTs)!;
+  check(
+    onChainMemo!.book === fresh.bookId && onChainMemo!.closeTs === rec.closeTs && onChainMemo!.hash === hashRecord(stored.record),
+    `sha256(record on disk) = ${onChainMemo!.hash.slice(0, 16)}… = the memo's hash`,
+  );
+  check(serializeState(replayBook(fresh)) === serializeState(fresh.book), "genesis + the recorded epochs replay to the book on disk");
+
+  const lamports1 = await connection.getBalance(env.keypair!.publicKey, "confirmed");
+  const memoFee = (await connection.getParsedTransaction(memoSig!, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }).catch(() => null))?.meta?.fee ?? null;
+
   const final = loadStore().markets[m.pda];
   console.log("\nRECAP");
   console.log(`    faucet        funded ${b0.usdc} mUSDC to ${buyer.publicKey.toBase58()}`);
@@ -338,6 +469,12 @@ async function main() {
   console.log(`    resolve sig   ${final.resolved?.sig ?? "(none recorded)"}  → ${final.resolved?.side.toUpperCase()}`);
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
   console.log(`    returned      ${returned}`);
+  console.log(`    house book    ${fresh.bookId}  ${ledgerFile()}`);
+  console.log(`    epoch memo    ${memoSig}  (forced test close ${rec.closeTs}, fee ${memoFee ?? "?"} lamports)`);
+  console.log(`    T-I3 diff     ${recon!.diff.toFixed(6)} USDC`);
+  console.log(
+    `    keeper SOL    ${(lamports0 / 1e9).toFixed(6)} → ${(lamports1 / 1e9).toFixed(6)}  (${((lamports1 - lamports0) / 1e9).toFixed(6)}; the hosted keeper signs with the same key)`,
+  );
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);
 }

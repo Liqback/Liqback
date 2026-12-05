@@ -176,10 +176,15 @@ export function waitWords(secs: number): string {
 
 /**
  * May a new pool's seed go in? Seed already in open pools plus this one stays within
- * GLOBAL_SEED_CAP_FRAC of the keeper's mUSDC (what it holds plus what it has seeded).
+ * GLOBAL_SEED_CAP_FRAC of the keeper's capital: its mUSDC (what it holds plus what it has seeded) or,
+ * once the house book runs, the book's tranche capacity (YIELD_SPEC §2.4: min(Safe + Boost,
+ * Boost / BOOST_FLOOR), from keeper/yield). Capacity never raises the base above what the wallet
+ * holds; at Boost ⅓ of the book it equals it, and at Boost 0 it is 0, so no new pool opens.
+ * `capacityUsdc` null (no house book yet) keeps the wallet base.
  */
-export function seedCapAllows(a: { freeUsdc: number; seededOpenUsdc: number; newSeedUsdc: number }): boolean {
-  const total = a.freeUsdc + a.seededOpenUsdc;
+export function seedCapAllows(a: { freeUsdc: number; seededOpenUsdc: number; newSeedUsdc: number; capacityUsdc?: number | null }): boolean {
+  const wallet = a.freeUsdc + a.seededOpenUsdc;
+  const total = a.capacityUsdc == null ? wallet : Math.min(wallet, Math.max(0, a.capacityUsdc));
   return a.newSeedUsdc > 0 && a.seededOpenUsdc + a.newSeedUsdc <= GLOBAL_SEED_CAP_FRAC * total + 1e-6;
 }
 
@@ -207,7 +212,9 @@ const capMicros = (capital: bigint, frac: number): bigint => (capital * BigInt(M
  * that brings a total to its cap goes in, one micro-mUSDC more is refused.
  *   global  all open pools' seed ≤ globalFrac (80%) of capital
  *   asset   one asset's open pools' seed ≤ perAssetFrac (40%) of capital
- * Capital is the keeper's free mUSDC plus every seed counted in `deployed`.
+ * Capital is the keeper's free mUSDC plus every seed counted in `deployed`, or the house book's
+ * tranche capacity when that is lower (YIELD_SPEC §2.4, `capacityUsdc` from keeper/yield): equal at
+ * Boost ⅓ of the book, 0 at Boost 0 (no new pool opens). Null (no house book yet) keeps the wallet.
  * The fractions are parameters so a profile (mainnet-beta) can pass its own.
  */
 export function seedCapBreach(a: {
@@ -216,6 +223,7 @@ export function seedCapBreach(a: {
   next: DeployedSeed;
   globalFrac?: number;
   perAssetFrac?: number;
+  capacityUsdc?: number | null;
 }): SeedCapBreach | null {
   const next = toMicros(a.next.seedUsdc);
   if (next <= 0n) return "empty";
@@ -226,7 +234,9 @@ export function seedCapBreach(a: {
     deployed += m;
     if (d.symbol === a.next.symbol) onAsset += m;
   }
-  const capital = toMicros(a.freeUsdc) + deployed;
+  const wallet = toMicros(a.freeUsdc) + deployed;
+  const book = a.capacityUsdc == null ? null : toMicros(a.capacityUsdc);
+  const capital = book != null && book < wallet ? book : wallet;
   if (deployed + next > capMicros(capital, a.globalFrac ?? GLOBAL_SEED_CAP_FRAC)) return "global";
   if (onAsset + next > capMicros(capital, a.perAssetFrac ?? PER_ASSET_SEED_CAP_FRAC)) return "asset";
   return null;

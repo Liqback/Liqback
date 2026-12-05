@@ -8,6 +8,7 @@
  *   POST /market     find-or-create a cover pool
  *   POST /gas        fee sponsorship for a burner out of devnet SOL
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
+ *   GET  /yield/state the devnet house book, Safe/Boost (./yield); read-only, 503 when unavailable
  *
  * Bodies are capped at 4 KB. The spending endpoints are rate-limited per caller
  * and globally (./limits); a refusal carries `retryAfter` and a Retry-After header.
@@ -19,6 +20,7 @@ import { healthHttpStatus } from "./health";
 import { keeperEnv } from "./env";
 import { identifyCaller, type Caller } from "./limits";
 import { coverMarketStatus, isAddress } from "./public";
+import { getYieldState } from "./yield/epoch";
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
   const headers: Record<string, string> = { "content-type": "application/json", "cache-control": "no-store" };
@@ -76,6 +78,10 @@ export function startServer(port: number): http.Server {
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
       if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, await getStats());
+      if (req.method === "GET" && url.pathname === "/yield/state") {
+        const y = getYieldState();
+        return y.ok ? send(res, 200, y.state) : send(res, y.status, { ok: false, error: y.error });
+      }
       if (req.method === "POST" && url.pathname === "/tick") {
         const r = await requestTick(callerOf(req), header(req, "x-tick-secret"));
         return r.ok ? send(res, r.result.ok ? 200 : 503, r.result) : send(res, r.status, r);
