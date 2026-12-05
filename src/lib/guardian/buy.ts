@@ -16,7 +16,7 @@ import { GUARDIAN } from "@/config/guardian";
 import { coverBase } from "@/lib/engine/cover-base";
 import { errorText, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap } from "@/lib/engine/guards";
 import { NO_NEW_POOL } from "@/lib/engine/keeper-status";
-import { modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "@/lib/engine/model-floor";
+import { floorMultFrom, modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "@/lib/engine/model-floor";
 import { landingNow, quoteCover } from "@/lib/engine/quote";
 import type { CoverMarketResponse, KeeperState, PerpPosition, PolicyReceipt, PriceTick, Sym } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
@@ -80,6 +80,7 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       strike: market.strike,
       sigma: sigmaEffFrom(d.keeper, market.symbol),
       secsLeft: market.endTs - landingNow(),
+      mult: floorMultFrom(d.keeper, market),
     });
     if (floor) return { ok: false, reason: floor };
     const capped = d.premiumCheck(q.premiumUsdc);

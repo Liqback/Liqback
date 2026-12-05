@@ -10,6 +10,7 @@
  * liquidation price: it is the least likely to touch, so it is the cheapest
  * cover that still pays whenever the position dies.
  */
+import { RISK } from "../risk/config";
 import type { Dir, DurationPreset, Side, Sym } from "../types";
 
 export const DURATION_SECS: Record<DurationPreset, number> = {
@@ -28,8 +29,41 @@ export const DURATIONS: DurationPreset[] = ["5m", "15m", "1h", "24h"];
 
 /** Standard bucket offsets from spot. */
 export const BUCKET_OFFSETS = [0.03, 0.05, 0.08, 0.12];
-/** Extra tight bucket, 5m Fast only. */
+/** Extra tight bucket, 5m Fast only, and DEMO-GRADE only: the simulated position's pools (REGIME_BACKTEST §5 item 2). */
 export const FAST_OFFSET = 0.0025;
+/** A live 5m Fast pool's strike sits at least this far from the live price (fraction; REGIME_BACKTEST §5 item 2). */
+export const LIVE_5M_MIN_STRIKE = RISK.LIVE_5M_MIN_STRIKE_PCT / 100;
+/**
+ * A live pool's halt zone is a flat HALT_ZONE_PCT (keeper/halt.ts), so a new live pool's strike must
+ * sit beyond it, or the pool is born halted and never sells (REGIME_BACKTEST §5 item 2).
+ */
+export const LIVE_HALT_ZONE = RISK.HALT_ZONE_PCT / 100;
+
+/** The nearest a NEW pool's strike may sit to the live price for this window (fraction): 1.5% live 5m, the halt zone other live windows, the band for demo. */
+export const minStrikeDistance = (duration: DurationPreset, demo: boolean): number =>
+  demo ? STRIKE_BAND_MIN : duration === "5m" ? LIVE_5M_MIN_STRIKE : LIVE_HALT_ZONE;
+
+/** May a NEW pool open with its strike `dist` (fraction) from the live price? A live strike must be strictly outside the halt zone. */
+export function newStrikeDistanceOk(duration: DurationPreset, demo: boolean, dist: number): boolean {
+  if (!Number.isFinite(dist)) return false;
+  if (demo) return dist >= STRIKE_BAND_MIN - 1e-9;
+  // The halt check measures from the strike, so a short-side strike d above spot sits d/(1+d) away:
+  // compare that (the smaller of the two measures) so no live pool opens already inside its zone.
+  if (dist / (1 + dist) <= LIVE_HALT_ZONE + 1e-9) return false;
+  return duration !== "5m" || dist >= LIVE_5M_MIN_STRIKE - 1e-9;
+}
+
+/** The words for a live 5m request whose trigger would sit closer than LIVE_5M_MIN_STRIKE_PCT. */
+export const LIVE_5M_TOO_CLOSE = `A 5-minute cover needs its trigger at least ${RISK.LIVE_5M_MIN_STRIKE_PCT}% from the live price, and this one would be closer. Pick a 15m or longer window, or a wider trigger.`;
+/** The words for a live request whose trigger would sit inside the halt zone. */
+export const LIVE_IN_HALT_ZONE = `This trigger would sit within ${RISK.HALT_ZONE_PCT}% of the live price, where pools sell no cover. Pick a trigger more than ${RISK.HALT_ZONE_PCT}% away.`;
+
+/** Why a NEW pool may not open with its strike `dist` from the live price, or null when it may. */
+export function newStrikeRefusal(duration: DurationPreset, demo: boolean, dist: number): string | null {
+  if (newStrikeDistanceOk(duration, demo, dist)) return null;
+  if (!demo && duration === "5m") return LIVE_5M_TOO_CLOSE;
+  return demo ? "That trigger is too close to the live price for a new pool." : LIVE_IN_HALT_ZONE;
+}
 
 export const LIQ_BUFFER = 0.005;
 /** A pool is joinable only if its strike is within this of the liquidation price. */
@@ -90,15 +124,20 @@ export const STRIKE_BAND_MIN = 0.002;
 /** Furthest a new pool's strike may sit from the live price. */
 export const STRIKE_BAND_MAX = MAX_LIQ_DISTANCE + LIQ_BUFFER;
 
+/** The strike's distance from the live price on the side the cover pays (fraction; negative once through). */
+const strikeDistance = (side: Side, spot: number, strike: number): number => (side === "long" ? (spot - strike) / spot : (strike - spot) / spot);
+
 /**
  * Last check before the keeper spends on a new pool: the strike is on the grid, on the side of the
- * live price the cover pays on, and inside the band of distances any offered cover can produce.
+ * live price the cover pays on, and inside the band of distances any offered cover can produce. With
+ * `pool`, a live 5m pool's strike must also sit at least LIVE_5M_MIN_STRIKE away (§5 item 2).
  */
-export function strikeInBand(symbol: Sym, side: Side, spot: number, strike: number): boolean {
+export function strikeInBand(symbol: Sym, side: Side, spot: number, strike: number, pool?: { duration: DurationPreset; demo: boolean }): boolean {
   if (!(spot > 0) || !(strike > 0) || !Number.isFinite(strike)) return false;
   if (roundStrike(symbol, strike, side) !== Number(strike.toFixed(4))) return false;
-  const dist = side === "long" ? (spot - strike) / spot : (strike - spot) / spot;
-  return dist >= STRIKE_BAND_MIN - 1e-9 && dist <= STRIKE_BAND_MAX + 1e-9;
+  const dist = strikeDistance(side, spot, strike);
+  if (dist < STRIKE_BAND_MIN - 1e-9 || dist > STRIKE_BAND_MAX + 1e-9) return false;
+  return pool ? newStrikeDistanceOk(pool.duration, pool.demo, dist) : true;
 }
 
 export function strikeQualifies(side: Side, liqPrice: number, strike: number): boolean {
@@ -106,13 +145,15 @@ export function strikeQualifies(side: Side, liqPrice: number, strike: number): b
   return strike >= lo - 1e-9 && strike <= hi + 1e-9;
 }
 
+/** The bucket strikes for a window. The ±0.25% Fast bucket is offered for a demo 5m pool only. */
 export function bucketStrikes(
   symbol: Sym,
   side: Side,
   spot: number,
   duration: DurationPreset,
+  demo: boolean,
 ): { strike: number; offset: number }[] {
-  const offsets = duration === "5m" ? [FAST_OFFSET, ...BUCKET_OFFSETS] : BUCKET_OFFSETS;
+  const offsets = duration === "5m" && demo ? [FAST_OFFSET, ...BUCKET_OFFSETS] : BUCKET_OFFSETS;
   return offsets.map((offset) => ({
     offset,
     strike: roundStrike(symbol, side === "long" ? spot * (1 - offset) : spot * (1 + offset), side),
@@ -162,13 +203,15 @@ export function liqDistance(side: Side, spot: number, liqPrice: number | null): 
 /**
  * Price-move triggers this position can use right now: every preset that sits
  * safely before the liquidation line (a trigger past it could leave the trader
- * liquidated but unpaid).
+ * liquidated but unpaid). With `live`, also only those a new live pool may open
+ * at (REGIME_BACKTEST §5 item 2: outside the 1% halt zone, 1.5% for 5m Fast).
  */
-export function moveOptions(side: Side, spot: number, liqPrice: number | null): MovePct[] {
+export function moveOptions(side: Side, spot: number, liqPrice: number | null, live?: { duration: DurationPreset }): MovePct[] {
   const d = liqDistance(side, spot, liqPrice);
-  if (d == null) return [...MOVE_OPTIONS];
+  const opts = live ? MOVE_OPTIONS.filter((m) => newStrikeDistanceOk(live.duration, false, m / 100)) : [...MOVE_OPTIONS];
+  if (d == null) return opts;
   const limit = (d - LIQ_BUFFER) * 100;
-  return MOVE_OPTIONS.filter((m) => m < limit - 1e-9);
+  return opts.filter((m) => m < limit - 1e-9);
 }
 
 /** The trigger a freshly loaded position should start on. */
@@ -211,7 +254,10 @@ export function chooseStrike(req: StrikeRequest): StrikeChoice {
         .filter((p) => !hasLiq || (side === "long" ? p.strike >= strikeBounds(side, liqPrice).lo : p.strike <= strikeBounds(side, liqPrice).hi))
         .sort((a, b) => Math.abs(moveOf(a.strike) - m) - Math.abs(moveOf(b.strike) - m));
       if (joinable.length > 0) return { kind: "existing", pool: joinable[0], strike: joinable[0].strike };
-      return { kind: "custom", strike: roundStrike(symbol, target, side) };
+      const strike = roundStrike(symbol, target, side);
+      const tooClose = newStrikeRefusal(duration, demo, strikeDistance(side, spot, strike));
+      if (tooClose) return { kind: "uninsurable", reason: tooClose };
+      return { kind: "custom", strike };
     }
   }
 
@@ -239,11 +285,14 @@ export function chooseStrike(req: StrikeRequest): StrikeChoice {
     return { kind: "existing", pool: joinable[0], strike: joinable[0].strike };
   }
 
-  const buckets = bucketStrikes(symbol, side, spot, duration)
-    .filter((b) => strikeQualifies(side, liqPrice, b.strike))
+  const buckets = bucketStrikes(symbol, side, spot, duration, demo)
+    .filter((b) => strikeQualifies(side, liqPrice, b.strike) && newStrikeDistanceOk(duration, demo, strikeDistance(side, spot, b.strike)))
     .sort(byCloseness(side));
   if (buckets.length > 0) return { kind: "bucket", ...buckets[0] };
 
+  // A new pool's strike: a live one sits outside the 1% halt zone, and 1.5% away for 5m Fast (§5 item 2).
   const custom = roundStrike(symbol, side === "long" ? lo : hi, side);
+  const tooClose = newStrikeRefusal(duration, demo, strikeDistance(side, spot, custom));
+  if (tooClose) return { kind: "uninsurable", reason: tooClose };
   return { kind: "custom", strike: custom };
 }

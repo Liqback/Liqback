@@ -5,49 +5,58 @@
  *
  * Halt zone. A pool halts when spot comes within its halt distance of the strike. The reference
  * is the feed furthest from the strike (DN: max(mark, oracle); UP: min), so one feed alone cannot
- * halt a pool. The halt distance is
+ * halt a pool. The halt distance of a live pool is a flat HALT_PCT (1%, REGIME_BACKTEST §5 item 2:
+ * no live pool sells within 1% of its strike), and a live pool only opens outside it
+ * (src/lib/engine/strikes.ts: more than 1% away, and at least 1.5% for 5m Fast). A demo pool's is
  *
  *     min(HALT_PCT, HALT_OPEN_SHARE × the strike's distance from spot when the pool opened)
  *
- * so no pool is ever born halted: a pool 2% or more from spot at open gets the full HALT_PCT
- * (1% by default, the backtest's FIX_ALL setting), and a tighter one (the 5m Fast bucket at 0.25%,
- * a 1% price-move trigger, a strike just past a nearby liquidation price) halts once spot has
- * covered half the way to its trigger. A flat 1% would halt those pools the moment they open.
- * A pool whose opening distance is unknown (adopted from chain) gets the flat HALT_PCT.
+ * so the demo-grade 5m Fast pool at 0.25% is not born halted: it halts once spot has covered half
+ * the way to its trigger. A pool whose opening distance is unknown (adopted from chain) gets the
+ * flat HALT_PCT.
  *
- * Crisis. Any feed (mark, oracle, Pyth) that ranges ≥ 2.5% within 5 minutes puts the asset in
- * crisis: every pool on it is pulled and none opens until 15 minutes pass with no such move.
+ * Crisis (REGIME_BACKTEST §5 item 3). Any feed (mark, oracle, Pyth) whose high-to-low range is
+ * ≥ 1.5% within 5 minutes, or ≥ 4% within 60 minutes, puts the asset in crisis: every pool on it is
+ * pulled and none opens until 20 minutes pass with no such move (the 5-minute hysteresis plus the
+ * 15-minute cooldown, CRISIS_CLEAR_SECS).
  *
  * Effective volatility. σ_eff = max(base σ, 1.25 × 15-minute realized σ), from the keeper's own
  * price log thinned to 10-second steps. New pools are seeded at σ_eff and the buy page refuses a
  * pool priced under the touch probability at σ_eff (src/lib/engine/model-floor.ts).
  */
 import { DEFAULT_VOL, SECONDS_PER_YEAR } from "../src/lib/engine/barrier";
+import { CRISIS_CLEAR_SECS, RISK } from "../src/lib/risk/config";
 import type { AssetRisk, Dir, Sym } from "../src/lib/types";
 
-/** Default halt distance, % of the strike (env HALT_PCT). */
-export const HALT_PCT_DEFAULT = 1.0;
+/** Default halt distance, % of the strike (env HALT_PCT): REGIME_BACKTEST §5 item 2's 1.0%. */
+export const HALT_PCT_DEFAULT = RISK.HALT_ZONE_PCT;
 /** A pool closer than 2 × HALT_PCT at open halts at this share of its opening distance. */
 export const HALT_OPEN_SHARE = 0.5;
-/** A feed that ranges this much (%) inside CRISIS_WINDOW_SECS puts the asset in crisis. */
-export const CRISIS_MOVE_PCT = 2.5;
+/** A feed that ranges this much (%, high to low) inside CRISIS_WINDOW_SECS puts the asset in crisis (was 2.5)... */
+export const CRISIS_MOVE_PCT = RISK.CRISIS_MOVE_5M_PCT;
 export const CRISIS_WINDOW_SECS = 300;
-/** Crisis ends after this long without another such move. */
-export const CRISIS_CALM_SECS = 900;
+/** ...and so does this much inside CRISIS_LONG_WINDOW_SECS. */
+export const CRISIS_MOVE_LONG_PCT = RISK.CRISIS_MOVE_60M_PCT;
+export const CRISIS_LONG_WINDOW_SECS = 3600;
+/** Crisis ends after this long without another such move: the 5-minute hysteresis plus the 15-minute cooldown (was 900). */
+export const CRISIS_CALM_SECS = CRISIS_CLEAR_SECS;
 /** Realized volatility window and step. */
 export const VOL_WINDOW_SECS = 900;
 export const VOL_STEP_SECS = 10;
 /** Fewer 10-second returns than this (about 5 minutes) and realized σ is not reported. */
 export const VOL_MIN_RETURNS = 30;
 export const SIGMA_EFF_MULT = 1.25;
-/** Samples older than this are dropped from the log. */
-export const LOG_KEEP_SECS = 1200;
+/** Samples older than this are dropped from the log: the 60-minute crisis window and the busy-side move need an hour. */
+export const LOG_KEEP_SECS = CRISIS_LONG_WINDOW_SECS + 300;
 
-/** HALT_PCT from the environment: a positive number of percent up to 10, else the default. */
+/**
+ * HALT_PCT from the environment: a number of percent up to 10, else the default. It can only widen
+ * the zone: anything under REGIME_BACKTEST §5's 1.0% reads as 1.0% (it was taken as low as 0.01%).
+ */
 export function parseHaltPct(raw: string | undefined | null): number {
   if (raw == null || raw.trim() === "") return HALT_PCT_DEFAULT;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 && n <= 10 ? n : HALT_PCT_DEFAULT;
+  return Number.isFinite(n) && n > 0 && n <= 10 ? Math.max(RISK.HALT_ZONE_PCT, n) : HALT_PCT_DEFAULT;
 }
 
 export const haltPctFromEnv = (): number => parseHaltPct(process.env.HALT_PCT);
@@ -58,8 +67,12 @@ export function openDistancePct(spot: number, strike: number): number | null {
   return (Math.abs(spot - strike) / strike) * 100;
 }
 
-/** How close (% of the strike) spot may come to this pool's strike before it halts. */
-export function haltDistancePct(openDistPct: number | null | undefined, haltPct: number): number {
+/**
+ * How close (% of the strike) spot may come to this pool's strike before it halts: HALT_PCT for a
+ * live pool; for a demo pool, min(HALT_PCT, half its opening distance).
+ */
+export function haltDistancePct(openDistPct: number | null | undefined, haltPct: number, live = false): number {
+  if (live) return haltPct;
   if (openDistPct == null || !Number.isFinite(openDistPct) || !(openDistPct > 0)) return haltPct;
   return Math.min(haltPct, HALT_OPEN_SHARE * openDistPct);
 }
@@ -87,13 +100,13 @@ export interface HaltCheck {
 
 /** Is this pool in its halt zone right now? Null when there is no usable price. */
 export function haltCheck(
-  pool: { dir: Dir; strike: number; openDistPct?: number | null },
+  pool: { dir: Dir; strike: number; openDistPct?: number | null; demo: boolean },
   tick: { mark: number; oracle: number },
   haltPct: number,
 ): HaltCheck | null {
   const distPct = distanceToStrikePct(pool.dir, pool.strike, tick);
   if (distPct == null) return null;
-  const limit = haltDistancePct(pool.openDistPct, haltPct);
+  const limit = haltDistancePct(pool.openDistPct, haltPct, !pool.demo);
   return { halt: distPct <= limit + 1e-12, distPct, haltPct: limit };
 }
 
@@ -179,21 +192,48 @@ export function largestMove(log: PriceSample[], nowMs: number, windowSecs: numbe
 export interface CrisisMark {
   /** Unix seconds the current crisis began. */
   since: number;
-  /** Unix seconds of the latest move at or over CRISIS_MOVE_PCT. */
+  /** Unix seconds of the latest move at or over its line (CRISIS_MOVE_PCT in 5 min, CRISIS_MOVE_LONG_PCT in 60). */
   lastBreach: number;
   movePct: number;
   feed: string;
+  /** The window of the move shown (5 or 60 minutes). Absent on marks stored before the 60-minute rule: 5. */
+  windowMins?: number;
 }
 
-/** Fold this tick's largest 5-minute move into the asset's crisis mark. */
-export function updateCrisis(prev: CrisisMark | null | undefined, move: { feed: string; movePct: number } | null, nowSecs: number): CrisisMark | null {
+export interface CrisisMove {
+  feed: string;
+  movePct: number;
+  /** 5 unless given. */
+  windowMins?: number;
+}
+
+/** The move that crosses its line, if either does: the 5-minute move at CRISIS_MOVE_PCT, else the 60-minute one at CRISIS_MOVE_LONG_PCT. */
+export function crisisBreach(move5: { feed: string; movePct: number } | null, move60?: { feed: string; movePct: number } | null): CrisisMove | null {
+  if (move5 && move5.movePct >= CRISIS_MOVE_PCT) return { ...move5, windowMins: 5 };
+  if (move60 && move60.movePct >= CRISIS_MOVE_LONG_PCT) return { ...move60, windowMins: 60 };
+  return null;
+}
+
+/**
+ * Fold this tick's moves into the asset's crisis mark: the largest 5-minute move, and optionally the
+ * largest 60-minute move (keeper/pull.ts passes both).
+ */
+export function updateCrisis(
+  prev: CrisisMark | null | undefined,
+  move: { feed: string; movePct: number } | null,
+  nowSecs: number,
+  move60?: { feed: string; movePct: number } | null,
+): CrisisMark | null {
   const active = inCrisis(prev, nowSecs) ? prev! : null;
-  if (move && move.movePct >= CRISIS_MOVE_PCT) {
+  const hit = crisisBreach(move, move60);
+  if (hit) {
+    const keepOld = active != null && active.movePct >= hit.movePct;
     return {
       since: active?.since ?? nowSecs,
       lastBreach: nowSecs,
-      movePct: active ? Math.max(active.movePct, move.movePct) : move.movePct,
-      feed: active && active.movePct >= move.movePct ? active.feed : move.feed,
+      movePct: keepOld ? active!.movePct : hit.movePct,
+      feed: keepOld ? active!.feed : hit.feed,
+      windowMins: keepOld ? (active!.windowMins ?? 5) : (hit.windowMins ?? 5),
     };
   }
   return active;
@@ -207,7 +247,7 @@ export const crisisCalmAt = (c: CrisisMark): number => c.lastBreach + CRISIS_CAL
 /** The words a refused buyer sees while the asset is in crisis. */
 export function crisisRefusal(symbol: Sym, c: CrisisMark, nowSecs: number): string {
   const mins = Math.max(1, Math.ceil((crisisCalmAt(c) - nowSecs) / 60));
-  return `Cover on ${symbol} is paused: a price feed moved ${c.movePct.toFixed(1)}% within 5 minutes. New pools open after 15 calm minutes (about ${mins} min from now).`;
+  return `Cover on ${symbol} is paused: a price feed moved ${c.movePct.toFixed(1)}% within ${c.windowMins ?? 5} minutes. New pools open after ${Math.round(CRISIS_CALM_SECS / 60)} calm minutes (about ${mins} min from now).`;
 }
 
 /** The public risk view of one asset. */
@@ -218,6 +258,6 @@ export function assetRisk(symbol: Sym, log: PriceSample[], crisis: CrisisMark | 
   return {
     sigmaEff: sigmaEffective(symbol, realized),
     realizedSigma: realized,
-    crisis: c ? { movePct: Number(c.movePct.toFixed(2)), feed: c.feed, calmAt: crisisCalmAt(c) } : null,
+    crisis: c ? { movePct: Number(c.movePct.toFixed(2)), feed: c.feed, calmAt: crisisCalmAt(c), windowMins: c.windowMins ?? 5 } : null,
   };
 }

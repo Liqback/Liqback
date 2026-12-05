@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { healthOf, pauseReason, utilizationOf, type HealthInput } from "../keeper/health";
-import { RISK } from "../src/lib/risk/config";
+import { CRISIS_CLEAR_SECS, RISK } from "../src/lib/risk/config";
 import {
   CRISIS_BANNER_TITLE,
   lastMinuteBlocker,
@@ -21,16 +21,19 @@ import {
 const BASE = 0.85; // SOL base σ
 
 describe("U8: regime machine", () => {
-  it("volatility level: NORMAL up to 1.5x base σ, ELEVATED to 2.5x, CRISIS over; null when not measured", () => {
+  it("volatility level: NORMAL up to 1.5x base σ, ELEVATED to 2.0x (REGIME_BACKTEST §5 item 3; was 2.5x), CRISIS over; null when not measured", () => {
+    expect(RISK.CRISIS_X).toBe(2.0);
     expect(volLevel(null, BASE)).toBeNull();
     expect(volLevel(Number.NaN, BASE)).toBeNull();
     expect(volLevel(BASE * 1.5, BASE)).toBe("NORMAL");
     expect(volLevel(BASE * 1.51, BASE)).toBe("ELEVATED");
-    expect(volLevel(BASE * 2.5, BASE)).toBe("ELEVATED");
-    expect(volLevel(BASE * 2.51, BASE)).toBe("CRISIS");
+    expect(volLevel(BASE * 2.0, BASE)).toBe("ELEVATED");
+    expect(volLevel(BASE * 2.01, BASE)).toBe("CRISIS");
+    expect(volLevel(BASE * 2.5, BASE)).toBe("CRISIS");
   });
 
-  it("leaves a volatility CRISIS only after 5 calm minutes in a row below the ELEVATED line", () => {
+  it("leaves a volatility CRISIS only after 5 calm minutes plus the 15-minute cooldown (§5 item 3) in a row below the ELEVATED line", () => {
+    expect(CRISIS_CLEAR_SECS).toBe(RISK.VOL_CALM_SECS + 15 * 60);
     let m: VolMark | null = nextVolMark(null, "CRISIS", 1000);
     expect(m).toEqual({ level: "CRISIS", since: 1000, calmSince: null });
     m = nextVolMark(m, "NORMAL", 1100);
@@ -44,8 +47,13 @@ describe("U8: regime machine", () => {
     expect(m?.level).toBe("CRISIS");
     // An unmeasured tick inside a CRISIS changes nothing.
     expect(nextVolMark(m, null, 1350)).toBe(m);
+    // The 5-minute hysteresis alone no longer ends it: the 15-minute cooldown follows (was: NORMAL here).
     m = nextVolMark(m, "NORMAL", 1300 + RISK.VOL_CALM_SECS);
-    expect(m).toEqual({ level: "NORMAL", since: 1300 + RISK.VOL_CALM_SECS, calmSince: null });
+    expect(m?.level).toBe("CRISIS");
+    m = nextVolMark(m, "NORMAL", 1300 + CRISIS_CLEAR_SECS - 1);
+    expect(m?.level).toBe("CRISIS");
+    m = nextVolMark(m, "NORMAL", 1300 + CRISIS_CLEAR_SECS);
+    expect(m).toEqual({ level: "NORMAL", since: 1300 + CRISIS_CLEAR_SECS, calmSince: null });
   });
 
   it("NORMAL and ELEVATED follow the measurement at once and keep their start time while unchanged", () => {

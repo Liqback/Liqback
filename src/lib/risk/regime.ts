@@ -3,23 +3,26 @@
  * SOLVENCY_ANTIGAMING_SPEC R-VOL-1, R-DATA-1, R-HALT-3). Pure: the keeper and the buy page both
  * read them, so the page says what the keeper enforces.
  *
- * Regime, per asset:
- *   CRISIS    Block C's crisis (a feed moved ≥ 2.5% within 5 minutes, keeper/halt.ts), or the
- *             price older than STALE_CRISIS_SECS, or 15-minute realized σ over CRISIS_X × base σ
- *   ELEVATED  realized σ over ELEVATED_X × base σ
+ * Regime, per asset (REGIME_BACKTEST §5 item 3):
+ *   CRISIS    Block C's crisis (a feed ranged ≥ 1.5% within 5 minutes or ≥ 4% within 60,
+ *             keeper/halt.ts), or the price older than STALE_CRISIS_SECS, or 15-minute realized σ
+ *             over CRISIS_X (2.0) × base σ
+ *   ELEVATED  realized σ over ELEVATED_X × base σ: no live 24h cover is sold (§5 item 4)
  *   NORMAL    otherwise, with a fresh price
  *   null      not measured: the keeper has no price for the asset yet
  *
- * CRISIS sells nothing and opens no pool; covers already sold keep tracking and settle. Leaving a
- * volatility CRISIS takes VOL_CALM_SECS below the ELEVATED line (hysteresis); Block C's own crisis
- * keeps its 15 calm minutes; a stale-price CRISIS ends when the price is fresh again (a jump over
- * the gap is caught by Block C's 5-minute move check, which spans it).
+ * CRISIS sells nothing and opens no pool, and on a market move (volatility or a price move) the
+ * keeper pulls its liquidity from the asset's open pools; covers already sold keep tracking and
+ * settle. Leaving a volatility CRISIS takes CRISIS_CLEAR_SECS in a row below the ELEVATED line (the
+ * 5-minute hysteresis plus the 15-minute cooldown); Block C's crisis takes the same 20 minutes with
+ * no new move. A stale-price CRISIS ends when the price is fresh again (a jump over the gap is
+ * caught by Block C's move checks, which span it), and does not pull.
  *
  * Sales also stop when the price is older than STALE_SALES_SECS, and in the last LAST_SALE_SECS
  * before a pool's end.
  */
 import type { Regime } from "../types";
-import { RISK } from "./config";
+import { CRISIS_CLEAR_SECS, RISK } from "./config";
 
 export type { Regime };
 
@@ -49,9 +52,9 @@ export interface VolMark {
 }
 
 /**
- * Fold this tick's volatility level into the mark. A CRISIS ends only after VOL_CALM_SECS in a row
- * below the ELEVATED line; an unmeasured tick (null) changes nothing in a CRISIS and is otherwise
- * not measured.
+ * Fold this tick's volatility level into the mark. A CRISIS ends only after CRISIS_CLEAR_SECS in a
+ * row below the ELEVATED line (VOL_CALM_SECS of hysteresis plus the CRISIS_COOLDOWN_MIN cooldown);
+ * an unmeasured tick (null) changes nothing in a CRISIS and is otherwise not measured.
  */
 export function nextVolMark(prev: VolMark | null | undefined, level: Regime | null, now: number): VolMark | null {
   const inCrisis = prev?.level === "CRISIS";
@@ -60,7 +63,7 @@ export function nextVolMark(prev: VolMark | null | undefined, level: Regime | nu
   if (inCrisis) {
     if (level === "ELEVATED") return { ...prev!, calmSince: null };
     const calmSince = prev!.calmSince ?? now;
-    if (now - calmSince >= RISK.VOL_CALM_SECS) return { level: "NORMAL", since: now, calmSince: null };
+    if (now - calmSince >= CRISIS_CLEAR_SECS) return { level: "NORMAL", since: now, calmSince: null };
     return { ...prev!, calmSince };
   }
   return { level, since: prev?.level === level ? prev.since : now, calmSince: null };
@@ -81,8 +84,8 @@ export interface RegimeView {
 
 export function regimeOf(a: {
   symbol: string;
-  /** Block C's crisis, while it is on. */
-  crisis: { movePct: number; feed: string } | null;
+  /** Block C's crisis, while it is on (`windowMins`: the move's window, 5 when absent). */
+  crisis: { movePct: number; feed: string; windowMins?: number } | null;
   vol: VolMark | null;
   realized: number | null;
   base: number;
@@ -99,7 +102,7 @@ export function regimeOf(a: {
   if (a.feedAgeSecs != null && a.feedAgeSecs > RISK.STALE_CRISIS_SECS) {
     return out("CRISIS", `The ${a.symbol} price is ${Math.round(a.feedAgeSecs)} s old: Phoenix has stopped answering.`);
   }
-  if (a.crisis) return out("CRISIS", `A ${a.symbol} price feed moved ${a.crisis.movePct.toFixed(1)}% within 5 minutes.`);
+  if (a.crisis) return out("CRISIS", `A ${a.symbol} price feed moved ${a.crisis.movePct.toFixed(1)}% within ${a.crisis.windowMins ?? 5} minutes.`);
   if (a.vol?.level === "CRISIS") {
     const x = sigmaRatio != null ? `${sigmaRatio.toFixed(1)}x` : "far over";
     return out("CRISIS", `${a.symbol} volatility is ${x} its usual level.`);
@@ -133,4 +136,13 @@ export function lastMinuteBlocker(endTs: number, now: number): string | null {
   if (left >= RISK.LAST_SALE_SECS) return null;
   if (left <= 0) return "This cover window has closed. Pick a window to open a new one.";
   return "This cover window closes in under a minute, so it no longer sells cover. Cover already bought settles at expiry; a new window opens a new pool.";
+}
+
+/**
+ * No live 24h cover while the asset is ELEVATED (REGIME_BACKTEST §5 item 4): the words, or null.
+ * CRISIS has its own refusal (`regimeRefusal`); demo pools are exempt.
+ */
+export function dayCoverBlocker(symbol: string, duration: string, demo: boolean, regime: Regime | null | undefined): string | null {
+  if (demo || duration !== "24h" || regime !== "ELEVATED") return null;
+  return `24-hour ${symbol} cover is paused while ${symbol} volatility is elevated. Shorter windows still sell; 24h cover resumes when it calms down.`;
 }

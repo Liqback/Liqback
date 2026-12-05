@@ -61,7 +61,8 @@ export function readRiskSignals(x: unknown, symbol?: string): RiskSignals {
   const crisis = symbol ? record(record(record(o.risk)?.[symbol])?.crisis) : null;
   if (!haltReason && crisis) {
     const move = crisis.movePct;
-    haltReason = typeof move === "number" && Number.isFinite(move) ? `${symbol} moved ${move.toFixed(1)}% within 5 minutes` : `${symbol} is in a crisis pause`;
+    const mins = typeof crisis.windowMins === "number" && Number.isFinite(crisis.windowMins) ? crisis.windowMins : 5;
+    haltReason = typeof move === "number" && Number.isFinite(move) ? `${symbol} moved ${move.toFixed(1)}% within ${mins} minutes` : `${symbol} is in a crisis pause`;
   }
   return { regime, salesHalted: o.salesHalted === true || haltReason !== null, haltReason };
 }
