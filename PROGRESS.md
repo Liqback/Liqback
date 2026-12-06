@@ -1250,3 +1250,60 @@
   - Optional: also pull on the first sample through K when the oracle is outside the halt zone (`m.cross` set). That removes the ~2 s in the mark-wick case, at the cost of pulling (and closing the pool) on one-sample glitches.
 - **Remaining risks:** the smoke's fill check (±0.005 YES) can fail when the RPC rate-limits between the quote and the swap; the payout check still holds.
 - **Deploys needed:** keeper (rule, price feed, store, `/live` with its `fly.toml` check, the verifier schedule) and site (policy page, "why" card, `/api/keeper/tick`).
+
+### 2026-12-05 18:10 CST — Block E: mainnet-beta profile, caps, kill switch and seed recycling
+- **Why** (real-money plan §1.4, §1.9, §1.12 and §5, session profile-kill): the guard rails a capped real-money beta needs, written and tested on devnet now. Devnet only: `assertDevnet` and the mainnet-RPC refusal run first and are unchanged, so `PROFILE=mainnet-beta` still refuses a mainnet cluster, mint or RPC; on devnet it only rehearses the caps.
+- **Profile** (`keeper/profile.ts`): `PROFILE=devnet` (the default) is today's keeper. `PROFILE=mainnet-beta` needs `SEED_PER_POOL_USDC`, `MAX_PAYOUT_PER_POLICY`, `MAX_OPEN_PAYOUT_PER_WALLET`, `MAX_PAYOUT_PER_WALLET_24H`, `GLOBAL_DEPLOYED_PCT`, `PER_ASSET_PCT`, `PER_SIDE_PCT`, `MAX_OPEN_POOLS` and `DAILY_LOSS_STOP_PCT`, with no defaults, and refuses to start with the simulated wick, burners or the devnet faucet on (U15).
+- **Caps**, exact to the micro-unit (U13, P5):
+  - At pool creation: seed per pool, open pools, global deployed, per asset and per side. The profile can tighten Block C's 80% global and 40% per-asset seed caps, never loosen them. A pulled pool still counts as open but no longer as deployed seed.
+  - At every sale: per-wallet open payout and 24 h payout. The app names the buying wallet, and each sale reserves one full policy (`MAX_PAYOUT_PER_POLICY`); no size from the client is read. Under mainnet-beta a sale without a wallet is refused.
+- **Kill switch** (`keeper/kill.ts`): `ADMIN_KILL`, `POST /admin/kill` (`KEEPER_ADMIN_TOKEN` from an `ADMIN_IP_ALLOWLIST` address, rate-limited; `/api/admin/kill` on the site forwards it), and the daily loss stop. On: no lookup, create, sale, standing pool or simulated wick, and the keeper pulls its liquidity from every open pool through Block C's pull (one marked call site); resolve, claim and recycle keep running (U14, I14). `/state` and `/health` show it.
+  - Against the live config (standing pools on since Block D's deploy, `PROFILE` unset): with the switch on, the standing job returns before it opens anything, `createPool` refuses too, and standing pools are pulled like any other. The loss stop has no default under devnet, so the live keeper samples nothing for it.
+  - Loss stop: the book is free mUSDC plus the seed of pools not yet recycled, less what a liquidity pull already redeemed (a pull moves it by nothing). Sampled every 5 min; trips at `DAILY_LOSS_STOP_PCT` below its 24 h peak; a failed balance read is skipped, never read as 0.
+- **Seed recycling** (`keeper/recycle.ts`): a pool is marked recycled only when the chain shows the keeper holds nothing left in it (I10).
+  - "Nothing to claim" (6011) counts as done. Token accounts are created idempotently, and AccountNotInitialized (3012) is retried with backoff (U11, U12). A pulled pool is done once its leftover winnings are claimed.
+  - One pool per tick. Pools not tried yet go before retries, and of those the latest to resolve goes first, so a pool is recycled on the tick after it resolves and a backlog is worked through behind it.
+  - A daily sweeper re-checks resolved pools older than 24 h, one per pass.
+  - Found by the smoke (17:52 CST): with oldest-first, the pool that had just resolved sat behind about 45 older resolutions the keeper adopted from chain while the smoke waited, and was not recycled within its 45 ticks.
+- **Claim guard** (Block C's follow-up; C's two commits ride on top of E, C as author): the keeper never claims winnings ahead of a buyer.
+  - E's recycle (which replaced the resolver's) runs it. Before `claimWinnings` it reads the pool's vault and the winning side's supply and burns min(held, supply − vault), so the pool still pays every other holder in full.
+  - If either read fails, nothing is claimed that pass. The pool is still recorded as recycled only once the chain shows the keeper out.
+  - Measured case: pool `2kH6QH…`, 121 µYES held, vault 2 µ short of the supply → burn 119 µ, claim 2 µ, buyer covered.
+  - C's second commit makes the crisis test build its own price history (it passes alone with `-t crisis`).
+- **Simulated wick** (§1.4): refused, in plain words, for a pool where anyone but the requesting burner (and the keeper) holds YES. The smoke asks for its own buyer.
+  - The guard reads the YES mint and the burner's and keeper's YES accounts in one `getMultipleAccounts` call, so all three come from the same slot. Everyone else's YES is the supply less those two balances; pm-AMM keeps its reserves as numbers, so all YES is held outside the pool.
+  - A failed read refuses the wick as unavailable; an account that does not exist counts as 0, which can only make the count of others larger.
+  - Found by the smoke: the first version listed holders with `getTokenLargestAccounts`, and the public devnet RPC answers that with a 429 on every call (probe 17:14 CST: 429 in 59 ms when idle). The smoke failed at the wick twice (17:10, 17:13). Deployed, it would have refused every demo wick.
+  - The e2e wick passed only because the dev app sends the wick to the deployed keeper.
+- **P6, crash replay** (`tests/p6-replay.test.ts`): the real tick against a simulated chain (resolve, memo, Block C's prepared and read-path withdraws, redeem) and a simulated Phoenix, killed at random reads, sends and store writes, restarted after up to 4 minutes, replayed.
+  - 40 seeds:
+    - 397 deaths, 77 of them right after a send landed.
+    - 61 YES and 99 NO resolutions, 44 of them adopted from chain after a death.
+    - 68 pulls: 17 on a touch, 20 by the prepared first send. Each ended landed (57) or expired (11).
+  - Every seed held: no double resolve, no lost touch, no receipt while keeper liquidity is still in a pool that trades, I10 in every state on disk, and I9 (every resolution keeps its evidence, including ones adopted from chain after a death).
+  - With the kill switch on (10 seeds, 100 deaths) and standing pools on, as the live keeper runs them:
+    - Every pool still resolves and is recycled.
+    - 38 of 40 had the keeper's liquidity pulled before expiry.
+    - No standing pool was created; the same run with the switch off created 11.
+  - P6 found two gaps, both fixed upstream: the I9 write-before-resolve (Block B) and a pull lost or recorded as "none" after a death (Block C).
+- **Tests**:
+  - Commits on main `c2ed03c`: E `99f2216`, C's `dd4ee35` and `773eeb5`, E's wick-guard fix `dd292b2`, E's recycle-order fix `4be1dc6`.
+  - Full gate on `dd292b2`: tsc pass · lint pass · vitest 653/653 · **playwright 69/69** (16.1 min, port 3100) · build pass. Earlier, on `773eeb5`: vitest 647/647 and playwright 69/69 (14.0 min).
+  - On `4be1dc6`: tsc pass · lint pass · **vitest 654/654** · build pass · **smoke GREEN** (18:10 CST: expected net 241.55, got 241.55). Playwright was not rerun for `4be1dc6`: it changes only the order of `pickRecycle`, and the e2e app talks to the deployed keeper.
+  - The smoke's pool and transactions:
+    - Pool: `ABG:SOL:DN:55.1700:1796515742:D`
+    - create `6412i628…XYkT`
+    - swap `4q8FxHtC…dwqk`
+    - pull `r5uoMuGd…9yMq`
+    - proof `4LGd9QyM…yQyx`
+    - resolve YES `2VqSKvNp…b3mu`
+    - claim `WzHmSsKW…1eHD`
+    - recycled: the keeper holds no LP, YES or NO there
+  - The smoke failed three times before that:
+    - 17:10 and 17:13: the wick guard (above).
+    - 17:52 on `dd292b2`: the recycle order (above).
+    - 17:59: the RPC's "Connection rate limits exceeded" surfaced as an unhandled rejection from web3.js's confirm (below).
+  - New test files: `tests/profile.test.ts`, `tests/caps.test.ts`, `tests/kill.test.ts` (including the admin endpoint on a real keeper HTTP server), `tests/recycle.test.ts`, `tests/wick-guard.test.ts`, `tests/p6-replay.test.ts`.
+- Keeper SOL 7.18 → 6.72 (16:53 → 18:10: two e2e runs, five smokes, and the live keeper's own activity).
+- **Remaining risk (on main before E):** web3.js's transaction confirm starts a signature-status read that nothing awaits. A 429 on that read is an unhandled rejection, and Node exits. That ended the 17:59 smoke, and it can end the live keeper's process mid-pass the same way. Neither entry point handles it; only `scripts/sniper-check.ts` does.
+- **Deploy:** the keeper (Fly) and the site (Vercel) together. Either order is safe: the old keeper ignores the new fields (`buyer`, `wallet`), and the new keeper serves the old site. Nothing to set for devnet: every new variable is optional under `PROFILE=devnet`.
