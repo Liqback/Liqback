@@ -25,7 +25,7 @@ import {
   type SolSample,
 } from "@/lib/safety/runway";
 import type { AssetMode, KeeperMarket, KeeperState, Sym } from "@/lib/types";
-import { capsNote, crashPools, fmtEnds, lateBuys, modeNowLine, modeShareLine, runwayLine, SafetyView } from "@/app/safety/SafetyView";
+import { capsNote, crashPools, fmtEnds, lateBuys, modeNowLine, modeShareLine, runwayLine, SafetyView, solOutLine } from "@/app/safety/SafetyView";
 
 type Key = (typeof fx.pools)[number]["key"];
 const NOW = fx.now;
@@ -354,13 +354,14 @@ describe("report: the /api/safety answer", () => {
     expect((await buildSafetyReport(sources(BACKED, { ruleConfirmed: false }))).badge).toBe("UNKNOWN");
   });
 
-  it("the runway comes from the keeper's SOL burn", async () => {
+  it("the runway comes from the keeper's SOL burn, counted down to its 1 SOL reserve", async () => {
     const s = sources(BACKED);
     const st = (await s.state())!;
     st.solBurn = { perDay: 0.41, hours: 30, samples: 91 };
     const r = await buildSafetyReport({ ...s, state: async () => st });
     expect(r.keeper.burnPerDay).toBe(0.41);
-    expect(r.keeper.runwayDays).toBe(20);
+    // (8.2 SOL − the 1 SOL reserve) / 0.41 SOL a day = 17.56: the SOL under the reserve opens no pool.
+    expect(r.keeper.runwayDays).toBe(17.6);
     expect(r.keeper.burnEarlyPerDay).toBeNull();
     expect(r.keeper.runwayEarlyDays).toBeNull();
   });
@@ -370,11 +371,41 @@ describe("report: the /api/safety answer", () => {
     const st = (await s.state())!;
     st.solBurn = { perDay: null, hours: 5, samples: 16, earlyPerDay: 2.05 };
     const r = await buildSafetyReport({ ...s, state: async () => st });
-    expect(r.keeper).toMatchObject({ burnPerDay: null, runwayDays: null, burnHours: 5, burnEarlyPerDay: 2.05, runwayEarlyDays: 4 });
+    expect(r.keeper).toMatchObject({ burnPerDay: null, runwayDays: null, burnHours: 5, burnEarlyPerDay: 2.05, runwayEarlyDays: 3.5 });
     // A keeper from before the field: no early estimate, never a made-up one.
     st.solBurn = { perDay: null, hours: 5, samples: 16 };
     const old = await buildSafetyReport({ ...s, state: async () => st });
     expect(old.keeper).toMatchObject({ burnEarlyPerDay: null, runwayEarlyDays: null });
+  });
+
+  it("carries where the keeper's SOL went, largest kind first; nothing until its ledger has read", async () => {
+    const s = sources(BACKED);
+    const st = (await s.state())!;
+    expect((await buildSafetyReport({ ...s, state: async () => st })).keeper.solOut).toBeNull();
+    st.solSpend = {
+      hours: 24,
+      outSol: 0.61,
+      inSol: 0,
+      byKind: { "fee-grant": { count: 4, sol: 0.048 }, "pool-open": { count: 20, sol: 0.556 }, resolve: { count: 20, sol: 0.006 } },
+      recent: [],
+      since: 1796500000,
+    };
+    const r = await buildSafetyReport({ ...s, state: async () => st });
+    expect(r.keeper.solOut).toEqual({
+      hours: 24,
+      sol: 0.61,
+      kinds: [
+        { kind: "pool-open", count: 20, sol: 0.556 },
+        { kind: "fee-grant", count: 4, sol: 0.048 },
+        { kind: "resolve", count: 20, sol: 0.006 },
+      ],
+      gapAt: null,
+    });
+    // Read but nothing went out: a zero, not "not read".
+    st.solSpend = { hours: 2, outSol: 0, inSol: 0, byKind: {}, recent: [], since: 1796500000 };
+    expect((await buildSafetyReport({ ...s, state: async () => st })).keeper.solOut).toEqual({ hours: 2, sol: 0, kinds: [], gapAt: null });
+    st.solSpend = { hours: 0, outSol: 0, inSol: 0, byKind: {}, recent: [], since: null };
+    expect((await buildSafetyReport({ ...s, state: async () => st })).keeper.solOut).toBeNull();
   });
 
   it("carries the keeper's split of buys after a touch; a keeper from before the split shows neither figure", async () => {
@@ -518,7 +549,7 @@ describe("keeper SOL runway", () => {
     const b = solBurn(log, NOW);
     expect(b.hours).toBe(12);
     expect(b.perDay).toBeCloseTo((0.2 + 0.3) / 0.5, 9);
-    expect(runwayDays(9.5, b)).toBeCloseTo(9.5 / 1, 9);
+    expect(runwayDays(9.5, b, 1)).toBeCloseTo((9.5 - 1) / 1, 9);
     expect(solBurn(log.slice(2), NOW).perDay).not.toBeNull(); // exactly 6 h
     expect(solBurn([{ ts: NOW - 5 * H, sol: 9 }, { ts: NOW, sol: 8 }], NOW).perDay).toBeNull();
     expect(SOL_BURN_MIN_SECS).toBe(6 * H);
@@ -547,9 +578,17 @@ describe("keeper SOL runway", () => {
   });
 
   it("no spend is an infinite runway, which the report shows as 'no SOL spent', not a number", () => {
-    expect(runwayDays(5, { perDay: 0 })).toBe(Number.POSITIVE_INFINITY);
-    expect(runwayDays(null, { perDay: 1 })).toBeNull();
-    expect(runwayDays(5, { perDay: null })).toBeNull();
+    expect(runwayDays(5, { perDay: 0 }, 1)).toBe(Number.POSITIVE_INFINITY);
+    expect(runwayDays(null, { perDay: 1 }, 1)).toBeNull();
+    expect(runwayDays(5, { perDay: null }, 1)).toBeNull();
+  });
+
+  it("the runway counts down to the floor, never below it, and never past a floor it cannot read", () => {
+    // FINAL_SWEEP B2: 13.79 SOL at 5.33 SOL/day is 2.4 days to the 1 SOL reserve, not 2.6 to zero.
+    expect(runwayDays(13.79, { perDay: 5.33 }, 1)).toBeCloseTo(12.79 / 5.33, 9);
+    expect(runwayDays(1, { perDay: 0.5 }, 1)).toBe(0);
+    expect(runwayDays(0.4, { perDay: 0.5 }, 1)).toBe(0);
+    expect(runwayDays(5, { perDay: 1 }, Number.NaN)).toBeNull();
   });
 
   it("the keeper samples every 20 minutes", () => {
@@ -683,16 +722,33 @@ describe("/safety: the keeper's runway and its late buys", () => {
   const none = { runwayDays: null, burnPerDay: null, burnHours: null, burnEarlyPerDay: null, runwayEarlyDays: null };
 
   it("the runway always names the span it is measured over, and never a figure it has not measured", () => {
-    expect(runwayLine({ ...none, runwayDays: 20, burnPerDay: 0.41, burnHours: 30 })).toBe("20 days · 0.410 SOL/day over 30 h");
+    expect(runwayLine({ ...none, runwayDays: 20, burnPerDay: 0.41, burnHours: 30 })).toBe("20 days to the 1 SOL reserve · 0.410 SOL/day over 30 h");
     expect(runwayLine({ ...none, burnPerDay: 0, burnHours: 30 })).toBe("no SOL spent in the window");
     expect(runwayLine({ ...none, burnPerDay: 0.41, burnHours: 30 })).toBe("unavailable (keeper SOL not read) · 0.410 SOL/day over 30 h");
     // Under 6 h: an early estimate, said to be one.
-    expect(runwayLine({ ...none, burnHours: 5, burnEarlyPerDay: 2.05, runwayEarlyDays: 4.9 })).toBe("about 4.9 days · early estimate, 2.050 SOL/day over 5 h");
+    expect(runwayLine({ ...none, burnHours: 5, burnEarlyPerDay: 2.05, runwayEarlyDays: 4.9 })).toBe("about 4.9 days to the 1 SOL reserve · early estimate, 2.050 SOL/day over 5 h");
     expect(runwayLine({ ...none, burnHours: 5, burnEarlyPerDay: 0 })).toBe("no SOL spent yet (early: 5 h of samples)");
     // Under 1 h, or a keeper that sends no early figure: measuring, with the span.
     expect(runwayLine({ ...none, burnHours: 0.7 })).toBe("measuring (0.7 h of samples)");
     expect(runwayLine({ ...none, burnHours: 0 })).toBe("unavailable");
     expect(runwayLine(none)).toBe("unavailable");
+  });
+
+  it("SOL spent: the day's total, then the largest kinds with their counts; not read yet before the ledger has read", () => {
+    expect(solOutLine(null)).toBe("not read yet");
+    expect(solOutLine({ hours: 2, sol: 0, kinds: [], gapAt: null })).toBe("0.000 SOL over 2 h");
+    const kinds = [
+      { kind: "pool-open" as const, count: 20, sol: 0.556 },
+      { kind: "fee-grant" as const, count: 4, sol: 0.048 },
+      { kind: "claim" as const, count: 9, sol: 0.0136 },
+      { kind: "resolve" as const, count: 20, sol: 0.0001 },
+      { kind: "memo" as const, count: 3, sol: 0.00002 },
+      { kind: "liquidity" as const, count: 2, sol: 0.00001 },
+    ];
+    expect(solOutLine({ hours: 24, sol: 0.61773, kinds, gapAt: null })).toBe(
+      "0.618 SOL over 24 h · pools opened 0.556 (20) · fee grants 0.048 (4) · claims 0.014 (9) · resolutions 0.000 (20) · 2 more kinds 0.000",
+    );
+    expect(solOutLine({ hours: 24, sol: 0.048, kinds: kinds.slice(1, 2), gapAt: 1796560000 })).toBe("0.048 SOL over 24 h · fee grants 0.048 (4) · some transactions not read");
   });
 
   it("late buys: live ones and the rest each named; unavailable, not zero, when the keeper does not split them", () => {
@@ -707,7 +763,7 @@ describe("/safety: the keeper's runway and its late buys", () => {
     st.solBurn = { perDay: null, hours: 5, samples: 16, earlyPerDay: 2.05 };
     const r = await buildSafetyReport({ ...s, state: async () => st });
     const h = renderToStaticMarkup(createElement(SafetyView, { report: r, now: NOW }));
-    expect(h).toContain('data-part="safety-runway">about 4 days · early estimate, 2.050 SOL/day over 5 h<');
+    expect(h).toContain('data-part="safety-runway">about 3.5 days to the 1 SOL reserve · early estimate, 2.050 SOL/day over 5 h<');
     expect(h).toContain('data-part="safety-late-buys">0 by outside wallets on live pools · 1 on sandbox pools or by our test wallets (information)<');
     expect(h).toContain("none (keeper health green)");
   });

@@ -1,5 +1,6 @@
 import type { TapeSnapshot } from "./tape/tape";
 import type { SolBurn } from "./safety/runway";
+import type { SolSpend } from "@keeper/sol-ledger";
 import type { BusySide } from "./risk/pricing";
 
 export type Sym = "SOL" | "BTC" | "ETH";
@@ -358,6 +359,8 @@ export interface KeeperState {
   tape?: TapeSnapshot | null;
   /** /safety (F4): the keeper's SOL burn over its last 7 days of samples; absent from an older keeper. */
   solBurn?: SolBurn;
+  /** Where the keeper's SOL went over the last day, read from its own transactions (keeper/sol-ledger.ts); absent until read. */
+  solSpend?: SolSpend;
   error?: string;
   /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
   risk?: Partial<Record<Sym, AssetRisk>>;

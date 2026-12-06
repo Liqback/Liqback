@@ -9,6 +9,7 @@ import { fmtCst } from "@/components/WickTapeView";
 import { solscanAccount } from "@/lib/config";
 import { fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { BACKTEST, CRASH_LABEL, DUST_CAUSE, REGIME_RULES_SHIPPED, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
+import { KEEPER_FLOOR_SOL } from "@/lib/engine/keeper-status";
 import { crashPools, crashTest, type CrashResult } from "@/lib/safety/crash";
 import { fmtGap, type Badge, type LedgerPool } from "@/lib/safety/ledger";
 
@@ -207,19 +208,48 @@ const days = (d: number) => `${d.toLocaleString("en-US", { maximumFractionDigits
 /**
  * The keeper's SOL runway, always with the span it is measured over: the rate over 6 h of samples or
  * more, an early estimate (so labelled) from 1 h, else "measuring". Never a number it has not measured.
+ * The days count down to the keeper's 1 SOL reserve (under it no pool opens), and the line says so.
  */
 export function runwayLine(k: Pick<SafetyReport["keeper"], "runwayDays" | "burnPerDay" | "burnHours" | "burnEarlyPerDay" | "runwayEarlyDays">): string {
   if (k.burnPerDay != null) {
     if (k.burnPerDay === 0) return "no SOL spent in the window";
     const rate = `${k.burnPerDay.toFixed(3)} SOL/day over ${k.burnHours} h`;
-    return k.runwayDays != null ? `${days(k.runwayDays)} · ${rate}` : `unavailable (keeper SOL not read) · ${rate}`;
+    return k.runwayDays != null ? `${days(k.runwayDays)} to the ${KEEPER_FLOOR_SOL} SOL reserve · ${rate}` : `unavailable (keeper SOL not read) · ${rate}`;
   }
   if (k.burnEarlyPerDay != null) {
     if (k.burnEarlyPerDay === 0) return `no SOL spent yet (early: ${k.burnHours} h of samples)`;
     const rate = `early estimate, ${k.burnEarlyPerDay.toFixed(3)} SOL/day over ${k.burnHours} h`;
-    return k.runwayEarlyDays != null ? `about ${days(k.runwayEarlyDays)} · ${rate}` : `unavailable (keeper SOL not read) · ${rate}`;
+    return k.runwayEarlyDays != null ? `about ${days(k.runwayEarlyDays)} to the ${KEEPER_FLOOR_SOL} SOL reserve · ${rate}` : `unavailable (keeper SOL not read) · ${rate}`;
   }
   return k.burnHours != null && k.burnHours > 0 ? `measuring (${k.burnHours} h of samples)` : "unavailable";
+}
+
+const SOL_KIND: Record<string, string> = {
+  "pool-open": "pools opened",
+  "fee-grant": "fee grants",
+  transfer: "transfers",
+  "token-account": "token accounts",
+  "touch-receipt": "touch receipts",
+  resolve: "resolutions",
+  liquidity: "liquidity",
+  trade: "trades",
+  claim: "claims",
+  memo: "memos",
+  other: "other",
+};
+
+/**
+ * Where the keeper's SOL went over the last day, from its own transactions: the total, then the
+ * largest kinds with how many transactions. "not read yet" before the keeper's ledger has read any;
+ * a zero day shows as 0.000.
+ */
+export function solOutLine(o: SafetyReport["keeper"]["solOut"]): string {
+  if (!o) return "not read yet";
+  const parts = [`${o.sol.toFixed(3)} SOL over ${o.hours} h`];
+  for (const k of o.kinds.slice(0, 4)) parts.push(`${SOL_KIND[k.kind] ?? k.kind} ${k.sol.toFixed(3)} (${k.count})`);
+  if (o.kinds.length > 4) parts.push(`${o.kinds.length - 4} more kinds ${o.kinds.slice(4).reduce((s, k) => s + k.sol, 0).toFixed(3)}`);
+  if (o.gapAt != null) parts.push("some transactions not read");
+  return parts.join(" · ");
 }
 
 function KeeperPanel({ r }: { r: SafetyReport }) {
@@ -235,6 +265,12 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
         <div className="flex justify-between gap-3">
           <dt className="text-ink-3">Runway</dt>
           <dd data-part="safety-runway">{runwayLine(k)}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:col-span-2">
+          <dt className="text-ink-3">SOL spent (last day)</dt>
+          <dd className="text-right" data-part="safety-sol-out">
+            {solOutLine(k.solOut)}
+          </dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ink-3">Free mUSDC</dt>

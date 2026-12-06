@@ -221,6 +221,58 @@ export function defaultTrigger(side: Side, spot: number, liqPrice: number | null
   return 3;
 }
 
+/**
+ * Sandbox pool reuse (MASTER_DEV_HANDOFF §2 B2, FINAL_SWEEP_e2ac717 B2 fix 2). Each new pool costs the
+ * keeper about 0.028 SOL of rent the program never returns, and a sandbox request used to open a pool of
+ * its own whenever no open pool met the join rule above exactly: the simulated position's liquidation
+ * line follows the live price, so a few cents of drift was a new pool. Before a sandbox request opens one,
+ * it joins an open sandbox pool on the same asset, side and window that is untouched, has at least
+ * SANDBOX_REUSE_MIN_LEFT of its window left, and has its strike within SANDBOX_REUSE_STRIKE_TOL of the
+ * line the new pool would open at. A liquidation trigger's barrier must still sit before the simulated
+ * position's liquidation line, so the cover still pays before the position would die. (The 0.5% buffer
+ * a live join keeps is for a real position's mark-vs-oracle gap; ±0.5% around a strike that sits on that
+ * buffer would otherwise only ever reach one way.) Live (non-sandbox) requests never take this path.
+ */
+export const SANDBOX_REUSE_MIN_LEFT = 0.7;
+/** ±0.5% of the requested line. */
+export const SANDBOX_REUSE_STRIKE_TOL = 0.005;
+
+export interface SandboxReuseRequest {
+  symbol: Sym;
+  side: Side;
+  duration: DurationPreset;
+  spot: number;
+  now: number;
+  /** The strike a new pool for this request would open at (chooseStrike's bucket or custom strike). */
+  strike: number;
+  /** The position's liquidation line, when the trigger is liquidation (null for a price-move trigger). */
+  liqPrice: number | null;
+}
+
+/** Open sandbox pools this request may join instead of opening one: nearest strike first, then most time left. */
+export function sandboxReusable(pools: PoolCandidate[], r: SandboxReuseRequest): PoolCandidate[] {
+  if (!(r.spot > 0) || !(r.strike > 0)) return [];
+  const dir: Dir = r.side === "long" ? "DN" : "UP";
+  const window = DURATION_SECS[r.duration];
+  const minLeft = Math.max(MIN_REMAINING_SECS, window * SANDBOX_REUSE_MIN_LEFT);
+  const liq = r.liqPrice != null && r.liqPrice > 0 ? r.liqPrice : null;
+  return pools
+    .filter(
+      (p) =>
+        p.demo &&
+        p.symbol === r.symbol &&
+        p.dir === dir &&
+        !p.resolved &&
+        !p.touched &&
+        p.endTs - r.now >= minLeft &&
+        p.endTs - r.now <= maxJoinableLeft(window) &&
+        (r.side === "long" ? p.strike < r.spot : p.strike > r.spot) &&
+        Math.abs(p.strike - r.strike) <= r.strike * SANDBOX_REUSE_STRIKE_TOL + 1e-9 &&
+        (liq == null || (r.side === "long" ? p.strike > liq : p.strike < liq)),
+    )
+    .sort((a, b) => Math.abs(a.strike - r.strike) - Math.abs(b.strike - r.strike) || b.endTs - a.endTs);
+}
+
 export function chooseStrike(req: StrikeRequest): StrikeChoice {
   const { symbol, side, liqPrice, spot, duration, demo, now, pools } = req;
   if (!(spot > 0)) return { kind: "uninsurable", reason: "No live price." };

@@ -12,7 +12,7 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { seedPriceBps } from "../src/lib/engine/barrier";
-import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
+import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, sandboxReusable, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
 import { getTick, pythEnabled } from "../src/lib/adapters/price";
 import { feedBlocker, feedHealth } from "../src/lib/engine/guards";
@@ -110,6 +110,7 @@ import { applySimWick, fetchCandles, sampleOpenMarkets } from "./watcher";
 import { poolsToVerify, VERIFY_EVERY_MS, verifyPools } from "./verifier";
 import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
 import { solBurn } from "../src/lib/safety/runway";
+import { solSpend } from "./sol-ledger";
 import { tapeHealth } from "../src/lib/tape/tape";
 import {
   crisisHoldUntil,
@@ -127,6 +128,7 @@ import { crisisLog } from "./crisis";
 import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kill";
 import { recycleTick } from "./recycle";
 import { recordSale, saleGate } from "./sales";
+import { noteSandboxSale, sandboxPoolTaken } from "./reuse";
 import { readYesHeldByOthers, WICK_HOLDERS_UNAVAILABLE, WICK_SHARED_POOL } from "./wick-guard";
 
 const DISCOVER_EVERY_MS = 60_000;
@@ -571,6 +573,7 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     nowMs: Date.now(),
     sol: known ? b.sol : null,
     usdc: known ? b.usdc : null,
+    solBurn: solBurn(d.solLog, now),
     seedUsdc: env.seedUsdc,
     openPools: markets.filter((m) => !m.resolved && m.endTs > now).length,
     standingEnabled: env.standingPools,
@@ -779,6 +782,8 @@ export async function getState(): Promise<KeeperState> {
     keeperSol: b?.sol,
     tape: d.tape ?? null,
     solBurn: solBurn(d.solLog, now),
+    // Where the SOL went: every transaction that changed the keeper's balance, by kind (./sol-ledger).
+    ...(d.solMoves ? { solSpend: solSpend(d.solMoves, now, { gapAt: d.solMovesGapAt }) } : {}),
     error: rt.lastError ? redactError(rt.lastError) : undefined,
     risk,
     // P0-3: the regime (worst asset; per asset in `risk`), seed against its cap, and what is paused.
@@ -858,7 +863,21 @@ function admitSale(req: CoverMarketRequest, pda: string, now: number): string | 
   if (req.findOnly) return null;
   const refused = saleGate(req, now);
   if (!refused) recordSale(req, pda, now);
+  // The buyer's swap lands next: from now this sandbox pool is theirs, not one to hand to the next visitor (./reuse).
+  if (!refused && req.demo) noteSandboxSale(pda);
   return refused;
+}
+
+/**
+ * An open sandbox pool a demo request may join instead of opening one (MASTER_DEV_HANDOFF §2 B2): near
+ * the strike a new pool would get, with most of its window left (strikes.ts `sandboxReusable`), still
+ * selling, and with nobody else's cover in it, so the visitor's own wick still runs (./reuse).
+ */
+function reusableSandboxPool(req: CoverMarketRequest, strike: number, liqPrice: number | null, spot: number, tick: { mark: number; oracle: number }, now: number): PoolCandidate | null {
+  const d = loadStore();
+  const keeper = keeperPubkey()?.toBase58() ?? null;
+  const near = sandboxReusable(candidates(), { symbol: req.symbol, side: req.side, duration: req.duration, spot, now, strike, liqPrice });
+  return near.find((p) => !saleClosed(p, tick, now) && !sandboxPoolTaken(d.events, p.pda, keeper)) ?? null;
 }
 
 function candidates(): PoolCandidate[] {
@@ -1171,7 +1190,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     liqPrice = v.liqPrice;
   }
 
-  const choice = chooseStrike({
+  let choice = chooseStrike({
     symbol: req.symbol,
     side: req.side,
     liqPrice,
@@ -1182,6 +1201,12 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     now,
     pools: candidates(),
   });
+  // Each new pool's rent is SOL the keeper never gets back: a sandbox request joins an open sandbox pool
+  // near its line before it opens one (lookups too, so the quote and the sale name the same pool).
+  if (demo && (choice.kind === "bucket" || choice.kind === "custom")) {
+    const reuse = reusableSandboxPool(req, choice.strike, liqPrice, spot, tick, now);
+    if (reuse) choice = { kind: "existing", pool: reuse, strike: reuse.strike };
+  }
   if (choice.kind === "uninsurable") return { ok: false, code: "uninsurable", error: choice.reason, spot };
   // RISK_MODES_V2 SURGE: a trigger at least 4% from the live price, an open pool's as well as a new one's.
   const surgeStrike = surgeSaleBlocker(req.symbol, mode, { duration: req.duration, demo, spot, strike: choice.strike });

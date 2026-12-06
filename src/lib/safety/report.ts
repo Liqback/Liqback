@@ -7,6 +7,17 @@ import { BACKING_RULE, SAFETY_MAX_POOLS } from "../../config/safety";
 import type { AssetMode, KeeperState, RiskModeSummary, Sym } from "../types";
 import { keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type Badge, type LedgerPool, type LedgerTotals, type PoolMeta, type PoolRead, type SideShare } from "./ledger";
 import { runwayDays } from "./runway";
+import { KEEPER_FLOOR_SOL } from "../engine/keeper-status";
+import type { SolMoveKind, SolSpend } from "@keeper/sol-ledger";
+
+/** The keeper's SOL out over the last day by kind, largest first; null until its ledger has read anything. */
+function solOut(s: SolSpend | null | undefined): SafetyReport["keeper"]["solOut"] {
+  if (!s || s.since == null || !Number.isFinite(s.outSol)) return null;
+  const kinds = (Object.entries(s.byKind) as [SolMoveKind, { count: number; sol: number }][])
+    .map(([kind, v]) => ({ kind, count: v.count, sol: v.sol }))
+    .sort((a, b) => b.sol - a.sol);
+  return { hours: s.hours, sol: s.outSol, kinds, gapAt: s.gapAt ?? null };
+}
 
 /** The keeper health fields the report shows (a subset of keeper/health.ts KeeperHealth). */
 export interface HealthLike {
@@ -59,7 +70,7 @@ export interface SafetyReport {
     /** SOL spent per day (null until the keeper has ~6 h of samples), and the hours it is measured over. */
     burnPerDay: number | null;
     burnHours: number | null;
-    /** Days of SOL at that burn; null when unknown or when nothing was spent. */
+    /** Days of SOL at that burn down to the keeper's 1 SOL reserve; null when unknown or when nothing was spent. */
     runwayDays: number | null;
     /**
      * Before `burnPerDay` is known (under 6 h of samples, from 1 h): the burn so far, and the days of
@@ -67,6 +78,12 @@ export interface SafetyReport {
      */
     burnEarlyPerDay: number | null;
     runwayEarlyDays: number | null;
+    /**
+     * Where the keeper's SOL went over the last day, read from its own transactions (keeper/sol-ledger):
+     * the total out, and per kind (pools opened, fee grants...) largest first. Null until the keeper has
+     * read any; `gapAt` when a pass could not read them all.
+     */
+    solOut: { hours: number; sol: number; kinds: { kind: SolMoveKind; count: number; sol: number }[]; gapAt: number | null } | null;
     regime: string | null;
     haltReason: string | null;
     health: string | null;
@@ -148,9 +165,10 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
   const usdc = num(health?.keeperUsdc);
   const cap = keeperCapital(pools, usdc);
   const burn = state?.solBurn ?? null;
-  const days = runwayDays(sol, burn);
+  // Counted to the keeper's 1 SOL reserve, not to zero: under it no pool opens (FINAL_SWEEP B2).
+  const days = runwayDays(sol, burn, KEEPER_FLOOR_SOL);
   const earlyPerDay = burn?.perDay == null ? num(burn?.earlyPerDay) : null;
-  const earlyDays = runwayDays(sol, { perDay: earlyPerDay });
+  const earlyDays = runwayDays(sol, { perDay: earlyPerDay }, KEEPER_FLOOR_SOL);
   const tenths = (d: number | null) => (d != null && Number.isFinite(d) ? Math.round(d * 10) / 10 : null);
 
   return {
@@ -177,6 +195,7 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
       runwayDays: tenths(days),
       burnEarlyPerDay: earlyPerDay,
       runwayEarlyDays: tenths(earlyDays),
+      solOut: solOut(state?.solSpend),
       regime: health?.regime ?? null,
       haltReason: health?.haltReason ?? null,
       health: typeof health?.status === "string" ? health.status : null,

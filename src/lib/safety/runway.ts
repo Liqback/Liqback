@@ -61,11 +61,17 @@ export function solBurn(log: SolSample[] | undefined, now: number, keepSecs = SO
   return { perDay: rate, hours, samples: s.length, earlyPerDay: null };
 }
 
-/** Days the keeper's SOL lasts at the measured burn (null when unknown; Infinity when nothing was spent). */
-export function runwayDays(sol: number | null | undefined, burn: Pick<SolBurn, "perDay"> | null | undefined): number | null {
-  if (sol == null || !Number.isFinite(sol) || burn?.perDay == null) return null;
+/**
+ * Days the keeper's SOL lasts at the measured burn, counted down to `floorSol`: the reserve under which
+ * the keeper opens no pool and sends no fee grant (keeper/limits.ts KEEPER_MIN_SOL, copied for the site
+ * as src/lib/engine/keeper-status.ts KEEPER_FLOOR_SOL). SOL under the floor cannot be spent on new
+ * pools, so it is not runway (FINAL_SWEEP_e2ac717 B2). Null when unknown; Infinity when nothing was
+ * spent; 0 at or under the floor.
+ */
+export function runwayDays(sol: number | null | undefined, burn: Pick<SolBurn, "perDay"> | null | undefined, floorSol: number): number | null {
+  if (sol == null || !Number.isFinite(sol) || burn?.perDay == null || !Number.isFinite(floorSol)) return null;
   if (burn.perDay <= 0) return Number.POSITIVE_INFINITY;
-  return sol / burn.perDay;
+  return Math.max(0, sol - floorSol) / burn.perDay;
 }
 
 /** Milliseconds until the keeper's next SOL sample is due (0 = now). */

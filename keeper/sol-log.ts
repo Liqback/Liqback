@@ -2,13 +2,18 @@
  * Keeper SOL log (F4 `/safety`): sample the keeper's SOL balance every
  * SOL_LOG_EVERY_MS and keep 7 days of samples in the store, so `/state` can say
  * how fast the keeper spends SOL and how many days it has left
- * (src/lib/safety/runway.ts). One getBalance call per sample, on the worker's
- * own timer, never on a page load, and only while this keeper holds the tick
- * lease (./lease). A failed read is skipped, not recorded as 0.
+ * (src/lib/safety/runway.ts, ./runway). One getBalance call per sample, on the
+ * worker's own timer, never on a page load, and only while this keeper holds the
+ * tick lease (./lease). A failed read is skipped, not recorded as 0.
+ *
+ * After each sample, the same timer reads the keeper's new transactions and
+ * records where its SOL went (./sol-ledger), so every outflow is listed.
  */
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { addSolSample, solSampleDueInMs } from "../src/lib/safety/runway";
 import { keeperPubkey, withRpc } from "./chain";
+import { keeperEnv } from "./env";
+import { addSolMoves, readSolMoves } from "./sol-ledger";
 import { flushStore, loadStore, markDirty } from "./store";
 import { LEASE_RECHECK_MS, leaseHeldByMe } from "./tape";
 
@@ -26,6 +31,32 @@ export async function sampleKeeperSol(): Promise<void> {
   }
 }
 
+/** Record the keeper's SOL moves since the last pass (./sol-ledger). A failed read waits for the next pass. */
+export async function recordSolMoves(): Promise<void> {
+  const pk = keeperPubkey();
+  if (!pk) return;
+  try {
+    const d = loadStore();
+    const granted = new Set([...Object.keys(d.gas ?? {}), ...Object.keys(d.gasLifetime ?? {})]);
+    const now = Math.floor(Date.now() / 1000);
+    const r = await withRpc(({ connection }) =>
+      readSolMoves({ connection, keeper: pk, pmAmm: keeperEnv().programId, cursor: d.solMovesCursor ?? null, now, granted: (w) => granted.has(w) }),
+    );
+    const fresh = loadStore();
+    fresh.solMoves = addSolMoves(fresh.solMoves, r.moves, now);
+    fresh.solMovesCursor = r.cursor;
+    // The first pass reads back a day and may stop short of it; only a gap after a cursor is a hole.
+    if (!r.full && d.solMovesCursor) {
+      fresh.solMovesGapAt = now;
+      console.warn("[keeper] SOL ledger: more new transactions than one pass reads; the oldest are not listed");
+    }
+    markDirty();
+    flushStore();
+  } catch (e) {
+    console.error(`[keeper] SOL ledger pass skipped: ${(e as Error).message.replace(/https?:\/\/\S+/gi, "[url]")}`);
+  }
+}
+
 /** Start sampling on the worker's own timer. Returns a stop function. */
 export function startSolLog(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -37,7 +68,9 @@ export function startSolLog(): () => void {
     timer = setTimeout(() => {
       // Only the keeper holding the tick lease writes the store from a timer (see leaseHeldByMe).
       if (!leaseHeldByMe()) return schedule(LEASE_RECHECK_MS);
-      void sampleKeeperSol().finally(() => schedule());
+      void sampleKeeperSol()
+        .then(() => recordSolMoves())
+        .finally(() => schedule());
     }, wait);
   };
   schedule();

@@ -8,8 +8,10 @@
  *          holds keeper liquidity, an outside wallet's buy landed on a live pool after its touch
  *          (a sandbox pool's or our own test wallets' late buys are counted apart, as information),
  *          the resolution verifier disagrees,
- *          pm-AMM was upgraded, or the kill switch is on
- *   amber  a "warn" alert only (an asset in the CRISIS regime is one)
+ *          pm-AMM was upgraded, the kill switch is on, or the keeper's SOL lasts under
+ *          RUNWAY_PAGE_DAYS to its reserve at the firm burn rate (./runway)
+ *   amber  a "warn" alert only (an asset in the CRISIS regime is one; so is a runway under
+ *          RUNWAY_WARN_DAYS)
  *   green  no alert
  *
  * `mode` (FINAL_SWEEP J1): "safety-pause" when the status is amber only because the safety system
@@ -28,6 +30,8 @@ import { regimeRefusal, worstRegime, type RegimeView } from "../src/lib/risk/reg
 import type { AssetMode, KeeperMarket, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
 import { fmtCstClock } from "../src/lib/format";
 import { KEEPER_MIN_SOL } from "./limits";
+import { keeperRunway, runwayAlert, type KeeperRunway } from "./runway";
+import type { SolBurn } from "../src/lib/safety/runway";
 import type { ProgramCheck } from "./program-watch";
 import { HOLD_REASONS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, standingCrisisHoldSecs, type HoldReason, type StandingStatus } from "./standing";
 import type { TapeHealth } from "../src/lib/tape/tape";
@@ -77,6 +81,8 @@ export interface KeeperHealth {
   leaseHolder: string | null;
   keeperSol: number | null;
   keeperUsdc: number | null;
+  /** Days of SOL to the KEEPER_MIN_SOL reserve at the measured burn (./runway); null when not measured. */
+  runway: KeeperRunway | null;
   openPools: number;
   /** Every standing slot the budget keeps has an open pool (null when the standing job is off here). */
   standingPoolsOk: boolean | null;
@@ -137,6 +143,8 @@ export interface HealthInput {
   nowMs?: number;
   sol: number | null;
   usdc: number | null;
+  /** The keeper's measured SOL burn (src/lib/safety/runway.ts solBurn); absent: the runway is not measured. */
+  solBurn?: SolBurn | null;
   /** The configured seed per pool (the USDC float warns under two of them). */
   seedUsdc?: number;
   openPools: number;
@@ -311,6 +319,9 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
 
   if (i.sol != null && i.sol < KEEPER_MIN_SOL) page("keeper-sol", `Keeper SOL ${i.sol.toFixed(3)} is under its ${KEEPER_MIN_SOL} SOL reserve.`);
   else if (i.sol != null && i.sol < LOW_SOL) warn("keeper-sol", `Keeper SOL ${i.sol.toFixed(3)} is under ${LOW_SOL} SOL.`);
+  const runway = keeperRunway(i.sol, i.solBurn);
+  const short = runwayAlert(i.sol, runway);
+  if (short) (short.level === "page" ? page : warn)("runway", short.detail);
   if (i.usdc != null && i.seedUsdc && i.usdc < 2 * i.seedUsdc) {
     warn("keeper-usdc", `Keeper mUSDC ${Math.floor(i.usdc)} is under two pools' seed (${2 * i.seedUsdc}).`);
   }
@@ -376,6 +387,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     leaseHolder: i.leaseHolder ?? null,
     keeperSol: i.sol,
     keeperUsdc: i.usdc,
+    runway,
     openPools: i.openPools,
     standingPoolsOk,
     standing: {
