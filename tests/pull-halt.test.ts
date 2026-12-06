@@ -262,7 +262,8 @@ delete (globalThis as { __airbagStore?: unknown }).__airbagStore;
 const { tick } = await import("../keeper/core");
 const { loadStore, upsertMarket } = await import("../keeper/store");
 const { toPublic } = await import("../keeper/public");
-const { crisisBlock, keeperLiquidityIn, pullPrepared, recycleSteps, riskView, PULL_ALERT_SECS } = await import("../keeper/pull");
+const { crisisBlock, guardOpenPools, keeperLiquidityIn, pullPrepared, recycleSteps, riskView, PULL_ALERT_SECS } = await import("../keeper/pull");
+const { RISK_MODES } = await import("../src/lib/risk/config");
 const { unpulledTouchedPools } = await import("../keeper/health");
 const { recycleSeed } = await import("../keeper/resolver");
 const { claimableWinnings, unbackedWinnings } = await import("../keeper/claim-guard");
@@ -574,6 +575,44 @@ describe("crisis", () => {
       expect(riskView().BTC?.crisis).toBeNull();
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("RISK_MODES_V2 HARD while the sandbox runs during a circuit breaker (FINAL_SWEEP J3)", () => {
+  it("a HARD move pulls the live pool and leaves the sandbox pool alone", async () => {
+    const g = globalThis as { __airbagPriceLog?: Partial<Record<Sym, unknown[]>> };
+    const store = loadStore();
+    const now = nowSecs();
+    const hit = { trigger: "move5", feed: "mark", movePct: 2.6, windowMins: 5 } as const;
+    const savedLog = g.__airbagPriceLog?.BTC;
+    process.env.RISK_MODES_V2 = "true";
+    g.__airbagPriceLog!.BTC = [];
+    (store.modes ??= {}).BTC = {
+      hardAt: now,
+      hard: hit,
+      hardSince: now,
+      hardClearSecs: RISK_MODES.HARD_CLEAR_MIN * 60,
+      surgeAt: now,
+      surge: hit,
+      surgeSince: now,
+      guard: false,
+      dayRangePct: 3,
+      mode: "HARD",
+      since: now,
+      sigmaRatio: 1,
+    };
+    const live = openPool(18, { symbol: "BTC", strike: 40_000, openDistPct: 10 });
+    const sandbox = openPool(19, { symbol: "BTC", strike: 40_000, openDistPct: 10, demo: true });
+    try {
+      await guardOpenPools([live, sandbox], { BTC: { symbol: "BTC", mark: 44_000, oracle: 44_000, ts: Date.now() } }, now);
+      expect(live.pull).toMatchObject({ reason: "crisis", movePct: 2.6, windowMins: 5 });
+      expect(sandbox.pull ?? null).toBeNull();
+      expect(kinds(sandbox.pda)).toEqual([]);
+    } finally {
+      delete process.env.RISK_MODES_V2;
+      delete store.modes!.BTC;
+      g.__airbagPriceLog!.BTC = savedLog ?? [];
     }
   });
 });
