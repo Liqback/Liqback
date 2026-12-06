@@ -3,8 +3,9 @@
  * as the in-browser share card: bone paper, ink frame, corner crosshairs,
  * rescue-orange stamp, emerald payout.
  *
- * Everything that makes a claim on the payout card (asset, strike, touched or
- * not, demo or real) comes from the keeper's own state, never from the URL.
+ * Everything on the policy preview (asset, strike, touched or not, demo or
+ * real) comes from the keeper's own state, never from the URL, and it prints
+ * no amount: the keeper's pool record holds none for any one wallet.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -51,8 +52,6 @@ export function ogFonts(): Promise<OgFont[]> {
   ]);
   return fontCache;
 }
-
-const money = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function Logo({ size }: { size: number }) {
   return (
@@ -219,14 +218,6 @@ export function siteCard(): ReactElement {
   );
 }
 
-export interface PayoutCardInput {
-  market: KeeperMarket;
-  /** Self-reported by the sharer, already clamped to the keeper's limits. */
-  payoutUsdc: number | null;
-  costUsdc: number | null;
-  leverage: number | null;
-}
-
 function Row({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "11px 0", borderBottom: "1.5px solid rgba(17,17,17,0.12)" }}>
@@ -245,47 +236,39 @@ const SOURCE: Record<string, string> = {
   "demo-sim": "SIMULATED TRIGGER",
 };
 
-/** A policy's preview: deployed, armed, or expired untouched — as the keeper recorded it. */
-export function payoutCard({ market: m, payoutUsdc, costUsdc, leverage }: PayoutCardInput): ReactElement {
+/**
+ * A policy page's preview: the pool deployed, armed, or expired untouched, as the keeper recorded it.
+ * It takes the keeper's pool record and nothing else, so no amount can reach it: what one wallet paid
+ * or is owed is not in that record, and a link's numbers are the sharer's word (SHARE_CARD_SPEC §4.4).
+ */
+export function payoutCard(m: KeeperMarket): ReactElement {
   const side = m.dir === "DN" ? "long" : "short";
   const touched = Boolean(m.touch) || m.resolved?.side === "yes";
   const expiredClean = !touched && m.resolved?.side === "no";
   const simulated = m.touch ? m.touch.simulated : m.demo;
   const mode = simulated ? "SIMULATED WICK" : "ON-CHAIN · DEVNET";
-  const who = `${leverage ? `${Math.round(leverage)}x ` : ""}${m.symbol} ${side}`;
   const px = (v: number) => `$${v.toFixed(v >= 1000 ? 1 : v >= 10 ? 2 : 4)}`;
 
   const stamp = touched ? "AIRBAG DEPLOYED" : expiredClean ? "WINDOW CLOSED · NOT TOUCHED" : "AIRBAG ARMED";
-  const headline = touched ? `My ${who} got wicked.` : expiredClean ? `My ${who} made it through.` : `My ${who} is covered.`;
+  const headline = touched
+    ? `${m.symbol} ${side} cover: touched.`
+    : expiredClean
+      ? `${m.symbol} ${side} cover expired clean.`
+      : `${m.symbol} ${side} cover is armed.`;
   const headSize = headline.length > 26 ? 40 : 46;
 
-  let hero: ReactNode;
-  if (payoutUsdc != null && !expiredClean) {
-    hero = (
-      <div style={{ display: "flex", alignItems: "baseline", marginTop: 14 }}>
-        <div style={{ display: "flex", fontFamily: MONO, fontWeight: 700, fontSize: 96, letterSpacing: -2, color: touched ? C.green : C.ink }}>
-          {`${touched ? "+" : ""}$${money(payoutUsdc)}`}
-        </div>
-        <div style={{ display: "flex", marginLeft: 14, fontFamily: MONO, fontWeight: 700, fontSize: 30, color: touched ? C.green : C.ink3 }}>
-          {touched ? "USDC" : "IF TOUCHED"}
-        </div>
-      </div>
-    );
-  } else {
-    hero = (
-      <div style={{ display: "flex", alignItems: "baseline", marginTop: 14 }}>
-        <div style={{ display: "flex", fontFamily: MONO, fontWeight: 700, fontSize: 96, letterSpacing: -2, color: C.ink }}>{px(m.strike)}</div>
-        <div style={{ display: "flex", marginLeft: 14, fontFamily: MONO, fontWeight: 700, fontSize: 30, color: C.ink3 }}>STRIKE</div>
-      </div>
-    );
-  }
+  const hero = (
+    <div style={{ display: "flex", alignItems: "baseline", marginTop: 14 }}>
+      <div style={{ display: "flex", fontFamily: MONO, fontWeight: 700, fontSize: 96, letterSpacing: -2, color: C.ink }}>{px(m.strike)}</div>
+      <div style={{ display: "flex", marginLeft: 14, fontFamily: MONO, fontWeight: 700, fontSize: 30, color: C.ink3 }}>STRIKE</div>
+    </div>
+  );
 
-  const sub =
-    payoutUsdc != null && costUsdc != null && costUsdc > 0 && !expiredClean
-      ? `Cost $${money(costUsdc)} · ${(payoutUsdc / costUsdc).toFixed(1)}x ${touched ? "save" : "cover"}`
-      : expiredClean
-        ? "The price never reached the strike. Cover expired unused."
-        : "Payout locks in on touch, claimable at settlement.";
+  const sub = touched
+    ? "Payout locked on touch, claimable at settlement."
+    : expiredClean
+      ? "The price never reached the strike. Cover expired unused."
+      : "Payout locks in on touch, claimable at settlement.";
 
   return (
     <Frame right={<Pill>{mode}</Pill>} footerRight="AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM">
@@ -299,6 +282,9 @@ export function payoutCard({ market: m, payoutUsdc, costUsdc, leverage }: Payout
           </div>
           {hero}
           <div style={{ display: "flex", marginTop: 2, fontFamily: MONO, fontWeight: 500, fontSize: 22, color: C.ink2 }}>{sub}</div>
+          <div style={{ display: "flex", marginTop: 12, fontFamily: MONO, fontWeight: 700, fontSize: 20, letterSpacing: 0.5, color: C.orange }}>
+            SEE THE POLICY →
+          </div>
         </div>
 
         <div

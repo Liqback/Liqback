@@ -118,10 +118,10 @@ export function ShareCard({
   const tweet = useMemo(() => {
     const lev = Math.max(1, Math.round(policy.leverage));
     const text = `My ${lev}x ${policy.symbol} ${policy.side} got wicked. Airbag deployed: +$${payoutUsdc.toFixed(2)} for $${costUsdc.toFixed(2)}.\n\nOne tap and your liquidation pays you.`;
-    // Link the policy page: its preview image is this receipt, drawn from the keeper's record.
+    // Link the policy page. Its preview shows the pool's facts from the keeper's record and no amount:
+    // a number in a link is only the sharer's word, so none is put there.
     const origin = typeof window !== "undefined" ? window.location.origin : config.appUrl;
-    const q = new URLSearchParams({ payout: payoutUsdc.toFixed(2), cost: costUsdc.toFixed(2), lev: String(lev) });
-    const url = `${origin}/cover/${policy.market}?${q.toString()}`;
+    const url = `${origin}/cover/${policy.market}`;
     return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   }, [policy, payoutUsdc, costUsdc]);
 

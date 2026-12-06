@@ -227,10 +227,10 @@ export function asKeeperState<T extends { markets: unknown[]; events: unknown[];
 export const OVERFILL_ALLOWANCE = 0.01;
 
 /**
- * The largest amount a link preview will print for a policy. The amounts in a
- * shared link are the sharer's, so they are held to the keeper's cap; the small
- * allowance on top lets an honest $500.29 read $500.29 instead of being cut to
- * $500.00 and contradicting the receipt it is shared with.
+ * The largest payout one wallet can honestly hold in one pool: the keeper's
+ * per-policy cap plus the hair a real fill lands over it (an honest $500.29 is
+ * not over a $500 cap). /stats counts a wallet-in-pool pair past it as
+ * over-insured. Link previews print no amount at all (SHARE_CARD_SPEC §4.4).
  */
 export function shareAmountCeiling(maxPayoutUsdc: number): number {
   return Number.isFinite(maxPayoutUsdc) && maxPayoutUsdc > 0 ? Math.round(maxPayoutUsdc * (1 + OVERFILL_ALLOWANCE) * 100) / 100 : 0;

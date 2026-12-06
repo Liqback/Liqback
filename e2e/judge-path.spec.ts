@@ -154,23 +154,26 @@ test.describe("judge path", () => {
     const policyLink = page.getByRole("link", { name: /Policy page/ });
     expect((await policyLink.boundingBox())?.height ?? 99, "the Policy page link stays on one line").toBeLessThan(24);
 
-    // The link preview prints the amount the receipt shows. Amounts ride in the link, so they are held
-    // to the keeper's cap plus the hair a real fill lands over it: $500.29 is drawn as $500.29 (it used
-    // to be cut to $500.00), and a made-up amount is still cut down.
+    // The link preview draws the keeper's record of this pool and nothing the link supplies (F1): an
+    // amount in a link is the sharer's word, so a spoofed payout, cost or leverage draws the same
+    // picture, byte for byte, as the bare pool link.
     const pda = ((await policyLink.getAttribute("href")) ?? "").split("/").pop() as string;
-    const preview = async (payoutUsd: string) => {
-      const r = await page.request.get(`/api/og/payout?market=${pda}&payout=${payoutUsd}&cost=19.03&lev=25`);
-      expect(r.status(), `preview for ${payoutUsd}`).toBe(200);
+    const preview = async (query: string) => {
+      const r = await page.request.get(`/api/og/payout?market=${pda}${query}`);
+      expect(r.status(), `preview for "${query}"`).toBe(200);
       expect(r.headers()["content-type"]).toBe("image/png");
-      return (await r.body()).toString("base64");
+      return r.body();
     };
-    const atCap = await preview("500.00");
-    const hairOver = await preview("500.29");
-    const wayOver = await preview("505.00");
-    const absurd = await preview("9999");
-    expect(hairOver === atCap, "$500.29 and $500.00 draw different pictures").toBe(false);
-    expect(absurd === wayOver, "anything past the ceiling draws the ceiling").toBe(true);
-    expect(absurd === hairOver).toBe(false);
+    const bare = await preview("");
+    expect(pngSize(bare)).toEqual({ width: 1200, height: 630 });
+    for (const spoof of ["&payout=499", "&payout=7", "&payout=500.29&cost=19.03&lev=25", "&payout=9999&cost=0.01&lev=200"]) {
+      expect((await preview(spoof)).equals(bare), `${spoof} draws the bare pool's picture`).toBe(true);
+    }
+    // The Post to X link names the pool and carries no amount.
+    const postToX = page.getByRole("region", { name: "Payout share card" }).getByRole("link", { name: "Post to X" });
+    const shared = new URL(new URL((await postToX.getAttribute("href")) ?? "").searchParams.get("url") ?? "");
+    expect(shared.pathname).toBe(`/cover/${pda}`);
+    expect(shared.search).toBe("");
 
     // While the pool runs out: the other side of the trade is told the truth about a touched pool.
     const strikeText = ((await page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]").textContent()) ?? "").trim();

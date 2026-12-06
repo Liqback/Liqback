@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OVERFILL_ALLOWANCE, policyTotals, shareAmountCeiling } from "@/lib/engine/guards";
 
-describe("shareAmountCeiling: the largest amount a link preview prints", () => {
+describe("shareAmountCeiling: the largest payout one wallet can honestly hold in a pool", () => {
   it("lets a real fill that landed a hair over the cap read as it is", () => {
     // Seen on devnet: a $500 policy filled as 500.29 YES; the preview used to print $500.00.
     expect(shareAmountCeiling(500)).toBe(505);
