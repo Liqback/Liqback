@@ -82,7 +82,7 @@ Underwriters put mUSDC behind cover pools and earn the premiums. When a cover pa
 
 ![Earn Yield](guide-shots/earn-d.png)
 
-- **These are estimates, not promises.** They come from a backtest on real SOL prices (2023–2026) with *assumed* trader demand. Past backtests don't predict returns. You can lose your deposit.
+- **These are estimates, not promises.** They come from a backtest on real SOL prices (Nov 2022 – Dec 2026) with *assumed* trader demand. Past backtests don't predict returns. You can lose your deposit.
 - **Calculator.** Choose an amount, tranche, scenario (Typical or Stress) and lock. It shows a backtest estimate for a year with the max loss next to it.
 - **Withdrawals** pay at the next 6 PM CST close after the pools you back expire, usually within 1–2 days. You can't step out of pools that are already open, which stops anyone pulling out right before a crash.
 - **In this beta**, tranche deposits are switched off. You can read the live house book (the keeper's own test capital, split ⅔ Safe and ⅓ Boost) and back one pool directly under "Advanced".

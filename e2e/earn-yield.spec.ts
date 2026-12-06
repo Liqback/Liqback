@@ -35,15 +35,14 @@ import {
 
 const BT = parseBacktest(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "public", "yield", "backtest.json"), "utf8"))) as Backtest;
 
-/** BUILD_REVIEW_02671a5 decision (e): the token row, which is also the calculator's lock tooltip. */
-const TOKEN_ROW =
-  "Token boost: not live. Airbag has no token today. If one launches, any reward will be shown separately and never added to your USDC yield.";
+/** MASTER_DEV_HANDOFF §0: the only token copy anywhere. It is also the calculator's lock tooltip. */
+const TOKEN_ROW = "Token boost: not live.";
 /** §4.3 and §2.3, spelled out here from the spec (not imported from the page) so the page is held to the spec. */
 const SPEC_COPY = [
   "Public Beta · Devnet: test mUSDC only. Mainnet coming soon.",
   "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.",
   "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
-  "Backtest estimate on real SOL prices (2023–2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
+  "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
   "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
   TOKEN_ROW,
   "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
@@ -143,7 +142,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     // The lock section and its four pills, plus the Token boost row, carry the token row as their tooltip.
     await expect(calc.locator(`[title="${TOKEN_ROW}"]`)).toHaveCount(6);
     await expect(calc.getByText("Not live", { exact: true }).first()).toBeVisible();
-    await expect(page.locator("body")).not.toContainText(/\$AIRBAG|token launch/i);
+    await expect(page.locator("body")).not.toContainText(/\$AIRBAG|token launch|no token today|if one launches/i);
 
     // How the split works: the rule and three steps.
     const split = page.locator("[data-part='split']");

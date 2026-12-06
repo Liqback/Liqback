@@ -290,17 +290,22 @@ describe("panel copy (§4.3)", () => {
       "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.",
     );
     expect(EARN_COPY.boost).toBe("Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.");
+    // FINAL_SWEEP B10: the range includes FTX (Nov 2022), which the chips and the worst case cite.
     expect(EARN_COPY.disclaimer).toBe(
-      "Backtest estimate on real SOL prices (2023–2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
+      "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
     );
     expect(EARN_COPY.withdrawals).toBe(
       "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
     );
-    // Decision (e): no ticker, no launch promised; the footer's "NO TOKEN" stays true.
-    expect(EARN_COPY.token).toBe(
-      "Token boost: not live. Airbag has no token today. If one launches, any reward will be shown separately and never added to your USDC yield.",
-    );
+    // MASTER_DEV_HANDOFF §0: no token until after the hackathon results, and the only token copy anywhere
+    // is "Token boost: not live" (the footer's "NO TOKEN" stays).
+    expect(EARN_COPY.token).toBe("Token boost: not live.");
     expect(EARN_COPY.tokenNotLive).toBe("Not live");
+    const tokenSentences = Object.values(EARN_COPY)
+      .flatMap((s) => s.split(/(?<=\.)\s+/))
+      .filter((s) => /token/i.test(s));
+    expect(tokenSentences).toEqual(["Token boost: not live."]);
+    expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/no token today|if one launches/i);
     expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/\$AIRBAG|token launch/i);
     expect(EARN_COPY.devnet).toBe("Public Beta · Devnet: test mUSDC only. Mainnet coming soon.");
     expect(`${RELEASE_LABEL}|${RELEASE_NOTE}`).toBe("Public Beta · Devnet|Mainnet coming soon");

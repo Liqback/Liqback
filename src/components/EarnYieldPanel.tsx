@@ -31,7 +31,9 @@ import { Card, Pills, TxLink } from "./ui";
 
 /**
  * YIELD_SPEC §4.3 and §2.3, word for word. The 40% is KAPPA (tests hold the two together). The token row is
- * BUILD_REVIEW_02671a5 decision (e): Airbag has no token, so no ticker is named and nothing is promised.
+ * MASTER_DEV_HANDOFF §0: no token until after the hackathon results, and "Token boost: not live" is the
+ * only token copy allowed anywhere (no ticker, nothing promised). The disclaimer's range starts at FTX
+ * (Nov 2022), which the chips and the worst case cite (FINAL_SWEEP B10).
  */
 export const EARN_COPY = {
   heading: "Earn Yield",
@@ -39,11 +41,10 @@ export const EARN_COPY = {
   safe: "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.",
   boost: "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
   disclaimer:
-    "Backtest estimate on real SOL prices (2023–2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
+    "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
   withdrawals:
     "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
-  token:
-    "Token boost: not live. Airbag has no token today. If one launches, any reward will be shown separately and never added to your USDC yield.",
+  token: "Token boost: not live.",
   split:
     "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
   maxLossSafe: "Up to your whole deposit, but only after Boost is wiped. Never happened in 582 backtest runs.",
