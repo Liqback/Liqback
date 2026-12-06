@@ -1510,3 +1510,100 @@ goes live with the adoption fix, once a smoke passes.
   CST (faucet, $500 cover on a demo pool, LP 50 in and out). With the P0-5 keeper live (19:03 CST), it is
   left out as demo-pool cover, and the header reads 0 unique wallets: /stats leaves out 413 trades from the
   keeper's own wallets and 2 on demo pools. It was not added to the exclusion list by hand.
+
+### 2026-12-06 01:27 CST — The keeper counts an adopted pool's seed only while it still holds LP shares in it; smoke green; keeper deployed
+
+The previous entry's smoke failed because of an over-count. The smoke's in-process keeper signs with the live
+keeper's wallet but keeps its own store, so `discover()` adopts the live keeper's pools from chain. An adopted
+pool has no `seedUsdc` and no `pull` record, so `keeperLiquidityIn` read true and every open one counted at
+the 5,000 fallback seed.
+
+At 23:15 CST the live keeper had 13 open pools: 12 standing 24 h pools (9 already pulled by crisis and
+halt-zone pulls) and one 1 h demo pool. The in-process keeper counted 65,000 of seed. The live keeper, which
+knows its pulls, counted 8,000. A live keeper that lost its store would have counted like the smoke, and
+opened no pool until the pulled ones resolved, up to a day later.
+
+**The fix** (c6095b3):
+- **The read.** At each discover pass, the keeper reads its LP position in every open adopted pool not read
+  yet: `keeper/chain.ts` `fetchKeeperLp`, one getMultipleAccounts call per 50 pools. Each pool's market account
+  comes back in the same call, so from one slot.
+- **The record.** `keeper/adopt.ts` stores the answer on the pool as `keeperLp { held, readAt }`.
+  - It is store-only: `/state` builds each market from a whitelist, so it never shows it.
+  - Nothing makes an adopted pool look pulled: `PoolPull` stays absent.
+- **The rule.** `keeperLiquidityIn` (keeper/pull.ts) leaves out an adopted pool read without shares. That one
+  rule feeds every reader:
+  - `deployedSeeds`: the global and per-asset seed caps, §5 item 6's shrink, the capital behind the 24 h cap,
+    and `/health` and `/state` utilization;
+  - `deployRefusal`'s open-pool list (the pool still counts toward the open-pool cap, at seed 0);
+  - the house book's genesis (it already skipped a pool with no shares; now it does not read it again).
+- **Direction of error.** Over-counting is safe; under-counting could break a real-money cap. A pool stays
+  counted at the fallback, unread, when:
+  - the read fails;
+  - the node does not show the pool in the same read;
+  - the pool is under 5 minutes old and the read is empty (a lagging node may not show its deposit yet).
+
+  Such a pool is read again at the next discover pass, once a minute. A pool read with shares is recorded as
+  held and keeps counting at the fallback (an upper bound on any seed). A pool this store opened (seed on
+  record) is judged by its own pull only, even if a read raced its creation.
+- **Not changed, by design.**
+  - `daySeedOpen` (§5 item 4's 24 h cap) counts a pulled pool until it resolves, because the cover it sold is
+    still outstanding. An adopted pool counts there at the fallback.
+  - The daily loss stop's `bookMicro` counts an adopted pool at the fallback until its residuals are recycled.
+    The follow-up below revisits this.
+
+**Found by checking against devnet before the gate.** The first version decoded the position as
+"LpPosition", the IDL file's spelling. The SDK's client IDL says "lpPosition", so every position that still
+held shares read as unseen. That erred the safe way (the pools kept counting), but those pools would never
+settle. Fixed: the read now agrees with the SDK's per-pool `fetchLpPosition` on all 13 open pools (9 with no
+position account, 4 with shares). `tests/adopt-lp-read.test.ts` runs `fetchKeeperLp` with the real SDK client
+and account coder over a fake connection, and fails with the old name.
+
+**Tests** (16 new):
+- **`tests/adopt-lp.test.ts` (12)** drives the keeper's own tick against a fake chain shaped like the 5 Dec
+  standing set (8 pulled, 3 with shares).
+  - A failed read keeps all eleven counted, and the demo pool is refused at the seed cap, as in the smoke.
+  - A good read, in one batched call, counts three, opens the demo pool and shows no pull in `/state`.
+  - A failed read is retried at the next pass.
+  - A pool 60 s old with an empty read keeps counting, and so does one the node does not show.
+  - It also covers the read's verdict, which pools are read, and `keeperLiquidityIn` for an adopted pool, an
+    unread one and one this store opened.
+- **`tests/adopt-lp-read.test.ts` (4):**
+  - shares, emptied and closed positions;
+  - unseen for a missing market, a market or position owned by another program, another owner's position,
+    or garbage;
+  - 120 pools in calls of 100, 100 and 40 accounts;
+  - a failed RPC throws.
+- **`tests/p6-replay.test.ts`** gets a simulated `fetchKeeperLp`. Its pools all have a seed on record, so it is
+  never called; it keeps the replay off the network.
+
+**Gate** (c6095b3; typecheck, lint and vitest before the first e2e run at 23:31 CST):
+- typecheck 0, lint 0, vitest 1144/1144 (72 files);
+- playwright 146/146 (desktop and phone, 32.1 min, run 4, 00:43:50–01:16:06);
+- **SMOKE GREEN** (01:16:25–01:24:39, 62 checks, expected net 241.55, got 241.55). Its house book started from
+  wallet 57,215.17 plus 4 open pools at cost (8,000, as the live keeper counts them), so capacity was 65,215.17,
+  and the 5 m demo pool opened.
+
+**Three e2e runs before the green one, none failed by this change.** The phone project depends on desktop, so
+its 67 tests did not run in runs 1 and 2.
+- **Run 1 (23:31–23:52): Guardian's last step, `e2e/guardian.spec.ts:142`.** Both simulated 25x SOL longs
+  opened at entry $58.99, and `positionKey` (`src/lib/guardian/engine.ts`) is
+  authority:symbol:side:entryPrice to the cent. So the second position took the first's key and read
+  "covered". It is an app bug for simulated positions; the site-copy session is fixing it.
+- **Run 2 (23:53–00:19): the Solflare cover test, `e2e/solflare.spec.ts:134`, step 2.** The page showed "The
+  cover pool changed since this quote. Tap again for a fresh quote." (`keeper/quote-check.ts`
+  `quoteFitsPool`): the signed quote and the pool the keeper picked disagreed. `tapUntil` waits only for the
+  outcome or the Accept button, so it sat for 150 s. It passed in runs 1 and 4.
+- **Run 3 (00:34) did not reach a test.** Its build missed Playwright's 7-minute webServer timeout while
+  another worktree's `next build` and a site-copy server were using the CPU.
+
+Neither test was changed. The pools in both failures have a seed on record, and the adoption change leaves
+those alone.
+
+**Deployed:** the keeper (Fly) from this entry's commit. It also ships c72d042's cooling-down wording for a
+volatility pause.
+
+**Follow-up** (BUILD_REVIEW_02671a5 §4, next on this branch, no deploy):
+- the real seed from the LP position for an adopted pool with shares;
+- touch recovery on adoption;
+- the smoke kept to its own pools;
+- the store's 400-pool cap archiving resolved pools instead of dropping them.
