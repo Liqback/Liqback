@@ -41,6 +41,7 @@ import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
   capShrink,
+  demoOpenRefusal,
   deployRefusal,
   firstBreach,
   forgetEvent,
@@ -61,10 +62,10 @@ import {
 import { readTraderPositions } from "../src/lib/server/phoenix-positions";
 import { indexMarket, notUsers, traction, tractionRules } from "./indexer";
 import {
+  classifySwapsAfterTouch,
   healthOf,
   overdueResolves,
   pauseReason,
-  swapsAfterTouch,
   unpulledTouchedPools,
   utilizationOf,
   type HealthInput,
@@ -104,6 +105,7 @@ import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
 import { solBurn } from "../src/lib/safety/runway";
 import { tapeHealth } from "../src/lib/tape/tape";
 import {
+  crisisHoldUntil,
   STANDING_EVERY_MS,
   STANDING_OPEN_ROOM,
   STANDING_SEED_USDC,
@@ -464,12 +466,16 @@ async function maintainStanding(now: number): Promise<void> {
   rt.lastStandingCheckMs = Date.now();
   const b = await balances();
   const spots = await freshSpots();
-  const status = standingStatus(b.sol, candidates(), spots, now);
+  const stored = Object.values(loadStore().markets);
+  // Never on an asset in a crisis pause or the CRISIS regime (a new pool would be pulled at once), nor
+  // within STANDING_CRISIS_HOLD_SECS of a standing pool there being pulled in a crisis (./standing).
+  const held = (sym: Sym): boolean => crisisBlock(sym) != null || regimeBlock(sym) != null || crisisHoldUntil(sym, stored, now) != null;
+  const status = standingStatus(b.sol, candidates(), spots, now, held);
   rt.standing = status;
   const slot = status.next;
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
   const spot = spots[slot.symbol];
-  if (spot == null || crisisBlock(slot.symbol) || regimeBlock(slot.symbol)) return; // paused: a new pool would be pulled at once
+  if (spot == null || held(slot.symbol)) return;
   // REGIME_BACKTEST §5 item 4: no live 24h pool while ELEVATED, nor past the 24h share of capital.
   if (dayPoolBlock(slot.symbol, slot.duration, false, STANDING_SEED_USDC, b.usdc)) return;
   const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
@@ -506,6 +512,8 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
   const d = loadStore();
   const markets = Object.values(d.markets);
   const known = b != null && b.at > 0;
+  // Only an outside wallet's buy on a live pool pages; sandbox pools and our test wallets are counted apart.
+  const late = classifySwapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, new Set(notUsers()), now);
   return {
     configured: Boolean(env.keypair),
     keeperPubkey: keeperPubkey()?.toBase58() ?? null,
@@ -523,7 +531,8 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     deployed: deployedNow(b),
     overdueResolves: overdueResolves(markets, now),
     unpulledTouchedPools: unpulledTouchedPools(markets, now),
-    swapsAfterTouch: swapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, now),
+    swapsAfterTouch: late.live,
+    swapsAfterTouchDemoOrTest: late.demoOrTest,
     program: rt.program,
     // On from ADMIN_KILL, POST /admin/kill or the daily loss stop (./kill).
     killSwitch: killActive(),
@@ -1110,7 +1119,8 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     return { ok: false, code: "uninsurable", error: "That trigger is too close to (or too far from) the live price for a new pool.", strike: choice.strike, spot };
   }
 
-  const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
+  const unresolved = Object.values(loadStore().markets).filter((m) => !m.resolved);
+  const openCount = unresolved.length;
   if (openCount >= env.maxOpenMarkets) {
     return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot, retryAfter: 60 };
   }
@@ -1118,15 +1128,18 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   const key = `${req.symbol}:${req.side}:${choice.strike}:${req.duration}:${demo ? "D" : "R"}`;
   let pending = rt.creating.get(key);
   if (!pending) {
-    // A new pool counts against the caller's and the global limits; an identical request already
-    // in flight shares that one.
-    const limits = poolLimits(caller);
+    // A visitor's sandbox pools never fill the open-pool cap that live and standing pools need.
+    const demoFull = demo ? demoOpenRefusal(caller, unresolved.filter((m) => m.demo).length) : null;
+    if (demoFull) return { ok: false, code: "busy", error: demoFull, strike: choice.strike, spot, retryAfter: 60 };
+    // A new pool counts against the caller's and the global limits (a sandbox pool against its own,
+    // ./limits DEMO_POOL_LIMITS); an identical request already in flight shares that one.
+    const limits = poolLimits(caller, demo);
     const slot = takeSlot(limits, now);
     if (!slot.ok) {
       return {
         ok: false,
         code: "busy",
-        error: `New cover pools are rate-limited. Try again in ${waitWords(slot.retryAfter)}.`,
+        error: `New ${demo ? "sandbox" : "cover"} pools are rate-limited. Try again in ${waitWords(slot.retryAfter)}.`,
         strike: choice.strike,
         spot,
         retryAfter: slot.retryAfter,

@@ -191,16 +191,38 @@ function Ledger({ pools, now }: { pools: LedgerPool[]; now: number }) {
   );
 }
 
+/**
+ * Buys that landed on a pool after its touch: an outside wallet's on a live pool turns health red; a
+ * sandbox pool's (after its simulated wick) or our own test wallets' (the sniper drill) are shown as
+ * information. Null is "unavailable", never a zero.
+ */
+export function lateBuys(b: SafetyReport["keeper"]["buysAfterTouch"]): string {
+  if (b.live == null || b.demoOrTest == null) return "unavailable";
+  return `${b.live} by outside wallets on live pools · ${b.demoOrTest} on sandbox pools or by our test wallets (information)`;
+}
+
+const days = (d: number) => `${d.toLocaleString("en-US", { maximumFractionDigits: 1 })} days`;
+
+/**
+ * The keeper's SOL runway, always with the span it is measured over: the rate over 6 h of samples or
+ * more, an early estimate (so labelled) from 1 h, else "measuring". Never a number it has not measured.
+ */
+export function runwayLine(k: Pick<SafetyReport["keeper"], "runwayDays" | "burnPerDay" | "burnHours" | "burnEarlyPerDay" | "runwayEarlyDays">): string {
+  if (k.burnPerDay != null) {
+    if (k.burnPerDay === 0) return "no SOL spent in the window";
+    const rate = `${k.burnPerDay.toFixed(3)} SOL/day over ${k.burnHours} h`;
+    return k.runwayDays != null ? `${days(k.runwayDays)} · ${rate}` : `unavailable (keeper SOL not read) · ${rate}`;
+  }
+  if (k.burnEarlyPerDay != null) {
+    if (k.burnEarlyPerDay === 0) return `no SOL spent yet (early: ${k.burnHours} h of samples)`;
+    const rate = `early estimate, ${k.burnEarlyPerDay.toFixed(3)} SOL/day over ${k.burnHours} h`;
+    return k.runwayEarlyDays != null ? `about ${days(k.runwayEarlyDays)} · ${rate}` : `unavailable (keeper SOL not read) · ${rate}`;
+  }
+  return k.burnHours != null && k.burnHours > 0 ? `measuring (${k.burnHours} h of samples)` : "unavailable";
+}
+
 function KeeperPanel({ r }: { r: SafetyReport }) {
   const k = r.keeper;
-  const runway =
-    k.runwayDays != null
-      ? `${k.runwayDays.toLocaleString("en-US", { maximumFractionDigits: 1 })} days`
-      : k.burnPerDay === 0
-        ? "no SOL spent in the window"
-        : k.burnHours != null && k.burnHours > 0
-          ? `measuring (${k.burnHours} h of samples)`
-          : "unavailable";
   return (
     <Card className="mt-5 p-5" crosshairs={false}>
       <div className="label">Keeper capital</div>
@@ -211,10 +233,7 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ink-3">Runway</dt>
-          <dd data-part="safety-runway">
-            {runway}
-            {k.burnPerDay != null && k.burnPerDay > 0 ? ` · ${k.burnPerDay.toFixed(3)} SOL/day over ${k.burnHours} h` : ""}
-          </dd>
+          <dd data-part="safety-runway">{runwayLine(k)}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ink-3">Free mUSDC</dt>
@@ -237,6 +256,12 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
         <div className="flex justify-between gap-3 sm:col-span-2">
           <dt className="text-ink-3">Halt reason</dt>
           <dd className="text-right">{k.haltReason ?? (k.health ? `none (keeper health ${k.health})` : "unavailable")}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:col-span-2">
+          <dt className="text-ink-3">Buys after a touch (24 h)</dt>
+          <dd className="text-right" data-part="safety-late-buys">
+            {lateBuys(k.buysAfterTouch)}
+          </dd>
         </div>
       </dl>
       {k.sides.length > 0 && (

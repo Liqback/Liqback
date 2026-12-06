@@ -8,6 +8,9 @@ import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  DEMO_MAX_OPEN_POOLS,
+  DEMO_POOL_LIMITS,
+  demoOpenRefusal,
   firstBreach,
   forgetEvent,
   GLOBAL_SEED_CAP_FRAC,
@@ -130,6 +133,83 @@ describe("pool-creation limits (persistent, per IP and global)", () => {
     expect(waitWords(40)).toBe("about 40 seconds");
     expect(waitWords(600)).toBe("about 10 minutes");
     expect(waitWords(20_000)).toBe("about 6 hours");
+  });
+});
+
+describe("sandbox pools have their own caps (BUILD_REVIEW 02671a5 §3.1 item 7)", () => {
+  /** Try to open one pool now: true when the limits for that kind let it through (and count it). */
+  const tryKind = (log: RateLog, caller: Caller, now: number, demo: boolean): boolean => {
+    const limits = poolLimits(caller, demo);
+    if (firstBreach(log, limits, now)) return false;
+    recordEvent(log, limits, now);
+    return true;
+  };
+
+  it("the numbers: 3/min and 6/hr per IP, 3/min and 10/hr globally, 6 open at once; the live numbers are unchanged", () => {
+    expect(DEMO_POOL_LIMITS).toEqual({ perIpPerMinute: 3, perIpPerHour: 6, globalPerMinute: 3, globalPerHour: 10 });
+    expect(DEMO_MAX_OPEN_POOLS).toBe(6);
+    expect(POOL_LIMITS).toEqual({ perIpPerMinute: 5, perIpPerHour: 6, globalPerMinute: 5, globalPerHour: 12 });
+    // A live pool's buckets are exactly what they were; a sandbox pool's share none of them.
+    expect(poolLimits(ip(1), false)).toEqual(poolLimits(ip(1)));
+    const live = new Set(poolLimits(ip(1)).map((l) => l.key));
+    expect(poolLimits(ip(1), true).every((l) => !live.has(l.key))).toBe(true);
+  });
+
+  it("a griefer on rotating IPs uses up the sandbox hour and nothing of the live one", () => {
+    const log: RateLog = {};
+    let sandbox = 0;
+    for (let i = 0; i < 100; i++) if (tryKind(log, ip(600 + i), NOW + i * 36, true)) sandbox++;
+    expect(sandbox).toBe(DEMO_POOL_LIMITS.globalPerHour);
+    // In that same hour, visitors still open their full 12 live pools.
+    let live = 0;
+    for (let i = 0; i < 100; i++) if (tryKind(log, ip(800 + i), NOW + i * 36, false)) live++;
+    expect(live).toBe(POOL_LIMITS.globalPerHour);
+  });
+
+  it("and the other way round: a full live hour leaves the sandbox hour untouched", () => {
+    const log: RateLog = {};
+    for (let i = 0; i < 100; i++) tryKind(log, ip(900 + i), NOW + i * 36, false);
+    let sandbox = 0;
+    for (let i = 0; i < 100; i++) if (tryKind(log, ip(1100 + i), NOW + i * 36, true)) sandbox++;
+    expect(sandbox).toBe(DEMO_POOL_LIMITS.globalPerHour);
+  });
+
+  it("per IP: a burst opens 3 in a minute, and 6 in an hour", () => {
+    const burst: RateLog = {};
+    let inMinute = 0;
+    for (let i = 0; i < 100; i++) if (tryKind(burst, ip(7), NOW + Math.floor(i / 2), true)) inMinute++;
+    expect(inMinute).toBe(3);
+    const hour: RateLog = {};
+    let opened = 0;
+    for (let t = 0; t < HOUR; t += 120) if (tryKind(hour, ip(8), NOW + t, true)) opened++;
+    expect(opened).toBe(6);
+    expect(firstBreach(hour, poolLimits(ip(8), true), NOW + 3000)?.limit.key).toMatch(/^pool:demo:ip:.*:h$/);
+    // Many IPs at once are held to the sandbox's global per-minute cap.
+    const many: RateLog = {};
+    let all = 0;
+    for (let i = 0; i < 50; i++) if (tryKind(many, ip(1300 + i), NOW + (i % 60), true)) all++;
+    expect(all).toBe(3);
+  });
+
+  it("the operator's test server keeps its one rule, sandbox or live: the global per-minute cap", () => {
+    expect(poolLimits(OPERATOR, true)).toEqual(poolLimits(OPERATOR));
+    expect(poolLimits(OPERATOR, true).map((l) => l.key)).toEqual(["pool:all:m"]);
+  });
+
+  it("a visitor finds no new sandbox pool past 6 open; the operator's server is exempt", () => {
+    expect(demoOpenRefusal(ip(9), DEMO_MAX_OPEN_POOLS - 1)).toBeNull();
+    expect(demoOpenRefusal(ip(9), DEMO_MAX_OPEN_POOLS)).toMatch(/^Too many sandbox pools are open right now\. Try again in a minute\.$/);
+    expect(demoOpenRefusal(ip(9), 40)).not.toBeNull();
+    expect(demoOpenRefusal(OPERATOR, 40)).toBeNull();
+  });
+
+  it("a sandbox pool that failed to open hands its slot back", () => {
+    const log: RateLog = {};
+    const limits = poolLimits(ip(10), true);
+    for (let i = 0; i < 3; i++) recordEvent(log, limits, NOW);
+    expect(firstBreach(log, limits, NOW)).not.toBeNull();
+    forgetEvent(log, limits, NOW);
+    expect(firstBreach(log, limits, NOW)).toBeNull();
   });
 });
 

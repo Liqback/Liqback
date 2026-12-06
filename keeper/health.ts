@@ -4,7 +4,9 @@
  *
  *   red    a "page" alert: the last keeper pass is older than RED_TICK_SECS, the keeper is under
  *          its SOL floor, no standing pool is open, a resolution is overdue, a touched pool still
- *          holds keeper liquidity, a swap landed after a touch, the resolution verifier disagrees,
+ *          holds keeper liquidity, an outside wallet's buy landed on a live pool after its touch
+ *          (a sandbox pool's or our own test wallets' late buys are counted apart, as information),
+ *          the resolution verifier disagrees,
  *          pm-AMM was upgraded, or the kill switch is on
  *   amber  a "warn" alert only (an asset in the CRISIS regime is one)
  *   green  no alert
@@ -66,8 +68,17 @@ export interface KeeperHealth {
   overdueResolves: number;
   /** Touched, unresolved pools whose keeper liquidity was not pulled within PULL_DEADLINE_SECS. */
   unpulledTouchedPools: number;
-  /** Buys that landed on a pool after its touch (invariant I4). */
+  /**
+   * Buys by an outside wallet that landed on a live pool after its touch, over the last day of
+   * touches (invariant I4). Any one pages.
+   */
   swapsAfterTouch: number;
+  /**
+   * The rest of the buys that landed after a touch: on a sandbox (`:D`) pool, or by one of our own
+   * test wallets (the keeper's derived family, TRACTION_EXCLUDE_WALLETS). Shown as information, never
+   * an alert: the demo wick and the sniper drill make these on purpose.
+   */
+  swapsAfterTouchDemoOrTest: number;
   /** pm-AMM matches the pinned build (I11); null when it could not be read. */
   programHashOk: boolean | null;
   killSwitch: boolean;
@@ -107,7 +118,10 @@ export interface HealthInput {
   deployed?: { seededOpenUsdc: number; capUsdc: number } | null;
   overdueResolves?: number;
   unpulledTouchedPools?: number;
+  /** Outside wallets' buys on live pools after a touch (`classifySwapsAfterTouch` `live`): any one pages. */
   swapsAfterTouch?: number;
+  /** Sandbox pools' and our own test wallets' buys after a touch (`demoOrTest`): shown, never an alert. */
+  swapsAfterTouchDemoOrTest?: number;
   program?: ProgramCheck | null;
   killSwitch?: boolean;
   verifier?: KeeperHealth["verifier"];
@@ -189,7 +203,8 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   if ((i.unpulledTouchedPools ?? 0) > 0) {
     page("touch-pull", `${i.unpulledTouchedPools} touched pool(s) still hold keeper liquidity ${PULL_DEADLINE_SECS} s after the touch.`);
   }
-  if ((i.swapsAfterTouch ?? 0) > 0) page("swap-after-touch", `${i.swapsAfterTouch} buy(s) landed on a pool after its touch.`);
+  const lateLive = i.swapsAfterTouch ?? 0;
+  if (lateLive > 0) page("swap-after-touch", `${lateLive} buy(s) by an outside wallet landed on a live pool after its touch.`);
   if (i.verifier && i.verifier.mismatches > 0) page("verifier", `${i.verifier.mismatches} resolution(s) disagree with the candles and receipts.`);
   if (i.program?.ok === false) page("program-upgrade", i.program.detail ?? "pm-AMM differs from the pinned build.");
   else if (i.program?.ok == null && i.program?.checkedAt) warn("program-upgrade", i.program.detail ?? "pm-AMM could not be checked.");
@@ -229,7 +244,8 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     deployedPctByCap: { global, perAsset: null, perSide: null },
     overdueResolves: i.overdueResolves ?? 0,
     unpulledTouchedPools: i.unpulledTouchedPools ?? 0,
-    swapsAfterTouch: i.swapsAfterTouch ?? 0,
+    swapsAfterTouch: lateLive,
+    swapsAfterTouchDemoOrTest: i.swapsAfterTouchDemoOrTest ?? 0,
     programHashOk: i.program?.ok ?? null,
     killSwitch: Boolean(i.killSwitch),
     verifier: i.verifier ?? null,
@@ -261,19 +277,54 @@ export const unpulledTouchedPools = (markets: Pool[], now: number): number =>
     (m) => m.touch && !m.resolved && !(m.pull && (m.pull.state === "landed" || m.pull.state === "none")) && now - m.touch.ts > PULL_DEADLINE_SECS,
   ).length;
 
+type LateBuy = Pick<PolicyEvent, "market" | "kind" | "ts" | "wallet">;
+
 /** Buys by anyone but the keeper that landed on a pool after its touch, over the last day of touches. */
-export function swapsAfterTouch(
-  markets: Pool[],
-  events: Pick<PolicyEvent, "market" | "kind" | "ts" | "wallet">[],
+function buysAfterTouch<M extends Pool>(markets: M[], events: LateBuy[], keeper: string | null, now: number): { e: LateBuy; m: M }[] {
+  const touched = new Map<string, M>();
+  for (const m of markets) if (m.touch && now - m.touch.ts < 86_400) touched.set(m.pda, m);
+  const out: { e: LateBuy; m: M }[] = [];
+  for (const e of events) {
+    const m = touched.get(e.market);
+    if (e.kind === "buy" && m?.touch && e.ts > m.touch.ts && e.wallet !== keeper) out.push({ e, m });
+  }
+  return out;
+}
+
+/** Every buy by anyone but the keeper that landed on a pool after its touch, over the last day of touches. */
+export function swapsAfterTouch(markets: Pool[], events: LateBuy[], keeper: string | null, now: number): number {
+  return buysAfterTouch(markets, events, keeper, now).length;
+}
+
+/** Buys after a touch, split by who made them and on what (see classifySwapsAfterTouch). */
+export interface SwapsAfterTouch {
+  /** On a live pool by an outside wallet: the failure invariant I4 is about. Pages. */
+  live: number;
+  /** On a sandbox (`:D`) pool, or by one of our own test wallets on any pool. Information only. */
+  demoOrTest: number;
+}
+
+/**
+ * `swapsAfterTouch`, split in two. A buy on a sandbox pool after its simulated wick, or a buy by our
+ * own test wallets (the sniper drill fires one at a pool on purpose), is not an outside trader taking
+ * a stale price from a live pool, so it must not page; it stays counted and shown. `ours` is every
+ * wallet that is not a user (./indexer `notUsers`: the keeper, its derived test family and
+ * TRACTION_EXCLUDE_WALLETS); the keeper's own buys are left out of both counts, as before.
+ */
+export function classifySwapsAfterTouch(
+  markets: (Pool & Pick<KeeperMarket, "demo">)[],
+  events: LateBuy[],
   keeper: string | null,
+  ours: ReadonlySet<string>,
   now: number,
-): number {
-  const touchedAt = new Map<string, number>();
-  for (const m of markets) if (m.touch && now - m.touch.ts < 86_400) touchedAt.set(m.pda, m.touch.ts);
-  return events.filter((e) => {
-    const t = touchedAt.get(e.market);
-    return e.kind === "buy" && t != null && e.ts > t && e.wallet !== keeper;
-  }).length;
+): SwapsAfterTouch {
+  let live = 0;
+  let demoOrTest = 0;
+  for (const { e, m } of buysAfterTouch(markets, events, keeper, now)) {
+    if (m.demo || ours.has(e.wallet)) demoOrTest++;
+    else live++;
+  }
+  return { live, demoOrTest };
 }
 
 /** HTTP status for a health answer: uptime monitors key on it. */

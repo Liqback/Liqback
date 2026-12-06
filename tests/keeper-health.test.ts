@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildVersion,
+  classifySwapsAfterTouch,
   healthHttpStatus,
   healthOf,
   liveness,
@@ -19,7 +20,10 @@ import { deploySlotOf, judgeProgram, PM_AMM_PIN } from "../keeper/program-watch"
 import { STATE_MIN_MARKETS, STATE_RECENT_SECS, stateMarkets } from "../keeper/public";
 import {
   affordableSlots,
+  crisisHoldUntil,
   dailyStandingSol,
+  STANDING_CRISIS_HOLD_SECS,
+  type PulledPool,
   POOL_SOL_COST,
   slotPool,
   STANDING_MIN_LEFT_SECS,
@@ -87,6 +91,40 @@ describe("standing pools: sized to the SOL budget", () => {
     const poor = standingStatus(4, [], SPOTS, NOW);
     expect(poor.dropped).toBe(6 - poor.wanted);
     expect(standingStatus(2, [], SPOTS, NOW)).toMatchObject({ wanted: 0, filled: 0, next: null });
+  });
+
+  it("never picks a slot on a blocked asset (CRISIS, crisis pause, hold) next, and moves on to the next asset's", () => {
+    const blockSol = (s: string) => s === "SOL";
+    const st = standingStatus(8.56, [], SPOTS, NOW, blockSol);
+    expect(st).toMatchObject({ wanted: 6, filled: 0, dropped: 0 });
+    expect(st.next).toMatchObject({ symbol: "BTC", side: "long" });
+    // Blocked slots still count as empty: health reads filled/wanted as before.
+    expect(standingStatus(8.56, [], SPOTS, NOW, () => true)).toMatchObject({ wanted: 6, filled: 0, next: null });
+    // No block: the first empty slot, as before.
+    expect(standingStatus(8.56, [], SPOTS, NOW).next).toMatchObject({ symbol: "SOL", side: "long" });
+  });
+
+  it("holds an asset's standing slots for 2 h after a standing pool there is pulled in a crisis", () => {
+    const pulled = (symbol: string, at: number | null, over: Partial<PulledPool> = {}): PulledPool => ({
+      symbol,
+      standing: true,
+      pull: { reason: "crisis", requestedAt: at, landedAt: at == null ? null : at + 1 },
+      ...over,
+    });
+    expect(STANDING_CRISIS_HOLD_SECS).toBe(2 * 3600);
+    // A crisis pull ten minutes ago holds the asset until two hours after the pull, not after the CRISIS ends.
+    const at = NOW - 600;
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at)], NOW)).toBe(at + STANDING_CRISIS_HOLD_SECS);
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at)], at + STANDING_CRISIS_HOLD_SECS)).toBeNull();
+    // The latest crisis pull counts; the landed time stands in when the request time is missing.
+    expect(crisisHoldUntil("BTC", [pulled("BTC", NOW - 7000), pulled("BTC", NOW - 60)], NOW)).toBe(NOW - 60 + STANDING_CRISIS_HOLD_SECS);
+    expect(crisisHoldUntil("BTC", [{ symbol: "BTC", standing: true, pull: { reason: "crisis", requestedAt: null, landedAt: NOW - 60 } }], NOW)).toBe(NOW - 60 + STANDING_CRISIS_HOLD_SECS);
+    // Only a crisis pull of a standing pool on that asset holds it.
+    expect(crisisHoldUntil("SOL", [pulled("BTC", at)], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at, { standing: false })], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at, { pull: { reason: "halt-zone", requestedAt: at, landedAt: at } })], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at, { pull: { reason: "touch", requestedAt: at, landedAt: at } })], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", null), { symbol: "BTC", standing: true, pull: null }, { symbol: "BTC" }], NOW)).toBeNull();
   });
 
   it("opens each slot at a 5% price-move strike on the grid and inside the band", () => {
@@ -218,6 +256,68 @@ describe("health signals from the store", () => {
     const markets = [m({ pda: "A", touch: touch(NOW - 100) }), m({ pda: "B" })];
     const ev = (market: string, ts: number, wallet = "W", kind: "buy" | "sell" = "buy") => ({ market, ts, wallet, kind });
     expect(swapsAfterTouch(markets, [ev("A", NOW - 50), ev("A", NOW - 150), ev("A", NOW - 40, KEEPER), ev("A", NOW - 30, "W", "sell"), ev("B", NOW - 10)], KEEPER, NOW)).toBe(1);
+  });
+});
+
+describe("buys after a touch: an outside wallet on a live pool pages, sandbox pools and our test wallets are information", () => {
+  const OUTSIDE = "Outs1de1111111111111111111111111111111111111";
+  const FAMILY = "4XASCd2sMfyptisv74yQs3ZT9oKpBiXWaWmbrzGbmNdd"; // a keeper-derived test wallet (the D3 sniper drill's)
+  const LISTED = "AetVpuiWG7DT8qWx8psKysUevYXJTd9rEDfoW1ZwagW1"; // TRACTION_EXCLUDE_WALLETS (the saved e2e burner)
+  const OURS = new Set([KEEPER, FAMILY, LISTED]);
+  const LIVE = "LivePoo1111111111111111111111111111111111111";
+  const DEMO = "DemoPoo1111111111111111111111111111111111111";
+  const markets = [
+    { pda: LIVE, endTs: NOW + 300, resolved: null, touch: touch(NOW - 100), demo: false },
+    { pda: DEMO, endTs: NOW + 300, resolved: null, touch: touch(NOW - 100), demo: true },
+  ];
+  const buy = (market: string, wallet: string, ts = NOW - 50) => ({ market, wallet, ts, kind: "buy" as const });
+
+  it("splits each late buy by pool and wallet, and the two counts add up to the old total", () => {
+    const events = [
+      buy(LIVE, OUTSIDE), // the I4 failure: pages
+      buy(DEMO, OUTSIDE), // a stranger on a sandbox pool after its simulated wick: information
+      buy(LIVE, FAMILY), // our sniper drill on a live pool: information
+      buy(DEMO, FAMILY),
+      buy(LIVE, LISTED),
+    ];
+    expect(classifySwapsAfterTouch(markets, events, KEEPER, OURS, NOW)).toEqual({ live: 1, demoOrTest: 4 });
+    expect(swapsAfterTouch(markets, events, KEEPER, NOW)).toBe(5);
+  });
+
+  it("still leaves out the keeper's own buys, sells, buys before the touch and touches older than a day", () => {
+    const old = [{ pda: LIVE, endTs: NOW + 300, resolved: null, touch: touch(NOW - 86_400), demo: false }];
+    const events = [buy(LIVE, KEEPER), { ...buy(LIVE, OUTSIDE), kind: "sell" as const }, buy(LIVE, OUTSIDE, NOW - 150), buy(LIVE, OUTSIDE, NOW - 100)];
+    expect(classifySwapsAfterTouch(markets, events, KEEPER, OURS, NOW)).toEqual({ live: 0, demoOrTest: 0 });
+    expect(classifySwapsAfterTouch(old, [buy(LIVE, OUTSIDE)], KEEPER, OURS, NOW)).toEqual({ live: 0, demoOrTest: 0 });
+    // With the keeper unknown, its buy is an outside wallet's like any other (nothing is assumed ours).
+    expect(classifySwapsAfterTouch(markets, [buy(LIVE, KEEPER)], null, new Set(), NOW)).toEqual({ live: 1, demoOrTest: 0 });
+  });
+
+  it("the buy that turned live health red on Dec 5 (D3's +1 s snipe on a sandbox pool, 2 s after the wick) is information", () => {
+    // Pool ABG:SOL:DN:54.4800:1796503879:D, touched (simulated) at 1796503574; the snipe's block time 1796503576.
+    const pool = { pda: "8sSr1ogzYoqnKotaV7nbfRehD6ZppU46jByRAGsA8887", endTs: 1796503879, resolved: null, touch: touch(1796503574), demo: true };
+    const snipe = { market: pool.pda, wallet: FAMILY, ts: 1796503576, kind: "buy" as const };
+    const at = 1796537378; // Dec 6, 00:09 CST
+    expect(classifySwapsAfterTouch([pool], [snipe], KEEPER, OURS, at)).toEqual({ live: 0, demoOrTest: 1 });
+    // Even from a wallet we did not recognise, a sandbox pool's late buy does not page.
+    expect(classifySwapsAfterTouch([pool], [snipe], KEEPER, new Set([KEEPER]), at)).toEqual({ live: 0, demoOrTest: 1 });
+  });
+
+  it("health: a live late buy pages red; demo/test late buys alone stay green, with the count on show and no halt reason", () => {
+    const red = healthOf(base({ swapsAfterTouch: 1, swapsAfterTouchDemoOrTest: 3 }));
+    expect(red.status).toBe("red");
+    expect(red.alerts.find((a) => a.signal === "swap-after-touch")).toMatchObject({ level: "page" });
+    expect(red.haltReason).toMatch(/1 buy\(s\) by an outside wallet landed on a live pool after its touch/);
+    expect(red).toMatchObject({ swapsAfterTouch: 1, swapsAfterTouchDemoOrTest: 3 });
+
+    const info = healthOf(base({ swapsAfterTouch: 0, swapsAfterTouchDemoOrTest: 1 }));
+    expect(info.status).toBe("green");
+    expect(info.alerts).toEqual([]);
+    expect(info.haltReason).toBeUndefined();
+    expect(info).toMatchObject({ swapsAfterTouch: 0, swapsAfterTouchDemoOrTest: 1 });
+    expect(healthHttpStatus(info)).toBe(200);
+    // Not reported: zeros, as the store's other counts are.
+    expect(healthOf(base())).toMatchObject({ swapsAfterTouch: 0, swapsAfterTouchDemoOrTest: 0 });
   });
 });
 

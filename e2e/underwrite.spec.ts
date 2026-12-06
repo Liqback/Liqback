@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   directPools,
   expectChrome,
@@ -15,6 +15,31 @@ import {
 } from "./helpers";
 
 const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}\?cluster=devnet$/;
+
+/** A sandbox pool the deposit backs has the deposit, the withdrawal and their checks ahead of it. */
+const SANDBOX_MIN_LEFT_SECS = 6 * 60;
+type StatePool = { pda: string; demo: boolean; endTs: number; resolved: unknown; touch: unknown; pull?: unknown };
+
+/**
+ * An open, untouched sandbox pool with SANDBOX_MIN_LEFT_SECS ahead of it: one the keeper lists, or one
+ * it opens (or joins) for a SOL long 5% move over 15 minutes, as the page's sandbox key asks for one.
+ * Of those listed, the one that ends first: Earn shows the open pools that end first, eight of them
+ * (src/lib/engine/lp-list.ts MAX_CARDS), and the 24h standing pools end last.
+ */
+async function sandboxPool(page: Page): Promise<{ pda: string; opened: boolean }> {
+  const fits = (m: StatePool) => m.demo && !m.resolved && !m.touch && !m.pull && m.endTs - Date.now() / 1000 >= SANDBOX_MIN_LEFT_SECS;
+  const state = (await (await page.request.get("/api/keeper/state")).json()) as { markets: StatePool[] };
+  const listed = state.markets.filter(fits).sort((a, b) => a.endTs - b.endTs)[0];
+  if (listed) return { pda: listed.pda, opened: false };
+  const res = await page.request.post("/api/cover/market", {
+    data: { symbol: "SOL", side: "long", movePct: 5, duration: "15m", demo: true },
+    timeout: 120_000,
+  });
+  const body = (await res.json()) as { ok: boolean; code?: string; error?: string; market?: StatePool };
+  expect(body.ok, `the keeper opens a SOL sandbox pool (${body.code ?? res.status()}: ${body.error ?? ""})`).toBe(true);
+  expect(body.market?.demo, "the pool the keeper answers with is a sandbox pool").toBe(true);
+  return { pda: body.market!.pda, opened: true };
+}
 
 test.describe("Earn Yield page (underwriting)", () => {
   test("estimated-yield copy, deposit chips, and a real deposit when a pool is open", async ({ page }, info) => {
@@ -56,6 +81,17 @@ test.describe("Earn Yield page (underwriting)", () => {
       info.annotations.push({ type: "underwrite", description: "no pool was open: opened the SOL sandbox pool first" });
     }
     await expect(deposit.first()).toBeVisible({ timeout: 150_000 });
+
+    // The deposit backs a sandbox pool, never a live one. This run's wallet is a burner outside the
+    // keeper's test family, and /stats counts a deposit on a live pool as an underwriter (keeper/stats.ts
+    // leaves out every event on a sandbox pool). Live standing pools are always open, so the page's
+    // sandbox key rarely shows: the test finds a sandbox pool or asks the keeper for one.
+    const sandbox = await sandboxPool(page);
+    const sandboxHref = `/cover/${sandbox.pda}`;
+    info.annotations.push({ type: "sandbox pool", description: `${sandbox.opened ? "opened" : "found"} ${sandboxHref}` });
+    const sandboxCard = page.locator("section.card").filter({ has: page.locator(`a[href="${sandboxHref}"]`) }).first();
+    await expect(sandboxCard.getByRole("button", { name: "Deposit $50 USDC", disabled: false })).toBeVisible({ timeout: 150_000 });
+    await expect(sandboxCard.getByText("Sandbox pool", { exact: true })).toBeVisible();
 
     const yieldLabel = page.getByText("Est. yield").first();
     await expect(yieldLabel).toBeVisible();
@@ -108,8 +144,8 @@ test.describe("Earn Yield page (underwriting)", () => {
     }
     info.annotations.push({ type: "pools", description: `${untouched.length} untouched, ${pools.length - untouched.length} touched` });
 
-    // Deposit $50, see it on the card, take it back out. Two real devnet transactions.
-    const card = cardOf((untouched[0] ?? pools[0]).href);
+    // Deposit $50 into the sandbox pool, see it on the card, take it back out. Two real devnet transactions.
+    const card = sandboxCard;
     const title = (await card.getByRole("heading", { level: 3 }).textContent()) ?? "";
     expect(title).toMatch(/^(SOL|BTC|ETH) (crash|squeeze) cover$/);
     const beforeDeposit = (await walletBalance(page)) ?? 0;

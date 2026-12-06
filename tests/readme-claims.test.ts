@@ -10,6 +10,8 @@ import {
   GAS_WINDOW_SECS,
 } from "../keeper/gas";
 import {
+  DEMO_MAX_OPEN_POOLS,
+  DEMO_POOL_LIMITS,
   GLOBAL_SEED_CAP_FRAC,
   KEEPER_MIN_SOL,
   PER_ASSET_SEED_CAP_FRAC,
@@ -137,6 +139,9 @@ describe("README figures are the code's figures", () => {
     expect(prose).toContain(`never below the keeper's own ${KEEPER_MIN_SOL} SOL reserve`);
     expect(prose).toContain(
       `a new pool is allowed ${POOL_LIMITS.perIpPerMinute} a minute and ${POOL_LIMITS.perIpPerHour} an hour per visitor IP, and ${POOL_LIMITS.globalPerMinute} a minute and ${POOL_LIMITS.globalPerHour} an hour across everyone`,
+    );
+    expect(prose).toContain(
+      `sandbox pools have their own caps that never touch those: ${DEMO_POOL_LIMITS.perIpPerMinute} a minute and ${DEMO_POOL_LIMITS.perIpPerHour} an hour per visitor IP, ${DEMO_POOL_LIMITS.globalPerMinute} a minute and ${DEMO_POOL_LIMITS.globalPerHour} an hour across everyone, and at most ${DEMO_MAX_OPEN_POOLS} open at once`,
     );
     expect(prose).toContain(`limited to ${SIM_PER_IP_PER_MINUTE} a minute per IP and a manual keeper tick to ${TICK_PER_IP_PER_MINUTE} a minute`);
     expect(prose).toContain(`within ${TICK_COALESCE_SECS} seconds of the last pass shares it`);
