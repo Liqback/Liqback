@@ -85,7 +85,20 @@ async function main() {
       const dlg = page.getByRole("dialog");
       for (let i = 0; i < 3; i++) await dlg.getByRole("button", { name: "Next" }).click();
       await dlg.getByText("STEP 4 OF 7").waitFor();
-      await page.waitForTimeout(800);
+      await page.locator("[data-tour-spotlight]").waitFor();
+      // The tour scrolls smoothly to the cover card: shoot once the page has stopped, not a frame of the scroll
+      // (a phone shot taken mid-scroll comes out shifted under a blank band).
+      for (let i = 0; i < 40; i++) {
+        const still = await page.evaluate(
+          () =>
+            new Promise<boolean>((done) => {
+              const y = window.scrollY;
+              setTimeout(() => done(window.scrollY === y), 250);
+            }),
+        );
+        if (still) break;
+      }
+      await page.waitForTimeout(300);
       await save("tour-step4");
       await context.close();
     }
