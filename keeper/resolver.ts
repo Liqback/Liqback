@@ -18,6 +18,7 @@ import { chain, cuIx, keeperPubkey, memoIx, referenceIx, withRpc } from "./chain
 import { judgeWindow, windowMinutes, type CoverageProof } from "./coverage";
 import { keeperEnv } from "./env";
 import { resolveFromLogs, resolveSigDue } from "./resolve-log";
+import { refuseForeign } from "./scope";
 import { flushStore, markDirty, type StoredMarket } from "./store";
 import { applyCandles, fetchCandles, type Candle } from "./watcher";
 
@@ -43,6 +44,7 @@ const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : S
 export async function publishTouchProof(m: StoredMarket, proof: TouchProof): Promise<string | null> {
   const signer = keeperPubkey();
   if (!signer) return null;
+  if (refuseForeign(m, "touch receipt")) return null;
   const { client } = chain();
   m.memoAttempts = (m.memoAttempts ?? 0) + 1;
   m.lastMemoAttemptMs = Date.now();
@@ -97,8 +99,11 @@ export async function recoverTouchFromChain(m: StoredMarket): Promise<TouchProof
   }
 }
 
-/** The keeper-signed receipt in the market's history, or null when there is none. Throws when the history cannot be read. */
-async function findTouchMemo(m: StoredMarket): Promise<TouchProof | null> {
+/**
+ * The keeper-signed receipt in the market's history, or null when there is none. Throws when the history
+ * cannot be read (./adopt needs to tell "no receipt" from "not read"; `recoverTouchFromChain` cannot).
+ */
+export async function findTouchMemo(m: StoredMarket): Promise<TouchProof | null> {
   const signer = keeperPubkey();
   if (!signer) return null;
   const sigs = await withRpc(({ connection }) =>
@@ -195,6 +200,7 @@ function holdResolution(m: StoredMarket, reason: string, nowSecs: number): void 
  */
 export async function resolveIfDue(m: StoredMarket, nowSecs: number): Promise<ResolveOutcome> {
   if (m.resolved) return "already";
+  if (refuseForeign(m, "resolution")) return "not-yet";
   if (nowSecs < m.endTs + TOUCH_RESOLVE_GRACE_SECS) return "not-yet";
   if (!m.touch && nowSecs < m.endTs + RESOLVE_GRACE_SECS) return "not-yet";
   if (!m.touch && m.resolveHold && nowSecs - m.resolveHold.lastCheck < RESOLVE_RECHECK_SECS) return "retry";

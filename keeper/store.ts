@@ -49,12 +49,20 @@ export interface StoredMarket extends KeeperMarket {
   pull?: StoredPull;
   /**
    * A pool whose seed this store never recorded (adopted from chain by ./core `discover`): whether the
-   * keeper held LP shares in it when ./adopt read them (unix seconds). `held: false`: the keeper that
-   * opened it had already pulled its liquidity, so none of the keeper's seed is in it (./pull
-   * `keeperLiquidityIn`). Store-only: `/state` never shows it, and it is not a pull. Absent while
-   * unread: the pool then counts at the configured seed.
+   * keeper held LP shares in it when ./adopt read them (unix seconds). Held: `seedUsdc` is set from the
+   * position's own deposit when it records one. `held: false`: the keeper that opened it had already
+   * pulled its liquidity, so none of the keeper's seed is in it (./adopt `adoptedEmpty`). Store-only:
+   * `/state` never shows it, and it is not a pull. Absent while unread: the pool then counts at the
+   * configured seed.
    */
   keeperLp?: { held: boolean; readAt: number };
+  /** When ./core `discover` adopted this pool from chain (unix seconds). Absent for a pool this store opened. */
+  adoptedAt?: number;
+  /**
+   * An adopted pool: when ./adopt read its history for the keeper's touch receipt (unix seconds). A receipt
+   * found there is the pool's `touch`. Absent while unread: an open adopted pool sells no cover.
+   */
+  touchReadAt?: number;
   /** A cross through K that has not yet held long enough to be a touch (see `stepTouch`). */
   cross?: CrossState;
   /** Seed recycling and the daily sweeper (./recycle). */
@@ -111,12 +119,85 @@ const empty = (): StoreData => ({
 });
 
 const MAX_EVENTS = 2000;
-const MAX_MARKETS = 400;
+/** Pools the store keeps before it moves settled ones to the archive (see `archiveOverflow`). */
+export const MAX_MARKETS = 400;
 
-const g = globalThis as unknown as { __airbagStore?: { data: StoreData; dirty: boolean } };
+/** Settled pools moved out of the store, whole (see `archiveOverflow`). */
+export interface ArchiveData {
+  version: 1;
+  markets: Record<string, StoredMarket>;
+}
+
+const g = globalThis as unknown as { __airbagStore?: { data: StoreData; dirty: boolean }; __airbagArchive?: { file: string; data: ArchiveData } };
 
 function file(): string {
   return path.resolve(keeperEnv().storePath);
+}
+
+/** The archive file, next to the store: `keeper-store.json` → `keeper-store.archive.json`. */
+export function archiveFile(): string {
+  return file().replace(/\.json$/i, "") + ".archive.json";
+}
+
+/** Write `data` to `f` atomically (temp file + rename). Throws on failure. */
+function writeAtomic(f: string, data: unknown): void {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, f);
+}
+
+/** The archive, read from disk once per process and store path (empty when there is none yet). */
+export function loadArchive(): ArchiveData {
+  const f = archiveFile();
+  if (g.__airbagArchive?.file === f) return g.__airbagArchive.data;
+  let data: ArchiveData = { version: 1, markets: {} };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(f, "utf8")) as Partial<ArchiveData>;
+    if (parsed && parsed.markets && typeof parsed.markets === "object") data = { version: 1, markets: parsed.markets };
+  } catch {
+    // no archive yet
+  }
+  g.__airbagArchive = { file: f, data };
+  return data;
+}
+
+/** A pool the store has moved to the archive. */
+export const isArchived = (pda: string): boolean => Object.prototype.hasOwnProperty.call(loadArchive().markets, pda);
+
+/** Resolved, with the keeper's seed recycled out of it: nothing left in it for the recycler or the sweeper. */
+const settled = (m: StoredMarket): boolean => Boolean(m.resolved) && m.residualsClaimed === true;
+
+/**
+ * Fix-list item 6 (BUILD_REVIEW_02671a5). Past MAX_MARKETS pools, move settled pools to the archive file,
+ * oldest first, until the store is back at the cap. Each pool moves whole: its touch receipt, resolution,
+ * coverage, pull and recycle book.
+ *
+ * Before 6 Dec 2026 the store deleted its oldest resolved pools here, and discover() adopted them again
+ * from chain the next minute, with no touch on record and no recycle book. So the store churned at the
+ * cap, an old policy page lost its touch receipt, and the sweeper went over the same re-adopted pools
+ * again and again. Now discover() leaves an archived pool alone, and a policy page reads it from the
+ * archive (./core `getMarket`).
+ *
+ * A pool not settled yet stays in the store even past the cap: the recycler and the sweeper still need
+ * it. The archive is written before the pools leave the store. A crash in between can leave a pool in
+ * both, never in neither, and the next flush moves it again.
+ */
+function archiveOverflow(d: StoreData): void {
+  const keys = Object.keys(d.markets);
+  if (keys.length <= MAX_MARKETS) return;
+  const move = keys
+    .map((k) => d.markets[k])
+    .filter(settled)
+    .sort((a, b) => a.endTs - b.endTs)
+    .slice(0, keys.length - MAX_MARKETS);
+  if (move.length === 0) return;
+  const a = loadArchive();
+  const next: ArchiveData = { version: 1, markets: { ...a.markets } };
+  for (const m of move) next.markets[m.pda] = m;
+  writeAtomic(archiveFile(), next);
+  g.__airbagArchive = { file: archiveFile(), data: next };
+  for (const m of move) delete d.markets[m.pda];
 }
 
 export function loadStore(): StoreData {
@@ -146,21 +227,14 @@ export function flushStore(force = false): void {
   if (!s || (!s.dirty && !force)) return;
   const d = s.data;
   if (d.events.length > MAX_EVENTS) d.events = d.events.slice(-MAX_EVENTS);
-  const keys = Object.keys(d.markets);
-  if (keys.length > MAX_MARKETS) {
-    const drop = keys
-      .map((k) => d.markets[k])
-      .filter((m) => m.resolved)
-      .sort((a, b) => a.endTs - b.endTs)
-      .slice(0, keys.length - MAX_MARKETS);
-    for (const m of drop) delete d.markets[m.pda];
+  try {
+    archiveOverflow(d);
+  } catch (e) {
+    // Nothing left the store: the pools are archived at a later flush.
+    console.error("[keeper] archive write failed:", (e as Error).message);
   }
   try {
-    const f = file();
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    const tmp = `${f}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(d));
-    fs.renameSync(tmp, f);
+    writeAtomic(file(), d);
     s.dirty = false;
   } catch (e) {
     console.error("[keeper] store write failed:", (e as Error).message);

@@ -26,6 +26,7 @@
 import { unbackedWinnings } from "./claim-guard";
 import { flushStore, markDirty, type StoredMarket } from "./store";
 import { liveRecycleChain, type ClaimResult, type RecycleChain } from "./recycle-chain";
+import { refuseForeign } from "./scope";
 
 export interface RecycleBook {
   attempts: number;
@@ -123,6 +124,7 @@ export async function recycleSeed(
   opts: { nowMs?: number } = {},
 ): Promise<RecycleOutcome> {
   if (!m.resolved || m.residualsClaimed) return "skip";
+  if (refuseForeign(m, "seed recycle")) return "skip";
   const b = book(m);
   b.attempts += 1;
   b.lastAttemptMs = opts.nowMs ?? Date.now();
@@ -194,6 +196,7 @@ export async function recycleSeed(
  * 24 h, or in about an hour after an unavailable read or a failed claim.
  */
 export async function sweepOne(m: StoredMarket, io: RecycleChain = liveRecycleChain(), nowMs = Date.now()): Promise<RecycleOutcome> {
+  if (refuseForeign(m, "sweep")) return "skip";
   const b = book(m);
   let outcome: RecycleOutcome;
   try {

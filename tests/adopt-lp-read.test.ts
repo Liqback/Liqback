@@ -69,9 +69,10 @@ describe("fetchKeeperLp", () => {
     const zero = await pool({ shares: 0n });
     const closed = await pool(null);
     calls.length = 0;
+    // The deposit the position records (2,000 mUSDC in lpData): an adopted pool's seed (keeper/adopt.ts).
     expect(await fetchKeeperLp([held, zero, closed])).toEqual([
-      { seen: true, shares },
-      { seen: true, shares: 0n },
+      { seen: true, shares, deposited: 2_000_000_000n },
+      { seen: true, shares: 0n, deposited: 2_000_000_000n },
       { seen: true, shares: null },
     ]);
     // One call: each pool's market and the keeper's position side by side.
