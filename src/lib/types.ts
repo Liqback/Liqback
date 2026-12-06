@@ -183,6 +183,65 @@ export interface AssetRisk {
 /** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */
 export type Regime = "NORMAL" | "ELEVATED" | "CRISIS";
 
+/** What put an asset in its crisis pause (FINAL_SWEEP J2): a price move, volatility, or a stale price. */
+export type CrisisTrigger =
+  | { kind: "move"; movePct: number; windowMins: number; feed?: string }
+  | { kind: "volatility"; sigmaRatio: number | null }
+  | { kind: "stale-feed"; feedAgeSecs: number | null };
+
+/** One asset's crisis pause now, as the keeper's `/state` publishes it (FINAL_SWEEP J2). */
+export interface AssetCrisis {
+  /** Unix seconds the pause began (the earliest of its live triggers). */
+  since: number;
+  /** The headline trigger: a stale price first (it has no end time), then a move, then volatility. */
+  trigger: CrisisTrigger;
+  /** Pools on this asset whose keeper liquidity the crisis rule pulled since `since`. */
+  poolsPulled: number;
+  /** Seconds from `since` until the last of those pulls landed; null when none has landed. */
+  pullLatencySecs: number | null;
+  /** When new cover resumes if the market stays calm (unix seconds); null while a trigger is still live. */
+  earliestResumeTs: number | null;
+}
+
+/** A pool in one crisis-log entry: its pull, from the keeper's own record. */
+export interface CrisisLogPool {
+  pda: string;
+  name: string;
+  symbol: Sym;
+  demo: boolean;
+  standing: boolean;
+  reason: "crisis" | "halt-zone";
+  state: PoolPull["state"];
+  requestedAt: number;
+  landedAt: number | null;
+  withdrawSig: string | null;
+  /** mUSDC the keeper got back from the pool (redeemed YES+NO pairs); null until known. */
+  withdrawnUsdc: number | null;
+}
+
+/**
+ * One entry of /safety's crisis log (FINAL_SWEEP J5), built by the keeper from its own pull records
+ * and, from Dec 6, its recorded crisis starts and ends (keeper/crisis.ts). Nothing here is estimated.
+ */
+export interface CrisisLogEntry {
+  /** Unix seconds the crisis was detected: the first pull request or recorded start in the entry. */
+  at: number;
+  /** Each asset in it, with its triggers; an empty list when the trigger was not recorded (pulls before Dec 6). */
+  assets: { symbol: Sym; triggers: CrisisTrigger[] }[];
+  /** Pools pulled in it: by the crisis rule, and by their halt zone in the same minute. */
+  pools: CrisisLogPool[];
+  /** Seconds from `at` to the first and to the last withdraw landing; null when none landed. */
+  firstWithdrawSecs: number | null;
+  allWithdrawnSecs: number | null;
+  /** mUSDC the keeper took back, summed over the pools where it is known; null when none is. */
+  withdrawnUsdc: number | null;
+  /** Buys by outside wallets that landed on these pools (live ones) after their pull. */
+  buysAfterPull: number;
+  /** When new cover resumed (unix seconds); null while `ongoing` or when the end was not recorded. */
+  endedAt: number | null;
+  ongoing: boolean;
+}
+
 /** Keeper seed in open pools against the global seed cap (80% of keeper capital). */
 export interface Utilization {
   deployedUsdc: number;
@@ -249,6 +308,10 @@ export interface KeeperState {
   utilization?: Utilization | null;
   /** Why new cover is paused anywhere right now (null: selling). */
   haltReason?: string | null;
+  /** FINAL_SWEEP J2: each asset's crisis pause now (null: none). Absent on keepers older than Dec 6. */
+  crisis?: Partial<Record<Sym, AssetCrisis | null>>;
+  /** FINAL_SWEEP J5: the latest crisis events, newest first. Absent on keepers older than Dec 6. */
+  crisisLog?: CrisisLogEntry[];
   /** The seed a new pool gets (COVER_SEED_USDC). */
   seedUsdc?: number;
   /** PROFILE the keeper runs under ("devnet" or "mainnet-beta"). */

@@ -31,8 +31,9 @@ import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { RISK } from "../src/lib/risk/config";
 import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
 import { nextVolMark, regimeOf, regimeRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
-import { SYMBOLS, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
+import { SYMBOLS, type AssetCrisis, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
+import { assetCrisisOf, noteCrisisHistory } from "./crisis";
 import { keeperEnv } from "./env";
 import {
   assetRisk,
@@ -464,7 +465,14 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
     // REGIME_BACKTEST §5 item 3: the 5-minute and the 60-minute high-to-low range, any feed.
     const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now, largestMove(logFor(sym), nowMs, CRISIS_LONG_WINDOW_SECS));
     // The volatility regime (P0-3, src/lib/risk/regime.ts): σ against base σ, with its calm spell.
-    const vol = nextVolMark(volMarks[sym], volLevel(realizedSigma(logFor(sym), nowMs), DEFAULT_VOL[sym]), now);
+    const realized = realizedSigma(logFor(sym), nowMs);
+    const vol = nextVolMark(volMarks[sym], volLevel(realized, DEFAULT_VOL[sym]), now);
+    // FINAL_SWEEP J5: the keeper's own record of each crisis start and end (./crisis), for /safety's log.
+    const history = (d.crisisHistory ??= []);
+    const sigmaRatio = realized != null ? realized / DEFAULT_VOL[sym] : null;
+    if (noteCrisisHistory(history, sym, { move: next && inCrisis(next, now) ? next : null, volCrisis: vol?.level === "CRISIS", sigmaRatio }, now)) {
+      markDirty();
+    }
     if (vol?.level !== volMarks[sym]?.level) {
       if (vol?.level === "CRISIS") console.error(`[keeper] REGIME ${sym} CRISIS: realized volatility over ${DEFAULT_VOL[sym]} base`);
       else if (vol && volMarks[sym]) console.log(`[keeper] regime ${sym} ${vol.level}`);
@@ -588,6 +596,30 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
 export function notePrice(t: ServerTick | null | undefined, nowMs: number = Date.now()): void {
   if (!t || nowMs - t.ts > STALE_TICK_MS) return;
   recordSample(logFor(t.symbol), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
+}
+
+/**
+ * One asset's crisis pause now (FINAL_SWEEP J2, ./crisis `assetCrisisOf`): since when, what set it off,
+ * the pools the crisis rule pulled and how fast, and when new cover resumes if it stays calm.
+ */
+export function crisisNow(symbol: Sym, nowMs: number = Date.now()): AssetCrisis | null {
+  const now = Math.floor(nowMs / 1000);
+  const d = loadStore();
+  const c = d.crisis?.[symbol];
+  return assetCrisisOf({
+    symbol,
+    regime: regimeFor(symbol, nowMs),
+    move: c && inCrisis(c, now) ? c : null,
+    vol: volMarks[symbol] ?? null,
+    pools: Object.values(d.markets),
+    now,
+  });
+}
+
+export function crisesNow(nowMs: number = Date.now()): Partial<Record<Sym, AssetCrisis | null>> {
+  const out: Partial<Record<Sym, AssetCrisis | null>> = {};
+  for (const s of SYMBOLS) out[s] = crisisNow(s, nowMs);
+  return out;
 }
 
 export function regimesNow(nowMs: number = Date.now()): Partial<Record<Sym, RegimeView>> {

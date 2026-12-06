@@ -18,6 +18,7 @@ import { getTick, pythEnabled } from "../src/lib/adapters/price";
 import { feedBlocker, feedHealth } from "../src/lib/engine/guards";
 import type {
   CoverMarketResponse,
+  CrisisLogEntry,
   DurationPreset,
   KeeperMarket,
   KeeperState,
@@ -80,7 +81,9 @@ import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
 import { computeStats, markExcluded, type PublicStats } from "./stats";
 import {
   busyFor,
+  crisesNow,
   crisisBlock,
+  crisisNow,
   guardOpenPools,
   keeperLiquidityIn,
   observePrices,
@@ -106,13 +109,16 @@ import { solBurn } from "../src/lib/safety/runway";
 import { tapeHealth } from "../src/lib/tape/tape";
 import {
   crisisHoldUntil,
+  heldEndedAtOf,
   STANDING_EVERY_MS,
   STANDING_SEED_USDC,
   standingHasRoom,
   standingStatus,
   standingStrike,
+  type HoldReason,
   type StandingStatus,
 } from "./standing";
+import { crisisLog } from "./crisis";
 import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kill";
 import { recycleTick } from "./recycle";
 import { recordSale, saleGate } from "./sales";
@@ -156,6 +162,8 @@ interface Runtime {
   verifier: KeeperHealth["verifier"];
   lastVerifyMs: number;
   verifierBusy: boolean;
+  /** The crisis log as last worked out, and the store state it was worked out from (see crisisLogNow). */
+  crisisLog: { key: string; entries: CrisisLogEntry[] } | null;
 }
 const g = globalThis as unknown as { __airbagKeeper?: Runtime };
 const rt: Runtime = (g.__airbagKeeper ??= {
@@ -174,6 +182,7 @@ const rt: Runtime = (g.__airbagKeeper ??= {
   verifier: null,
   lastVerifyMs: 0,
   verifierBusy: false,
+  crisisLog: null,
 });
 // A runtime from before this build (Next dev reloads keep globalThis) lacks the newer fields.
 rt.lastStandingMs ??= 0;
@@ -186,6 +195,7 @@ rt.programBusy ??= false;
 rt.verifier ??= null;
 rt.lastVerifyMs ??= 0;
 rt.verifierBusy ??= false;
+rt.crisisLog ??= null;
 
 export interface TickResult {
   ok: boolean;
@@ -468,14 +478,31 @@ async function maintainStanding(now: number): Promise<void> {
   const spots = await freshSpots();
   const stored = Object.values(loadStore().markets);
   // Never on an asset in a crisis pause or the CRISIS regime (a new pool would be pulled at once), nor
-  // within STANDING_CRISIS_HOLD_SECS of a standing pool there being pulled in a crisis (./standing).
-  const held = (sym: Sym): boolean => crisisBlock(sym) != null || regimeBlock(sym) != null || crisisHoldUntil(sym, stored, now) != null;
-  const status = standingStatus(b.sol, candidates(), spots, now, held);
+  // within STANDING_CRISIS_HOLD_SECS of a standing pool there being pulled in a crisis (./standing), nor
+  // (24h slots) while the asset is ELEVATED (REGIME_BACKTEST §5 item 4). Health reads these empty slots
+  // as held by design, not as a fault (FINAL_SWEEP B1).
+  const live = (sym: Sym): boolean => crisisBlock(sym) != null || regimeBlock(sym) != null;
+  const held = (sym: Sym): HoldReason | null => {
+    if (live(sym) || crisisHoldUntil(sym, stored, now) != null) return "crisis";
+    return dayCoverBlocker(sym, "24h", false, regimeFor(sym).regime) ? "elevated" : null;
+  };
+  // When the hold ends if the market stays calm: the later of the crisis's earliest resume and the
+  // standing hold; null while the crisis has no end yet, or for ELEVATED (no set end).
+  const heldUntil = (sym: Sym): number | null => {
+    const hold = crisisHoldUntil(sym, stored, now);
+    if (live(sym)) {
+      const resume = crisisNow(sym)?.earliestResumeTs ?? null;
+      return resume == null ? null : Math.max(resume, hold ?? 0);
+    }
+    return hold;
+  };
+  const status = standingStatus(b.sol, candidates(), spots, now, held, heldUntil);
+  status.heldEndedAt = heldEndedAtOf(rt.standing, status, now);
   rt.standing = status;
   const slot = status.next;
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
   const spot = spots[slot.symbol];
-  if (spot == null || held(slot.symbol)) return;
+  if (spot == null || held(slot.symbol) != null) return;
   // REGIME_BACKTEST §5 item 4: no live 24h pool while ELEVATED, nor past the 24h share of capital.
   if (dayPoolBlock(slot.symbol, slot.duration, false, STANDING_SEED_USDC, b.usdc)) return;
   const unresolved = Object.values(loadStore().markets).filter((m) => !m.resolved);
@@ -688,6 +715,21 @@ export async function requestTick(caller: Caller, presentedSecret?: string | nul
   return { ok: true, result: await tick() };
 }
 
+/**
+ * /safety's crisis log (./crisis `crisisLog`) over every pool the store and its archive hold. Worked
+ * out again once per keeper pass, not on every `/state` read.
+ */
+function crisisLogNow(): CrisisLogEntry[] {
+  const d = loadStore();
+  const archive = loadArchive().markets;
+  const key = `${d.lastTickTs}:${Object.keys(d.markets).length}:${Object.keys(archive).length}:${d.crisisHistory?.length ?? 0}:${d.events.length}`;
+  if (rt.crisisLog?.key === key) return rt.crisisLog.entries;
+  const pools = [...Object.values(d.markets), ...Object.values(archive).filter((m) => !d.markets[m.pda])];
+  const entries = crisisLog({ pools, events: d.events, history: d.crisisHistory ?? [], keeper: keeperPubkey()?.toBase58() ?? null, ours: new Set(notUsers()) });
+  rt.crisisLog = { key, entries };
+  return entries;
+}
+
 export async function getState(): Promise<KeeperState> {
   const env = keeperEnv();
   const d = loadStore();
@@ -722,6 +764,9 @@ export async function getState(): Promise<KeeperState> {
     utilization: utilizationOf(deployedNow(b)),
     // The kill switch (./kill) stops every sale, so it is a pause reason too.
     haltReason: [killActive() ? KILL_MESSAGE : null, pauseReason({ regimes, keeperSol: known ? b.sol : null })].filter(Boolean).join(" ") || null,
+    // FINAL_SWEEP J2 and J5: each asset's crisis pause now, and the latest crisis events from the store.
+    crisis: crisesNow(),
+    crisisLog: crisisLogNow(),
     seedUsdc: env.seedUsdc,
     profile: env.profile,
     killSwitch: killState(),

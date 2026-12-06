@@ -12,6 +12,7 @@ import type { CrossState } from "../src/lib/engine/barrier";
 import type { KeeperMarket, PolicyEvent, PoolPull, PullReason, Sym } from "../src/lib/types";
 import { repairEvents } from "./classify";
 import type { CoverageProof } from "./coverage";
+import type { CrisisRecord } from "./crisis";
 import { keeperEnv } from "./env";
 import type { TapeSnapshot } from "../src/lib/tape/tape";
 import type { GasLog } from "./gas";
@@ -95,6 +96,8 @@ export interface StoreData {
   rate: RateLog;
   /** Assets in a crisis pause (see ./halt): kept on disk so a restart does not cut the 15 calm minutes short. */
   crisis?: Partial<Record<Sym, CrisisMark>>;
+  /** Each crisis start and end the keeper saw, from Dec 6 (./crisis): /safety's crisis log. */
+  crisisHistory?: CrisisRecord[];
   /** Wick Tape: the last good 24h Phoenix liquidation snapshot (see ./tape). Absent until the job has run. */
   tape?: TapeSnapshot;
   tapeJob?: TapeJobState;

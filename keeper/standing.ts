@@ -103,6 +103,19 @@ export function slotPool(slot: StandingSlot, pools: PoolCandidate[], spot: numbe
   return fits.sort((a, b) => b.endTs - a.endTs)[0] ?? null;
 }
 
+/**
+ * Why a standing slot is held closed by design (FINAL_SWEEP B1): `crisis` is a crisis pause, the
+ * CRISIS regime or the STANDING_CRISIS_HOLD_SECS hold after a crisis pull; `elevated` is REGIME_BACKTEST
+ * §5 item 4's "no live 24h pool while ELEVATED".
+ */
+export type HoldReason = "crisis" | "elevated";
+
+/**
+ * After the last hold on the standing set ends, the keeper has this long to open a pool again before
+ * an empty set pages: it opens at most one pool per STANDING_EVERY_MS, and a create takes a few seconds.
+ */
+export const STANDING_REOPEN_GRACE_SECS = 10 * 60;
+
 export interface StandingStatus {
   /** Slots the budget keeps (a prefix of STANDING_SLOTS). */
   wanted: number;
@@ -112,23 +125,77 @@ export interface StandingStatus {
   dropped: number;
   /** The first wanted slot with no pool: the next one to open. */
   next: StandingSlot | null;
+  /** Of the empty wanted slots, how many are held closed by a rule (a crisis, its hold, ELEVATED). */
+  heldEmpty?: number;
+  /**
+   * When the last of those holds ends if the market stays calm (unix seconds); null when nothing is
+   * held, or while a hold has no end yet (the crisis is still live).
+   */
+  heldUntil?: number | null;
+  /** The assets those held slots are on, and the rules holding them. */
+  heldAssets?: Sym[];
+  heldBy?: HoldReason[];
+  /**
+   * When the last hold on the set ended (unix seconds), while the set has not been refilled since: the
+   * keeper gets STANDING_REOPEN_GRACE_SECS from then before an empty set pages. Set by the caller,
+   * which remembers the previous status.
+   */
+  heldEndedAt?: number | null;
 }
 
 /**
  * `next` is the first empty wanted slot whose asset is not `blocked` (a CRISIS, a crisis pause, a
- * hold after a crisis pull): a pause on one asset never keeps the other assets' slots empty.
+ * hold after a crisis pull, ELEVATED for a 24h slot): a pause on one asset never keeps the other
+ * assets' slots empty. `blocked` answers true (read as "crisis") or the rule's name. `heldUntilOf`
+ * says when an asset's hold ends if the market stays calm, or null while it has no end yet.
  */
 export function standingStatus(
   sol: number,
   pools: PoolCandidate[],
   spots: Partial<Record<Sym, number>>,
   now: number,
-  blocked: (symbol: Sym) => boolean = () => false,
+  blocked: (symbol: Sym) => boolean | HoldReason | null = () => false,
+  heldUntilOf: (symbol: Sym) => number | null = () => null,
 ): StandingStatus {
   const wanted = affordableSlots(sol, now);
   const slots = STANDING_SLOTS.slice(0, wanted);
   const empty = slots.filter((s) => !slotPool(s, pools, spots[s.symbol] ?? null, now));
-  return { wanted, filled: wanted - empty.length, dropped: STANDING_SLOTS.length - wanted, next: empty.find((s) => !blocked(s.symbol)) ?? null };
+  const reasonOf = (sym: Sym): HoldReason | null => {
+    const b = blocked(sym);
+    return b === true ? "crisis" : b ? b : null;
+  };
+  const held = empty.filter((s) => reasonOf(s.symbol) != null);
+  const heldAssets = [...new Set(held.map((s) => s.symbol))];
+  const heldBy = [...new Set(heldAssets.map((sym) => reasonOf(sym)!))];
+  let heldUntil: number | null = null;
+  for (const sym of heldAssets) {
+    const until = heldUntilOf(sym);
+    if (until == null) {
+      heldUntil = null;
+      break;
+    }
+    heldUntil = Math.max(heldUntil ?? 0, until);
+  }
+  return {
+    wanted,
+    filled: wanted - empty.length,
+    dropped: STANDING_SLOTS.length - wanted,
+    next: empty.find((s) => reasonOf(s.symbol) == null) ?? null,
+    heldEmpty: held.length,
+    heldUntil: held.length > 0 ? heldUntil : null,
+    heldAssets,
+    heldBy,
+  };
+}
+
+/**
+ * `heldEndedAt` for the status just computed, from the one before it: null while anything is held or
+ * once a pool is open; the moment the hold ended, kept until then.
+ */
+export function heldEndedAtOf(prev: StandingStatus | null | undefined, next: StandingStatus, now: number): number | null {
+  if ((next.heldEmpty ?? 0) > 0 || next.filled > 0) return null;
+  if ((prev?.heldEmpty ?? 0) > 0) return now;
+  return prev?.heldEndedAt ?? null;
 }
 
 /** What the crisis hold reads from a stored pool. */

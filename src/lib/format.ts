@@ -63,6 +63,16 @@ export function fmtClock(tsSecs: number): string {
   });
 }
 
+/** "7:52 AM CST": a wall-clock time in Chicago, the zone the site and the keeper's copy use. */
+export function fmtCstClock(tsSecs: number): string {
+  return new Date(tsSecs * 1000).toLocaleTimeString("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
 export function fmtAgo(tsSecs: number, nowSecs = Date.now() / 1000): string {
   const d = Math.max(0, Math.floor(nowSecs - tsSecs));
   if (d < 10) return "Just now";

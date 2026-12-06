@@ -3,13 +3,18 @@
  * (DEV_POLISH_ROUND P0-2, REAL_MONEY_TEST_PLAN §6 and Block F).
  *
  *   red    a "page" alert: the last keeper pass is older than RED_TICK_SECS, the keeper is under
- *          its SOL floor, no standing pool is open, a resolution is overdue, a touched pool still
+ *          its SOL floor, no standing pool is open for any reason but a hold by design (or still
+ *          none once that hold is over), a resolution is overdue, a touched pool still
  *          holds keeper liquidity, an outside wallet's buy landed on a live pool after its touch
  *          (a sandbox pool's or our own test wallets' late buys are counted apart, as information),
  *          the resolution verifier disagrees,
  *          pm-AMM was upgraded, or the kill switch is on
  *   amber  a "warn" alert only (an asset in the CRISIS regime is one)
  *   green  no alert
+ *
+ * `mode` (FINAL_SWEEP J1): "safety-pause" when the status is amber only because the safety system
+ * paused cover on purpose: assets in the CRISIS regime, and standing slots held closed by the crisis
+ * rule (keeper/standing.ts). HTTP 200, a calm halt reason; never red. Otherwise "normal".
  *
  * Also the P0-3 risk fields: the volatility `regime` (worst asset, and per asset), `utilization`
  * (seed deployed against the global seed cap) and `haltReason` (why the status is red, else why
@@ -21,9 +26,10 @@
 import pkg from "../package.json";
 import { regimeRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
 import type { KeeperMarket, PolicyEvent, Regime, Utilization } from "../src/lib/types";
+import { fmtCstClock } from "../src/lib/format";
 import { KEEPER_MIN_SOL } from "./limits";
 import type { ProgramCheck } from "./program-watch";
-import { STANDING_SLOTS, type StandingStatus } from "./standing";
+import { STANDING_CRISIS_HOLD_SECS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, type StandingStatus } from "./standing";
 import type { TapeHealth } from "../src/lib/tape/tape";
 
 /** P0-2: red once the last pass is older than this. */
@@ -47,10 +53,23 @@ export interface HealthAlert {
   signal: string;
   level: "warn" | "page";
   detail: string;
+  /**
+   * The safety system working as designed, not a fault (FINAL_SWEEP J1): an asset in the CRISIS
+   * regime, or standing slots held closed by the crisis rule. Absent on every other alert.
+   */
+  byDesign?: true;
 }
+
+/**
+ * `safety-pause`: the status is amber only because the safety system paused cover on purpose (every
+ * alert is `byDesign`). Red always reads `normal`: a real fault is never called a pause.
+ */
+export type HealthMode = "normal" | "safety-pause";
 
 export interface KeeperHealth {
   status: HealthColor;
+  /** FINAL_SWEEP J1. Absent from keepers older than Dec 6. */
+  mode: HealthMode;
   keeperPubkey: string | null;
   lastTickAgeSecs: number | null;
   lastTickAgeMs: number | null;
@@ -61,7 +80,11 @@ export interface KeeperHealth {
   openPools: number;
   /** Every standing slot the budget keeps has an open pool (null when the standing job is off here). */
   standingPoolsOk: boolean | null;
-  standing: { enabled: boolean; wanted: number; filled: number; dropped: number; slots: number };
+  /**
+   * `held`: empty slots held closed by a rule (FINAL_SWEEP B1), with `heldUntil` (unix seconds) when
+   * the last hold ends if the market stays calm, null while it has no end yet.
+   */
+  standing: { enabled: boolean; wanted: number; filled: number; dropped: number; slots: number; held: number; heldUntil: number | null };
   /** Seed deployed as a % of each cap; null where the cap is not measured yet. */
   deployedPctByCap: { global: number | null; perAsset: Record<string, number> | null; perSide: Record<string, number> | null };
   /** Pools past their end by more than OVERDUE_SECS and still unresolved. */
@@ -163,6 +186,58 @@ export function pauseReason(a: { regimes?: Partial<Record<string, Pick<RegimeVie
   return out.length ? out.join(" ") : null;
 }
 
+/** "SOL, BTC and ETH" */
+const listWords = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** The rules holding standing slots closed, in words. */
+function holdRuleWords(by: readonly string[] | undefined): string {
+  const crisis = !by || by.length === 0 || by.includes("crisis");
+  const elevated = by?.includes("elevated") ?? false;
+  if (crisis && elevated) return "the crisis rule and the no-24h-cover-while-volatile rule";
+  return elevated ? "the no-24h-cover-while-volatile rule" : "the crisis rule";
+}
+
+/**
+ * The calm warn for standing slots held closed on purpose (FINAL_SWEEP B1): "Standing pools are closed
+ * on SOL, BTC and ETH by the crisis rule until ~7:52 AM CST (by design)."
+ */
+export function standingHeldWords(s: Pick<StandingStatus, "heldAssets" | "heldBy" | "heldUntil" | "heldEmpty">): string {
+  const assets = s.heldAssets && s.heldAssets.length > 0 ? ` on ${listWords(s.heldAssets)}` : "";
+  const until = s.heldUntil != null ? ` until ~${fmtCstClock(s.heldUntil)}` : " until the market calms";
+  return `Standing pools are closed${assets} by ${holdRuleWords(s.heldBy)}${until} (by design).`;
+}
+
+/**
+ * FINAL_SWEEP J1's halt reason while the safety system has paused cover on purpose: the assets in the
+ * CRISIS regime, and when the standing pools reopen. Null when nothing is paused by design.
+ */
+export function safetyPauseWords(a: { crisisAssets: readonly string[]; standing: StandingStatus | null }): string | null {
+  const held = (a.standing?.heldEmpty ?? 0) > 0 ? a.standing : null;
+  if (a.crisisAssets.length === 0 && !held) return null;
+  const out: string[] = [];
+  if (a.crisisAssets.length > 0) {
+    out.push(
+      `Safety pause: new cover is paused on ${listWords(a.crisisAssets)} because the market moved too fast. Open covers keep tracking and settle as usual.`,
+    );
+  } else {
+    out.push("Safety pause: new cover is on sale; some standing pools stay closed for now.");
+  }
+  if (held) {
+    const hours = STANDING_CRISIS_HOLD_SECS / 3600;
+    const assets = held.heldAssets && held.heldAssets.length > 0 ? ` on ${listWords(held.heldAssets)}` : "";
+    if (held.heldBy && held.heldBy.length > 0 && !held.heldBy.includes("crisis")) {
+      out.push(`Standing 24-hour pools${assets} stay closed while volatility is elevated.`);
+    } else {
+      out.push(
+        held.heldUntil != null
+          ? `Standing pools${assets} reopen at ~${fmtCstClock(held.heldUntil)} if the market stays calm (a ${hours}-hour cool-down follows each crisis pull).`
+          : `Standing pools${assets} reopen once the market has calmed and their ${hours}-hour cool-down has passed.`,
+      );
+    }
+  }
+  return out.join(" ");
+}
+
 export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth {
   const nowMs = i.nowMs ?? i.now * 1000;
   const ageMs = i.lastTickMs != null ? Math.max(0, nowMs - i.lastTickMs) : i.lastTickTs == null ? null : Math.max(0, nowMs - i.lastTickTs * 1000);
@@ -172,6 +247,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   const alerts: HealthAlert[] = [];
   const page = (signal: string, detail: string) => alerts.push({ signal, level: "page", detail });
   const warn = (signal: string, detail: string) => alerts.push({ signal, level: "warn", detail });
+  const byDesign = (signal: string, detail: string) => alerts.push({ signal, level: "warn", detail, byDesign: true });
   // P0-2 makes a pass older than RED_TICK_SECS red even though §6 only warns until PAGE_TICK_SECS.
   let redTick = false;
 
@@ -190,9 +266,22 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   }
 
   if (i.standingEnabled && s) {
-    if (s.filled === 0) page("standing", s.wanted === 0 ? "The keeper's SOL no longer covers any standing pool." : "No standing pool is open.");
-    else {
-      if (s.filled < s.wanted) warn("standing", `${s.wanted - s.filled} of ${s.wanted} standing pools are being reopened.`);
+    // FINAL_SWEEP B1: empty slots held closed by the crisis rule (or ELEVATED for 24h pools) are the
+    // safety system at work, not a fault. They page only once their hold should be over and the set
+    // is still empty, or when slots are empty for any other reason.
+    const empty = s.wanted - s.filled;
+    const held = Math.min(empty, s.heldEmpty ?? 0);
+    const overdue = held > 0 && s.heldUntil != null && i.now > s.heldUntil + STANDING_REOPEN_GRACE_SECS;
+    if (s.wanted === 0) page("standing", "The keeper's SOL no longer covers any standing pool.");
+    else if (s.filled === 0 && (held < empty || overdue)) {
+      const reopenBy = s.heldEndedAt != null ? s.heldEndedAt + STANDING_REOPEN_GRACE_SECS : null;
+      if (overdue) page("standing", `Standing pools were due to reopen at ~${fmtCstClock(s.heldUntil!)} and none is open.`);
+      else if (reopenBy != null && i.now <= reopenBy) warn("standing", "Standing pools are reopening after the crisis hold.");
+      else page("standing", "No standing pool is open.");
+    } else {
+      const reopening = empty - (overdue ? 0 : held);
+      if (held > 0 && !overdue) byDesign("standing", standingHeldWords(s));
+      if (reopening > 0) warn("standing", `${reopening} of ${s.wanted} standing pools are being reopened.`);
       if (s.dropped > 0) warn("standing", `${s.dropped} of ${STANDING_SLOTS.length} standing pools are paused to save SOL.`);
     }
   } else if (i.openPools === 0) {
@@ -215,17 +304,22 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   for (const [sym, d] of Object.entries(i.feedDivergence ?? {})) {
     if (d != null && d > FEED_DIVERGENCE_WARN) warn("feeds", `${sym} mark and oracle are ${(d * 100).toFixed(2)}% apart.`);
   }
+  const crisisAssets: string[] = [];
   for (const [sym, v] of Object.entries(i.regimes ?? {})) {
-    if (v?.regime === "CRISIS") warn("regime", `${sym} is in the CRISIS regime: ${v.reason ?? "market volatility"} New ${sym} cover is paused.`);
+    if (v?.regime !== "CRISIS") continue;
+    crisisAssets.push(sym);
+    byDesign("regime", `${sym} is in the CRISIS regime: ${v.reason ?? "market volatility"} New ${sym} cover is paused.`);
   }
 
   const pages = alerts.filter((a) => a.level === "page");
   const status: HealthColor = pages.length > 0 || redTick ? "red" : alerts.length > 0 ? "amber" : "green";
+  const mode: HealthMode = status === "amber" && alerts.every((a) => a.byDesign) ? "safety-pause" : "normal";
   const red = redTick ? [...pages, ...alerts.filter((a) => a.signal === "heartbeat")] : pages;
-  const paused = pauseReason({ regimes: i.regimes });
+  const paused = mode === "safety-pause" ? safetyPauseWords({ crisisAssets, standing: s }) : pauseReason({ regimes: i.regimes });
   const regimeByAsset = i.regimes ? Object.fromEntries(Object.entries(i.regimes).map(([s, v]) => [s, v?.regime ?? null])) : null;
   return {
     status,
+    mode,
     keeperPubkey: i.keeperPubkey,
     lastTickAgeSecs: age,
     lastTickAgeMs: ageMs,
@@ -240,6 +334,8 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
       filled: s?.filled ?? 0,
       dropped: s?.dropped ?? 0,
       slots: STANDING_SLOTS.length,
+      held: s?.heldEmpty ?? 0,
+      heldUntil: (s?.heldEmpty ?? 0) > 0 ? (s?.heldUntil ?? null) : null,
     },
     deployedPctByCap: { global, perAsset: null, perSide: null },
     overdueResolves: i.overdueResolves ?? 0,

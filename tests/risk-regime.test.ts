@@ -166,7 +166,10 @@ describe("health: regime, utilization and haltReason (P0-3)", () => {
     expect(h.regime).toBe("CRISIS");
     expect(h.regimeByAsset).toEqual({ SOL: "CRISIS", BTC: "NORMAL", ETH: null });
     expect(h.alerts.map((a) => a.signal)).toContain("regime");
-    expect(h.haltReason).toMatch(/^New SOL cover is paused \(market volatility\)/);
+    // FINAL_SWEEP J1: a pause by design reads as the safety system at work; the asset's own reason stays on its alert.
+    expect(h.mode).toBe("safety-pause");
+    expect(h.haltReason).toBe("Safety pause: new cover is paused on SOL because the market moved too fast. Open covers keep tracking and settle as usual.");
+    expect(h.alerts.find((a) => a.signal === "regime")!.detail).toMatch(/^SOL is in the CRISIS regime: A SOL price feed moved 3\.1% within 5 minutes\. New SOL cover is paused\.$/);
     expect(h.utilization).toBeNull();
   });
 
