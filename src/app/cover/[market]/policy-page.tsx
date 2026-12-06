@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Footer } from "@/components/Footer";
+import { PoolNotFound } from "@/components/PoolNotFound";
 import { ShareCard } from "@/components/ShareCard";
 import { TopBar } from "@/components/TopBar";
 import { SolflareReconnect } from "@/components/SolflareReconnect";
@@ -130,6 +131,20 @@ export default function PolicyPage() {
     },
   ];
 
+  // The keeper answered that it knows no pool here, and this browser holds no policy in it: say so, with no
+  // explorer link and no empty proof (page.tsx already sent a 404 for an id that is not an address at all).
+  if (!market && !policy && source === "unknown") {
+    return (
+      <>
+        <TopBar />
+        <main className="mx-auto max-w-[1040px] px-4 pb-4 pt-8 sm:px-6">
+          <PoolNotFound address={pda} />
+        </main>
+        <Footer />
+      </>
+    );
+  }
+
   return (
     <>
       <TopBar />
@@ -208,7 +223,7 @@ export default function PolicyPage() {
                 <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
                   This browser holds no policy in this pool.{" "}
                   <Link href="/" className="underline decoration-orange underline-offset-2">
-                    Arm one on Protect
+                    Arm one on Get Covered
                   </Link>
                   .
                 </p>
