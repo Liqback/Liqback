@@ -79,6 +79,17 @@ describe("U8: regime machine", () => {
     const vol = regimeOf({ ...base, vol: { level: "CRISIS", since: 5, calmSince: null }, realized: BASE * 2.7, feedAgeSecs: 1 });
     expect(vol).toMatchObject({ regime: "CRISIS", since: 5, sigmaRatio: 2.7 });
     expect(vol.reason).toMatch(/2\.7x its usual/);
+    // Cooling down: back under the crisis line, the reason says the pause is the calm wait, not "1.1x".
+    const cooling = regimeOf({ ...base, vol: { level: "CRISIS", since: 5, calmSince: 50 }, realized: BASE * 1.1, feedAgeSecs: 1 });
+    expect(cooling).toMatchObject({ regime: "CRISIS", sigmaRatio: 1.1 });
+    expect(cooling.reason).toBe(
+      `SOL volatility went over ${RISK.CRISIS_X.toFixed(1)}x its usual level and is 1.1x now; new cover resumes after ${Math.round(CRISIS_CLEAR_SECS / 60)} calm minutes.`,
+    );
+    expect(regimeRefusal("SOL", cooling)).toBe(
+      `New SOL cover is paused (market volatility): ${cooling.reason} Covers already bought keep tracking and settle as usual.`,
+    );
+    const between = regimeOf({ ...base, vol: { level: "CRISIS", since: 5, calmSince: null }, realized: BASE * 1.7, feedAgeSecs: 1 });
+    expect(between.reason).toMatch(/and is 1\.7x now; new cover resumes after \d+ calm minutes\.$/);
     const elevated = regimeOf({ ...base, vol: { level: "ELEVATED", since: 5, calmSince: null }, realized: BASE * 1.8, feedAgeSecs: 1 });
     expect(elevated).toMatchObject({ regime: "ELEVATED", sigmaRatio: 1.8 });
   });

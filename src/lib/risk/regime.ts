@@ -104,6 +104,15 @@ export function regimeOf(a: {
   }
   if (a.crisis) return out("CRISIS", `A ${a.symbol} price feed moved ${a.crisis.movePct.toFixed(1)}% within ${a.crisis.windowMins ?? 5} minutes.`);
   if (a.vol?.level === "CRISIS") {
+    // Back under the crisis line, the pause is §5's calm wait: "volatility is 1.1x its usual level" alone
+    // would read as the reason for a pause it no longer explains.
+    if (sigmaRatio != null && sigmaRatio <= RISK.CRISIS_X) {
+      const mins = Math.round(CRISIS_CLEAR_SECS / 60);
+      return out(
+        "CRISIS",
+        `${a.symbol} volatility went over ${RISK.CRISIS_X.toFixed(1)}x its usual level and is ${sigmaRatio.toFixed(1)}x now; new cover resumes after ${mins} calm minutes.`,
+      );
+    }
     const x = sigmaRatio != null ? `${sigmaRatio.toFixed(1)}x` : "far over";
     return out("CRISIS", `${a.symbol} volatility is ${x} its usual level.`);
   }
