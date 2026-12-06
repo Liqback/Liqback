@@ -108,9 +108,9 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     await loadTrader(page);
 
     const windows = pills(page, "Cover window");
-    await expect(windows.getByRole("button", { name: "1h" })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
-    for (const w of ["5m", "15m", "24h"]) {
-      const b = windows.getByRole("button", { name: w });
+    await expect(windows.getByRole("button", { name: "1h", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+    for (const w of ["5m Fast", "15m", "24h"]) {
+      const b = windows.getByRole("button", { name: w, exact: true });
       await expect(b).toBeDisabled();
       await expect(b).toHaveAttribute("title", "Surge terms: 1-hour cover only right now.");
     }
@@ -141,7 +141,7 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     await page.getByRole("button", { name: CTA }).click();
     await expect(page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     const windows = pills(page, "Cover window");
-    for (const w of ["5m", "15m", "1h", "24h"]) await expect(windows.getByRole("button", { name: w })).toBeEnabled();
+    for (const w of ["5m Fast", "15m", "1h", "24h"]) await expect(windows.getByRole("button", { name: w, exact: true })).toBeEnabled();
     await expect(page.locator("[data-part='surge-terms']")).toHaveCount(0);
     expect(errors, "uncaught page errors").toEqual([]);
   });
