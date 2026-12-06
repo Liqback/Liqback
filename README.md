@@ -217,7 +217,9 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   answer 503 when red. Fly's machine check asks `/live` instead (has the keeper run a pass in the last 60 s?),
   because a red alert is not something a restart fixes.
 - **Spend limits.** Opening a pool costs the keeper rent it never gets back, so a new pool is allowed 5 a minute and
-  6 an hour per visitor IP, and 5 a minute and 12 an hour across everyone. Joining an open pool is free. The
+  6 an hour per visitor IP, and 5 a minute and 12 an hour across everyone. A sandbox pool needs no signed quote, so
+  sandbox pools have their own caps that never touch those: 3 a minute and 6 an hour per visitor IP, 3 a minute and
+  10 an hour across everyone, and at most 6 open at once. Joining an open pool is free. The
   simulated wick is limited to 10 a minute per IP and a manual keeper tick to 30 a minute, and a tick that arrives
   within 2 seconds of the last pass shares it. Request bodies over 4 KB are refused. A pool for a live position
   opens only after the keeper reads that position from Phoenix itself, so a browser cannot send it a made-up

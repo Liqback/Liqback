@@ -40,6 +40,7 @@ import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
   capShrink,
+  demoOpenRefusal,
   deployRefusal,
   firstBreach,
   forgetEvent,
@@ -1085,7 +1086,8 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     return { ok: false, code: "uninsurable", error: "That trigger is too close to (or too far from) the live price for a new pool.", strike: choice.strike, spot };
   }
 
-  const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
+  const unresolved = Object.values(loadStore().markets).filter((m) => !m.resolved);
+  const openCount = unresolved.length;
   if (openCount >= env.maxOpenMarkets) {
     return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot, retryAfter: 60 };
   }
@@ -1093,15 +1095,18 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   const key = `${req.symbol}:${req.side}:${choice.strike}:${req.duration}:${demo ? "D" : "R"}`;
   let pending = rt.creating.get(key);
   if (!pending) {
-    // A new pool counts against the caller's and the global limits; an identical request already
-    // in flight shares that one.
-    const limits = poolLimits(caller);
+    // A visitor's sandbox pools never fill the open-pool cap that live and standing pools need.
+    const demoFull = demo ? demoOpenRefusal(caller, unresolved.filter((m) => m.demo).length) : null;
+    if (demoFull) return { ok: false, code: "busy", error: demoFull, strike: choice.strike, spot, retryAfter: 60 };
+    // A new pool counts against the caller's and the global limits (a sandbox pool against its own,
+    // ./limits DEMO_POOL_LIMITS); an identical request already in flight shares that one.
+    const limits = poolLimits(caller, demo);
     const slot = takeSlot(limits, now);
     if (!slot.ok) {
       return {
         ok: false,
         code: "busy",
-        error: `New cover pools are rate-limited. Try again in ${waitWords(slot.retryAfter)}.`,
+        error: `New ${demo ? "sandbox" : "cover"} pools are rate-limited. Try again in ${waitWords(slot.retryAfter)}.`,
         strike: choice.strike,
         spot,
         retryAfter: slot.retryAfter,

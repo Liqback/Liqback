@@ -38,6 +38,26 @@ export const POOL_LIMITS = {
   globalPerMinute: 5,
   globalPerHour: 12,
 } as const;
+/**
+ * POST /market that would open a new sandbox (`demo`) pool: its own buckets, apart from POOL_LIMITS.
+ * A sandbox request needs no signed quote (./quote-check), so on the shared buckets anyone could use
+ * up the 12 an hour from rotating IPs and lock visitors out of live pools for up to an hour. Live
+ * pools keep POOL_LIMITS exactly. The sandbox's global hour is below the live one: every pool's rent
+ * is gone for good (about 0.028 devnet SOL), so this caps what a griefer can burn on sandboxes at
+ * about 0.28 SOL an hour.
+ */
+export const DEMO_POOL_LIMITS = {
+  perIpPerMinute: 3,
+  perIpPerHour: 6,
+  globalPerMinute: 3,
+  globalPerHour: 10,
+} as const;
+/**
+ * Sandbox pools a visitor may find open (unresolved) when asking for a new one. A sandbox pool can run
+ * 24 h, and every open pool counts against the keeper's open-pool cap (16 by default): without this,
+ * a day of sandbox requests could fill that cap and leave no room for live or standing pools.
+ */
+export const DEMO_MAX_OPEN_POOLS = 6;
 /** Pools that may be open (not yet resolved) at once. The spec allows 40; the keeper keeps its own lower cap. */
 export const MAX_OPEN_POOLS_CEILING = 40;
 /** The keeper refuses to open a pool or send a fee grant below this much devnet SOL. */
@@ -146,16 +166,38 @@ export function forgetEvent(log: RateLog, limits: Limit[], now: number): void {
   }
 }
 
-/** The limits a new pool counts against. The operator's local server is held to the global per-minute cap only. */
-export function poolLimits(caller: Caller): Limit[] {
+/**
+ * The limits a new pool counts against. The operator's local server is held to the global per-minute
+ * cap only, as before, sandbox or live. A visitor's sandbox pool counts against DEMO_POOL_LIMITS only
+ * and a visitor's live pool against POOL_LIMITS only, so neither can use up the other's.
+ */
+export function poolLimits(caller: Caller, demo = false): Limit[] {
   const perMinute: Limit = { key: "pool:all:m", max: POOL_LIMITS.globalPerMinute, windowSecs: MINUTE };
   if (caller.operator) return [perMinute];
+  if (demo) {
+    return [
+      { key: `pool:demo:ip:${caller.ipKey}:m`, max: DEMO_POOL_LIMITS.perIpPerMinute, windowSecs: MINUTE },
+      { key: `pool:demo:ip:${caller.ipKey}:h`, max: DEMO_POOL_LIMITS.perIpPerHour, windowSecs: HOUR },
+      { key: "pool:demo:all:m", max: DEMO_POOL_LIMITS.globalPerMinute, windowSecs: MINUTE },
+      { key: "pool:demo:all:h", max: DEMO_POOL_LIMITS.globalPerHour, windowSecs: HOUR },
+    ];
+  }
   return [
     { key: `pool:ip:${caller.ipKey}:m`, max: POOL_LIMITS.perIpPerMinute, windowSecs: MINUTE },
     { key: `pool:ip:${caller.ipKey}:h`, max: POOL_LIMITS.perIpPerHour, windowSecs: HOUR },
     perMinute,
     { key: "pool:all:h", max: POOL_LIMITS.globalPerHour, windowSecs: HOUR },
   ];
+}
+
+/**
+ * Why a visitor may not open another sandbox pool right now, or null: DEMO_MAX_OPEN_POOLS sandbox
+ * pools are already open. Joining one of them is still free. The operator's test server is exempt, as
+ * it is from the hourly caps.
+ */
+export function demoOpenRefusal(caller: Caller, openDemoPools: number): string | null {
+  if (caller.operator || openDemoPools < DEMO_MAX_OPEN_POOLS) return null;
+  return "Too many sandbox pools are open right now. Try again in a minute.";
 }
 
 export const simLimits = (caller: Caller): Limit[] =>

@@ -12,6 +12,8 @@
  * A live sale without a quote is refused. A sandbox (`demo`) request without one is let through:
  * the simulated preset is exempt from the margin check (R-GAME-2), and the Earn page and the P0-1
  * burst test open sandbox pools without buying. A sandbox quote that is present is still checked.
+ * Because of that, a new sandbox pool meets its own caps (./limits DEMO_POOL_LIMITS and
+ * DEMO_MAX_OPEN_POOLS), never the live pools' buckets.
  *
  * Block E's per-wallet caps (keeper/sales.ts) sit at the same boundary; `claims.payoutRaw` is the
  * verified size of the sale when a size is wanted there.
