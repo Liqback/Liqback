@@ -60,10 +60,10 @@ import {
 import { readTraderPositions } from "../src/lib/server/phoenix-positions";
 import { indexMarket, notUsers, traction, tractionRules } from "./indexer";
 import {
+  classifySwapsAfterTouch,
   healthOf,
   overdueResolves,
   pauseReason,
-  swapsAfterTouch,
   unpulledTouchedPools,
   utilizationOf,
   type HealthInput,
@@ -480,6 +480,8 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
   const d = loadStore();
   const markets = Object.values(d.markets);
   const known = b != null && b.at > 0;
+  // Only an outside wallet's buy on a live pool pages; sandbox pools and our test wallets are counted apart.
+  const late = classifySwapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, new Set(notUsers()), now);
   return {
     configured: Boolean(env.keypair),
     keeperPubkey: keeperPubkey()?.toBase58() ?? null,
@@ -497,7 +499,8 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     deployed: deployedNow(b),
     overdueResolves: overdueResolves(markets, now),
     unpulledTouchedPools: unpulledTouchedPools(markets, now),
-    swapsAfterTouch: swapsAfterTouch(markets, d.events, keeperPubkey()?.toBase58() ?? null, now),
+    swapsAfterTouch: late.live,
+    swapsAfterTouchDemoOrTest: late.demoOrTest,
     program: rt.program,
     // On from ADMIN_KILL, POST /admin/kill or the daily loss stop (./kill).
     killSwitch: killActive(),
