@@ -13,6 +13,7 @@ import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuot
 import { busyMultFrom, floorMultFrom, modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "./engine/model-floor";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
+import { indicativeWhilePaused } from "./engine/indicative";
 import { verifyMargin } from "./risk/margin";
 import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
 import { modePayoutCap, openAssetsLine, surgeWindowBlocker } from "./risk/modes";
@@ -56,6 +57,20 @@ export interface CoverState {
   requote: CoverQuote | null;
   /** The simulated preset: no Phoenix margin check applies (badged on the card). */
   marginExempt: boolean;
+  /**
+   * FINAL_SWEEP J3: the simulated preset on an asset in a circuit breaker, while the keeper's sandbox keeps
+   * running (devnet, /state demoInCrisis). The card badges it and calls the price a sandbox price.
+   */
+  sandboxInCrisis: boolean;
+  /** FINAL_SWEEP J4: a live position whose asset is in a circuit breaker. Activate reads "Paused by circuit breaker". */
+  pausedByBreaker: boolean;
+  /** J4: what the cover would cost once it resumes (a model figure, not for sale), or why there is none. */
+  indicativePaused: string | null;
+  /**
+   * J3's fallback: the simulated preset cannot run right now (the sandbox is paused with live cover, or
+   * the keeper cannot open a pool). Why, for Preview mode, which plays a recorded devnet cycle instead.
+   */
+  previewWhy: string | null;
   activate: () => Promise<PolicyReceipt | null>;
   clearError: () => void;
 }
@@ -137,10 +152,13 @@ export function useCover(
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   // RISK_MODES_V2: the asset's mode on /state (absent with the flag off: every rule as today).
   const assetMode = position ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
+  const regime = position ? keeper?.risk?.[position.symbol]?.regime : undefined;
+  // FINAL_SWEEP J3: the keeper's sandbox keeps selling during a circuit breaker (devnet only, /state demoInCrisis).
+  const sandboxInCrisis = demo && regime === "CRISIS" && keeper?.demoSimEnabled === true && keeper?.demoInCrisis === true;
   const saleHold = position
     ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
-      regimeRefusal(position.symbol, { regime: keeper?.risk?.[position.symbol]?.regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) ??
-      dayCoverBlocker(position.symbol, duration, demo, keeper?.risk?.[position.symbol]?.regime) ??
+      (sandboxInCrisis ? null : regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null })) ??
+      dayCoverBlocker(position.symbol, duration, demo, regime) ??
       surgeWindowBlocker(position.symbol, assetMode, duration, demo))
     : null;
 
@@ -267,6 +285,31 @@ export function useCover(
               : floorText
                 ? floorText
                 : newPoolBlocker(keeper, lookup);
+
+  // FINAL_SWEEP J4: a live position on an asset in a circuit breaker. In place of a quote, what the
+  // cover would cost once it resumes: the keeper's opening price at today's σ_eff, never on a stale input.
+  const pausedByBreaker = Boolean(position) && !demo && regime === "CRISIS" && saleHold != null && blocker === saleHold;
+  const reportedSigma = position ? keeper?.risk?.[position.symbol]?.sigmaEff : undefined;
+  const indicativePaused =
+    pausedByBreaker && position
+      ? indicativeWhilePaused({
+          symbol: position.symbol,
+          side: position.side,
+          duration,
+          liqPrice: liq,
+          movePct,
+          spot: prices[position.symbol]?.mark ?? null,
+          spotAgeSecs: feed[position.symbol]?.ageSecs ?? null,
+          sigmaEff: typeof reportedSigma === "number" && Number.isFinite(reportedSigma) ? sigmaEffFrom(keeper, position.symbol) : null,
+          sigmaAgeSecs: keeper?.risk?.[position.symbol]?.feedAgeSecs ?? null,
+          payoutUsd: coverBaseUsd != null ? Math.min(coverBaseUsd * alpha, maxPayoutUsdc) : null,
+          now,
+        }).text
+      : null;
+  // J3's fallback: the simulated preset cannot run (the sandbox is paused with live cover, or the keeper
+  // cannot open a pool): Preview mode plays a cycle the keeper already ran on devnet.
+  const demoPaused = demo && regime === "CRISIS" && !sandboxInCrisis && saleHold != null && blocker === saleHold;
+  const previewWhy = demo && blocker != null && (demoPaused || blocker === NO_NEW_POOL) ? blocker : null;
 
   const activate = useCallback(async (): Promise<PolicyReceipt | null> => {
     if (busy.current || !position || !lookupBody) return null;
@@ -474,6 +517,10 @@ export function useCover(
     error,
     requote,
     marginExempt: demo,
+    sandboxInCrisis,
+    pausedByBreaker,
+    indicativePaused,
+    previewWhy,
     busyMult,
     activate,
     clearError: () => setError(null),

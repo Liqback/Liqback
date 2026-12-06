@@ -561,6 +561,7 @@ export function ProtectView() {
               onSimulate={() => void onSimulate()}
               onReset={onReset}
               wickPlaying={animating}
+              onSandbox={() => onMode("demo")}
             />
           </div>
         </div>

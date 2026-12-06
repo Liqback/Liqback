@@ -11,6 +11,7 @@ import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { BREAKER_SANDBOX, SANDBOX_HREF } from "@/lib/risk/breaker";
 import { RISK, RISK_MODES } from "@/lib/risk/config";
 import { modeDuration, SURGE_CARD_COPY } from "@/lib/risk/modes";
 import { busySurchargeText } from "@/lib/risk/pricing";
@@ -21,6 +22,7 @@ import { bringIntoView } from "@/lib/viewport";
 import { AirbagLogo } from "./AirbagLogo";
 import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
+import { PreviewCycle } from "./PreviewCycle";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { Card, Pills, TxLink } from "./ui";
 
@@ -70,7 +72,14 @@ interface Props {
   onSimulate: () => void;
   onReset: () => void;
   wickPlaying: boolean;
+  /** FINAL_SWEEP J4: switch the card to the simulated position (the sandbox) while live cover is paused. */
+  onSandbox?: () => void;
 }
+
+/** FINAL_SWEEP J3: the sandbox's badge while it runs during a circuit breaker. */
+export const SANDBOX_CRISIS_BADGE = "SANDBOX · runs during the circuit breaker · test mUSDC · simulated wick";
+export const SANDBOX_PRICE_LINE = "Sandbox price (model, no live liquidity)";
+export const PAUSED_BY_BREAKER = "Paused by circuit breaker";
 
 export function CoverCard(p: Props) {
   const { keeperUnreachable, refreshKeeper } = useApp();
@@ -203,6 +212,38 @@ function QuotePanel(p: Props) {
       <div className="mt-5 min-h-[168px] px-3" aria-live="polite">
         {!position ? (
           <p className="text-[14px] text-ink-2">Cover is priced as soon as a position is loaded.</p>
+        ) : cover.pausedByBreaker ? (
+          // FINAL_SWEEP J4: live cover on this asset is paused. What it would cost once it resumes (a model
+          // figure, never on a stale input), and the sandbox, which keeps running.
+          <div data-part="breaker-paused">
+            <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
+            {cover.openAssets && (
+              <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
+                {cover.openAssets}
+              </p>
+            )}
+            {cover.indicativePaused && (
+              <p className="mono mt-3 rounded-lg border border-ink/20 px-3 py-2 text-[12px] leading-snug text-ink-3" data-part="indicative-paused">
+                {cover.indicativePaused}
+              </p>
+            )}
+            {p.onSandbox && (
+              <a
+                href={SANDBOX_HREF}
+                onClick={(e) => {
+                  e.preventDefault();
+                  p.onSandbox?.();
+                }}
+                className="mt-3 inline-block text-[13px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[3px]"
+                data-part="breaker-sandbox-link"
+              >
+                {BREAKER_SANDBOX} <span aria-hidden>→</span>
+              </a>
+            )}
+          </div>
+        ) : cover.previewWhy ? (
+          // J3's fallback: the sandbox cannot run right now, so a cycle the keeper already ran, labelled as such.
+          <PreviewCycle why={cover.previewWhy} />
         ) : cover.blocker ? (
           <>
             <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
@@ -254,6 +295,16 @@ function QuotePanel(p: Props) {
               {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
               {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
             </p>
+            {cover.sandboxInCrisis && (
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] leading-snug text-ink-2">
+                <span className="badge badge-orange" style={{ whiteSpace: "normal" }} data-part="sandbox-crisis">
+                  {SANDBOX_CRISIS_BADGE}
+                </span>
+                <span className="mono" data-part="sandbox-price">
+                  {SANDBOX_PRICE_LINE}
+                </span>
+              </p>
+            )}
             {q.clamped && (
               <p className="mt-2 rounded-lg border border-ink/25 px-3 py-2 text-[12px] leading-snug text-ink-2">
                 {q.depthLimited ? (
@@ -298,7 +349,13 @@ function QuotePanel(p: Props) {
           disabled={blocked}
         >
           <AirbagLogo size={22} title="" />
-          {funding ? "Funding wallet…" : cover.requote && !busy ? `Accept ${fmtUsd(q?.premiumUsdc)} and arm` : STAGE_LABEL[cover.stage]}
+          {cover.pausedByBreaker && !busy
+            ? PAUSED_BY_BREAKER
+            : funding
+              ? "Funding wallet…"
+              : cover.requote && !busy
+                ? `Accept ${fmtUsd(q?.premiumUsdc)} and arm`
+                : STAGE_LABEL[cover.stage]}
         </button>
         {cover.error &&
           (retryableError(cover.error) ? (
