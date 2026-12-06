@@ -83,6 +83,12 @@ test.describe("resilience", () => {
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 30_000 });
     await expect(activate).toBeEnabled();
     expect(errors, "uncaught page errors").toEqual([]);
+    // The page keeps polling the price, and the server can hold a poll up to 8 s on a slow Phoenix, so one can
+    // still be inside this route when the test closes the page. Closing then waits on it and fails the test
+    // from the handler (Dec 6, phone: every assertion above passed, then tearing down the context outlasted
+    // the test timeout and the handler reported "Response has been disposed"; desktop the same day: "read
+    // ECONNRESET" from this route's fetch). Playwright's own remedy:
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("no price at all on a cold load: says so, does not crash, then recovers", async ({ page }) => {
