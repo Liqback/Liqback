@@ -5,6 +5,7 @@ import { demoPosition } from "@/lib/engine/liq";
 import {
   candidates,
   emptyState,
+  guardianRisk,
   holdReason,
   isOn,
   mayHold,
@@ -186,6 +187,35 @@ describe("caps and stop conditions", () => {
     expect(riskHold(readRiskSignals(keeper, "BTC"))).toBeNull();
     // The keeper-wide hold reads no asset: a SOL crisis does not stop Guardian covering a BTC position.
     expect(hold(on(), { risk: readRiskSignals(keeper) })).toBeNull();
+  });
+
+  it("reads a P0-3 keeper per asset: a BTC CRISIS holds BTC only, ELEVATED holds that asset, the kill switch holds all", () => {
+    // The keeper-wide regime and halt reason are the worst asset and every asset's pause (what /state served on Dec 5).
+    const keeper = {
+      regime: "CRISIS",
+      haltReason: "New BTC cover is paused (market volatility): BTC volatility is 2.2x its usual level. Covers already bought keep tracking and settle as usual.",
+      killSwitch: { on: false, source: null, reason: null, sinceTs: null, pullWired: true, pulled: 0 },
+      risk: {
+        SOL: { sigmaEff: 1.42, realizedSigma: 1.13, crisis: null, regime: "NORMAL", regimeReason: null },
+        BTC: { sigmaEff: 1.48, realizedSigma: 1.18, crisis: null, regime: "CRISIS", regimeReason: "BTC volatility is 2.2x its usual level." },
+        ETH: { sigmaEff: 1.33, realizedSigma: 1.06, crisis: null, regime: "ELEVATED", regimeReason: "ETH volatility is 1.6x its usual level." },
+      },
+    };
+    expect(hold(on(), { risk: guardianRisk(keeper) })).toBeNull();
+    expect(riskHold(guardianRisk(keeper, "SOL"))).toBeNull();
+    expect(riskHold(guardianRisk(keeper, "BTC"))).toBe("New cover is paused (BTC volatility is 2.2x its usual level).");
+    expect(riskHold(guardianRisk(keeper, "ETH"))).toBe("The market regime is ELEVATED: Guardian buys only in NORMAL.");
+    // pull-halt's crisis on the asset still holds it.
+    const moved = { ...keeper, risk: { ...keeper.risk, SOL: { ...keeper.risk.SOL, crisis: { movePct: 3.14, feed: "mark", windowMins: 5 } } } };
+    expect(riskHold(guardianRisk(moved, "SOL"))).toBe("New cover is paused (SOL moved 3.1% within 5 minutes).");
+    // The kill switch stops every sale: every position holds.
+    const killed = { ...keeper, killSwitch: { ...keeper.killSwitch, on: true }, haltReason: "Cover sales are paused on this deployment." };
+    expect(hold(on(), { risk: guardianRisk(killed) })).toBe("New cover is paused (Cover sales are paused on this deployment).");
+    expect(riskHold(guardianRisk(killed, "SOL"))).toBe("New cover is paused (Cover sales are paused on this deployment).");
+    // A keeper with no regime per asset is read as before.
+    const older = { haltReason: "volatility", risk: { SOL: { sigmaEff: 1.2, realizedSigma: 1, crisis: null } } };
+    expect(guardianRisk(older)).toEqual(readRiskSignals(older));
+    expect(guardianRisk(older, "SOL")).toEqual(readRiskSignals(older, "SOL"));
   });
 
   it("premium quotes of zero or less are refused", () => {

@@ -240,10 +240,11 @@ export function useCover(
       ? null
       : stale
         ? stale
+        : // The position's own refusal before an asset's pause: it is still true when the pause lifts.
+          marginText
+          ? marginText
         : saleHold
           ? saleHold
-        : marginText
-          ? marginText
         : liq == null && movePct == null
         ? "This position has no liquidation price. Pick a price-move trigger instead."
         : base?.kind === "liq-loss" && !(base.usd > 0)

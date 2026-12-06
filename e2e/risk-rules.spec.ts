@@ -92,7 +92,11 @@ test.describe("risk rules (P0-3)", () => {
     await keeperState(page, (body) => {
       const risk = (body.risk ?? {}) as Record<string, Json>;
       const sol = risk.SOL ?? { sigmaEff: 0.85, realizedSigma: null, crisis: null };
-      return { ...body, regime: "CRISIS", haltReason, risk: { ...risk, SOL: { ...sol, regime: "CRISIS", regimeReason: CRISIS_REASON, feedAgeSecs: 1 } } };
+      // SOL alone: whatever the live market does to BTC and ETH, they read calm here.
+      const calm = Object.fromEntries(
+        SYMS.filter((s) => s !== "SOL").map((s) => [s, { ...((risk[s] as Json | undefined) ?? {}), regime: "NORMAL", regimeReason: null, crisis: null }]),
+      );
+      return { ...body, regime: "CRISIS", haltReason, risk: { ...risk, ...calm, SOL: { ...sol, regime: "CRISIS", regimeReason: CRISIS_REASON, feedAgeSecs: 1 } } };
     });
     await page.goto("/");
 

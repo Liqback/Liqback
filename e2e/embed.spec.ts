@@ -10,10 +10,11 @@ import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
  */
 
 const HOST = "http://embed-host.test/";
-/** The test page stands in for a public site, and the browser stops a public page from framing localhost
- *  (Local Network Access) unless the visitor allows it. Production frames a public Airbag from a public
- *  site, where that check never applies, so the page is given the permission a visitor would grant. */
-const allowLocalFrames = (page: Page) => page.context().grantPermissions(["local-network-access"], { origin: new URL(HOST).origin });
+// The test page stands in for a public site, and Edge stops a public page from framing localhost (Local
+// Network Access) unless the visitor allows it, a permission it refuses to grant this page. Production
+// frames a public Airbag from a public site, where that check never applies, so this file's browser runs
+// without it.
+test.use({ launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] } });
 const EMPTY_WALLET = "11111111111111111111111111111111";
 const BAD_ADDRESS = "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader.";
 const CANDIDATES = [...REPLAY_EXAMPLES.map((e) => e.wallet), PHOENIX_FIXTURE_AUTHORITY];
@@ -98,7 +99,6 @@ test.describe("F6 cover link + embed", () => {
 <body><h1 style="font-size:18px;margin:0 0 8px">Somebody else's perp UI</h1><code>&lt;iframe src="${origin}/embed?wallet=…&amp;symbol=SOL" width="360" height="220" style="border:0"&gt;&lt;/iframe&gt;</code>${frames}</body></html>`,
       }),
     );
-    await allowLocalFrames(page);
     await page.goto(HOST);
     for (const c of cards) await expect(page.locator(`#${c.id}`)).toHaveAttribute("data-loaded", "1", { timeout: 60_000 });
 
@@ -172,7 +172,6 @@ test.describe("F6 cover link + embed", () => {
         body: `<!DOCTYPE html><html><body><iframe id="home" src="${origin}/" width="600" height="400" onload="this.dataset.loaded='1'"></iframe><iframe id="docs" src="${origin}/embed/docs" width="600" height="400" onload="this.dataset.loaded='1'"></iframe></body></html>`,
       }),
     );
-    await allowLocalFrames(page);
     await page.goto(HOST);
     for (const id of ["home", "docs"]) {
       await expect(page.locator(`#${id}`)).toHaveAttribute("data-loaded", "1", { timeout: 60_000 });

@@ -11,7 +11,6 @@ import useSWR from "swr";
 import { GUARDIAN } from "@/config/guardian";
 import { alertsOn, announce } from "@/lib/alerts";
 import { useApp } from "@/lib/app-context";
-import { readRiskSignals } from "@/lib/engine/cover-value";
 import { demoPosition } from "@/lib/engine/liq";
 import type { LiveRead } from "@/lib/engine/live-read";
 import { fmtUsd } from "@/lib/format";
@@ -21,6 +20,7 @@ import { guardianBuy } from "./buy";
 import {
   candidates,
   emptyState,
+  guardianRisk,
   holdReason,
   isOn,
   mayHold,
@@ -198,7 +198,7 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
   const on = isOn(state, nowMs);
   const wallet = burner.publicKey?.toBase58() ?? null;
   const balanceUsd = burner.balances?.usdc ?? null;
-  const risk = readRiskSignals(keeper);
+  const risk = guardianRisk(keeper);
   const hold = on ? holdReason({ wallet, balanceUsd, risk, spent: spend(state, wallet ?? "", nowMs) }) : null;
 
   // The interval reads these, not a stale closure.
@@ -241,7 +241,7 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
           const label = positionLabel(t.position);
           const base = { id: `${at.toString(36)}-${t.key}`, wallet: c.wallet, positionKey: t.key, label, simulated: t.simulated };
           // A crisis pause on this position's asset (pull-halt): skip it, and look again in 5 minutes.
-          const paused = riskHold(readRiskSignals(live$.current.keeper, t.position.symbol));
+          const paused = riskHold(guardianRisk(live$.current.keeper, t.position.symbol));
           if (paused) {
             setState(update((cur) => withAction(cur, { ...base, ts: Date.now(), kind: "skipped", reason: paused })));
             continue;

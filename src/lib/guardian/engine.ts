@@ -9,9 +9,10 @@
  * and caps on how much.
  */
 import { GUARDIAN } from "@/config/guardian";
-import type { RiskSignals } from "@/lib/engine/cover-value";
+import { readRiskSignals, type RiskSignals } from "@/lib/engine/cover-value";
 import { liqDistance } from "@/lib/engine/strikes";
-import type { PerpPosition } from "@/lib/types";
+import { regimeRefusal } from "@/lib/risk/regime";
+import type { PerpPosition, Regime } from "@/lib/types";
 
 export interface SimPosition {
   id: string;
@@ -109,10 +110,39 @@ export function spend(s: GuardianState, wallet: string, nowMs: number): Spend {
  * and per asset (pull-halt's crisis pause) for the position about to be covered.
  */
 export function riskHold(risk: RiskSignals): string | null {
-  if (risk.salesHalted) return `New cover is paused${risk.haltReason ? ` (${risk.haltReason})` : ""}.`;
+  if (risk.salesHalted) return `New cover is paused${risk.haltReason ? ` (${risk.haltReason.replace(/\.\s*$/, "")})` : ""}.`;
   // An unpublished regime (null) is not a reason to hold; only a published one other than NORMAL is.
   if (risk.regime && risk.regime !== "NORMAL") return `The market regime is ${risk.regime}: Guardian buys only in NORMAL.`;
   return null;
+}
+
+const REGIMES: readonly Regime[] = ["NORMAL", "ELEVATED", "CRISIS"];
+const rec = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+
+/**
+ * The keeper's risk signals as Guardian reads them. A P0-3 keeper reports a regime per asset (`risk`);
+ * its keeper-wide `regime` is the worst asset and its `haltReason` every asset's pause put together.
+ * Guardian reads the position's own asset, as Activate does, so a BTC pause never holds a SOL cover.
+ * Keeper-wide (no symbol) only the kill switch holds: it stops every sale. A keeper with no regime
+ * per asset is read as before (readRiskSignals).
+ */
+export function guardianRisk(keeper: unknown, symbol?: string): RiskSignals {
+  const o = rec(keeper) ?? {};
+  const perAsset = rec(o.risk);
+  const hasRegimes = perAsset != null && Object.values(perAsset).some((v) => rec(v) != null && "regime" in rec(v)!);
+  if (!perAsset || !hasRegimes) return readRiskSignals(keeper, symbol);
+  if (rec(o.killSwitch)?.on === true) {
+    const why = typeof o.haltReason === "string" && o.haltReason.trim() ? o.haltReason.trim() : "the kill switch is on";
+    return { regime: null, salesHalted: true, haltReason: why };
+  }
+  if (!symbol) return { regime: null, salesHalted: o.salesHalted === true, haltReason: null };
+  const a = rec(perAsset[symbol]) ?? {};
+  const regime = REGIMES.includes(a.regime as Regime) ? (a.regime as Regime) : null;
+  const reason = typeof a.regimeReason === "string" && a.regimeReason.trim() ? a.regimeReason.trim() : null;
+  // The asset's CRISIS (its reason alone: riskHold says "New cover is paused"), else pull-halt's crisis pause on it.
+  const crisis = regimeRefusal(symbol, { regime, reason }) ? (reason ?? `${symbol} is in a crisis pause`) : null;
+  const haltReason = crisis ?? readRiskSignals({ risk: { [symbol]: a } }, symbol).haltReason;
+  return { regime, salesHalted: haltReason != null, haltReason };
 }
 
 /** Why Guardian buys nothing right now, whatever the positions (null: it may buy). */
