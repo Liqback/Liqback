@@ -119,10 +119,12 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
     // The fast payout keeps its honest qualifier: locked at the touch, cash at expiry.
     await steps.nth(1).click();
     await expect(card("wick")).toBeVisible();
-    await expect(card("wick")).toContainText("Price touches your line: payout locks.");
+    await expect(card("wick")).toContainText("Price touches your line.");
     await steps.nth(2).click();
     await expect(card("paid")).toBeVisible();
-    await expect(card("paid")).toContainText(/Cash is claimable at expiry, from 5\s+minutes\./);
+    await expect(card("paid")).toContainText("Payout locks the second it's touched.");
+    await expect(card("paid")).toContainText(/Cash at expiry, from 5\s+minutes\./);
+    expect(await story.evaluate((el) => el.textContent ?? ""), "the story, hidden steps included").not.toMatch(/not tomorrow|cash out now/i);
 
     // Each differentiator line is on the page exactly once, hidden copies included. Two of them are the story's
     // captions, shown on their own step; the third is under "How it works".

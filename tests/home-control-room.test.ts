@@ -77,11 +77,11 @@ describe("How a payout happens: the copy", () => {
     ]);
     expect(STORY_BEATS.map((b) => b.line)).toEqual([
       "Cover at your exact liquidation price.",
-      "Price touches your line: payout locks.",
-      "Pays minutes after the wick, not tomorrow.",
+      "Price touches your line.",
+      "Payout locks the second it's touched.",
     ]);
     // The fast payout is qualified honestly: locked at the touch, cash at expiry, from 5 minutes.
-    expect(STORY_BEATS[2].note).toBe("Cash is claimable at expiry, from 5 minutes.");
+    expect(STORY_BEATS[2].note).toBe("Cash at expiry, from 5 minutes.");
     for (const b of STORY_BEATS) expect(b.rows.length, b.word).toBeGreaterThanOrEqual(2);
   });
 
@@ -209,7 +209,8 @@ describe("How a payout happens: the panel's markup", () => {
     for (const m of cards) expect(m[4]).toContain("[grid-area:1/1]");
     expect(cards.filter((m) => m[4].includes("invisible"))).toHaveLength(2);
     for (const b of STORY_BEATS) {
-      expect(count(html, b.line), b.line).toBe(1);
+      // React writes an apostrophe as &#x27; in markup.
+      expect(count(html, b.line.replace(/'/g, "&#x27;")), b.line).toBe(1);
       expect(html).toContain(`${b.ticket} <span class="font-medium text-ink-3">· example</span>`);
     }
   });

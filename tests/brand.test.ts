@@ -111,9 +111,14 @@ describe("the first screen and how it works (P0-7)", () => {
 
   it("the fast payout is qualified honestly: locked at the touch, cash at expiry, from 5 minutes", () => {
     const story = renderToStaticMarkup(createElement(PayoutStory));
-    expect(story).toContain("Price touches your line: payout locks.");
+    // FINAL_SWEEP B8: "minutes after the wick, not tomorrow" overstated a 1h or 24h cover.
+    expect(story).toContain("Price touches your line.");
+    expect(story).toContain("Payout locks the second it&#x27;s touched.");
     expect(story).toContain(STORY_BEATS[2].note);
-    expect(STORY_BEATS[2].note).toMatch(/^Cash is claimable at expiry, from 5\sminutes\.$/);
+    expect(story).not.toMatch(/not tomorrow|minutes after the wick|paid minutes later/i);
+    // No "or cash out now": after a touch the pool stops trading and buys no cover back (config/cashout.ts).
+    expect(story).not.toMatch(/cash out now/i);
+    expect(STORY_BEATS[2].note).toMatch(/^Cash at expiry, from 5\sminutes\.$/);
     // The hero's short form of it says minutes, never "instant".
     const hero = renderToStaticMarkup(createElement(Hero));
     expect(hero).toContain("Pays in minutes");

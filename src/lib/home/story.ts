@@ -15,7 +15,7 @@ export const STORY_TITLE = "How a payout happens";
 export const STORY_EXAMPLE_LABEL = "Illustration · example values";
 export const STORY_EXAMPLE_NOTE = "An example cover: $400 payout, 1-hour window. Not live data.";
 export const STORY_CHART_LABEL =
-  "Illustration of a candle chart: cover is armed at your liquidation price, a wick touches it and the payout locks, and you are paid minutes later";
+  "Illustration of a candle chart: cover is armed at your liquidation price, a wick touches it and the payout locks, and the cash is claimable at expiry";
 
 /** The still chart holds this long once the panel is on screen, then the loop starts at step 1. */
 export const STORY_STILL_MS = 2400;
@@ -46,8 +46,9 @@ export interface StoryBeat {
 
 /**
  * The product in three beats. Two of Airbag's differentiators are the captions, each said once on the
- * page: cover at your own liquidation price, and payment minutes after the wick (with when the cash is
- * claimable).
+ * page: cover at your own liquidation price, and a payout that locks the second the line is touched
+ * (with when the cash is claimable). FINAL_SWEEP B8: no "minutes after the wick, not tomorrow", which
+ * overstated a 1h or 24h cover, and no "or cash out now" (a touched pool buys no cover back).
  */
 export const STORY_BEATS: readonly StoryBeat[] = [
   {
@@ -66,7 +67,7 @@ export const STORY_BEATS: readonly StoryBeat[] = [
     step: 2,
     n: "02",
     word: "Wick",
-    line: "Price touches your line: payout locks.",
+    line: "Price touches your line.",
     ticket: "Touch recorded",
     rows: [
       { label: "Price read", value: "Phoenix mark and oracle" },
@@ -78,9 +79,9 @@ export const STORY_BEATS: readonly StoryBeat[] = [
     step: 3,
     n: "03",
     word: "Paid",
-    line: "Pays minutes after the wick, not tomorrow.",
+    line: "Payout locks the second it's touched.",
     // A no-break space keeps "5 minutes" on one line on a phone.
-    note: "Cash is claimable at expiry, from 5 minutes.",
+    note: "Cash at expiry, from 5 minutes.",
     ticket: "Payout receipt",
     rows: [
       { label: "Payout locked", value: "$400" },
