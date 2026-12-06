@@ -47,6 +47,10 @@ export const modePriceMult = (mode: RiskMode | null | undefined, demo = false): 
 export const modeSizeFrac = (mode: RiskMode | null | undefined, demo = false): number =>
   !demo && mode === "SURGE" ? RISK_MODES.SURGE_SIZE_FRAC : 1;
 
+/** The most one cover pays in this mode: `capUsdc` × modeSizeFrac, down to the cent. */
+export const modePayoutCap = (capUsdc: number, mode: RiskMode | null | undefined, demo = false): number =>
+  Math.floor(capUsdc * modeSizeFrac(mode, demo) * 100) / 100;
+
 /** The windows SURGE sells (the 1-hour one). */
 export const surgeProducts = (): readonly DurationPreset[] => RISK_MODES.SURGE_PRODUCTS;
 
@@ -81,9 +85,8 @@ export function surgeSaleBlocker(
   a: { duration: DurationPreset; demo: boolean; spot: number | null; strike: number | null; normalMinStrike?: number },
 ): string | null {
   if (mode !== "SURGE" || a.demo) return null;
-  if (!RISK_MODES.SURGE_PRODUCTS.includes(a.duration as (typeof RISK_MODES.SURGE_PRODUCTS)[number])) {
-    return `${symbol} is on surge terms, so only 1-hour cover sells right now, not ${DURATION_LABEL[a.duration]}. ${SURGE_CARD_COPY}`;
-  }
+  const window = surgeWindowBlocker(symbol, mode, a.duration, a.demo);
+  if (window) return window;
   const dist = a.spot != null && a.strike != null ? spotDistance(a.spot, a.strike) : null;
   const min = surgeMinStrike(a.normalMinStrike ?? RISK.HALT_ZONE_PCT / 100);
   if (dist == null || dist < min - 1e-9) {
@@ -91,3 +94,14 @@ export function surgeSaleBlocker(
   }
   return null;
 }
+
+/** SURGE's window rule alone (checked before anything costly): the refusal for a window other than 1 hour, or null. */
+export function surgeWindowBlocker(symbol: string, mode: RiskMode | null | undefined, duration: DurationPreset, demo: boolean): string | null {
+  if (mode !== "SURGE" || demo) return null;
+  if (RISK_MODES.SURGE_PRODUCTS.includes(duration as (typeof RISK_MODES.SURGE_PRODUCTS)[number])) return null;
+  return `${symbol} is on surge terms, so only 1-hour cover sells right now, not ${DURATION_LABEL[duration]}. ${SURGE_CARD_COPY}`;
+}
+
+/** The refusal for a quote over SURGE's one-third size. */
+export const surgeSizeRefusal = (symbol: string, capUsdc: number): string =>
+  `${symbol} is on surge terms, so one cover pays at most ${capUsdc} USDC right now. ${SURGE_CARD_COPY}`;

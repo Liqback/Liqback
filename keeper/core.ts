@@ -22,6 +22,7 @@ import type {
   DurationPreset,
   KeeperMarket,
   KeeperState,
+  RiskMode,
   Side,
   Sym,
   TouchProof,
@@ -74,12 +75,14 @@ import {
 } from "./health";
 import { dayCoverBlocker, lastMinuteBlocker, saleFeedBlocker, worstRegime } from "../src/lib/risk/regime";
 import { capitalUsdc, dayExposureAllows, dayExposureRefusal, daySeedOpen } from "../src/lib/risk/exposure";
+import { modeHaltPct, modePayoutCap, modePriceMult, surgeSaleBlocker, surgeSizeRefusal, surgeWindowBlocker } from "../src/lib/risk/modes";
 import { seedMult } from "../src/lib/risk/pricing";
 import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
 import { computeStats, markExcluded, type PublicStats } from "./stats";
 import {
+  assetModeNow,
   busyFor,
   crisesNow,
   crisisBlock,
@@ -816,7 +819,10 @@ export async function getStats(): Promise<PublicStats> {
 export function getMarket(pda: unknown): { market: KeeperMarket; now: number; maxPayoutUsdc: number } | null {
   // A settled pool the store has moved to its archive keeps its policy page, touch receipt included.
   const market = lookupMarket(loadStore().markets, pda) ?? lookupMarket(loadArchive().markets, pda);
-  return market ? { market, now: nowSecs(), maxPayoutUsdc: livePayoutCap(rt.balances ?? null) } : null;
+  if (!market) return null;
+  // RISK_MODES_V2 SURGE: one-third of the usual size on a live pool, so the page offers what the sale will accept.
+  const mode = market.demo ? null : (assetModeNow(market.symbol)?.mode ?? null);
+  return { market, now: nowSecs(), maxPayoutUsdc: modePayoutCap(livePayoutCap(rt.balances ?? null), mode) };
 }
 
 // ---- find-or-create a cover pool -------------------------------------------
@@ -878,7 +884,9 @@ function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; 
   const m = loadStore().markets[pool.pda];
   // Adopted, and its history not read yet: it may hold a touch this keeper never saw (./adopt).
   if (m && touchUnread(m, now)) return "This pool's history is still being read after a keeper restart. Try again in a minute.";
-  const h = m ? haltCheck(m, tick, haltPctFromEnv()) : null;
+  // RISK_MODES_V2: a live pool's zone is its asset's mode's (1.5% ELEVATED, 2.5% SURGE), as keeper/pull.ts pulls it.
+  const mode = m && !m.demo ? (assetModeNow(m.symbol, now * 1000)?.mode ?? null) : null;
+  const h = m ? haltCheck(m, tick, mode ? modeHaltPct(mode, haltPctFromEnv()) : haltPctFromEnv()) : null;
   if (h?.halt) {
     return `Too close to the trigger: ${m!.symbol} is ${Math.max(0, h.distPct).toFixed(2)}% from the strike (halt zone ${h.haltPct.toFixed(2)}%), so this pool sells no more cover. Cover already bought still pays if it is touched.`;
   }
@@ -956,6 +964,11 @@ async function createPool(
   // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job).
   const paused = crisisBlock(symbol) ?? regimeBlock(symbol);
   if (paused) throw new Error(paused);
+  // RISK_MODES_V2 SURGE: a live pool opens only for 1-hour cover, its strike at least 4% from spot, at
+  // the fast-market premium (PAUSE_REDUCTION_SPEC §4.2). Null with the flag off.
+  const mode = assetModeNow(symbol)?.mode ?? null;
+  const surge = surgeSaleBlocker(symbol, mode, { duration, demo, spot, strike });
+  if (surge) throw new AtCap(surge);
   const { client } = chain();
   const authority = keeperPubkey()!;
   const b = await balances(true);
@@ -1007,9 +1020,10 @@ async function createPool(
   const durationSecs = window + CREATE_PAD_SECS;
   // Seeded at σ_eff over the pool's whole life (window and pad), so a new pool does not open under
   // the buy page's model floor (R-PRICE-2), which reads the time left to endTs. A live pool opens at
-  // PRICE_MULT × the busy-side multiplier × p_model (REGIME_BACKTEST §5 items 1 and 5); demo at p_model.
+  // PRICE_MULT × the busy-side multiplier × p_model (REGIME_BACKTEST §5 items 1 and 5), × SURGE_PRICE_MULT in
+  // SURGE (RISK_MODES_V2); demo at p_model.
   const busy = demo ? 1 : busyFor(symbol, side).mult;
-  const priceBps = seedPriceBps(spot, strike, sigmaEffFor(symbol), durationSecs, seedMult(demo, busy));
+  const priceBps = seedPriceBps(spot, strike, sigmaEffFor(symbol), durationSecs, seedMult(demo, busy, modePriceMult(mode, demo)));
   const endTs = nowSecs() + durationSecs;
   const name = encodeMarketName({ symbol, dir: dirForSide(side), strike, endTs, demo });
 
@@ -1026,7 +1040,7 @@ async function createPool(
   ];
   const signature = await client.sendIxs(ixs);
   rt.balances = null;
-  console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps${demo ? "" : ` (x${seedMult(false, busy).toFixed(2)} model)`} (${signature})`);
+  console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps${demo ? "" : ` (x${seedMult(false, busy, modePriceMult(mode)).toFixed(2)} model${mode === "SURGE" ? ", surge" : ""})`} (${signature})`);
 
   const stored = upsertMarket({
     pda: marketPda.toBase58(),
@@ -1089,14 +1103,27 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // network call, so a forged or stale one costs nothing.
   const sale = checkSaleQuote(req, env.proxySecret, nowSecs(), env.maxPayoutUsdc);
   if (!sale.ok) return { ok: false, code: "quote", error: sale.error };
+  // RISK_MODES_V2 SURGE (PAUSE_REDUCTION_SPEC §4.2): only 1-hour cover, at one-third of the usual size.
+  // Checked here, before any network call, and again on the fresh price below. Null with the flag off.
+  const surgeAsk = (mode: RiskMode | null): { code: "uninsurable" | "capped"; error: string } | null => {
+    const wrongWindow = surgeWindowBlocker(req.symbol, mode, req.duration, !!req.demo);
+    if (wrongWindow) return { code: "uninsurable", error: wrongWindow };
+    if (req.findOnly || mode !== "SURGE" || req.demo) return null;
+    const cap = modePayoutCap(env.maxPayoutUsdc, mode);
+    return checkSaleQuote(req, env.proxySecret, nowSecs(), cap).ok ? null : { code: "capped", error: surgeSizeRefusal(req.symbol, cap) };
+  };
+  const askedIn = assetModeNow(req.symbol)?.mode ?? null;
+  const surgeRefused = surgeAsk(askedIn);
+  if (surgeRefused) return { ok: false, ...surgeRefused };
   if (!req.findOnly) {
     const capped = saleGate(req, nowSecs());
     if (capped) return { ok: false, code: "capped", error: capped };
   }
   // REGIME_BACKTEST §5 item 6: a live sale's payout also meets the per-policy cap shrunk with the seed
-  // (from balances the keeper has read; the cheap check above runs first, before any network call).
+  // (from balances the keeper has read; the cheap check above runs first, before any network call),
+  // and in SURGE one-third of that.
   if (!req.findOnly && !req.demo && env.keypair) {
-    const cap = livePayoutCap(await balances());
+    const cap = modePayoutCap(livePayoutCap(await balances()), askedIn);
     if (!(cap > 0)) return { ok: false, code: "capped", error: "The keeper has no mUSDC to back new cover right now. Try again later." };
     if (cap < env.maxPayoutUsdc) {
       const shrunk = checkSaleQuote(req, env.proxySecret, nowSecs(), cap);
@@ -1125,6 +1152,10 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   const dayPaused = dayCoverBlocker(req.symbol, req.duration, demo, regimeFor(req.symbol).regime);
   if (dayPaused) return { ok: false, code: "uninsurable", error: dayPaused, spot };
+  // RISK_MODES_V2: the mode on this fresh price; SURGE's window and size again if it began since the ask.
+  const mode = demo ? null : (assetModeNow(req.symbol)?.mode ?? null);
+  const surgeNow = mode !== askedIn ? surgeAsk(mode) : null;
+  if (surgeNow) return { ok: false, ...surgeNow, spot };
 
   // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
   // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
@@ -1147,6 +1178,9 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     pools: candidates(),
   });
   if (choice.kind === "uninsurable") return { ok: false, code: "uninsurable", error: choice.reason, spot };
+  // RISK_MODES_V2 SURGE: a trigger at least 4% from the live price, an open pool's as well as a new one's.
+  const surgeStrike = surgeSaleBlocker(req.symbol, mode, { duration: req.duration, demo, spot, strike: choice.strike });
+  if (surgeStrike) return { ok: false, code: "uninsurable", error: surgeStrike, strike: choice.strike, spot };
   if (choice.kind === "existing") {
     const closed = saleClosed(choice.pool, tick, now);
     if (closed) return { ok: false, code: "uninsurable", error: closed, strike: choice.strike, spot };
@@ -1159,7 +1193,13 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   }
 
   const window = DURATION_SECS[req.duration];
-  const seedBps = seedPriceBps(spot, choice.strike, sigmaEffFor(req.symbol), window + CREATE_PAD_SECS, seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult));
+  const seedBps = seedPriceBps(
+    spot,
+    choice.strike,
+    sigmaEffFor(req.symbol),
+    window + CREATE_PAD_SECS,
+    seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult, modePriceMult(mode, demo)),
+  );
   if (req.findOnly) {
     const b = env.keypair ? await balances() : null;
     return {

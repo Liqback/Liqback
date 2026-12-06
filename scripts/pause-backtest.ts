@@ -158,6 +158,9 @@ export interface LpResult extends LpJob {
   worstPoolLoss: number;
   bookMin: number;
   bookEnd: number;
+  /** Deepest fall of the book from an earlier daily high, and the worst single daily close (reported, not gated). */
+  drawdown: number;
+  worstDay: number;
   boostMin: number;
   safeMin: number;
   premiums: number;
@@ -233,6 +236,8 @@ function runLp(dir: string, job: LpJob): LpResult {
     worstPoolLoss,
     bookMin: book.bookMin,
     bookEnd: book.bookEnd,
+    drawdown: book.drawdown,
+    worstDay: book.worstDay,
     boostMin: book.boostMin,
     safeMin: book.safeMin,
     premiums,
@@ -283,40 +288,61 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.le
 
 function lpTable(rs: LpResult[]): string {
   let out =
-    "| Period | Asset | Rules | Runs | Underfunded / loss > seed | Worst pool loss / seed | Book worst: honest | adversarial (nearest · informed · arb) | foresight (stress) | Book end, honest (median) | Premiums, honest (median) | Arb buys (median) |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n";
+    "| Period | Asset | Rules | Runs | Underfunded / loss > seed | Worst pool loss / seed | Book worst: honest | adversarial (nearest · informed · arb) | foresight (stress) | Drawdown: honest · gated adversarial | Worst day: honest · gated adversarial | Boost worst: honest · gated adversarial | Book end, honest (median) | Premiums, honest (median) | Arb buys (median) |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n";
   for (const period of LP_PERIODS) {
     for (const asset of ASSETS) {
       for (const rules of ["today", "v2"] as RuleSet[]) {
         const x = rs.filter((r) => r.period === period && r.asset === asset && r.rules === rules);
         if (!x.length) continue;
-        const worst = (flows: BuyerFlow[]) => {
+        const worstOf = (flows: BuyerFlow[], key: "bookMin" | "drawdown" | "worstDay" | "boostMin") => {
           const y = x.filter((r) => flows.includes(r.flow));
-          return y.length ? Math.min(...y.map((r) => r.bookMin)) : NaN;
+          return y.length ? Math.min(...y.map((r) => r[key])) : NaN;
         };
+        const worst = (flows: BuyerFlow[]) => worstOf(flows, "bookMin");
+        const pair = (key: "drawdown" | "worstDay" | "boostMin") =>
+          [HONEST, ADVERSARIAL].map((f) => (Number.isFinite(worstOf(f, key)) ? pct1(worstOf(f, key)) : "–")).join(" · ");
         const honest = x.filter((r) => r.flow === "random");
         const adv = ADVERSARIAL.map((f) => (Number.isFinite(worst([f])) ? pct1(worst([f])) : "–")).join(" · ");
-        out += `| ${period} | ${asset} | ${rules} | ${x.length} | ${x.reduce((a, r) => a + r.underfunded, 0)} / ${x.reduce((a, r) => a + r.lossBeyondSeed, 0)} | ${Math.max(...x.map((r) => r.worstPoolLoss)).toFixed(2)} | ${pct1(worst(HONEST))} | ${adv} | ${Number.isFinite(worst(STRESS)) ? pct1(worst(STRESS)) : "–"} | ${honest.length ? pct1(median(honest.map((r) => r.bookEnd))) : "–"} | ${honest.length ? `$${Math.round(median(honest.map((r) => r.premiums))).toLocaleString("en-US")}` : "–"} | ${median(x.filter((r) => r.flow === "arb").map((r) => r.arbBuys)) ?? "–"} |\n`;
+        out += `| ${period} | ${asset} | ${rules} | ${x.length} | ${x.reduce((a, r) => a + r.underfunded, 0)} / ${x.reduce((a, r) => a + r.lossBeyondSeed, 0)} | ${Math.max(...x.map((r) => r.worstPoolLoss)).toFixed(2)} | ${pct1(worst(HONEST))} | ${adv} | ${Number.isFinite(worst(STRESS)) ? pct1(worst(STRESS)) : "–"} | ${pair("drawdown")} | ${pair("worstDay")} | ${pair("boostMin")} | ${honest.length ? pct1(median(honest.map((r) => r.bookEnd))) : "–"} | ${honest.length ? `$${Math.round(median(honest.map((r) => r.premiums))).toLocaleString("en-US")}` : "–"} | ${median(x.filter((r) => r.flow === "arb").map((r) => r.arbBuys)) ?? "–"} |\n`;
       }
     }
   }
   return out;
 }
 
+interface LpTotals {
+  runs: number;
+  underfunded: number;
+  lossBeyondSeed: number;
+  honestWorst: number;
+  anyWorst: number;
+  stressWorst: number;
+  /** Reported, not gated: the deepest fall from a daily high, the worst single day, and Boost's lowest, over the gated flows. */
+  anyDrawdown: number;
+  anyWorstDay: number;
+  anyBoostWorst: number;
+}
+
 /** The gate's LP half over the v2 runs: failures, and the totals line. */
-function lpGate(rs: LpResult[]): { failures: string[]; totals: Record<RuleSet, { runs: number; underfunded: number; lossBeyondSeed: number; honestWorst: number; anyWorst: number; stressWorst: number }> } {
+function lpGate(rs: LpResult[]): { failures: string[]; totals: Partial<Record<RuleSet, LpTotals>> } {
   const failures: string[] = [];
-  const totals = {} as Record<RuleSet, { runs: number; underfunded: number; lossBeyondSeed: number; honestWorst: number; anyWorst: number; stressWorst: number }>;
+  const totals: Partial<Record<RuleSet, LpTotals>> = {};
   for (const rules of ["today", "v2"] as RuleSet[]) {
     const x = rs.filter((r) => r.rules === rules);
     if (!x.length) continue;
-    const min = (flows: BuyerFlow[]) => Math.min(...x.filter((r) => flows.includes(r.flow)).map((r) => r.bookMin));
+    const min = (flows: BuyerFlow[], key: "bookMin" | "drawdown" | "worstDay" | "boostMin" = "bookMin") =>
+      Math.min(...x.filter((r) => flows.includes(r.flow)).map((r) => r[key]));
+    const gated = [...HONEST, ...ADVERSARIAL];
     totals[rules] = {
       runs: x.length,
       underfunded: x.reduce((a, r) => a + r.underfunded, 0),
       lossBeyondSeed: x.reduce((a, r) => a + r.lossBeyondSeed, 0),
       honestWorst: min(HONEST),
-      anyWorst: min([...HONEST, ...ADVERSARIAL]),
+      anyWorst: min(gated),
       stressWorst: min(STRESS),
+      anyDrawdown: min(gated, "drawdown"),
+      anyWorstDay: min(gated, "worstDay"),
+      anyBoostWorst: min(gated, "boostMin"),
     };
   }
   const v = totals.v2;
@@ -372,12 +398,16 @@ async function main(): Promise<void> {
     const gate = lpGate(rs);
     console.log(`\n## LP solvency (REGIME_BACKTEST replay engine + Safe/Boost waterfall; ${seeds} seeds; ${((Date.now() - t1) / 60_000).toFixed(1)} min)\n`);
     console.log(lt);
-    console.log("| Rules | Runs | Underfunded | Loss beyond seed | Worst honest | Worst any gated flow | Worst foresight (stress) |\n|---|---|---|---|---|---|---|");
-    for (const [rules, t] of Object.entries(gate.totals)) console.log(`| ${rules} | ${t.runs} | ${t.underfunded} | ${t.lossBeyondSeed} | ${pct1(t.honestWorst)} | ${pct1(t.anyWorst)} | ${pct1(t.stressWorst)} |`);
+    let tt =
+      "| Rules | Runs | Underfunded | Loss beyond seed | Worst honest | Worst any gated flow | Worst foresight (stress) | Drawdown, gated flows | Worst day, gated flows | Boost worst, gated flows |\n|---|---|---|---|---|---|---|---|---|---|\n";
+    for (const [rules, t] of Object.entries(gate.totals)) {
+      tt += `| ${rules} | ${t.runs} | ${t.underfunded} | ${t.lossBeyondSeed} | ${pct1(t.honestWorst)} | ${pct1(t.anyWorst)} | ${pct1(t.stressWorst)} | ${pct1(t.anyDrawdown)} | ${pct1(t.anyWorstDay)} | ${pct1(t.anyBoostWorst)} |\n`;
+    }
+    console.log(tt);
     failures.push(...gate.failures);
     if (out) {
       fs.writeFileSync(path.join(out, "lp.json"), JSON.stringify(rs));
-      fs.writeFileSync(path.join(out, "lp.md"), lt);
+      fs.writeFileSync(path.join(out, "lp.md"), `${lt}\n${tt}`);
     }
   }
   console.log(failures.length ? `\nGATE FAILED:\n  ${failures.join("\n  ")}` : "\nGATE: PASS");

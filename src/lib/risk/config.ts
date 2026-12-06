@@ -159,4 +159,7 @@ export const RISK_MODES = Object.freeze({
   SURGE_PRODUCTS: Object.freeze(["1h"] as const),
   /** Standing pools stay closed this long after a HARD pull (STANDING_CRISIS_HOLD_SECS, 2 h, with the flag off). */
   STANDING_HARD_HOLD_SECS: 2700,
+  /** §4.3's target to hold the keeper to: over 30 calm-ish days, HARD and SURGE each at most 3% of the minutes per asset. */
+  TARGET_HARD_PCT: 3,
+  TARGET_SURGE_PCT: 3,
 });

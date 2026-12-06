@@ -16,7 +16,8 @@ import type { CrisisRecord } from "./crisis";
 import { keeperEnv } from "./env";
 import type { TapeSnapshot } from "../src/lib/tape/tape";
 import type { GasLog } from "./gas";
-import type { CrisisMark } from "./halt";
+import type { CrisisMark, ModeMark } from "./halt";
+import type { ModeDay } from "./modes";
 import type { KillStore } from "./kill";
 import type { RateLog, SaleRecord } from "./limits";
 import type { RecycleBook } from "./recycle";
@@ -107,6 +108,10 @@ export interface StoreData {
   kill?: KillStore;
   /** Sales let through for a named buyer, for the per-wallet caps (./sales). */
   sales?: SaleRecord[];
+  /** RISK_MODES_V2: each asset's mode mark (./modes, ./halt `nextModeMark`), on disk so a restart keeps its calm spell. */
+  modes?: Partial<Record<Sym, ModeMark>>;
+  /** RISK_MODES_V2: minutes per mode per asset per CST day, the last 31 days (./modes `countModeMinutes`). */
+  modeDays?: ModeDay[];
 }
 
 const empty = (): StoreData => ({

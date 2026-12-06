@@ -11,8 +11,22 @@ import { REPLAY_CAPITAL_USDC, type SettledReplayPool } from "./regime-replay";
 
 const HOUSE_PARAMS = { ...DEFAULT_PARAMS, minDepositUsdc: 0 };
 
-/** Settle each day's pools through the waterfall; the Boost and Safe NAV after every close. */
-export function runBook(settled: SettledReplayPool[]): { boostMin: number; boostEnd: number; safeMin: number; bookMin: number; bookEnd: number; closes: number } {
+/**
+ * Settle each day's pools through the waterfall; the Boost and Safe NAV after every close. Besides the
+ * lowest NAV against the start (`bookMin`), the deepest fall from an earlier high (`drawdown`) and the
+ * worst single close against the one before (`worstDay`): a book that premiums have grown can still lose
+ * a large share of itself in a bad day, which `bookMin` alone never shows.
+ */
+export function runBook(settled: SettledReplayPool[]): {
+  boostMin: number;
+  boostEnd: number;
+  safeMin: number;
+  bookMin: number;
+  bookEnd: number;
+  drawdown: number;
+  worstDay: number;
+  closes: number;
+} {
   const safe0 = (REPLAY_CAPITAL_USDC * 2) / 3;
   const boost0 = REPLAY_CAPITAL_USDC - safe0;
   let state: BookState = initialBook({ safeUsdc: safe0, boostUsdc: boost0, owner: "house" });
@@ -27,11 +41,20 @@ export function runBook(settled: SettledReplayPool[]): { boostMin: number; boost
   let boostMin = boost0;
   let safeMin = safe0;
   let bookMin = REPLAY_CAPITAL_USDC;
+  let peak = REPLAY_CAPITAL_USDC;
+  let prev = REPLAY_CAPITAL_USDC;
+  let drawdown = 0;
+  let worstDay = 0;
   for (const close of [...byClose.keys()].sort((a, b) => a - b)) {
     state = epochClose(state, byClose.get(close)!, [], HOUSE_PARAMS, close).state;
+    const nav = book(state);
     boostMin = Math.min(boostMin, state.boost.nav);
     safeMin = Math.min(safeMin, state.safe.nav);
-    bookMin = Math.min(bookMin, book(state));
+    bookMin = Math.min(bookMin, nav);
+    peak = Math.max(peak, nav);
+    if (peak > 0) drawdown = Math.min(drawdown, nav / peak - 1);
+    if (prev > 0) worstDay = Math.min(worstDay, nav / prev - 1);
+    prev = nav;
   }
   return {
     boostMin: boostMin / boost0 - 1,
@@ -39,6 +62,8 @@ export function runBook(settled: SettledReplayPool[]): { boostMin: number; boost
     safeMin: safeMin / safe0 - 1,
     bookMin: bookMin / REPLAY_CAPITAL_USDC - 1,
     bookEnd: book(state) / REPLAY_CAPITAL_USDC - 1,
+    drawdown,
+    worstDay,
     closes: byClose.size,
   };
 }

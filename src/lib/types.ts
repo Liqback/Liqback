@@ -278,6 +278,29 @@ export interface AssetMode {
   reason: string | null;
 }
 
+/** Share of the measured minutes an asset spent in each mode (keeper/modes.ts `modeShares`). */
+export interface ModeShare {
+  /** Minutes the keeper measured (it had a price, or knew it was stale). */
+  minutes: number;
+  hardPct: number;
+  surgePct: number;
+  elevatedPct: number;
+  normalPct: number;
+}
+
+/**
+ * /safety's "Risk modes" row (PAUSE_REDUCTION_SPEC §4.5 item 5), as `/state` publishes it with
+ * RISK_MODES_V2: today's share per mode per asset (a CST day), and over up to the last 30 days with how
+ * many days that covers. Only minutes the keeper measured count: a day before the flag, or before this
+ * keeper ran, is absent, never filled in.
+ */
+export interface RiskModeSummary {
+  today: Partial<Record<Sym, ModeShare>>;
+  last30: Partial<Record<Sym, ModeShare & { days: number; since: string }>>;
+  targetHardPct: number;
+  targetSurgePct: number;
+}
+
 /** Keeper seed in open pools against the global seed cap (80% of keeper capital). */
 export interface Utilization {
   deployedUsdc: number;

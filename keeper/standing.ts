@@ -15,8 +15,10 @@
  * grants and the test suites.
  */
 import { chooseStrike, DURATION_SECS, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
+import { RISK_MODES } from "../src/lib/risk/config";
 import type { DurationPreset, Side, Sym } from "../src/lib/types";
 import { dirForSide } from "../src/lib/types";
+import { riskModesOn } from "./halt";
 import { KEEPER_MIN_SOL } from "./limits";
 
 export interface StandingSlot {
@@ -91,6 +93,13 @@ export function standingRoomFreesAt(open: readonly { endTs: number; standing?: b
  * 19:11, 21:10 and 22:55, six pools for about 3 h of cover. Visitors' pools are not held by this.
  */
 export const STANDING_CRISIS_HOLD_SECS = 2 * 3600;
+
+/**
+ * The hold after a crisis pull in force: STANDING_CRISIS_HOLD_SECS, or with RISK_MODES_V2 the 45 minutes
+ * after a HARD pull (PAUSE_REDUCTION_SPEC §4.2: HARD's own triggers are rarer and its 15-minute clear
+ * is the real wait, so the 2 h hold mostly kept standing pools shut after the move was over).
+ */
+export const standingCrisisHoldSecs = (): number => (riskModesOn() ? RISK_MODES.STANDING_HARD_HOLD_SECS : STANDING_CRISIS_HOLD_SECS);
 
 /** How many of STANDING_SLOTS the keeper's SOL can keep open until STANDING_UNTIL_TS. */
 export function affordableSlots(sol: number, now: number): number {
@@ -241,7 +250,7 @@ export interface PulledPool {
 
 /**
  * Until when `symbol`'s standing slots stay closed (unix seconds), or null when they may reopen: for
- * STANDING_CRISIS_HOLD_SECS after the latest crisis pull of a standing pool on that asset.
+ * `standingCrisisHoldSecs()` after the latest crisis pull of a standing pool on that asset.
  */
 export function crisisHoldUntil(symbol: Sym, markets: readonly PulledPool[], now: number): number | null {
   let last: number | null = null;
@@ -251,7 +260,7 @@ export function crisisHoldUntil(symbol: Sym, markets: readonly PulledPool[], now
     if (at != null && Number.isFinite(at) && (last == null || at > last)) last = at;
   }
   if (last == null) return null;
-  const until = last + STANDING_CRISIS_HOLD_SECS;
+  const until = last + standingCrisisHoldSecs();
   return until > now ? until : null;
 }
 

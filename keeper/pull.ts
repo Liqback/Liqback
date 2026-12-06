@@ -29,9 +29,10 @@ import { mapAnchorError } from "@pm-amm/sdk";
 import { getTicksTogether, type ServerTick } from "../src/lib/adapters/price";
 import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { RISK } from "../src/lib/risk/config";
+import { modeHaltPct, regimeOfMode } from "../src/lib/risk/modes";
 import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
 import { nextVolMark, regimeOf, regimeRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
-import { SYMBOLS, type AssetCrisis, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
+import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
 import { assetCrisisOf, noteCrisisHistory } from "./crisis";
 import { keeperEnv } from "./env";
@@ -46,10 +47,12 @@ import {
   largestMove,
   realizedSigma,
   recordSample,
+  riskModesOn,
   sigmaEffective,
   updateCrisis,
   type PriceSample,
 } from "./halt";
+import { backfillShortRings, countModeMinutes, modeNow, noteModePrice, updateMode } from "./modes";
 import { adoptedEmpty } from "./adopt";
 import { mayWrite, refuseForeign } from "./scope";
 import { flushStore, loadStore, markDirty, type StoredMarket, type StoredPull } from "./store";
@@ -457,10 +460,22 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
   const ticks = await getTicksTogether([...SYMBOLS], { waitMs: 3000 });
   const d = loadStore();
   const now = Math.floor(nowMs / 1000);
+  const v2 = riskModesOn();
+  // RISK_MODES_V2: the crash guard's 24-hour rings are read from Phoenix's candles while short (./modes; in the background).
+  if (v2) backfillShortRings(nowMs);
   for (const sym of SYMBOLS) {
     const t = ticks[sym];
     if (!t || nowMs - t.ts > STALE_TICK_MS) continue;
-    recordSample(logFor(sym), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
+    const sample: PriceSample = { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) };
+    recordSample(logFor(sym), sample);
+    if (v2) {
+      // PAUSE_REDUCTION_SPEC §4.2: the asset's mode (./modes) replaces Block C's crisis marks and the
+      // volatility regime. A crisis mark from before the flag is no longer updated: it runs out on its own.
+      noteModePrice(sym, sample);
+      updateMode(sym, logFor(sym), nowMs);
+      delete volMarks[sym];
+      continue;
+    }
     const prev = d.crisis?.[sym] ?? null;
     // REGIME_BACKTEST §5 item 3: the 5-minute and the 60-minute high-to-low range, any feed.
     const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now, largestMove(logFor(sym), nowMs, CRISIS_LONG_WINDOW_SECS));
@@ -490,6 +505,8 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
       if (!next && prev) console.log(`[keeper] crisis over on ${sym}: ${Math.round(CRISIS_CALM_SECS / 60)} calm minutes`);
     }
   }
+  // RISK_MODES_V2: each asset's minute in its mode, a stale one included (/safety's "Risk modes" row).
+  if (v2) countModeMinutes(nowMs, (s) => assetModeNow(s, nowMs)?.mode ?? null);
   return ticks;
 }
 
@@ -503,6 +520,9 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
 export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Record<Sym, ServerTick>>, now: number = nowSecs()): Promise<string[]> {
   const haltPct = haltPctFromEnv();
   const crisis = loadStore().crisis ?? {};
+  // RISK_MODES_V2: each asset's mode, read once for the pass (null with the flag off).
+  const modes: Partial<Record<Sym, AssetMode | null>> = {};
+  if (riskModesOn()) for (const s of SYMBOLS) modes[s] = assetModeNow(s, now * 1000);
   const jobs: { m: StoredMarket; reason: PullReason; detail?: PullDetail }[] = [];
   const fresh: string[] = [];
   for (const m of markets) {
@@ -532,6 +552,22 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
       fresh.push(m.name);
       continue;
     }
+    const mode = modes[m.symbol] ?? null;
+    // RISK_MODES_V2 HARD (PAUSE_REDUCTION_SPEC §4.2, today's CRISIS): a move pulls every pool on the
+    // asset, demo ones too; volatility pulls the live ones (demo pools are exempt, as from every §5
+    // rule). A stale price pulls nothing, as today: with no price there is no touch to race.
+    if (mode?.mode === "HARD" && mode.trigger !== "stale" && (mode.trigger !== "vol" || !m.demo)) {
+      const detail: PullDetail =
+        mode.trigger === "vol"
+          ? mode.sigmaRatio != null
+            ? { sigmaRatio: round2(mode.sigmaRatio) }
+            : {}
+          : { ...(mode.movePct != null ? { movePct: round2(mode.movePct) } : {}), windowMins: mode.windowMins ?? 5 };
+      console.error(`[keeper] HARD pull ${m.name}: ${mode.reason ?? `${m.symbol} is in HARD mode`}`);
+      jobs.push({ m, reason: "crisis", detail });
+      fresh.push(m.name);
+      continue;
+    }
     if (!m.demo && volMarks[m.symbol]?.level === "CRISIS") {
       const realized = realizedSigma(logFor(m.symbol), Date.now());
       const ratio = realized != null ? round2(realized / DEFAULT_VOL[m.symbol]) : undefined;
@@ -542,7 +578,8 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
     }
     const t = ticks[m.symbol];
     if (!t || Date.now() - t.ts > STALE_TICK_MS) continue;
-    const h = haltCheck(m, t, haltPct);
+    // RISK_MODES_V2: a live pool's zone widens with its asset's mode (1.5% ELEVATED, 2.5% SURGE), never narrows.
+    const h = haltCheck(m, t, mode && !m.demo ? modeHaltPct(mode.mode, haltPct) : haltPct);
     if (h?.halt) {
       console.log(`[keeper] HALT ${m.name}: spot ${h.distPct.toFixed(3)}% from the strike (halt distance ${h.haltPct.toFixed(3)}%)`);
       jobs.push({ m, reason: "halt-zone", detail: { distPct: round2(h.distPct), haltPct: round2(h.haltPct) } });
@@ -562,30 +599,61 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
 /** σ_eff for an asset right now (seeds new pools; R-PRICE-2). */
 export const sigmaEffFor = (symbol: Sym, nowMs: number = Date.now()): number => sigmaEffective(symbol, realizedSigma(logFor(symbol), nowMs));
 
-/** The words for a refused pool request while the asset is in crisis, or null. */
+/**
+ * One asset's RISK_MODES_V2 mode now (./modes `modeNow`: NORMAL, ELEVATED, SURGE or HARD, with its
+ * trigger and calmAt), as /state publishes it and the gates read it. Null with the flag off.
+ */
+export const assetModeNow = (symbol: Sym, nowMs: number = Date.now()): AssetMode | null => modeNow(symbol, logFor(symbol), nowMs);
+
+/**
+ * A HARD mode's words as the regime's reason: its cause and when it ends, without the opening "Cover on
+ * X is paused:" that `regimeRefusal` says itself ("New X cover is paused (market volatility): …").
+ */
+function hardCause(symbol: Sym, reason: string | null): string | null {
+  const lead = `Cover on ${symbol} is paused: `;
+  if (!reason?.startsWith(lead)) return reason;
+  const rest = reason.slice(lead.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/**
+ * The words for a refused pool request while the asset is in crisis, or null. With RISK_MODES_V2 a
+ * HARD mode set off by a price move is the crisis (volatility and a stale price are the CRISIS regime,
+ * `regimeBlock`); a crisis mark from before the flag still counts until it runs out.
+ */
 export function crisisBlock(symbol: Sym, now: number = nowSecs()): string | null {
   const c = loadStore().crisis?.[symbol];
-  return c && inCrisis(c, now) ? crisisRefusal(symbol, c, now) : null;
+  const legacy = c && inCrisis(c, now) ? crisisRefusal(symbol, c, now) : null;
+  if (legacy || !riskModesOn()) return legacy;
+  const mode = assetModeNow(symbol, now * 1000);
+  return mode?.mode === "HARD" && (mode.trigger === "move5" || mode.trigger === "move60") ? mode.reason : null;
 }
 
 /**
  * One asset's volatility regime now (P0-3): Block C's crisis, the volatility mark, and how old the
  * newest price in the keeper's log is. The log only takes fresh prices, so its newest sample is the
- * last time the keeper had one.
+ * last time the keeper had one. With RISK_MODES_V2 it is the asset's mode as the older readers see it
+ * (`regimeOfMode`: HARD is CRISIS, SURGE and ELEVATED are ELEVATED), with the mode's own words.
  */
 export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
   const now = Math.floor(nowMs / 1000);
   const log = logFor(symbol);
   const last = log[log.length - 1];
   const c = loadStore().crisis?.[symbol];
-  return regimeOf({
-    symbol,
-    crisis: c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed, windowMins: c.windowMins ?? 5 } : null,
-    vol: volMarks[symbol] ?? null,
-    realized: realizedSigma(log, nowMs),
-    base: DEFAULT_VOL[symbol],
-    feedAgeSecs: last ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null,
-  });
+  const crisis = c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed, windowMins: c.windowMins ?? 5 } : null;
+  const realized = realizedSigma(log, nowMs);
+  const feedAgeSecs = last ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null;
+  if (riskModesOn() && !crisis) {
+    const mode = assetModeNow(symbol, nowMs);
+    return {
+      regime: regimeOfMode(mode?.mode),
+      reason: mode?.mode === "HARD" ? hardCause(symbol, mode.reason) : (mode?.reason ?? null),
+      since: mode?.since ?? null,
+      feedAgeSecs,
+      sigmaRatio: realized != null ? round2(realized / DEFAULT_VOL[symbol]) : null,
+    };
+  }
+  return regimeOf({ symbol, crisis, vol: volMarks[symbol] ?? null, realized, base: DEFAULT_VOL[symbol], feedAgeSecs });
 }
 
 /**
@@ -595,7 +663,9 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
  */
 export function notePrice(t: ServerTick | null | undefined, nowMs: number = Date.now()): void {
   if (!t || nowMs - t.ts > STALE_TICK_MS) return;
-  recordSample(logFor(t.symbol), { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) });
+  const sample: PriceSample = { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) };
+  recordSample(logFor(t.symbol), sample);
+  noteModePrice(t.symbol, sample);
 }
 
 /**
@@ -665,12 +735,15 @@ export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetR
   const out: Partial<Record<Sym, AssetRisk>> = {};
   for (const s of SYMBOLS) {
     const r = regimeFor(s, nowMs);
+    const mode = assetModeNow(s, nowMs);
     out[s] = {
       ...assetRisk(s, logFor(s), crisis[s], nowMs),
       regime: r.regime,
       regimeReason: r.reason,
       feedAgeSecs: r.feedAgeSecs,
       busy: { long: busyFor(s, "long", nowMs), short: busyFor(s, "short", nowMs) },
+      // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4): the asset's mode, trigger and calmAt. Absent with the flag off.
+      ...(mode ? { mode } : {}),
     };
   }
   return out;
