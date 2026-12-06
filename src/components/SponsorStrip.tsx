@@ -55,7 +55,7 @@ export function SponsorStrip({ className = "", rpcUrl = config.rpcUrl }: { class
       {thanked.length > 0 && (
         <span data-part="rpc-thanks">
           {" "}
-          · Thanks to {names(thanked)} (hackathon RPC {thanked.length > 1 ? "sponsors" : "sponsor"}, not used on this beta)
+          · Thanks to {names(thanked)} (RPC {thanked.length > 1 ? "sponsors" : "sponsor"}, not used on this beta)
         </span>
       )}
     </p>

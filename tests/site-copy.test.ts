@@ -37,7 +37,7 @@ describe("sponsor strip: credits that are true on this beta", () => {
 
   it("on the public devnet RPC, Helius and OrbitFlare are thanked and said not to be in use: no 'RPC · live'", () => {
     const s = strip("https://api.devnet.solana.com");
-    expect(s).toContain("Thanks to Helius and OrbitFlare (hackathon RPC sponsors, not used on this beta)");
+    expect(s).toContain("Thanks to Helius and OrbitFlare (RPC sponsors, not used on this beta)");
     expect(s).not.toContain("RPC · live");
   });
 
@@ -45,7 +45,7 @@ describe("sponsor strip: credits that are true on this beta", () => {
     expect(rpcProvider("https://devnet.helius-rpc.com/?api-key=x")).toBe("Helius");
     const s = strip("https://devnet.helius-rpc.com/?api-key=x");
     expect(s).toContain("Helius (RPC · live)");
-    expect(s).toContain("Thanks to OrbitFlare (hackathon RPC sponsor, not used on this beta)");
+    expect(s).toContain("Thanks to OrbitFlare (RPC sponsor, not used on this beta)");
     expect(s).not.toContain("api-key");
   });
 
