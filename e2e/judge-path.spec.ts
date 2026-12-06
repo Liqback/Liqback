@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { AFTER_JUDGE_STATE, DOWNLOAD_DIR } from "./paths";
 import {
-  GREEN,
+  themeGreen,
   SOLSCAN_DEVNET_TX,
   activate,
   directPools,
@@ -132,7 +132,7 @@ test.describe("judge path", () => {
     await expect(instrument.getByText("Simulated wick", { exact: true })).toBeVisible();
     const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
     await expect(counter).toBeVisible({ timeout: 20_000 });
-    await expect(counter).toHaveCSS("color", GREEN);
+    await expect(counter).toHaveCSS("color", await themeGreen(page));
     // The counter finishes on exactly what the policy holds: $1.00 per YES in the wallet.
     await expect(counter).toHaveText(`+${heldText} USDC`, { timeout: 15_000 });
     // On a wide screen the result sits over the chart's empty left half: nothing is added under the chart.

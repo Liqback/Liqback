@@ -24,6 +24,10 @@ const FORBIDDEN_RGB = FORBIDDEN_HEX.map(rgb);
 export const BONE = "rgb(244, 241, 234)";
 export const ORANGE = "rgb(255, 77, 0)";
 export const GREEN = "rgb(5, 150, 105)";
+/** `--green` in the dark theme, which is the default. */
+export const DARK_GREEN = "rgb(52, 211, 153)";
+/** The green of the theme the page is in: money coming to you is drawn in it. */
+export const themeGreen = async (page: Page) => ((await page.locator("html").getAttribute("data-theme")) === "dark" ? DARK_GREEN : GREEN);
 
 /** Full-page screenshot into artifacts/screenshots/{project}-{name}.png. */
 export async function shot(page: Page, info: TestInfo, name: string, opts: { viewport?: boolean } = {}): Promise<string> {
@@ -393,7 +397,7 @@ export async function pickCheapestCover(page: Page) {
   const receive = page.getByText("You receive if touched").locator("xpath=following-sibling::div[1]");
   await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 });
   await expect(receive).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
-  await expect(receive).toHaveCSS("color", GREEN);
+  await expect(receive).toHaveCSS("color", await themeGreen(page));
   const premium = Number(((await pay.textContent()) ?? "").replace(/[$,]/g, ""));
   const payout = Number(((await receive.textContent()) ?? "").replace(/[$,]/g, ""));
   expect(premium).toBeGreaterThan(0);
