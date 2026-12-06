@@ -6,7 +6,18 @@ import { capitalPhi } from "@pm-amm/sdk/math";
 import { RISK } from "../risk/config";
 import type { Dir, PriceSource, Sym, TouchRule } from "../types";
 
-/** Default annualised vol used to seed pools. */
+/**
+ * Base σ per asset, annualised: the floor of σ_eff that seeds pools and the model floor, and the base
+ * the volatility regime divides realized σ by (ELEVATED over 1.5×, CRISIS over 2.0×; keeper/halt.ts reads
+ * realized σ on 1-minute returns, as these lines were set).
+ *
+ * SOL's 0.85 is REGIME_BACKTEST's, calibrated on Binance SOL 1-minute bars. BTC's and ETH's were never
+ * calibrated: BUILD_REVIEW_02671a5 (decision f) measured BTC over 2× its base about 10% of the time on
+ * 30 days of 1-minute data and ETH about 8%, against SOL's 4.5%, and proposes BTC ≈ 0.75 and ETH ≈ 0.80
+ * (p90-matched to SOL). They change only once a BTC/ETH regime backtest on those bases shows no
+ * underfunded pool and no honest-flow Boost wipe; `scripts/vol-calibration.ts` gives the pause rates and
+ * the p90-matched base from Binance 1-minute files with the keeper's own estimator.
+ */
 export const DEFAULT_VOL: Record<Sym, number> = { SOL: 0.85, BTC: 0.55, ETH: 0.65 };
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600;
