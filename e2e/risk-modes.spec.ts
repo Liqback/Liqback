@@ -6,8 +6,8 @@ import { fetchUnlessEnded } from "./fixtures";
 /**
  * PAUSE_REDUCTION_SPEC §5.5 (RISK_MODES_V2): the buy page and /safety in each risk mode, from fixtures:
  * the keeper's own `/state` (or `/api/safety`) answer, passed through with one asset's mode edited, so
- * the run never waits on the market. Nothing here buys cover, so no wallet is funded: the gas top-up and
- * the devnet faucet are blocked at the browser's edge for the whole spec.
+ * the run never waits on the market. Nothing here buys cover, so no wallet is funded: the gas top-up, the
+ * devnet faucet and Airbag's own test funds are blocked at the browser's edge for the whole spec.
  *
  * SURGE and HARD apply to live positions only (sandbox pools are exempt, as from every risk rule): the
  * live cases read the fixture Phoenix trader for real. When that trader holds nothing the run says so
@@ -24,6 +24,8 @@ const SURGE_COPY =
 async function blockFunding(page: Page) {
   await page.route("**/api/cover/gas", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Funding is blocked in this spec." } }));
   await page.route("https://pm-amm-devnet.vercel.app/api/faucet**", (route) => route.abort());
+  // Airbag's own test funds (the faucet fallback): offered on the card once the faucet refuses, never taken here.
+  await page.route("**/api/cover/faucet", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Funding is blocked in this spec." } }));
 }
 
 /** One asset's `/state` risk fields in `mode`, as the keeper publishes them with the flag on (keeper/pull.ts riskView). */
