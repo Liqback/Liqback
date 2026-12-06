@@ -53,6 +53,20 @@ export const STANDING_EVERY_MS = 20_000;
 /** Room left under MAX_OPEN_MARKETS for visitors' pools: the standing job never takes the last of it. */
 export const STANDING_OPEN_ROOM = 4;
 /**
+ * The most of MAX_OPEN_MARKETS the standing set may hold, its pulled pools included. A standing pool
+ * pulled in a crisis or its halt zone sells nothing more, yet stays open (and counted) until it ends,
+ * up to 24 h, while its slot is refilled. With only STANDING_OPEN_ROOM kept back, Dec 5's pulls left
+ * standing pools holding 12 of the 16 slots on Dec 6 (six of them BTC), so visitors had 4, and a few
+ * visitors at once met "Too many open cover pools". Half keeps visitors at least 8.
+ */
+export const STANDING_MAX_OPEN_SHARE = 0.5;
+
+/** Whether the standing job may open one more pool, given what is open now (pulled pools included). */
+export function standingHasRoom(a: { open: number; standingOpen: number; maxOpen: number }): boolean {
+  if (a.open >= a.maxOpen - STANDING_OPEN_ROOM) return false;
+  return a.standingOpen < Math.floor(a.maxOpen * STANDING_MAX_OPEN_SHARE);
+}
+/**
  * After a standing pool is pulled in a crisis, no standing pool reopens on that asset for this long.
  * Reopening as soon as the CRISIS clears (20 calm minutes) paid a pool's rent each time volatility
  * crossed the line again: BTC's pair opened at 16:38, 20:49 and 22:02 CST on Dec 5 and was pulled at

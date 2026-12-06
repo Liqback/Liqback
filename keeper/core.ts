@@ -107,8 +107,8 @@ import { tapeHealth } from "../src/lib/tape/tape";
 import {
   crisisHoldUntil,
   STANDING_EVERY_MS,
-  STANDING_OPEN_ROOM,
   STANDING_SEED_USDC,
+  standingHasRoom,
   standingStatus,
   standingStrike,
   type StandingStatus,
@@ -454,8 +454,8 @@ async function freshSpots(): Promise<Partial<Record<Sym, number>>> {
 /**
  * Keep the standing set open (./standing): recompute which slots the SOL budget keeps, and open a
  * pool for the first empty one. Throttled to one attempt every STANDING_EVERY_MS, never past the
- * open-pool cap less STANDING_OPEN_ROOM, never on a stale price, and through createPool, so the
- * keeper's SOL floor and the seed cap still hold.
+ * open-pool cap less STANDING_OPEN_ROOM nor past half of it in standing pools (standingHasRoom),
+ * never on a stale price, and through createPool, so the keeper's SOL floor and the seed cap still hold.
  */
 async function maintainStanding(now: number): Promise<void> {
   const env = keeperEnv();
@@ -478,8 +478,9 @@ async function maintainStanding(now: number): Promise<void> {
   if (spot == null || held(slot.symbol)) return;
   // REGIME_BACKTEST §5 item 4: no live 24h pool while ELEVATED, nor past the 24h share of capital.
   if (dayPoolBlock(slot.symbol, slot.duration, false, STANDING_SEED_USDC, b.usdc)) return;
-  const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;
-  if (openCount >= env.maxOpenMarkets - STANDING_OPEN_ROOM) return;
+  const unresolved = Object.values(loadStore().markets).filter((m) => !m.resolved);
+  const standingOpen = unresolved.filter((m) => m.standing).length;
+  if (!standingHasRoom({ open: unresolved.length, standingOpen, maxOpen: env.maxOpenMarkets })) return;
   const strike = standingStrike(slot, spot, now);
   if (strike == null) return;
   const key = `${slot.symbol}:${slot.side}:${strike}:${slot.duration}:R`;
