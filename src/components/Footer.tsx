@@ -57,6 +57,21 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
             >
               EMBED
             </Link>
+            <Link
+              href="/guide"
+              data-part="guide-footer-link"
+              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            >
+              GUIDE
+            </Link>
+            {/* FINAL_SWEEP §3 J6: a small "Judging?" link. */}
+            <Link
+              href="/guide#judges"
+              data-part="judges-footer-link"
+              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            >
+              JUDGING? START HERE
+            </Link>
             {source && (
               <a
                 href={source}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
 import { AirbagLockup } from "./AirbagLogo";
 import { SponsorStrip } from "./SponsorStrip";
@@ -81,6 +82,15 @@ export function Hero() {
         <button type="button" className="key key-outline px-6 py-4 text-[16px]" onClick={() => scrollTo("how-it-works")}>
           How it works
         </button>
+        {/* GUIDE_AND_TOUR_SPEC §3.2 / §5: in the button row, so the first screen keeps its height (the proof strip stays
+            inside 1440×900). */}
+        <Link
+          href="/guide#judges"
+          data-part="judges-link"
+          className="self-center px-1 text-[14px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
+        >
+          Judges: 60-second tour →
+        </Link>
       </div>
       <SponsorStrip className="mt-6" />
     </section>
