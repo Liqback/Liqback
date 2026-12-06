@@ -4,3 +4,14 @@ export const REPLAY_HONESTY =
 
 /** The bold lead of the honesty block. */
 export const REPLAY_HONESTY_LEAD = "Modelled, not a quote.";
+
+/**
+ * FINAL_SWEEP B9: the summary's net line, rolling 1h cover first (24h cover costs about 90% of the
+ * payout, so it is not the lead). "+$86.89" when cover comes out ahead, "−$3.50" when it would not.
+ */
+export function replayNetLine(netUsdc: number): string {
+  const cents = Math.round(netUsdc * 100) / 100;
+  const sign = cents > 0 ? "+" : cents < 0 ? "−" : "";
+  const amount = Math.abs(cents).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `Net with rolling 1h cover: ${sign}$${amount} vs no cover (modelled)`;
+}

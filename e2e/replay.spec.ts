@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { REPLAY_EXAMPLES } from "../src/config/replayExamples";
+import { replayNetLine } from "../src/lib/replay/copy";
 import fixture from "../tests/fixtures/phoenix/HUByaw-positions.json";
 import {
   expectDarkTheme,
@@ -27,7 +28,7 @@ interface ReplayBody {
   noAccount?: boolean;
   scannedPositions?: number;
   rows?: { positionId: string; symbol: string; side: "long" | "short"; liqPrice: number; strike: number; lossUsdc: number }[];
-  totals?: { lossUsdc: number };
+  totals?: { lossUsdc: number; rollingNetUsdc: number };
 }
 
 /** The honesty block is on screen without scrolling. */
@@ -80,7 +81,9 @@ test.describe("Airbag Replay", () => {
       await expect(page.locator("[data-part='replay-total-payout']")).toHaveText(/^\$[\d,]+\.\d{2}$/);
       await expect(page.locator("[data-part='replay-totals']").getByText("PHOENIX MAINNET DATA")).toBeVisible();
       await expect(page.locator("[data-part='replay-totals']").getByText("MODELLED", { exact: true })).toBeVisible();
-      await expect(page.locator("[data-part='replay-cta']")).toHaveAttribute("href", `/?wallet=${x.wallet}`);
+      // FINAL_SWEEP B9: the net with rolling 1h cover, and the way to cover opens on that 1h window.
+      await expect(page.locator("[data-part='replay-total-net']")).toHaveText(replayNetLine(body.totals!.rollingNetUsdc));
+      await expect(page.locator("[data-part='replay-cta']")).toHaveAttribute("href", `/?wallet=${x.wallet}&window=1h`);
       await expect(rows.first().locator("[data-part='replay-row-payout']")).toContainText("pays up to");
       await expect(rows.first().locator("[data-part='replay-row-cost']")).toContainText(/rolling 1h ≈ \$[\d,]+\.\d{2}.*single 24h ≈ \$[\d,]+\.\d{2}/);
       // The strike sits on the safe side of the fill, by the POSITION's side.
@@ -113,6 +116,17 @@ test.describe("Airbag Replay", () => {
     // Which burner the header holds (public, truncated): on any E2E_PORT it must be the one saved test wallet.
     const pill = page.locator("header").getByText(/^[1-9A-HJ-NP-Za-km-z]{4}…[1-9A-HJ-NP-Za-km-z]{4}$/).first();
     info.annotations.push({ type: "burner", description: (await pill.textContent({ timeout: 10_000 }).catch(() => null)) ?? "not shown" });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("the way to cover from Replay opens on 1h, the window its costs are modelled on; the home page stays on 5m", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const windows = page.getByRole("group", { name: "Cover window" });
+    await page.goto("/?window=1h");
+    await expect(windows.getByRole("button", { name: "1h", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(windows.getByRole("button", { name: "5m Fast" })).toHaveAttribute("aria-pressed", "false");
+    await page.goto("/");
+    await expect(windows.getByRole("button", { name: "5m Fast" })).toHaveAttribute("aria-pressed", "true");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

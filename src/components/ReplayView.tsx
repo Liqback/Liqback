@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, History, Image as ImageIcon, RotateCcw } from "lucide-react";
 import { REPLAY_EXAMPLES } from "@/config/replayExamples";
+import { coverLinkHref } from "@/lib/cover-link";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
-import { REPLAY_HONESTY, REPLAY_HONESTY_LEAD } from "@/lib/replay/copy";
+import { REPLAY_HONESTY, REPLAY_HONESTY_LEAD, replayNetLine } from "@/lib/replay/copy";
 import { heldWords, type ReplayRow } from "@/lib/replay/model";
 import type { ReplayResult } from "@/lib/replay/service";
 import { Card } from "./ui";
@@ -158,13 +159,20 @@ function Summary({ data, onShare, sharing }: { data: ReplayResult; onShare: () =
           </dd>
         </div>
       </dl>
+      <p
+        className={`mono mt-3 text-[14px] font-semibold ${t.rollingNetUsdc > 0 ? "text-green" : "text-ink"}`}
+        data-part="replay-total-net"
+      >
+        {replayNetLine(t.rollingNetUsdc)}
+      </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         <Badge kind="data" />
         <Badge kind="model" />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
-          href={`/?wallet=${encodeURIComponent(data.wallet)}`}
+          // Opens on 1h: the window the costs above are modelled on (MASTER_DEV_HANDOFF D3).
+          href={coverLinkHref({ wallet: data.wallet, window: "1h" })}
           className="key key-primary px-3 py-2.5 text-[12.5px] sm:px-4 sm:text-[13px]"
           data-part="replay-cta"
         >

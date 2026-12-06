@@ -40,7 +40,7 @@ import { replayCardCopy, replayCardData, REPLAY_CARD_BADGES } from "@/lib/replay
 import { replayLimits, resetReplayLimits, takeReplaySlot } from "@/lib/server/replay-limit";
 import { walletFromQuery, walletQuerySchema } from "@/lib/server/schemas";
 import { GET as replayGET } from "@/app/api/replay/route";
-import { REPLAY_HONESTY } from "@/lib/replay/copy";
+import { REPLAY_HONESTY, replayNetLine } from "@/lib/replay/copy";
 import fixture from "./fixtures/phoenix/HUByaw-positions.json";
 
 const HUB = "HUByawMPk8FE8etvmHZUQgiYzvyEd6ibfz8JxsCjT1WU";
@@ -172,7 +172,9 @@ describe("replay model", () => {
     const t = replayTotals(rows);
     expect(t.count).toBe(2);
     expect(t.symbols).toEqual(["SOL", "BTC"]);
-    expect(replayTotals([])).toMatchObject({ count: 0, lossUsdc: 0, payoutUsdc: 0, rollingCostUsdc: 0, singleCostUsdc: 0, firstClosedAtMs: null });
+    expect(replayTotals([])).toMatchObject({ count: 0, lossUsdc: 0, payoutUsdc: 0, rollingCostUsdc: 0, singleCostUsdc: 0, rollingNetUsdc: 0, firstClosedAtMs: null });
+    // FINAL_SWEEP B9: the net with rolling 1h cover is the two figures on screen, subtracted.
+    expect(t.rollingNetUsdc).toBe(Math.round((t.payoutUsdc - t.rollingCostUsdc) * 100) / 100);
     expect(spanWords(0, 7 * HOUR)).toBe("7 hours");
     expect(spanWords(0, 10_000)).toBe("1 minute");
     expect(spanWords(0, 72 * HOUR)).toBe("3 days");
@@ -435,6 +437,14 @@ describe("copy and share card", () => {
     expect(copy.headline).toBe("Phoenix liquidated 3× in 7 hours.");
     expect(copy.lead).toContain("pays up to");
     expect(copy.cost).toMatch(/^Modelled cost \$34\.00/);
+  });
+
+  it("the net line leads with rolling 1h cover and says it is modelled (FINAL_SWEEP B9)", () => {
+    expect(replayNetLine(86.89)).toBe("Net with rolling 1h cover: +$86.89 vs no cover (modelled)");
+    expect(replayNetLine(-3.5)).toBe("Net with rolling 1h cover: −$3.50 vs no cover (modelled)");
+    expect(replayNetLine(0)).toBe("Net with rolling 1h cover: $0.00 vs no cover (modelled)");
+    const r = fixtureReplay();
+    expect(replayNetLine(r.totals.rollingNetUsdc)).toMatch(/^Net with rolling 1h cover: [+−]?\$[\d,]+\.\d{2} vs no cover \(modelled\)$/);
   });
 
   it("never says the cover would have saved anyone, and keeps the honesty block verbatim", () => {

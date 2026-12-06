@@ -408,7 +408,7 @@ export function ProtectView() {
     [leavePolicy],
   );
   // Cover link (/?wallet=…&symbol=…&autostart=1): the paste flow on that wallet, quote on screen.
-  useCoverLink({ ready: restored, authority, livePositions, onMode, onAuthority, onSelect });
+  useCoverLink({ ready: restored, authority, livePositions, onMode, onAuthority, onSelect, onDuration: setDuration });
 
   const onOpenPolicy = useCallback(
     (id: string) => {

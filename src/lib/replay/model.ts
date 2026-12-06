@@ -71,6 +71,8 @@ export interface ReplayTotals {
   payoutUsdc: number;
   rollingCostUsdc: number;
   singleCostUsdc: number;
+  /** Payout minus the rolling 1h cost, both as shown (FINAL_SWEEP B9): what cover would have netted vs none. */
+  rollingNetUsdc: number;
   firstClosedAtMs: number | null;
   lastClosedAtMs: number | null;
   symbols: Sym[];
@@ -148,12 +150,15 @@ export function replayTotals(rows: readonly ReplayRow[]): ReplayTotals {
   const closes = rows.map((r) => r.closedAtMs);
   const symbols: Sym[] = [];
   for (const r of rows) if (!symbols.includes(r.symbol)) symbols.push(r.symbol);
+  const payoutUsdc = sum((r) => r.payoutUsdc);
+  const rollingCostUsdc = sum((r) => r.rolling.costUsdc);
   return {
     count: rows.length,
     lossUsdc: sum((r) => r.lossUsdc),
-    payoutUsdc: sum((r) => r.payoutUsdc),
-    rollingCostUsdc: sum((r) => r.rolling.costUsdc),
+    payoutUsdc,
+    rollingCostUsdc,
     singleCostUsdc: sum((r) => r.single.costUsdc),
+    rollingNetUsdc: cents(payoutUsdc - rollingCostUsdc),
     firstClosedAtMs: closes.length ? Math.min(...closes) : null,
     lastClosedAtMs: closes.length ? Math.max(...closes) : null,
     symbols,

@@ -150,8 +150,8 @@ describe("security headers (review P1): nosniff, referrer policy, a report-only 
 
 describe("cover link", () => {
   it("reads wallet, symbol and autostart; only autostart=1 focuses", () => {
-    expect(parseCoverLink(`?wallet=${HUB}&symbol=sol&autostart=1`)).toEqual({ wallet: HUB, symbol: "SOL", autostart: true });
-    expect(parseCoverLink(`?wallet=${HUB}&autostart=true`)).toEqual({ wallet: HUB, symbol: null, autostart: false });
+    expect(parseCoverLink(`?wallet=${HUB}&symbol=sol&autostart=1`)).toEqual({ wallet: HUB, symbol: "SOL", autostart: true, window: null });
+    expect(parseCoverLink(`?wallet=${HUB}&autostart=true`)).toEqual({ wallet: HUB, symbol: null, autostart: false, window: null });
     expect(parseCoverLink(`?wallet=%20${HUB}%20&symbol=DOGE`)?.symbol).toBeNull();
     expect(parseCoverLink("?symbol=SOL")).toBeNull();
     expect(parseCoverLink("?wallet=")).toBeNull();
@@ -165,8 +165,17 @@ describe("cover link", () => {
   it("builds links the parser reads back", () => {
     const href = coverLinkHref({ wallet: HUB, symbol: "BTC", autostart: true }, "https://airbag.example");
     expect(href).toBe(`https://airbag.example/?wallet=${HUB}&symbol=BTC&autostart=1`);
-    expect(parseCoverLink(new URL(href).search)).toEqual({ wallet: HUB, symbol: "BTC", autostart: true });
+    expect(parseCoverLink(new URL(href).search)).toEqual({ wallet: HUB, symbol: "BTC", autostart: true, window: null });
     expect(coverLinkHref({ wallet: HUB })).toBe(`/?wallet=${HUB}`);
+  });
+
+  it("carries a cover window: Replay's link opens on 1h, the window its costs are modelled on", () => {
+    expect(coverLinkHref({ wallet: HUB, window: "1h" })).toBe(`/?wallet=${HUB}&window=1h`);
+    expect(parseCoverLink(`?wallet=${HUB}&window=1h`)?.window).toBe("1h");
+    expect(parseCoverLink(`?wallet=${HUB}&window=24H`)?.window).toBe("24h");
+    for (const bad of ["2h", "", "1hour", "60"]) expect(parseCoverLink(`?wallet=${HUB}&window=${bad}`)?.window, bad).toBeNull();
+    const back = parseCoverLink(new URL(coverLinkHref({ wallet: HUB, symbol: "SOL", window: "15m" }, "https://airbag.example")).search);
+    expect(back).toEqual({ wallet: HUB, symbol: "SOL", autostart: false, window: "15m" });
   });
 
   it("picks the first position of the linked symbol, else leaves the choice to the view", () => {

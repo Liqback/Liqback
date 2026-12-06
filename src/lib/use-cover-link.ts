@@ -11,8 +11,8 @@
  */
 import { useEffect, useRef } from "react";
 import { isSolanaAddress } from "./engine/guards";
-import { linkedPositionId, parseCoverLink, type CoverLink } from "./cover-link";
-import type { PerpPosition } from "./types";
+import { linkedPositionId, linkWindow, parseCoverLink, type CoverLink } from "./cover-link";
+import type { DurationPreset, PerpPosition } from "./types";
 import { bringIntoView } from "./viewport";
 
 /** A link whose wallet Phoenix has not answered for within this long is left alone. */
@@ -30,6 +30,7 @@ export function useCoverLink(v: {
   onMode: (m: "live") => void;
   onAuthority: (a: string) => void;
   onSelect: (id: string) => void;
+  onDuration: (d: DurationPreset) => void;
 }): void {
   const link = useRef<CoverLink | null>(null);
   const phase = useRef<Phase>("idle");
@@ -40,6 +41,9 @@ export function useCoverLink(v: {
   // 1. Once: open paste mode on the linked wallet.
   useEffect(() => {
     if (!v.ready || phase.current !== "idle") return;
+    // `window=1h` picks the cover window, with or without a wallet (Replay's link opens on 1h).
+    const picked = linkWindow(new URLSearchParams(window.location.search).get("window"));
+    if (picked) v.onDuration(picked);
     const l = parseCoverLink(window.location.search);
     if (!l) {
       phase.current = "done";
