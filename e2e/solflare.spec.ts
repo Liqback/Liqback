@@ -8,6 +8,7 @@ import {
   shot,
   trackPageErrors,
   waitForFundedWallet,
+  waitForPoolRoom,
   walletBalance,
 } from "./helpers";
 import { LAST_SOLFLARE_KEY, installSolflare } from "./solflare-standin";
@@ -132,7 +133,8 @@ test.describe("Solflare wallet", () => {
   });
 
   test("cover through Solflare: a refusal or a blank signature sends nothing; an approval arms it; the exit is signed by Solflare too @desktop-only", async ({ page }, info) => {
-    test.setTimeout(10 * 60_000);
+    // Up to 8 minutes of it may go to waiting for a free SOL slot (below), the rest to the run itself.
+    test.setTimeout(18 * 60_000);
     const errors = trackPageErrors(page);
     const wallet = await installSolflare(page);
     let sends = 0;
@@ -148,6 +150,11 @@ test.describe("Solflare wallet", () => {
     await page.keyboard.press("Escape");
     await waitForFundedWallet(page);
     await pickCheapestCover(page);
+    // This wallet opens its own 5-minute SOL pool (it joins none another wallet holds cover in): start
+    // only once the keeper has a SOL slot free, as earlier tests' pools settle (Dec 6 desktop run:
+    // "SOL cover is at its cap" on the test keeper's book).
+    const openSol = await waitForPoolRoom(page, "SOL");
+    info.annotations.push({ type: "SOL pools open before the buy", description: String(openSol) });
 
     const key = page.getByRole("button", { name: "Activate Airbag" });
     const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });

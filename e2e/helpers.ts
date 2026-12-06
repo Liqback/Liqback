@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import type { KeeperMarket, Sym } from "../src/lib/types";
 import { SCREENSHOT_DIR } from "./paths";
 
 export const HEADLINE = "One tap and your liquidation pays you.";
@@ -370,6 +371,28 @@ export async function pickCheapestCover(page: Page) {
   expect(premium).toBeGreaterThan(0);
   expect(payout).toBeGreaterThan(premium);
   return { premium, payout };
+}
+
+/**
+ * Waits, at most `timeout`, until the keeper's seed sits in no more than `maxOpen` open pools on `symbol`,
+ * so a new pool on it fits the per-asset seed cap. On the test keeper's book (31,000 mUSDC on Dec 6, of
+ * which 40% is two 5,000 pools) an earlier test's 1-hour pool and its latest 5-minute pool fill both SOL
+ * slots, and the next new SOL pool is refused "at its cap" until one settles. The rule is the keeper's own
+ * (keeper/pull.ts `keeperLiquidityIn`): unresolved, and not pulled. Each read ticks the in-process keeper,
+ * which resolves a pool whose window has ended. Returns the count it saw last; the caller's own
+ * assertions decide if there is still no room.
+ */
+export async function waitForPoolRoom(page: Page, symbol: Sym, maxOpen = 1, timeout = 8 * 60_000): Promise<number> {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const res = await page.request.get("/api/keeper/state", { timeout: 60_000 }).catch(() => null);
+    const body = res?.ok() ? ((await res.json().catch(() => null)) as { markets?: KeeperMarket[] } | null) : null;
+    const open = (body?.markets ?? []).filter(
+      (m) => m.symbol === symbol && !m.resolved && !(m.pull && (m.pull.state === "landed" || m.pull.state === "none")),
+    ).length;
+    if ((body && open <= maxOpen) || Date.now() > deadline) return open;
+    await page.waitForTimeout(10_000);
+  }
 }
 
 /** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */
