@@ -97,7 +97,8 @@ test.describe("Guardian: automatic cover", () => {
     );
     const premium = money((await entry.textContent())?.match(new RegExp(MONEY))?.[0] ?? null);
     expect(premium).toBeGreaterThan(0);
-    expect(premium).toBeLessThanOrEqual(25);
+    // Within the daily premium cap the panel prints above (the devnet keeper's: decision (a), $60).
+    expect(premium).toBeLessThanOrEqual(guardianMaxPremiumUsdDay("devnet"));
     await expect(entry.getByRole("link", { name: /^guardian tx / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
     await expect(g2.locator("[data-part='guardian-log-entry']")).toHaveCount(1);
     for (const x of [g, g2]) {
