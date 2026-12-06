@@ -15,6 +15,7 @@
 import { fmtCstClock } from "../format";
 import { SYMBOLS, type AssetCrisis, type CrisisTrigger, type KeeperState, type Regime, type Sym } from "../types";
 import { CRISIS_CLEAR_SECS, RISK } from "./config";
+import { SURGE_CHIP } from "./modes";
 import { SETTLE_AS_USUAL } from "./regime";
 
 export const BREAKER_TITLE = "Circuit breaker on — Airbag's safety system is working";
@@ -32,10 +33,11 @@ export const CRISIS_LOG_HREF = "/safety#crisis-log";
 export const SANDBOX_HREF = "/#protect";
 
 /**
- * A chip's tier. PAUSE_REDUCTION_SPEC §4.5 adds "surge" (cover on sale on surge terms) between
- * "elevated" and "paused" once the keeper publishes it.
+ * A chip's tier. PAUSE_REDUCTION_SPEC §4.5: "surge" (cover on sale on surge terms) sits between
+ * "elevated" and "paused", shown only while the keeper publishes the asset's mode as SURGE
+ * (RISK_MODES_V2; with the flag off no mode is published and no chip reads surge).
  */
-export type ChipTier = "open" | "elevated" | "paused" | "unmeasured" | "unavailable";
+export type ChipTier = "open" | "elevated" | "surge" | "paused" | "unmeasured" | "unavailable";
 
 export interface RegimeChipView {
   symbol: Sym;
@@ -75,6 +77,8 @@ export function regimeChips(keeper: KeeperState | null | undefined, unreachable:
     const regime = read ? regimeOf(read, symbol) : undefined;
     if (regime === undefined) return { symbol, tier: "unavailable", text: "unavailable" };
     if (regime === null) return { symbol, tier: "unmeasured", text: "not measured" };
+    // RISK_MODES_V2 SURGE: cover still sells, on surge terms. A paused asset (CRISIS) stays paused.
+    if (regime !== "CRISIS" && read?.risk?.[symbol]?.mode?.mode === "SURGE") return { symbol, tier: "surge", text: SURGE_CHIP };
     if (regime === "NORMAL") return { symbol, tier: "open", text: "Open" };
     if (regime === "ELEVATED") return { symbol, tier: "elevated", text: "Open · 24h cover paused" };
     const c = crisisOf(read, symbol);

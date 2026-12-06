@@ -2,12 +2,14 @@ import type { ChipTier, RegimeChipView } from "@/lib/risk/breaker";
 
 /**
  * One asset's regime chip (FINAL_SWEEP J2, PAUSE_REDUCTION_SPEC §4.5): "SOL ● Open", "BTC ■ Paused ·
- * price move · cooling". The one chip the banner, the Risk rules panel and (later) the cover card share;
- * a new tier (SURGE) adds a row to each map below. Never red: a pause is the safety system working.
+ * price move · cooling", "ETH ◐ Surge pricing: 60-min cover only, strikes ≥4%". The one chip the banner,
+ * the Risk rules panel and (later) the cover card share; a new tier adds a row to each map below. Never
+ * red: a pause is the safety system working.
  */
 const TIER_CLASS: Record<ChipTier, string> = {
   open: "badge",
   elevated: "badge",
+  surge: "badge badge-orange",
   paused: "badge badge-orange",
   unmeasured: "badge badge-muted",
   unavailable: "badge badge-muted",
@@ -16,6 +18,7 @@ const TIER_CLASS: Record<ChipTier, string> = {
 const GLYPH: Record<ChipTier, string> = {
   open: "●",
   elevated: "◆",
+  surge: "◐",
   paused: "■",
   unmeasured: "○",
   unavailable: "○",

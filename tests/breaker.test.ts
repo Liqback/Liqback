@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { andList, BREAKER_TITLE, breakerView, regimeChips, triggerSentence, triggerShort } from "../src/lib/risk/breaker";
+import { SURGE_CHIP } from "../src/lib/risk/modes";
 import type { AssetCrisis, KeeperState, Regime, Sym } from "../src/lib/types";
 
 /** 6:31:59 AM CST, Dec 6 2026 (the morning's BTC pull). */
@@ -65,6 +66,29 @@ describe("chips", () => {
     const k = keeperWith({ SOL: null, BTC: "NORMAL" });
     expect(regimeChips(k, true).every((c) => c.tier === "unavailable")).toBe(true);
     expect(regimeChips(k, false).map((c) => c.text)).toEqual(["not measured", "Open", "unavailable"]);
+  });
+
+  it("RISK_MODES_V2 SURGE: cover still sells, on surge terms; a paused asset stays paused; no published mode, no surge", () => {
+    const k = keeperWith({ SOL: "ELEVATED", BTC: "CRISIS", ETH: "NORMAL" }, { BTC: move(T0631, 5.4, 60) });
+    const withModes = {
+      ...k,
+      risk: {
+        SOL: { ...k.risk!.SOL, mode: { mode: "SURGE", trigger: "move5", since: T0631, calmAt: null, crashGuard: false, dayRangePct: 3.1, reason: null } },
+        // HARD publishes CRISIS; a stray SURGE beside it never reads as open.
+        BTC: { ...k.risk!.BTC, mode: { mode: "SURGE", trigger: "move5", since: T0631, calmAt: null, crashGuard: false, dayRangePct: 3.1, reason: null } },
+        ETH: { ...k.risk!.ETH, mode: { mode: "NORMAL", trigger: null, since: T0631, calmAt: null, crashGuard: false, dayRangePct: 1.2, reason: null } },
+      },
+    } as unknown as KeeperState;
+    expect(regimeChips(withModes, false)).toEqual([
+      { symbol: "SOL", tier: "surge", text: SURGE_CHIP },
+      { symbol: "BTC", tier: "paused", text: "Paused · price move · resumes ~7:51 AM CST if calm" },
+      { symbol: "ETH", tier: "open", text: "Open" },
+    ]);
+    expect(SURGE_CHIP).toBe("Surge pricing: 60-min cover only, strikes ≥4%");
+    // The flag off: no mode on /state, so the same regimes read as before.
+    expect(regimeChips(k, false).map((c) => c.tier)).toEqual(["elevated", "paused", "open"]);
+    // A failed read is unavailable whatever the last mode was.
+    expect(regimeChips(withModes, true).every((c) => c.tier === "unavailable")).toBe(true);
   });
 
   it("short triggers", () => {
