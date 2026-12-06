@@ -31,7 +31,7 @@ export const REPLAY: ReplayConfig = {
   priceFloor: SEED_BPS_MIN / 10_000,
   priceCap: SEED_BPS_MAX / 10_000,
   maxPayoutUsdc: 500,
-  sigma: { SOL: 0.85, BTC: 0.55, ETH: 0.65 },
+  sigma: { SOL: 0.85, BTC: 0.75, ETH: 0.8 },
   rollingWindowSecs: 3600,
   singleWindowSecs: 86_400,
 };

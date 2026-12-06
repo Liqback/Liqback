@@ -11,14 +11,17 @@ import type { Dir, PriceSource, Sym, TouchRule } from "../types";
  * the volatility regime divides realized σ by (ELEVATED over 1.5×, CRISIS over 2.0×; keeper/halt.ts reads
  * realized σ on 1-minute returns, as these lines were set).
  *
- * SOL's 0.85 is REGIME_BACKTEST's, calibrated on Binance SOL 1-minute bars. BTC's and ETH's were never
- * calibrated: BUILD_REVIEW_02671a5 (decision f) measured BTC over 2× its base about 10% of the time on
- * 30 days of 1-minute data and ETH about 8%, against SOL's 4.5%, and proposes BTC ≈ 0.75 and ETH ≈ 0.80
- * (p90-matched to SOL). They change only once a BTC/ETH regime backtest on those bases shows no
- * underfunded pool and no honest-flow Boost wipe; `scripts/vol-calibration.ts` gives the pause rates and
- * the p90-matched base from Binance 1-minute files with the keeper's own estimator.
+ * SOL's 0.85 is REGIME_BACKTEST's, calibrated on Binance SOL 1-minute bars. BTC's 0.75 and ETH's 0.80
+ * (were 0.55 and 0.65, never calibrated) are FINAL_SWEEP_e2ac717 §6's and PAUSE_REDUCTION_SPEC P1's, set
+ * so that over the last 90 days (2026-09-07 to 2026-12-05) BTC and ETH spend about SOL's share of minutes
+ * over 2× base (BTC 1.9%, ETH 2.1%, SOL 2.1%) and are paused by volatility alone about as often as SOL
+ * (2.7% and 2.9% of minutes against SOL's 3.2%; 6.4% and 6.8% at the old bases). Every §6 check passed on Binance
+ * 1-minute data run through the keeper's own estimator (`scripts/vol-calibration.ts`, the replay in
+ * `scripts/regime-replay-real.ts`); the files, their sha256 and the figures are in
+ * `scripts/vol-calibration.data.txt`, and tests/vol-bases.test.ts pins the values. The move rule
+ * (1.5% in 5 minutes, 4% in 60) never reads this base.
  */
-export const DEFAULT_VOL: Record<Sym, number> = { SOL: 0.85, BTC: 0.55, ETH: 0.65 };
+export const DEFAULT_VOL: Record<Sym, number> = { SOL: 0.85, BTC: 0.75, ETH: 0.8 };
 
 export const SECONDS_PER_YEAR = 365 * 24 * 3600;
 export const SEED_BPS_MIN = RISK.SEED_BPS_MIN; // 3% floor so LPs never underprice tail risk

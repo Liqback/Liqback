@@ -1,0 +1,226 @@
+The data behind DEFAULT_VOL = { SOL: 0.85, BTC: 0.75, ETH: 0.80 } (src/lib/engine/barrier.ts, pinned by
+tests/vol-bases.test.ts): FINAL_SWEEP_e2ac717 §6 and PAUSE_REDUCTION_SPEC P1. Fetched Dec 6 2026, 7:00-8:00 AM
+CST. The CSVs are not committed; anyone can re-fetch them and check them against the sha256 list at the end.
+
+SOURCE
+  Binance spot 1-minute klines, BTCUSDT / ETHUSDT / SOLUSDT:
+    https://data.binance.vision/data/spot/monthly/klines/<SYM>/1m/<SYM>-1m-<YYYY-MM>.zip
+      2022-11, 2024-08, 2025-01, 2025-02, 2025-06, 2026-09, 2026-10
+    https://data.binance.vision/data/spot/daily/klines/<SYM>/1m/<SYM>-1m-<YYYY-MM-DD>.zip
+      2026-11-01 to 2026-12-05 (November's monthly file was not published yet)
+    Every zip was checked against Binance's own <zip>.CHECKSUM; the sha256 below is the zip's.
+  Dec 6 08:00-13:45 UTC (check b) from Binance's market-data mirror, which publishes no checksum, so the
+  sha256 below is of the JSON as fetched:
+    https://data-api.binance.vision/api/v3/klines?symbol=<SYM>&interval=1m&startTime=<Dec 6 08:00 UTC>&endTime=<15:00 UTC>&limit=1000
+
+METHOD
+  scripts/vol-calibration.ts replays the 1-minute bars (low, high, then close inside each minute) through the
+  keeper's own code: keeper/halt.ts realizedSigma / largestMove / updateCrisis and src/lib/risk/regime.ts
+  volLevel / nextVolMark / regimeOf, price always fresh. scripts/regime-replay-real.ts replays them through
+  the keeper's sale gates (scripts/lib/regime-replay.ts) and settles the pools through the Safe/Boost
+  waterfall (src/lib/yield/waterfall.ts epochClose), with the base set as the keeper's DEFAULT_VOL.
+
+  npx tsx scripts/vol-calibration.ts --asset BTC --base 0.55,0.65,0.75,0.85,0.95 --target-p90 1.494 <all files>
+  npx tsx scripts/vol-calibration.ts --asset BTC --base 0.55,0.65,0.75,0.85 --from 2026-09-07 --to 2026-12-06 <2026-09, 2026-10, daily>
+  npx tsx scripts/vol-calibration.ts --asset BTC --base 0.55,0.75 --from 2026-12-06T12:00 --to 2026-12-06T14:00 <2026-12-05, Dec 6 am>
+  npx tsx scripts/vol-calibration.ts --asset BTC --base 0.55,0.75 --from 2022-11-08 --to 2022-11-11 BTCUSDT-1m-2022-11.csv
+  npx tsx scripts/vol-calibration.ts --asset BTC --base 0.55,0.75 --from 2024-08-05T00:00 --to 2024-08-05T12:00 BTCUSDT-1m-2024-08.csv
+  npx tsx scripts/regime-replay-real.ts --seeds 12 --buyers random --asset BTC --base 0.55,0.75 --from 2022-11-02 --to 2022-11-29 BTCUSDT-1m-2022-11.csv
+  (and the same for ETH at 0.65,0.75,0.80,0.85 / 0.65,0.80, and SOL at 0.85 as the control)
+
+  Columns: paused = regime CRISIS from any cause; vol-only = the 2.0x volatility line with no move-rule crisis
+  at the same minute; elevated = ELEVATED (no live 24h cover); s>2.0x = realized sigma over 2x base.
+
+RESULTS
+  Step 2, every file (2022-11, 2024-08, 2025-01, 2025-02, 2025-06, 2026-09 to 2026-12-05; 354,240 minutes each)
+    asset base   paused  vol-only  elevated  s>2.0x   sigma p50 / p90, p90-matched base (p90 / 1.494)
+    SOL   0.85   13.8%    6.4%      2.4%      6.7%    0.598 / 1.415, 0.947
+    BTC   0.55    9.4%    7.7%      1.8%      4.4%    0.309 / 0.769, 0.515
+    BTC   0.65    6.4%    4.7%      1.4%      2.9%
+    BTC   0.75    4.8%    3.0%      0.9%      2.0%
+    BTC   0.85    3.5%    1.7%      0.8%      1.4%
+    BTC   0.95    2.8%    1.0%      0.6%      1.0%
+    ETH   0.55   18.9%   15.0%      3.3%      8.6%    0.443 / 1.031, 0.690
+    ETH   0.65   13.1%    9.3%      2.6%      5.7%
+    ETH   0.75    9.3%    5.5%      2.0%      3.9%
+    ETH   0.85    6.9%    3.0%      1.6%      2.8%
+    ETH   0.95    5.6%    1.8%      1.1%      2.1%
+    The p90 rule (target 1.494 = REGIME_BACKTEST SOL p90 1.27 / 0.85) does not reproduce SOL's own base in these
+    files (0.947 here, 0.657 over 90 days), so the bases follow §6's acceptance checks: pause shares matched to SOL.
+
+  Check a, last 90 days (2026-09-07 to 2026-12-05; 129,600 minutes each)
+    SOL   0.85    5.9%    3.2%      1.5%      2.1%
+    BTC   0.55    8.2%    6.4%      1.4%      4.1%
+    BTC   0.65    5.9%    4.1%      1.2%      2.8%
+    BTC   0.75    4.5%    2.7%      0.9%      1.9%    PASS: vol-only <= SOL + 2 pp (5.2%) and <= 6%; elevated <= 15%
+    BTC   0.85    3.3%    1.6%      0.7%      1.4%
+    ETH   0.65    9.3%    6.8%      1.7%      3.8%
+    ETH   0.75    6.6%    4.2%      1.4%      2.6%
+    ETH   0.80    5.4%    2.9%      1.4%      2.1%    PASS (same lines)
+    ETH   0.85    4.6%    2.1%      1.3%      1.8%
+    The old bases fail the 6% line (BTC 6.4%, ETH 6.8%).
+
+  Check b, Dec 6 06:00-07:45 CST (12:00-13:45 UTC, 107 minutes; BTC moved 5.4% in 60 minutes)
+    The move rule (1.5% in 5 min, 4% in 60) never reads the base: it held BTC in CRISIS 70.1% of the minutes at
+    any base. BTC 0.75: paused 70.1%, vol-only 0.0% (every paused minute was the move rule's); 0.55: 79.4% / 9.3%.
+    ETH 0.80: 66.4% (0.65: 70.1%); SOL 0.85: 70.1%. tests/vol-bases.test.ts also proves it on a synthetic 5.4% hour.
+
+  Check c, CRISIS coverage of the minutes in the top 1% of absolute 60-minute moves (the window's own top 1%,
+  and the month's): 100% / 100% for SOL, BTC and ETH at old and new bases, in both windows.
+    FTX 2022-11-08 to 11-10 (4,320 min), paused: SOL 95.0%; BTC 73.5% -> 57.3%; ETH 84.9% -> 77.1%
+    Aug 5 2024 00:00-12:00 UTC (720 min), paused: SOL 98.6%; BTC 98.5% -> 79.9%; ETH 98.6% -> 97.8%
+
+  Check d, the replay with 12 honest buyer streams (~12 an hour, $20-$300 of payout, every sale gate), whole months
+    asset  window      base  sales  $/1 payout  underfunded  Boost wipes  book worst  book end
+    SOL    Nov 2022    0.85  3507   0.1235      0            0            +0.0%       +477%
+    SOL    Aug 2024    0.85  5465   0.1537      0            0            +0.0%      +1080%
+    BTC    Nov 2022    0.55  5777   0.1843      0            0            +0.0%      +1427%
+    BTC    Nov 2022    0.75  6168   0.1856      0            0            +0.0%      +1515%
+    BTC    Aug 2024    0.55  5599   0.1360      0            0            +0.0%       +997%
+    BTC    Aug 2024    0.75  6652   0.2058      0            0            +0.0%      +1768%
+    ETH    Nov 2022    0.65  4826   0.1268      0            0            +0.0%       +796%
+    ETH    Nov 2022    0.80  5570   0.1843      0            0            +0.0%      +1298%
+    ETH    Aug 2024    0.65  5564   0.1527      0            0            +0.0%      +1076%
+    ETH    Aug 2024    0.80  6238   0.1874      0            0            +0.0%      +1491%
+    Last 30 days (2026-11-06 to 12-05): BTC $/1 0.1224 -> 0.1450, ETH 0.1251 -> 0.1490; 0 underfunded, 0 wipes.
+    The book's absolute returns depend on the assumed buyer flow; compare the bases, not the headline numbers.
+    Stress only, not the gate: a perfect-foresight bot that buys only pools the path will touch wipes the Boost
+    tranche at every base, SOL's 0.85 included (each pool's vault still backs its own claims: 0 underfunded).
+
+  Check e: tests/vol-bases.test.ts (every live seed >= the 3% floor and over the page's 0.85 x 1.3 x p_model
+  floor at sigma_eff = max(base, 1.25 x realized); calm BTC/ETH seeds priced at least as high as at the old
+  bases). tests/p6-replay.test.ts totals identical before and after:
+  {"crashes":413,"landedThenDied":78,"preparedPulls":14,"yes":28,"no":132,"adopted":50,"pulled":50,"touchPulls":9,"crisisPulls":12}
+
+  Check f: this file and tests/vol-bases.test.ts.  Check g (live, 6 calm hours after deploy): PROGRESS.md.
+
+SHA256 (zip files as published, then the Dec 6 JSON)
+7b7463638505f303ea91ababadff27bbb46c6d448428f99288f5faf790250a71  BTCUSDT-1m-2022-11.zip
+6a1cac2a5482132dc5a030534aa028e2becc560877f2b93b7add90194f576c42  BTCUSDT-1m-2024-08.zip
+8d028b2f91aad57d6b693d44449c93f9c4b7044f55f298c8a3ac40ab676dafac  BTCUSDT-1m-2025-01.zip
+26b3795072983a66bdbe8327e0d5e71069bdd5ca831d4da3850ba68ef7a991ef  BTCUSDT-1m-2025-02.zip
+f95f6169e253d38fb321c87984c827878634250cdcc3ff84fc3507f036bcabbd  BTCUSDT-1m-2025-06.zip
+7a021fb5981cfdb1a56457d68fa81360ab27350c981ddfe63112b2322df44b56  BTCUSDT-1m-2026-09.zip
+17168f260306752e39177a6c038bb8952f52bf08ff20e36d8da6068732621f1c  BTCUSDT-1m-2026-10.zip
+166e586106dda5083a32dbcf68108a80465bea04a60ba05ca3327fab7768a208  BTCUSDT-1m-2026-11-01.zip
+0e75a73c1642747e22159cfb6a9059dd0556086fa74fabffe4f7f4166a3e7c65  BTCUSDT-1m-2026-11-02.zip
+52d48d43d5fe174481b09d7f81eee932739e8b6de41de0b905322dd62ea148fe  BTCUSDT-1m-2026-11-03.zip
+44c7dfc10dff28bd3050f0129c201872994f3f09e2b2d00a76bd44fb419e509d  BTCUSDT-1m-2026-11-04.zip
+593269bd48415848f3dac0d77d647f65e7a1c089d64af5b5192da1bb1e1079c0  BTCUSDT-1m-2026-11-05.zip
+b05f2db64ef66f9ae879525db6a4a4eedf5817bba5ccf4b607dba02b92701ae4  BTCUSDT-1m-2026-11-06.zip
+d8e0793619a103b346b362b2192932937c76c50ae9c63dc0aae6833b7b5b2214  BTCUSDT-1m-2026-11-07.zip
+c121fa19c503d42c44d73d9fdcee36c9de2e6b901bcefd4c8879f74323ff8926  BTCUSDT-1m-2026-11-08.zip
+a15a88522315affc04f617af6e09e5c53d0456f5531c66cabe54b5038222b8f9  BTCUSDT-1m-2026-11-09.zip
+8bd3e44fd27277977b0354d745639d37b07da218c0c8983d36bdb75392dc192f  BTCUSDT-1m-2026-11-10.zip
+c565c8f8c6c56789de44433ab01deca6d18eb7d1706f294ad09cf7f97b88cb95  BTCUSDT-1m-2026-11-11.zip
+01e27f2934eb168869dfb00b7b27c7ef46104702222caa83c562bc0f3cb54bec  BTCUSDT-1m-2026-11-12.zip
+b6f16d63c9fb5dba371c2ca005fcc8a0bf1e5d3bbc271932f54055c7d2ee4634  BTCUSDT-1m-2026-11-13.zip
+46f5e3dd9d7a3381c1d6e87339aa462f8c9b6677fe82c020abe8768e5d4a327c  BTCUSDT-1m-2026-11-14.zip
+8666e3cadcb0ce26a577ed35a05b1294ec8823d8ae0da88c39780d4ee783fc05  BTCUSDT-1m-2026-11-15.zip
+7d9412a36208188d6bd1e0ed50d3dabcb0781e571b5dcee70c323428e59debc9  BTCUSDT-1m-2026-11-16.zip
+56b6261da7b6a64c648b1113072e2895b24f8482e50ad2d3f29edef1db69d374  BTCUSDT-1m-2026-11-17.zip
+777b0aa8a86bb97dcc12ce46e59f57a6abacb614d08d8034abe112f62338826d  BTCUSDT-1m-2026-11-18.zip
+a226e3346ee0fa7a5d5431df94e063a062194b8d3e7764383a9532d8b1a42b75  BTCUSDT-1m-2026-11-19.zip
+5639f84d068dd27cae306b17ff265f979283cd93eb79643f9056611069e59bbb  BTCUSDT-1m-2026-11-20.zip
+cc899f1a6aa2e03d0096d2a28fb6e670ac3cb5be1e1c362f1f44097eec732970  BTCUSDT-1m-2026-11-21.zip
+aeb1f0c9e61fc7170f66a1e0442bb71fdb1a07cee6f35bcb2fafb0a1a4fad9f6  BTCUSDT-1m-2026-11-22.zip
+998c27e11e772725e2dc372b6ad96246d8c49d04533572c4c7ec71d4be96027e  BTCUSDT-1m-2026-11-23.zip
+40ef687c70c5fd5cd52a35e372dfdc1a6c01d098ec79320977c383dce14e5fbc  BTCUSDT-1m-2026-11-24.zip
+d7a334ca0d0356820c85469688ea87d16b79454ad06a7b7a42e3de42f4222602  BTCUSDT-1m-2026-11-25.zip
+84817af9170419ca0b7e48128069e2afbe64b01db00aedc3c6cac3944b849039  BTCUSDT-1m-2026-11-26.zip
+89502bba262f05550c87ca1ec631fd84a2b0467a94c8cca7efcd740c186f9872  BTCUSDT-1m-2026-11-27.zip
+d95172efd1fbe28a6f18748fb6afd6639ea6f0670c526e82f1cef56954c72463  BTCUSDT-1m-2026-11-28.zip
+44643021b40cd33a98b29696a1baaa1d85dd7938b25f46c5e46abb27626c95c8  BTCUSDT-1m-2026-11-29.zip
+3dcec522c97f0057e972537428a5df2baf45a35b561b98e8da34ea9faaddca69  BTCUSDT-1m-2026-11-30.zip
+a5cfcc32116a9f642448b8de20f0862878810deddc610a8d7c9256bf5bbf031c  BTCUSDT-1m-2026-12-01.zip
+5a0313902909538c81d4076f4e921d5bba88f49c29ed6b4f3f733c1b172a522f  BTCUSDT-1m-2026-12-02.zip
+a416d6ba4543906f3d28f7ffb39884520388c2b0b9b86c913a24243e11c433b1  BTCUSDT-1m-2026-12-03.zip
+9d21946bc7945200dc60cb88c7515b6e70e79c56552eec0a479728a4761a943c  BTCUSDT-1m-2026-12-04.zip
+b3e9f3ceedb8cefe6af821515083921536014bb66ed6eb25ecbb7a81bf6e8ae1  BTCUSDT-1m-2026-12-05.zip
+925acf2264f9ffbe1dea1beada4b480eed9bfd7585bebe799a276d7e85ada0df  ETHUSDT-1m-2022-11.zip
+de64ff8c0e9bd0ff9ca7fc4015948fac94087c7293915a2a7f7bb47780e98e60  ETHUSDT-1m-2024-08.zip
+04ab6131e9f8ad979676b72115a8cfaf7e4f827b06f44cdf80c840d95016766d  ETHUSDT-1m-2025-01.zip
+5ec2fb4e87e29241745ee7e9449fb86f4f44bad96508a80a1af0e308d73c6f5a  ETHUSDT-1m-2025-02.zip
+eb7641c42f642697524ce45f64c92bcc33a751b6ade791f91f70e3ec52880a70  ETHUSDT-1m-2025-06.zip
+827b46043bdc877d542edf8ff178dc0411cfa166a56fa73f2f850ad06c951b50  ETHUSDT-1m-2026-09.zip
+bcbfb8f896ba57167f297e6529ce5bb73761500e3affcd47b9045bb0d5d6c833  ETHUSDT-1m-2026-10.zip
+2a00c3a92769a164d7ecffeffca895bd5d3a06c8ff7059ff6bca0c3ad12e66d8  ETHUSDT-1m-2026-11-01.zip
+4d8839d68abb79c1b644b9a337a24d666404ac7cbf88f0d51a1d34eb278c37fe  ETHUSDT-1m-2026-11-02.zip
+7468568b38dbf795b0415dbba743351f10a41cf9ba817b10b1470dbc32d8bfb4  ETHUSDT-1m-2026-11-03.zip
+424d1b522fb215beddcb6a77b3b17aa9c04033816ac1f1fe8afc0c45606cb5d1  ETHUSDT-1m-2026-11-04.zip
+c5b7fc9c1c0a8268de47227e6d966b08b40c9dd4d5ef341a063785610e32d6a5  ETHUSDT-1m-2026-11-05.zip
+1632b957bb4d68429f1ed699477106a0883ff7bda7952e4ea3c1b0239a8edab3  ETHUSDT-1m-2026-11-06.zip
+14a24b2d09120405f39377ffb6595694f924734e0e3ddb53d3002886697ead88  ETHUSDT-1m-2026-11-07.zip
+2c1f6c9e124b4e71adc2529f2cad14658399a5bb544a09fb9d1f616eae718c0d  ETHUSDT-1m-2026-11-08.zip
+03079b0224a53cda02423d40958e0f489c7ea6ee0f169f936a31ece4f122c93b  ETHUSDT-1m-2026-11-09.zip
+426ec31f66ac36c991a20c9d89bb1ddc5aa9dd2e6a0461f06a836131bdee69bf  ETHUSDT-1m-2026-11-10.zip
+1d87b67f51030b5ee3204f1017ad70f3fc5fed3094fca308ab1e217c5dbd9764  ETHUSDT-1m-2026-11-11.zip
+6a27e94074d0b13a69d9f6bc4c7631794f5b09874be8eaa075df059c03f50ac0  ETHUSDT-1m-2026-11-12.zip
+f83d1901e9daa8e591fafe6b6b39429c7cb0fe5e0da813f55feef7f73cdaca90  ETHUSDT-1m-2026-11-13.zip
+c2abe292507a18782ccf8bb82f73f0d01b53c6405be3fd34d1b0514ae469982e  ETHUSDT-1m-2026-11-14.zip
+ef7ab56e754384fc218ad8ead7e74c812131f693a8199385aeb3cf7ad197d178  ETHUSDT-1m-2026-11-15.zip
+597fc49eda12d88f043e2d627814886e94d7deebfee8d83a3b6350a0c8848a70  ETHUSDT-1m-2026-11-16.zip
+a09b4683169105173c5a1d20b1f4150288802206778fd94245a2d8bb450128da  ETHUSDT-1m-2026-11-17.zip
+d5c58035eb495e5c410a4bfc89af52258c0667ca6bc9a9d67a5d17313c63598a  ETHUSDT-1m-2026-11-18.zip
+5a20029ebde6a3b213f0d20bf5735292427cd3c8a11455efc84aebb3033f41e0  ETHUSDT-1m-2026-11-19.zip
+00cba674b94688c03073fd88c5ac5e4811d51279047db1854dd1d52c7155a81a  ETHUSDT-1m-2026-11-20.zip
+494f7ed892aef77037804403898f2e19e84e0f96d4800d3a74f4aa396b2f2583  ETHUSDT-1m-2026-11-21.zip
+3880550a63e343f85273bf9e4ca03646b758f38ae3374e628aaa4fe53e92949f  ETHUSDT-1m-2026-11-22.zip
+9020899baf4118f9da73dc7f19793fde195727a9cea593c6f14e63f3dcc9024a  ETHUSDT-1m-2026-11-23.zip
+e8e9bfbc559477ce9c6e5778d139cd32ba73cc63bfee69fefae9332d1261d00f  ETHUSDT-1m-2026-11-24.zip
+b4f6a8002e67a41c6e857b71ba933de89dd26fa7873e4e93f8c5fe0d9da95a50  ETHUSDT-1m-2026-11-25.zip
+7136fac3b4adbc1ccaaf8281f240cce457c37c83c102e8aa17148a80cc164226  ETHUSDT-1m-2026-11-26.zip
+892a2bb09472083bfaaa3b5e5c9d0c62918d3c14cd4a47f85479f024a81c8406  ETHUSDT-1m-2026-11-27.zip
+f9500a0990ba598aa18b380d3df4c06cdef1bd531755812a1c9fc054ac8109a2  ETHUSDT-1m-2026-11-28.zip
+724c2f13d6d7861e2557922b06489c8e8f41c3dd090dc2995d0bad308814b1ce  ETHUSDT-1m-2026-11-29.zip
+1d00d0d965150031a404076db12557d952aa092ee37f24462e1a7e4319e6b563  ETHUSDT-1m-2026-11-30.zip
+d881d9c9b4a7457dfb8e749e8389125198b505b4e60caac5d47a554f4e9f362a  ETHUSDT-1m-2026-12-01.zip
+335bd76fb001582310f6ba9219846bfbd41f53b49888235ea3d8c25711eef484  ETHUSDT-1m-2026-12-02.zip
+2931dbd699fe71c16c5acdf38081d08906b9ec9ef54fe90bf93fdc241356942f  ETHUSDT-1m-2026-12-03.zip
+1969f1836c4a0b4ebeccda0864bd72beafaa720c662c10f0c966812d6583afd1  ETHUSDT-1m-2026-12-04.zip
+909fd7f442c3def2b97e098be7623797b7bab63c32b956938bcca1ff3b814415  ETHUSDT-1m-2026-12-05.zip
+ea0ee69b4424bb70e3e8c36c589a7a782e3b7f7f7fad7bf5ae0a030c64336794  SOLUSDT-1m-2022-11.zip
+52d6a02057c08d24eae41a53dede0d8af12b8ef8bf2306ae205593937f53264f  SOLUSDT-1m-2024-08.zip
+17417b784a28ba659dcd6adb3598f67cc1a987ceda7e5048ce20807617d2c603  SOLUSDT-1m-2025-01.zip
+1a7e23c61791fe35644b464d9e464d666f3920a2dfd608890ec39b3c01cd5eef  SOLUSDT-1m-2025-02.zip
+df0158c33ab9fc73b268f31b5af5b3c22f0be44470f821e8cccf5e99f24d8ca1  SOLUSDT-1m-2025-06.zip
+c18c258e478a84c3d87e88e2e16f17e5675bf087cb11bf789c0ae717c875ee0a  SOLUSDT-1m-2026-09.zip
+9e72021632390836accf41e4ae2746d7aae79327404997fcaeaf3740a75a3f96  SOLUSDT-1m-2026-10.zip
+ad6783ee4da06fda1c838283cee51763511522a9017341afe9a3f057d1f97466  SOLUSDT-1m-2026-11-01.zip
+e5b2260b2f331d3e19edae6da0b6506072fc69424816a1fff223f30846b8d964  SOLUSDT-1m-2026-11-02.zip
+fbd212450ebfc6ea5945f4ed48d6e05c86619289bfd375bac761cd8b75b7990b  SOLUSDT-1m-2026-11-03.zip
+c30722ee735da1e8f91d034d78a815a0f9774d9a2b00305e5b531e842a637835  SOLUSDT-1m-2026-11-04.zip
+1761b50819d72e0a3ff3c3b67b4f551ca5084e6dcf9d48aa81780159ac778efc  SOLUSDT-1m-2026-11-05.zip
+b7ead59385fb172be6d977b48d2f4fde988690f6259a95b6b1f01385f9ee8241  SOLUSDT-1m-2026-11-06.zip
+19d684a6871f13e843033b41bf4109cb6ddcf7135a078ade9da742454ea9770b  SOLUSDT-1m-2026-11-07.zip
+f6cb3e45976563858b7b579799b9d6bd5e7f2c26f5711fe06feb4eb87cfb4527  SOLUSDT-1m-2026-11-08.zip
+b3073ac44c3add7428f3ab74e4dabe8201f1442e8ad03a481e6032ce231387b1  SOLUSDT-1m-2026-11-09.zip
+bc65f9d49d4c4b4ae786299fc4f06ffe54ccf69b925de7f45bfcc756509d7dca  SOLUSDT-1m-2026-11-10.zip
+49eb833bc4e70a259c0a5246ec8743076db824105b97c9de1a4f16697341e0d8  SOLUSDT-1m-2026-11-11.zip
+587a0a90a07c852fb8050c82e53f9b0d9b47014a92b46c20892da0bdae7c3edd  SOLUSDT-1m-2026-11-12.zip
+4b27fc4f585a08426a869e3fc3fd8bf05accb22d19cd4bc166533ad5f670aafc  SOLUSDT-1m-2026-11-13.zip
+357557c92296f7fff3798a9ec7b0d7ff988d19377a5d2597d475bfaf28c4fe0a  SOLUSDT-1m-2026-11-14.zip
+cb3dcf092ea38258a409cf99a485191ed39d55826a87ad745f7719db756798ce  SOLUSDT-1m-2026-11-15.zip
+77bf3b1c45f6ce07e22b42ef5436d77da9e0533d676cd9da48177667e6c52dce  SOLUSDT-1m-2026-11-16.zip
+f7f33164ac0dd6531647d50f0011a813cfa46f8e5eef0ad44c34ed3cf5093b11  SOLUSDT-1m-2026-11-17.zip
+c7c39918066739fb161cc85615470ea8e105b17eddaaa0938bd86ba8d758446d  SOLUSDT-1m-2026-11-18.zip
+3df306c84ae60bcd8648a0547d1409fccf0c432a034d60084075ceb1c8a93076  SOLUSDT-1m-2026-11-19.zip
+30aff724dd5616041c2929cefeb61cbf29ff779aa3263213c956bf947bb6a364  SOLUSDT-1m-2026-11-20.zip
+e16e868fad993d35cefedb8ed2f610b37ecae60752dbc88ecca31a448d5ec9b2  SOLUSDT-1m-2026-11-21.zip
+6357ae04c98ead7efe349b77d88030b9e6406b4ceee48de16f0ee22ddc3a8a20  SOLUSDT-1m-2026-11-22.zip
+248b43d3964cab371d105e4af52d133c9129d00809d7e901583fb6f1fc36863b  SOLUSDT-1m-2026-11-23.zip
+44e1ce6cc03d55e8e5fd2a6eda114b64ac93ddbfe77df355c845c3a11a30af1a  SOLUSDT-1m-2026-11-24.zip
+b48ebab48093dc6b4aac03faa79c51e126e1f145dc717659dd63ef6de6d2576b  SOLUSDT-1m-2026-11-25.zip
+ab074c7611eaeb8c40aa6ce6b87678a949ec8aa2768a09de069efbd650c9c030  SOLUSDT-1m-2026-11-26.zip
+8987f2af62cf62db8825cef4ee75cc06f0db6850021ce922439dbfd604671805  SOLUSDT-1m-2026-11-27.zip
+72aafa71987cc175123429c17aa0255ed4f2ad6b6bb969f6ef56b8c005bb370e  SOLUSDT-1m-2026-11-28.zip
+bde8745e58e15cfc723175494a7b01f14ba35357b6a02bdf25bd7469cc919ef1  SOLUSDT-1m-2026-11-29.zip
+dbfe3e7454e05c916d38e7034692c3e6c3abe52efbe4d75faf53d113321ba8fe  SOLUSDT-1m-2026-11-30.zip
+e47fc80f6bc5387b584e91583ce6f9ccf525bb463bd239ab6f09186487bbb82a  SOLUSDT-1m-2026-12-01.zip
+3a0d8e86365395ddd2a7824a212bef31255abbffb2f7641473ac62520971a660  SOLUSDT-1m-2026-12-02.zip
+d3a33503596c4add7973fd1460d19af9efcdcb84164b63c59bd8e659c9fe50aa  SOLUSDT-1m-2026-12-03.zip
+ddeb35d6b404ad88e7dc6e0d12a6ecd759f79037d9e773832d9c5704e883c276  SOLUSDT-1m-2026-12-04.zip
+74016e61b8081c29fa710f0a0a3774fc3879ea12d3e3493670e6ed1b300e62f8  SOLUSDT-1m-2026-12-05.zip
+d6eada7894a8eea5abd4bfd4f44ce55451849652ecd9ef3ebd8dd1483ce2100e  BTCUSDT-1m-2026-12-06-am.json
+bb761c256e8df0285ac8b55753a2cc34aacf44514eaa0a29c948aaff7a66f5eb  ETHUSDT-1m-2026-12-06-am.json
+7b41e66fa71af5bd50f5022257bd42fe6e6e5517c8c3b1c83be094f83973acb7  SOLUSDT-1m-2026-12-06-am.json

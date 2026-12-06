@@ -96,7 +96,7 @@ describe("touch pricing (the keeper's function, imported)", () => {
   });
 
   it("σ defaults live in the config and match what the keeper seeds with", () => {
-    expect(REPLAY.sigma).toEqual({ SOL: 0.85, BTC: 0.55, ETH: 0.65 });
+    expect(REPLAY.sigma).toEqual({ SOL: 0.85, BTC: 0.75, ETH: 0.8 });
     expect(REPLAY.sigma).toEqual(DEFAULT_VOL);
   });
 });
