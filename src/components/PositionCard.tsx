@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
+import Link from "next/link";
 import { useApp } from "@/lib/app-context";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
@@ -308,6 +309,14 @@ export function PositionCard(p: Props) {
             Paste Phoenix wallet
           </button>
         </div>
+        {/* GUIDE_AND_TOUR_SPEC §3.3: Replay, next to the real traders, so it is not buried. */}
+        <Link
+          href="/replay"
+          data-part="replay-position-link"
+          className="self-start text-[13px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange"
+        >
+          Replay a trader&apos;s liquidations →
+        </Link>
         {p.sourceLocked && (
           <p className="text-[12px] leading-snug text-ink-3" data-part="source-locked">
             This is the position your open policy covers. You can pick another once the policy has settled.

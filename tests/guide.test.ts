@@ -9,7 +9,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import * as guide from "@/app/guide/guideContent";
+import { guideNumbers, type GuideNumbers } from "@/app/guide/guideNumbers";
 import { judgeCoverPaused } from "@/app/guide/judgePause";
+import { shouldAutoStart, TOUR_STEPS, tourParam, tourRecord } from "@/components/tour/steps";
+import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
 import type { KeeperState } from "@/lib/types";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
@@ -17,17 +20,23 @@ import { Hero } from "@/components/Hero";
 const ROOT = join(__dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
 
-/** Every string the guide module exports, flattened: the copy rules apply to all of it. */
+/** Every string the guide module exports, its sections worked with today's figures, flattened. */
 const allCopy = (): string => {
   const out: string[] = [];
+  const n = guideNumbers();
   const visit = (v: unknown) => {
     if (typeof v === "string") out.push(v);
+    else if (typeof v === "function") visit((v as (x: GuideNumbers) => unknown)(n));
     else if (Array.isArray(v)) v.forEach(visit);
-    else if (v && typeof v === "object") Object.values(v).forEach(visit);
+    // Ids and links are not copy.
+    else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => k !== "id" && k !== "href" && visit(x));
   };
   for (const [k, v] of Object.entries(guide)) if (k !== "BANNED_COPY") visit(v);
   return out.join("\n");
 };
+
+/** The only sentences that may mention a token: the negations and the Earn Yield line (MASTER_DEV_HANDOFF §0). */
+const TOKEN_OK = ["“Token boost: not live.”", "No token.", "Airbag has no token.", "Is there a token?"];
 
 /** A site path is a real page when the app router has a page file for it. */
 const pageExists = (href: string) => {
@@ -95,17 +104,118 @@ describe("the cover stop reads the keeper's pause (GUIDE_AND_TOUR_SPEC §5, dev 
 });
 
 describe("guide copy rules (GUIDE_AND_TOUR_SPEC §4)", () => {
-  it("no banned claims, and no token copy beyond the two allowed lines", () => {
+  it("no banned claims, and no token copy beyond the allowed lines", () => {
     const text = allCopy();
     expect(text).not.toMatch(guide.BANNED_COPY);
     const tokenLines = text.split(/(?<=[.!?”])\s+/).filter((s) => /token/i.test(s));
-    for (const line of tokenLines) expect(["“Token boost: not live.”"], line).toContain(line);
+    expect(tokenLines.length).toBeGreaterThan(0);
+    for (const line of tokenLines) expect(TOKEN_OK, line).toContain(line);
   });
 
-  it("says parametric and test money only", () => {
+  it("says parametric, test money only, estimate and max loss, and never promises a yield", () => {
     const text = allCopy();
     expect(text).toMatch(/parametric/);
     expect(text).toMatch(/test money only, no real money/);
+    expect(text).toMatch(/backtest estimates?/);
+    expect(text).toMatch(/can lose its whole deposit/);
+    expect(text).toMatch(/You can lose your deposit\./);
+    expect(text).not.toMatch(/\bAPY\b/);
+  });
+});
+
+describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
+  const n = guideNumbers();
+
+  it("has the eight sections in reading order, judges first", () => {
+    expect(guide.TOC.map((t) => t.id)).toEqual(["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]);
+    const page = read("src/app/guide/page.tsx");
+    for (const t of guide.TOC) expect(page, t.id).toContain(`id="${t.id}"`);
+  });
+
+  it("states the figures the pages use, not typed-in copies", () => {
+    expect(n.crisisX).toBe(RISK.CRISIS_X);
+    expect(n.move5Pct).toBe(RISK.CRISIS_MOVE_5M_PCT);
+    expect(n.move60Pct).toBe(RISK.CRISIS_MOVE_60M_PCT);
+    expect(n.calmMin).toBe(CRISIS_CLEAR_SECS / 60);
+    expect(n.haltPct).toBe(RISK.HALT_ZONE_PCT);
+    expect(n.maxPayoutUsd).toBe(RISK.MAX_PAYOUT_PER_COVER_USDC);
+    expect(n.windows).toEqual(["5m Fast", "15m", "1h", "24h"]);
+    expect(n.yield, "the Earn Yield backtest file is read").not.toBeNull();
+    const why = guide.whyPaused(n);
+    expect(why.intro).toContain(`${RISK.CRISIS_X}× its usual level`);
+    expect(why.intro).toContain(`${RISK.CRISIS_MOVE_5M_PCT}% in 5 minutes`);
+    expect(why.steps.join(" ")).toContain(`after ${CRISIS_CLEAR_SECS / 60} calm minutes`);
+    const earn = guide.earnParagraphs(n).map((p) => p.body).join(" ");
+    expect(earn).toContain(n.yield!.safeTypical);
+    expect(earn).toContain(n.yield!.boostRange);
+  });
+
+  it("#why-paused uses the circuit-breaker words of FINAL_SWEEP J2 and the surge words of PAUSE_REDUCTION_SPEC §4.5", () => {
+    expect(guide.CIRCUIT_BREAKER_TITLE).toBe("Circuit breaker on — Airbag's safety system is working");
+    expect(guide.whyPaused(n).banner).toContain(guide.CIRCUIT_BREAKER_TITLE);
+    expect(guide.whyPaused(n).banner).toMatch(/never red/);
+    expect(guide.SURGE_TERMS).toContain(
+      "Markets are fast, so cover is on surge terms: 1-hour windows, strikes at least 4% away, smaller size, price includes a fast-market premium.",
+    );
+  });
+
+  it("twelve FAQs with their own anchors, including the ones the spec requires", () => {
+    const f = guide.faqs(n);
+    expect(f).toHaveLength(12);
+    expect(new Set(f.map((x) => x.id)).size).toBe(12);
+    for (const q of [/Is this real money/, /When is mainnet/, /Why is cover paused/, /token/]) expect(f.some((x) => q.test(x.q)), String(q)).toBe(true);
+  });
+
+  it("the glossary is alphabetical", () => {
+    const terms = guide.glossary(n).map((g) => g.term);
+    expect(terms).toEqual([...terms].sort((a, b) => a.localeCompare(b)));
+  });
+});
+
+describe("T1: the tour (GUIDE_AND_TOUR_SPEC §1)", () => {
+  it("seven steps with the spec's titles, eyebrow-free copy under 28 words, no banned claims", () => {
+    expect(TOUR_STEPS.map((s) => s.id)).toEqual(["welcome", "wallet", "position", "cover", "safety", "extras", "nav"]);
+    expect(TOUR_STEPS[0].title).toBe("Airbag pays you when a wick hits your liquidation line.");
+    expect(TOUR_STEPS[6].links?.map((l) => l.href)).toEqual(["/earn", "/replay", "/safety", "/guide"]);
+    for (const s of TOUR_STEPS) {
+      expect(s.body.split(/\s+/).length, s.id).toBeLessThanOrEqual(28);
+      expect(`${s.title} ${s.body} ${s.note ?? ""}`, s.id).not.toMatch(guide.BANNED_COPY);
+    }
+  });
+
+  it("every anchor a step names is on the page it tours", () => {
+    const sources = [
+      "src/components/TopBar.tsx",
+      "src/components/WalletPill.tsx",
+      "src/components/ProtectView.tsx",
+      "src/components/RiskRules.tsx",
+      "src/components/ProofStrip.tsx",
+      "src/components/GuardianPanel.tsx",
+      "src/app/page.tsx",
+    ]
+      .map(read)
+      .join("\n");
+    for (const a of TOUR_STEPS.flatMap((s) => s.anchors)) expect(sources, a).toContain(`data-tour="${a}"`);
+  });
+
+  it("auto-starts only on a first visit to the home page, never under webdriver unless ?tour=auto, never with ?tour=0", () => {
+    const base = { pathname: "/", param: null, stored: null, webdriver: false } as const;
+    expect(shouldAutoStart(base)).toBe(true);
+    expect(shouldAutoStart({ ...base, pathname: "/earn" })).toBe(false);
+    expect(shouldAutoStart({ ...base, stored: tourRecord("skipped") })).toBe(false);
+    expect(shouldAutoStart({ ...base, webdriver: true })).toBe(false);
+    expect(shouldAutoStart({ ...base, webdriver: true, param: "auto" })).toBe(true);
+    expect(shouldAutoStart({ ...base, param: "0" })).toBe(false);
+    expect(tourParam("?tour=1")).toBe("1");
+    expect(tourParam("?tour=yes")).toBeNull();
+    expect(JSON.parse(tourRecord("done", 5))).toEqual({ state: "done", at: 5 });
+  });
+
+  it("the header key is named Take the tour, never How it works, and is not a toggle", () => {
+    const src = read("src/components/tour/TourButton.tsx");
+    expect(src).toContain('aria-label="Take the tour"');
+    expect(src).not.toContain("How it works");
+    expect(src).not.toMatch(/aria-pressed=/);
   });
 });
 

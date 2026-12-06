@@ -18,7 +18,7 @@ export function RiskRules() {
   const loading = keeper === undefined && !keeperUnreachable;
   const v = riskRulesView(keeper, keeperUnreachable);
   return (
-    <section className="card mt-5 px-5 py-4 sm:px-7" aria-label="Risk rules" data-part="risk-rules">
+    <section className="card mt-5 px-5 py-4 sm:px-7" aria-label="Risk rules" data-part="risk-rules" data-tour="rules">
       <div className="px-3">
         <span className="label">Risk rules</span>
         <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">

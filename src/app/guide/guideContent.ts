@@ -1,7 +1,8 @@
 /**
  * The words of /guide (GUIDE_AND_TOUR_SPEC §2, §5), kept as data so the page, the tour and the tests share one source.
- * Figures that live elsewhere are not repeated here: the page reads them from the same config the pages use.
+ * Figures that live elsewhere are not repeated here: the sections that state one take them from guideNumbers.ts.
  */
+import type { GuideNumbers } from "./guideNumbers";
 
 /** SESSION M, M1: the one quiet roadmap line, exactly as Nathan decided it on Dec 6. Plain text, nothing else. */
 export const ROADMAP_LINE = "Multi-venue next: Drift, Jupiter Perps, Hyperliquid.";
@@ -123,6 +124,294 @@ export const WHAT_BEATS: { n: string; word: string; line: string }[] = [
   { n: "02", word: "Wick", line: "Price touches your line: payout locks." },
   { n: "03", word: "Paid", line: "Claimable at expiry, from 5 minutes." },
 ];
+
+/** §2.0: the table of contents, in reading order. The judge path is first so it is the first thing a judge sees. */
+export const TOC: { id: string; label: string }[] = [
+  { id: "judges", label: "Judge quick-start" },
+  { id: "what", label: "What Airbag is" },
+  { id: "get-covered", label: "Getting covered" },
+  { id: "earn", label: "Earning yield" },
+  { id: "safety", label: "Safety and solvency" },
+  { id: "why-paused", label: "Why is cover paused?" },
+  { id: "faq", label: "FAQ" },
+  { id: "glossary", label: "Glossary" },
+];
+
+export interface GuideStep {
+  title: string;
+  body: string;
+  /** "What you'll see". */
+  see?: string;
+  /** Sub-points (the three position sources). */
+  points?: string[];
+}
+
+const pctList = (xs: number[], sign: string) => xs.map((x) => `${sign}${x}%`).join(", ");
+
+/** §2.3: getting covered, step by step. Labels checked against the running app's components. */
+export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
+  return [
+    {
+      title: "Open Airbag.",
+      body: "Look for the PUBLIC BETA · DEVNET badge at the top. It means test money only.",
+    },
+    {
+      title: "Your devnet wallet.",
+      body: "Airbag makes a throwaway wallet in your browser and funds it with test mUSDC from Predict's devnet faucet, plus a little devnet SOL for fees. Prefer your own? Connect Solflare, and switch Solflare's network to Devnet to see the balances there. The throwaway wallet lives in this browser only: clearing site data deletes it, which is fine because it is test money.",
+      see: "a pill like 39VZ…sJFr 1,000.00 mUSDC in the top right.",
+    },
+    {
+      title: "Test funds.",
+      body: "If the balance is 0, open the wallet pill. Predict's devnet faucet can rate-limit a wallet for a while; the menu says so and lets you retry funding.",
+    },
+    {
+      title: "Pick a position.",
+      body: "On Get Covered, choose one:",
+      points: [
+        "Demo position: a simulated 25x Long or 25x Short SOL, labelled SIMULATED · DEMO.",
+        "Try a real trader: loads a real Phoenix trader's open position.",
+        "Paste Phoenix wallet: any Phoenix wallet's open SOL, BTC or ETH positions. Read-only: it never asks for a signature or keys.",
+      ],
+      see: "entry, mark, LIQ PRICE and how far away it is, and the AIRBAG PAYOUT ZONE under your liquidation price on the chart.",
+    },
+    {
+      title: "Choose your window.",
+      body: `${n.windows.join(", ")}. Longer costs more. First time? Pick ${n.windows[0]} or 1h: the premium is lower and you can claim sooner.`,
+    },
+    {
+      title: "Choose where it pays.",
+      body: `Liquidation (at your liquidation price) or ${pctList(n.movesPct, "−")} (a line that much above it, for a long). Closer to the current price pays out more often and costs more. Some choices grey out when they are too close to the price or past your liquidation line.`,
+    },
+    {
+      title: "Choose how much to cover.",
+      body: `A share of your margin. A cover pays at most your verified Phoenix margin and $${n.maxPayoutUsd} per cover in this beta (the simulated demo position skips the margin check).`,
+    },
+    {
+      title: "Optional: stay covered.",
+      body: "Auto-renew (Off, 3 windows or 10 windows) buys the next window for you, with a premium ceiling so renewals can't snowball.",
+    },
+    {
+      title: "Read the quote, then pay.",
+      body: "The card shows the premium and the payout. Tap Activate Airbag: your wallet signs a normal devnet swap for YES shares of that cover pool.",
+      see: "AIRBAG ARMED and a transaction link.",
+    },
+    {
+      title: "What triggers the payout.",
+      body: "If the Phoenix mark price (the price Phoenix liquidates on) touches your line during the window, in two samples at least 2 seconds apart, the payout locks in at once. One stray print doesn't count. Your policy page (/cover/<pool>) shows the proof: pool opened, line touched, resolved on-chain.",
+      see: "AIRBAG DEPLOYED — PAYOUT LOCKED.",
+    },
+    {
+      title: "Claim.",
+      body: "Cash is claimable when the cover window ends. Tap Claim on your policy or on the cover card: each winning share pays 1 mUSDC. If price never touches your line, the cover expires worth nothing; the premium was the cost of cover. Claim promptly: nothing sweeps the payout to you automatically yet.",
+    },
+    {
+      title: "The wick simulator.",
+      body: "On the demo position, and only on sandbox pools, a DEMO TOOL button simulates a wick so you can watch a payout in seconds. It is labelled SIMULATED · DEMO everywhere and cannot make a real pool pay.",
+    },
+  ];
+}
+
+/** §2.4: earning yield. Figures from the Earn Yield backtest file, each next to its max loss. */
+export function earnParagraphs(n: GuideNumbers): { lead: string; body: string }[] {
+  const y = n.yield;
+  return [
+    {
+      lead: "The other side of the cover.",
+      body: "Underwriters put mUSDC behind the cover pools and earn the premiums traders pay. When a cover pays out, the underwriters' money pays it.",
+    },
+    {
+      lead: "Safe (senior).",
+      body: `Paid first, loses last. It gets ${n.safeFirstPct}% of its share of the income before anyone else, and only loses money if Boost is wiped out.`,
+    },
+    {
+      lead: "Boost (junior, first loss).",
+      body: "Earns the rest of the income and pays every claim first. It can lose everything.",
+    },
+    {
+      lead: "Estimates, not promises.",
+      body: y
+        ? `The numbers on Earn Yield are backtest estimates on real SOL prices with assumed trader demand: ${y.safeTypical} for Safe and ${y.boostTypical} for Boost in the typical case. The honest range is wider: Safe ${y.safeRange}, Boost ${y.boostRange}. They are not a forecast.`
+        : "The numbers on Earn Yield are backtest estimates on real SOL prices with assumed trader demand. They are not a forecast.",
+    },
+    {
+      lead: "Max loss, plainly.",
+      body: y
+        ? `Safe can lose money only after Boost is at zero. Boost can lose its whole deposit: it returned ${y.boostWorst} in its worst test window (${y.boostWorstWindow}). You can lose your deposit.`
+        : "Safe can lose money only after Boost is at zero. Boost can lose its whole deposit. You can lose your deposit.",
+    },
+    {
+      lead: "Withdrawals",
+      body: "are paid at the next daily close (6 PM CST) after the pools you are backing expire, usually within 1–2 days. You can't step out of pools that are already open, so nobody can pull out right before a crash.",
+    },
+    {
+      lead: "In this beta.",
+      body: `Tranche deposits are switched off. Earn Yield shows a read-only live house book (the keeper's own test capital, split about ${n.safeSharePct}% Safe and ${n.boostSharePct}% Boost, with the waterfall run on real settlements). You can also back one pool directly under "Advanced". The calculator shows what a year in the backtest would have done for an amount you choose, with the max loss next to it.`,
+    },
+    { lead: "No token.", body: "Airbag has no token. Earn Yield's yield figures are USDC only." },
+  ];
+}
+
+/** §2.5: safety and solvency. */
+export function safetyParagraphs(n: GuideNumbers): { lead: string; body: string }[] {
+  return [
+    {
+      lead: "Every cover is its own funded pool.",
+      body: "The mUSDC in a pool's vault covers every winning share, whichever way it settles. The Solvency ledger (/safety) shows each open pool's vault, what it owes if it's touched, and its status. Every number links to Solscan.",
+    },
+    {
+      lead: "Pull on touch.",
+      body: "The moment price touches a line, the keeper withdraws the underwriters' liquidity from that pool, so nobody can buy cheap cover after the wick. The ledger then reads “LP liquidity pulled”: the system doing its job.",
+    },
+    {
+      lead: "Halt zone.",
+      body: `No cover is sold within ${n.haltPct}% of a pool's trigger, in the last ${n.lastSaleSecs} seconds before it ends, or once it has touched. A live ${n.windows[0]} trigger sits at least ${n.live5mStrikePct}% from the price.`,
+    },
+    {
+      lead: "Fresh prices only.",
+      body: `No sale on a price older than ${n.staleSalesSecs} seconds. At ${n.staleCrisisSecs} seconds old the asset's circuit breaker turns on until the price is fresh again.`,
+    },
+    {
+      lead: "Caps.",
+      body: `A cover pays at most your verified Phoenix margin and $${n.maxPayoutUsd}. Each pool's seed is capped (the live caps are in Risk Rules on Get Covered), and open 24-hour pools hold at most ${n.day24SharePct}% of the keeper's capital.`,
+    },
+    {
+      lead: "Priced above fair.",
+      body: `Live pools are priced at ${n.priceMult}× the model's touch odds, more on the side buyers crowd into.`,
+    },
+    {
+      lead: "How it was tested.",
+      body: "A backtest over 9 market regimes on real 1-minute Binance candles (including the FTX crash and the Aug 2024 flash crash), and attack tests on devnet. Every vault on every resolved pool held enough to pay its winners. The risks that remain are listed on Earn Yield and in the trust note: pm-AMM is unaudited and upgradeable, the keeper resolves on devnet, and demand is assumed.",
+    },
+    {
+      lead: "Who resolves it.",
+      body: "On devnet the Airbag keeper is the market authority. pm-AMM has no on-chain oracle, so the keeper records the Phoenix price path, stamps a proof on-chain at the first touch, and resolves at expiry. You are trusting its recorded path, which is published on every policy page.",
+    },
+  ];
+}
+
+/**
+ * §2.6, with PAUSE_REDUCTION_SPEC §4.5 and FINAL_SWEEP §3 J2's words: the circuit breaker is the safety system
+ * working, never a fault.
+ */
+export const CIRCUIT_BREAKER_TITLE = "Circuit breaker on — Airbag's safety system is working";
+
+export function whyPaused(n: GuideNumbers): { intro: string; steps: string[]; banner: string; example: string } {
+  return {
+    intro: `When a market moves too fast, prices are least reliable and cover is easiest to game. Airbag watches SOL, BTC and ETH separately. An asset's circuit breaker turns on when its volatility passes ${n.crisisX}× its usual level, or its price moves ${n.move5Pct}% in 5 minutes or ${n.move60Pct}% in an hour. Then:`,
+    steps: [
+      "New cover on that asset pauses. Other assets keep selling if they are calm.",
+      "The keeper pulls its liquidity from that asset's open pools within seconds.",
+      "Covers you already bought keep tracking and settle as usual. A pause never cancels your cover.",
+      `New cover resumes by itself after ${n.calmMin} calm minutes.`,
+    ],
+    banner: `On the site this reads as an amber “${CIRCUIT_BREAKER_TITLE}” banner (older screens say “Cover paused”), with each asset's state. It is never red: red is kept for real faults.`,
+    example:
+      "That is what happened on Dec 6 around 6:30 AM CST: a sharp move turned on the circuit breaker for SOL, BTC and ETH, liquidity was pulled from the open pools, and every pool stayed backed. A system that never pauses is a system that can be drained in a crash.",
+  };
+}
+
+/** PAUSE_REDUCTION_SPEC §4.5 item 2: shown only while the keeper publishes risk modes (RISK_MODES_V2 on). */
+export const SURGE_TERMS =
+  "Between calm and a full pause there is a middle step, surge terms: “Markets are fast, so cover is on surge terms: 1-hour windows, strikes at least 4% away, smaller size, price includes a fast-market premium.”";
+
+export interface Faq {
+  id: string;
+  q: string;
+  a: string;
+}
+
+/** §2.7: twelve questions. Each has its own anchor (`#faq-<id>`). */
+export function faqs(n: GuideNumbers): Faq[] {
+  return [
+    {
+      id: "what",
+      q: "What is Airbag, in one sentence?",
+      a: "Cover that pays you if price touches a line you choose near your Phoenix liquidation price, priced by a live pm-AMM market.",
+    },
+    {
+      id: "real-money",
+      q: "Is this real money?",
+      a: "No. This is Public Beta · Devnet. Cover is bought with free test mUSDC on Solana devnet. Positions and prices are read from Phoenix mainnet, read-only. Nothing you do here moves real funds.",
+    },
+    {
+      id: "mainnet",
+      q: "When is mainnet?",
+      a: "Coming soon, with no date. Mainnet waits for an audit and funding, and will start with small caps. Today's site is devnet only: don't send real money anywhere because of it.",
+    },
+    {
+      id: "paused",
+      q: "Why is cover paused?",
+      a: `Because the market is moving too fast. SOL, BTC or ETH has its circuit breaker on, which pauses new cover on that asset and pulls liquidity until ${n.calmMin} calm minutes pass. Covers you already bought still settle as usual.`,
+    },
+    {
+      id: "liquidated",
+      q: "Does Airbag pay if I'm actually liquidated?",
+      a: "It pays if price touches your cover line during the window (parametric). That is usually just before liquidation, but a line touched with no liquidation still pays, and a liquidation without a touch of your line doesn't. It is not insurance on your Phoenix account.",
+    },
+    {
+      id: "when-paid",
+      q: "How long until I get paid?",
+      a: `The payout locks the moment price touches your line. You claim it when the window ends: a ${n.windows[0]} window is claimable in about 5 minutes. Settlement on devnet takes seconds after expiry; Stats shows the live average.`,
+    },
+    {
+      id: "max",
+      q: "What's the most I can lose or win?",
+      a: `As a buyer, you can lose the premium you paid. The payout is at most your verified margin and $${n.maxPayoutUsd} per cover in this beta.`,
+    },
+    {
+      id: "touch",
+      q: "Who decides that price touched my line?",
+      a: "The Airbag keeper, from recorded Phoenix mark and oracle prices: a touch needs two samples at least 2 seconds apart, so one stray print doesn't count. It publishes the touch price, time and min/max path on your policy page. On devnet you are trusting that record; you can check it, but it is the keeper's record.",
+    },
+    {
+      id: "yield",
+      q: "Can I earn yield? Is it promised?",
+      a: "Underwriters earn the premiums, but can lose money when covers pay. The yield shown is a backtest estimate on assumed demand, and Boost can lose everything. Tranche deposits are switched off in this beta.",
+    },
+    {
+      id: "token",
+      q: "Is there a token?",
+      a: "No. Airbag has no token.",
+    },
+    {
+      id: "custody",
+      q: "Do you hold my funds or my Phoenix position?",
+      a: "No. Your Phoenix position stays in your Phoenix account; Airbag only reads it. Cover is a pm-AMM position held by your own wallet.",
+    },
+    {
+      id: "demo",
+      q: "What does “SIMULATED · DEMO” mean?",
+      a: "The position or the wick is a sandbox: the demo position, or the wick button that simulates a price touch on a sandbox pool so you can watch a payout in seconds. Demo pools are left out of the traction counts and can't be used on live pools.",
+    },
+  ];
+}
+
+/** §2.8: the glossary, alphabetical. */
+export function glossary(n: GuideNumbers): { term: string; def: string }[] {
+  return [
+    { term: "Airbag Replay", def: "Paste a Phoenix wallet to see its real liquidations next to what a cover would have paid. Modelled, not a quote." },
+    { term: "Backtest estimate", def: "A simulated result on past prices with assumed demand. Not a forecast." },
+    { term: "Boost", def: "The junior, first-loss tranche. Higher potential yield, loses first, can lose everything." },
+    { term: "Circuit breaker", def: `The market pause. New cover on the asset stops, liquidity is pulled, and it resumes after ${n.calmMin} calm minutes. The keeper calls this state CRISIS.` },
+    { term: "Claim", def: "Redeeming winning cover shares for mUSDC after the window ends." },
+    { term: "Cover / policy", def: "Your cover on one pool: the shares you bought and the line they pay at." },
+    { term: "Epoch", def: "The daily 6 PM CST close when the tranche books update and withdrawals are paid." },
+    { term: "Guardian", def: "An opt-in helper that buys small covers for you while the tab stays open, within hard daily caps. Off by default." },
+    { term: "Halt zone", def: `The stretch within ${n.haltPct}% of a pool's trigger where no cover is sold.` },
+    { term: "Keeper", def: "Airbag's server that opens pools, tracks prices, stamps proofs and settles." },
+    { term: "Liquidation price", def: "The price at which Phoenix closes your position." },
+    { term: "mUSDC", def: "Free test USDC on Solana devnet." },
+    { term: "Parametric", def: "Pays on a price event (a touch), not on a loss in your account." },
+    { term: "pm-AMM", def: "Predict's prediction-market maker; each cover is one of its pools." },
+    { term: "Pull on touch", def: "The keeper withdraws a pool's liquidity when price touches, so nobody buys cheap cover after the wick." },
+    { term: "Safe", def: "The senior tranche. Paid first, loses last." },
+    { term: "Strike / line", def: "The price level a cover pays at." },
+    { term: "Underwriter / LP", def: "Someone who backs cover pools and earns the premiums." },
+    { term: "Wick", def: "A sharp, brief price spike that can liquidate leveraged positions." },
+    { term: "Wick Tape", def: "The live list of real Phoenix liquidations." },
+    { term: "Window", def: `How long the cover lasts: ${n.windows.join(", ")}.` },
+  ];
+}
 
 /**
  * §4: words the tour and the guide never use (the tests grep the page for them). "APY" is left to the yield page's

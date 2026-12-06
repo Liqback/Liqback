@@ -28,7 +28,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
   ];
 
   return (
-    <section aria-label="Guardian" data-part="guardian" className="card mt-5 p-5 sm:p-7">
+    <section aria-label="Guardian" data-part="guardian" data-tour="guardian" className="card mt-5 p-5 sm:p-7">
       <span className="crosshair tl" aria-hidden />
       <span className="crosshair tr" aria-hidden />
       <span className="crosshair bl" aria-hidden />

@@ -10,6 +10,7 @@ import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
 import { Skeleton } from "./Skeleton";
 import { ThemeToggle } from "./ThemeToggle";
+import { TourButton } from "./tour/TourButton";
 import { WalletPill } from "./WalletPill";
 
 const DOT: Record<KeeperTone, string> = {
@@ -52,7 +53,7 @@ export function TopBar() {
                 Beside the logo on a wide screen; under lg it moves to the status strip, so the phone's
                 sticky bar stays two rows (logo + wallet, then the nav). */}
             <span className="hidden flex-col items-start gap-[3px] lg:flex" data-part="release">
-              <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none">{RELEASE_LABEL}</span>
+              <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none" data-tour="beta">{RELEASE_LABEL}</span>
               <span className="mono pl-0.5 text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
             </span>
           </div>
@@ -60,7 +61,8 @@ export function TopBar() {
           {/* Safety-manual nav: plain words, the current page underlined in orange. No pills. */}
           <nav
             aria-label="Main"
-            className="order-3 flex w-full items-center justify-center gap-8 sm:order-none sm:ml-8 sm:mr-auto sm:w-auto sm:justify-start"
+            data-tour="nav"
+            className="relative order-3 flex w-full items-center justify-center gap-8 sm:order-none sm:ml-8 sm:mr-auto sm:w-auto sm:justify-start"
           >
             {NAV.map((x) => {
               const active = pathname === x.href;
@@ -80,6 +82,8 @@ export function TopBar() {
                 </Link>
               );
             })}
+            {/* On a phone the tour key sits at the end of the nav row, so the logo and wallet keep one row. */}
+            <TourButton className="absolute right-0 inline-flex sm:hidden" />
           </nav>
 
           <div className="flex items-center gap-2">
@@ -100,6 +104,7 @@ export function TopBar() {
                 </button>
               </span>
             )}
+            <TourButton className="hidden sm:inline-flex" />
             <ThemeToggle />
             <WalletPill />
           </div>
@@ -118,7 +123,7 @@ export function TopBar() {
             is tighter there: with the release row it went past a fifth of the screen (198px of 844). */}
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-4 py-1 sm:gap-y-1 sm:px-6 sm:py-1.5">
           <span className="flex items-center gap-2 lg:hidden" data-part="release">
-            <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none">{RELEASE_LABEL}</span>
+            <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none" data-tour="beta">{RELEASE_LABEL}</span>
             <span className="mono text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
           </span>
           <span className="mono text-[10.5px] leading-[1.4] text-ink-3 sm:leading-normal">{CLUSTER_LABEL}</span>

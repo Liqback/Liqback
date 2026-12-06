@@ -95,7 +95,7 @@ export function ProofStrip({ children }: { children?: ReactNode }) {
   const proof = stats?.proof ?? null;
 
   return (
-    <section className="card mb-6 px-4 py-3 sm:px-5" aria-label="Devnet proof" aria-busy={!stats && !unavailable} data-part="proof-strip">
+    <section className="card mb-6 px-4 py-3 sm:px-5" aria-label="Devnet proof" aria-busy={!stats && !unavailable} data-part="proof-strip" data-tour="proof">
       <div className="flex items-center justify-between gap-3">
         <span className="label">Devnet proof · live</span>
         <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5">

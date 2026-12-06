@@ -60,7 +60,7 @@ export default function Home() {
           <PolicyFeed limit={3} />
         </section>
         {/* F3: the latest Phoenix liquidations; the 24h stat line is in the proof strip above. */}
-        <section className="card mt-5 p-5" aria-label="Latest Phoenix liquidations" data-part="wick-tape-mount">
+        <section className="card mt-5 p-5" aria-label="Latest Phoenix liquidations" data-part="wick-tape-mount" data-tour="wick-tape">
           <WickTape stat={false} />
         </section>
         <HowItWorks />

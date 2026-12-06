@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import useSWR from "swr";
+import Link from "next/link";
 import { ArrowDown, Lock } from "lucide-react";
 import raw from "../../public/yield/backtest.json";
 import { RELEASE_LABEL, RELEASE_NOTE, solscanTx } from "@/lib/config";
@@ -84,6 +85,12 @@ export function EarnYieldPanel() {
         data-part="devnet-banner"
       >
         {EARN_COPY.devnet}
+      </p>
+      {/* GUIDE_AND_TOUR_SPEC §3.7. */}
+      <p className="mt-2 text-[13px] text-ink-2">
+        <Link href="/guide#earn" className="underline decoration-orange underline-offset-2 hover:text-orange" data-part="guide-earn-link">
+          New to yield? How the tranches work →
+        </Link>
       </p>
       {/* The page's own h1 and subtitle say what the spec's heading and subtitle say, right above: the panel
           keeps its heading for screen readers and the outline, and the page says its promise once. */}

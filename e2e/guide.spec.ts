@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BANNED_COPY, JUDGE_COVER_PAUSED, JUDGE_STOPS, JUDGES_TITLE, ROADMAP_LINE } from "../src/app/guide/guideContent";
+import { BANNED_COPY, JUDGE_COVER_PAUSED, JUDGE_STOPS, JUDGES_TITLE, ROADMAP_LINE, TOC } from "../src/app/guide/guideContent";
+import { TOUR_STORAGE_KEY } from "../src/components/tour/steps";
 import { RELEASE_LABEL, expectNoHorizontalOverflow, shot, trackPageErrors } from "./helpers";
 
 /**
- * E1 (MASTER_DEV_HANDOFF SESSION E, GUIDE_AND_TOUR_SPEC §5 and §6): /guide#judges, the links into it, the branded
- * 404 and the M1 roadmap line. None of it buys anything, so it passes whether cover is paused or not.
+ * MASTER_DEV_HANDOFF SESSION E (GUIDE_AND_TOUR_SPEC §5, §6): /guide and its judge path, the links into it, the
+ * branded 404, the M1 roadmap line and the guided tour. Nothing here buys cover, so it passes whether cover is
+ * paused or not.
  */
 
 /** The shared test wallet is funded already: a faucet or gas call here would fund a stray wallet. Refuse both. */
@@ -12,6 +14,9 @@ async function noFunding(page: Page) {
   await page.route(/pm-amm-devnet\.vercel\.app\/api\/faucet/, (route) => route.abort());
   await page.route("**/api/cover/gas", (route) => route.abort());
 }
+
+/** The only sentences on /guide that may mention a token (MASTER_DEV_HANDOFF §0). */
+const TOKEN_OK = /^(“?Token boost: not live”?|No token|Airbag has no token|Is there a token\?)$/;
 
 test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
   test.beforeEach(async ({ page }) => noFunding(page));
@@ -50,10 +55,6 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
     expect(hrefs.length).toBeGreaterThan(3);
     for (const h of hrefs) expect((await request.get(h)).status(), h).toBe(200);
 
-    const text = await page.locator("main").innerText();
-    expect(text).not.toMatch(BANNED_COPY);
-    expect(text).toMatch(/parametric/i);
-    expect(text).toMatch(/test money only/i);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "guide-judges", { viewport: true });
     expect(errors).toEqual([]);
@@ -78,20 +79,16 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
       return [getComputedStyle(el).color, m];
     });
     expect(color).toBe(muted);
-    // No token copy anywhere on the guide beyond the allowed line.
-    const text = await page.locator("main").innerText();
-    expect(text).not.toMatch(/\$AIRBAG/);
-    for (const m of text.match(/[^.\n]*token[^.\n]*/gi) ?? []) expect(m.trim()).toMatch(/^“?Token boost: not live$/);
 
     await page.goto("/");
     await expect(page.getByText(/Multi-venue|Hyperliquid/)).toHaveCount(0);
   });
 
-  test("Home and the footer link the judge path", async ({ page }) => {
-    await page.goto("/");
+  test("Home and the footer link the judge path", async ({ page, isMobile }) => {
+    await page.goto("/?tour=0");
     const judges = page.getByRole("link", { name: "Judges: 60-second tour →" });
     await expect(judges).toHaveAttribute("href", "/guide#judges");
-    await expect(judges, "beside the hero's buttons, on the first screen").toBeInViewport();
+    if (!isMobile) await expect(judges, "beside the hero's buttons, on the first screen").toBeInViewport();
     const footer = page.getByRole("contentinfo");
     await expect(footer.getByRole("link", { name: "GUIDE", exact: true })).toHaveAttribute("href", "/guide");
     await expect(footer.getByRole("link", { name: "JUDGING? START HERE" })).toHaveAttribute("href", "/guide#judges");
@@ -124,5 +121,196 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
     await expect(page).toHaveURL(/\/guide$/);
     await expect(page.getByRole("heading", { level: 1, name: "How Airbag works" })).toBeVisible();
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe("T2: /guide", () => {
+  test.beforeEach(async ({ page }) => noFunding(page));
+
+  test("renders with the required sections, devnet label, TOC anchors and the tour link", async ({ page }) => {
+    const res = await page.goto("/guide?tour=0");
+    expect(res!.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1, name: /How Airbag works/i })).toBeVisible();
+    await expect(page.locator("[data-part='guide-beta']")).toHaveText(RELEASE_LABEL);
+    for (const id of ["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]) {
+      await expect(page.locator(`#${id}`)).toBeAttached();
+    }
+    expect(TOC.map((t) => t.id)).toEqual(["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]);
+    await expect(page.getByRole("link", { name: /Replay the tour/i })).toHaveAttribute("href", "/?tour=1");
+    await expect(page.getByRole("link", { name: /Replay the tour/i })).toBeVisible();
+  });
+
+  test("FAQ has 12 questions including the required ones, and Expand all opens them", async ({ page }) => {
+    await page.goto("/guide?tour=0");
+    const qs = page.locator("#faq details > summary");
+    await expect(qs).toHaveCount(12);
+    for (const q of [/Is this real money/i, /When is mainnet/i, /Why is cover paused/i, /token/i]) {
+      await expect(qs.filter({ hasText: q }).first()).toBeAttached();
+    }
+    await expect(page.locator("#faq details[open]")).toHaveCount(0);
+    await page.getByRole("button", { name: "Expand all" }).click();
+    await expect(page.locator("#faq details[open]")).toHaveCount(12);
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    await expect(page.locator("#faq details[open]")).toHaveCount(0);
+  });
+
+  test("copy is honest: no banned claims, says estimate, max loss, no token, parametric, test money", async ({ page }) => {
+    await page.goto("/guide?tour=0");
+    await page.getByRole("button", { name: "Expand all" }).click();
+    const text = await page.locator("main").innerText();
+    expect(text).not.toMatch(BANNED_COPY);
+    expect(text).toMatch(/backtest estimate/i);
+    expect(text).toMatch(/can lose its whole deposit|You can lose your deposit/);
+    expect(text).toMatch(/Airbag has no token/);
+    expect(text).toMatch(/parametric/i);
+    expect(text).toMatch(/test money only|no real money/i);
+    expect(text).toContain("Circuit breaker on — Airbag's safety system is working");
+    expect(text).not.toMatch(/\$AIRBAG/);
+    for (const m of text.match(/[^.\n]*\btoken\b[^.\n]*/gi) ?? []) expect(m.trim(), m).toMatch(TOKEN_OK);
+  });
+
+  test("every internal link in the judge card and the guide resolves", async ({ page, request }) => {
+    await page.goto("/guide?tour=0");
+    const hrefs = await page
+      .locator("main a[href^='/']")
+      .evaluateAll((as) => [...new Set(as.map((a) => (a as HTMLAnchorElement).getAttribute("href")!.split(/[#?]/)[0]))]);
+    expect(hrefs.length).toBeGreaterThan(3);
+    for (const h of hrefs) expect((await request.get(h)).status(), h).toBe(200);
+  });
+
+  test("a TOC link scrolls to its heading", async ({ page }) => {
+    await page.goto("/guide?tour=0");
+    await page.getByRole("link", { name: /Why is cover paused/i }).first().click();
+    await expect(page).toHaveURL(/#why-paused$/);
+    await expect(page.locator("#why-paused")).toBeInViewport();
+  });
+
+  test("phone: no horizontal scroll, and the table of contents folds into On this page @mobile-only", async ({ page }) => {
+    await page.goto("/guide?tour=0");
+    await expectNoHorizontalOverflow(page);
+    const toc = page.locator("[data-part='guide-toc-mobile']");
+    await expect(toc).toBeVisible();
+    await toc.locator("summary").click();
+    await toc.getByRole("link", { name: "Glossary" }).click();
+    await expect(page).toHaveURL(/#glossary$/);
+    await expect(page.locator("#glossary")).toBeInViewport();
+  });
+
+  test("guide links: footer GUIDE, Earn Yield's tranche link, the position card's Replay link", async ({ page }) => {
+    await page.goto("/?tour=0");
+    await expect(page.getByRole("link", { name: "GUIDE", exact: true })).toHaveAttribute("href", "/guide");
+    await expect(page.getByRole("link", { name: "Replay a trader's liquidations →" })).toHaveAttribute("href", "/replay");
+    // The pause banner (only during a pause) points at #why-paused when it links the guide.
+    const why = page.getByRole("link", { name: /Why is cover paused/i });
+    if (await why.count()) await expect(why.first()).toHaveAttribute("href", /\/guide#why-paused$/);
+    await page.goto("/earn");
+    await expect(page.getByRole("link", { name: "New to yield? How the tranches work →" })).toHaveAttribute("href", "/guide#earn");
+  });
+});
+
+test.describe("T1: the guided tour", () => {
+  test.beforeEach(async ({ page }) => noFunding(page));
+
+  test("auto-starts for a real first visit (?tour=auto), can be skipped, and stays skipped", async ({ page }) => {
+    await page.goto("/?tour=auto");
+    const dlg = page.getByRole("dialog");
+    await expect(dlg).toBeVisible({ timeout: 15_000 });
+    await expect(dlg).toContainText("STEP 1 OF 7");
+    await dlg.getByRole("button", { name: "Skip tour" }).click();
+    await expect(dlg).toBeHidden();
+    await page.reload(); // ?tour=auto is in the URL again
+    await page.waitForTimeout(3000); // longer than the 1.2 s start delay after the strip and pill render
+    await expect(page.getByRole("dialog")).toBeHidden();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOUR_STORAGE_KEY)).toContain("skipped");
+  });
+
+  test("does not auto-start under webdriver without ?tour=1, and ?tour=0 never starts", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForTimeout(3000);
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.goto("/?tour=0");
+    await page.waitForTimeout(3000);
+    await expect(page.getByRole("dialog")).toBeHidden();
+  });
+
+  test("re-opens from the header button and walks all 7 steps with the target on screen", async ({ page }, info) => {
+    await page.goto("/?tour=0");
+    await page.getByRole("button", { name: "Take the tour" }).click();
+    const dlg = page.getByRole("dialog");
+    for (let n = 1; n <= 7; n++) {
+      await expect(dlg).toContainText(`STEP ${n} OF 7`);
+      expect(await dlg.innerText()).not.toMatch(BANNED_COPY);
+      if (n > 1) {
+        // The spotlight lands on its target once the page has scrolled (or the step is centred, with none).
+        const spot = page.locator("[data-tour-spotlight]");
+        await expect
+          .poll(async () => {
+            if (!(await spot.count())) return true;
+            const box = await spot.boundingBox();
+            const vp = page.viewportSize()!;
+            return box != null && box.y < vp.height && box.y + box.height > 0;
+          })
+          .toBe(true);
+      }
+      if (n === 4) await shot(page, info, "tour-step4", { viewport: true });
+      if (n < 7) await dlg.getByRole("button", { name: "Next" }).click();
+    }
+    await expect(dlg.getByRole("link", { name: /Full guide/ })).toHaveAttribute("href", "/guide");
+    await dlg.getByRole("button", { name: "Done" }).click();
+    await expect(dlg).toBeHidden();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOUR_STORAGE_KEY)).toContain("done");
+  });
+
+  test("Back works, the arrow keys step, Esc skips, and focus returns to the button", async ({ page }) => {
+    await page.goto("/?tour=1");
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name: "Next" }).click();
+    await expect(dlg).toContainText("STEP 2 OF 7");
+    await dlg.getByRole("button", { name: "Back" }).click();
+    await expect(dlg).toContainText("STEP 1 OF 7");
+    await page.keyboard.press("ArrowRight");
+    await expect(dlg).toContainText("STEP 2 OF 7");
+    await page.keyboard.press("ArrowLeft");
+    await expect(dlg).toContainText("STEP 1 OF 7");
+    await page.keyboard.press("Escape");
+    await expect(dlg).toBeHidden();
+    await expect(page.getByRole("button", { name: "Take the tour" })).toBeFocused();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOUR_STORAGE_KEY)).toContain("skipped");
+  });
+
+  test("the tour buys nothing: no pool, swap or wick while it runs", async ({ page }) => {
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() !== "POST") return;
+      const url = r.url();
+      if (/\/api\/(cover\/market|keeper\/market|sim\/wick)/.test(url) || /sendTransaction/.test(r.postData() ?? "")) writes.push(url);
+    });
+    await page.goto("/?tour=1");
+    const dlg = page.getByRole("dialog");
+    for (let i = 0; i < 6; i++) await dlg.getByRole("button", { name: "Next" }).click();
+    await expect(dlg).toContainText("STEP 7 OF 7");
+    expect(writes).toEqual([]);
+  });
+
+  test("phone: the bottom sheet stays inside the screen with no sideways scroll @mobile-only", async ({ page }, info) => {
+    await page.goto("/?tour=1");
+    const dlg = page.getByRole("dialog");
+    const vp = page.viewportSize()!;
+    for (let n = 1; n <= 7; n++) {
+      await expect(dlg).toContainText(`STEP ${n} OF 7`);
+      const b = (await dlg.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
+      expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      if (n === 4) await shot(page, info, "tour-step4-sheet", { viewport: true });
+      if (n < 7) await dlg.getByRole("button", { name: "Next" }).click();
+    }
+  });
+
+  test("the existing How it works button is still unique", async ({ page }) => {
+    await page.goto("/?tour=0");
+    await expect(page.getByRole("button", { name: "How it works", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Take the tour" })).toHaveCount(1);
   });
 });

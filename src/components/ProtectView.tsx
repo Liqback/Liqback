@@ -508,7 +508,7 @@ export function ProtectView() {
   return (
     <div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="flex lg:col-span-7">
+        <div className="flex lg:col-span-7" data-tour="position">
           <PositionCard
             position={position}
             strike={strike}
@@ -539,7 +539,7 @@ export function ProtectView() {
           />
         </div>
         <div className="flex lg:col-span-5">
-          <div className="flex w-full flex-col" id="cover-quote">
+          <div className="flex w-full flex-col" id="cover-quote" data-tour="cover">
             <CoverCard
               position={position}
               cover={cover}

@@ -178,6 +178,12 @@ export default function PolicyPage() {
             <div className="px-3">
               <span className="label">Resolution proof</span>
               <p className="font-display mt-2 text-[19px] font-bold">{poolStatus}</p>
+              {/* GUIDE_AND_TOUR_SPEC §3.4. */}
+              <p className="mt-1 text-[12.5px] text-ink-2">
+                <Link href="/guide#safety" className="underline decoration-orange underline-offset-2 hover:text-orange" data-part="guide-resolution-link">
+                  New to this? How resolution works →
+                </Link>
+              </p>
 
               <ol className="mt-5 flex flex-col gap-4">
                 {steps.map((s, i) => (
