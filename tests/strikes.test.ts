@@ -172,6 +172,17 @@ describe("chooseStrike", () => {
     expect(c.kind === "existing" && c.pool.pda).toBe("near");
   });
 
+  it("for a short too, the qualifying pool nearest liquidation: the highest strike, not the lowest (P0-6, decision c)", () => {
+    // Short at 100, liquidated at 104: qualifying strikes sit 0.5–1.5% under 104, i.e. 102.44–103.48.
+    const pools = [pool({ pda: "far", dir: "UP", strike: 102.6 }), pool({ pda: "near", dir: "UP", strike: 103.4 })];
+    const c = chooseStrike({ ...base, side: "short", liqPrice: 104, pools });
+    expect(c.kind === "existing" && c.pool.pda).toBe("near");
+    // With no pool and no bucket in the band, the new strike is the nearest to liquidation on the safe side.
+    const live = { ...base, demo: false, duration: "1h" as const };
+    expect(chooseStrike({ ...live, side: "short", liqPrice: 106.6 })).toEqual({ kind: "custom", strike: 106.06 });
+    expect(chooseStrike({ ...live, side: "long", liqPrice: 93.4 })).toEqual({ kind: "custom", strike: 93.87 });
+  });
+
   it("never joins a pool that is touched, resolved, nearly expired, wrong side, or outside the buffer", () => {
     const rejects = [
       pool({ touched: true }),

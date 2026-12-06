@@ -398,6 +398,9 @@ function CrashPanel({ r, shock, onShock, now }: { r: SafetyReport; shock: Shock 
   );
 }
 
+/** /earn's Safe and Boost window returns per market (EarnYieldPanel `RegimeChips`). */
+export const EARN_WINDOW_RETURNS = "/earn#window-returns";
+
 /** REGIME_BACKTEST §6. The pool-result, drawdown and FTX-pause lines were measured with §5's rules, so they show only once those ship. */
 function BacktestBox({ rulesShipped }: { rulesShipped: boolean }) {
   return (
@@ -410,9 +413,15 @@ function BacktestBox({ rulesShipped }: { rulesShipped: boolean }) {
         </li>
         {rulesShipped && (
           <>
+            {/* The whole book under honest buyers (REGIME_BACKTEST §1.2): not a tranche. Boost takes losses
+                first and its windows go far lower, so the line says which figure it is and links to them. */}
             <li>
-              With the hardened risk rules, the underwriting pool&apos;s worst result in any regime was {BACKTEST.worstPoolResultPct}%, with a
-              worst drawdown of {BACKTEST.worstDrawdownPct}%.
+              With the hardened risk rules, the underwriting pool&apos;s worst result in any regime was {BACKTEST.worstPoolResultPct}% (whole
+              book, honest buyers), with a worst drawdown of {BACKTEST.worstDrawdownPct}%. Boost, which loses first, can lose far more:{" "}
+              <a href={EARN_WINDOW_RETURNS} className="underline decoration-orange underline-offset-2" data-part="safety-tranche-link">
+                window returns by tranche
+              </a>
+              .
             </li>
             <li>Cover sales paused automatically for {BACKTEST.ftxPausedPct}% of the FTX collapse window.</li>
           </>

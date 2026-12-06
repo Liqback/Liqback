@@ -5,8 +5,21 @@
  */
 import type { CoverPct, DurationPreset } from "@/lib/types";
 
-/** Most premium (mUSDC) Guardian may spend in a rolling 24 hours, per wallet. */
-export const GUARDIAN_MAX_PREMIUM_USD_DAY = 25;
+/**
+ * Most premium (mUSDC) Guardian may spend in a rolling 24 hours, per wallet, by the keeper's PROFILE
+ * (BUILD_REVIEW_02671a5 decision a). The cover size stays the promise (80%, 1 h, NORMAL only); the spend
+ * cap is a guard, looser on devnet test mUSDC, where $60 fits two covers priced while SOL was ELEVATED.
+ */
+export const GUARDIAN_MAX_PREMIUM_USD_DAY = Object.freeze({ devnet: 60, "mainnet-beta": 25 } as const);
+
+/**
+ * The daily premium cap for the profile the keeper reports (`profile` on /api/keeper/state). Only a keeper
+ * that says "devnet" gets the devnet cap: mainnet-beta, an older keeper that does not say, or no answer
+ * yet all get the stricter mainnet-beta one.
+ */
+export function guardianMaxPremiumUsdDay(profile: string | null | undefined): number {
+  return profile === "devnet" ? GUARDIAN_MAX_PREMIUM_USD_DAY.devnet : GUARDIAN_MAX_PREMIUM_USD_DAY["mainnet-beta"];
+}
 
 export const GUARDIAN = Object.freeze({
   /** How often the watched positions are read (paused while the tab is hidden). */
@@ -18,7 +31,7 @@ export const GUARDIAN = Object.freeze({
   RISKY_LIQ_DISTANCE: 0.05,
   MAX_PER_HOUR: 3,
   MAX_PER_DAY: 5,
-  MAX_PREMIUM_USD_DAY: GUARDIAN_MAX_PREMIUM_USD_DAY,
+  // The daily premium cap depends on the keeper's profile: guardianMaxPremiumUsdDay above.
   /** Holds (buys nothing) while the wallet has less than this. */
   MIN_BALANCE_USD: 5,
   /** A later cover for the same position never costs more than this multiple of its first (auto-renew's rule). */

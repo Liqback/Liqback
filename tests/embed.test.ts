@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildCustomRoute } from "next/dist/lib/build-custom-route";
 import nextConfig from "../next.config";
 import { EMBED } from "@/config/embed";
+import { reportOnlyCsp, STATIC_SECURITY_HEADERS } from "@/config/headers";
 import { coverLinkHref, linkedPositionId, linkSymbol, parseCoverLink } from "@/lib/cover-link";
 import { DEFAULT_VOL, seedPriceBps } from "@/lib/engine/barrier";
 import {
@@ -93,8 +94,10 @@ describe("framing headers", () => {
   it("no path matches both framing rules, so a deny can never land on /embed", async () => {
     const all = ((await nextConfig.headers?.()) ?? []) as Rule[];
     const framing = (r: Rule) => r.headers.some((h) => /^(content-security-policy|x-frame-options)$/i.test(h.key));
-    // Any other rule (P0-7's noindex until launch) sets no framing header, so it can never carry a deny.
-    for (const r of all.filter((r) => !framing(r))) expect(r.headers.map((h) => h.key)).toEqual(["X-Robots-Tag"]);
+    // Any other rule (P0-7's noindex until launch, nosniff and the referrer policy) sets no framing
+    // header, so it can never carry a deny; and nothing else rides on those rules.
+    const others = all.filter((r) => !framing(r)).flatMap((r) => r.headers.map((h) => h.key));
+    expect([...new Set(others)].sort()).toEqual(["Referrer-Policy", "X-Content-Type-Options", "X-Robots-Tag"]);
     const rules = all.filter(framing);
     expect(rules).toHaveLength(2);
     const [embed, rest] = rules.map((r) => new RegExp((buildCustomRoute("header", r) as { regex: string }).regex, "i"));
@@ -102,6 +105,44 @@ describe("framing headers", () => {
       expect(embed.test(p) && rest.test(p), p).toBe(false);
       expect(embed.test(p) || rest.test(p), p).toBe(true);
     }
+  });
+});
+
+describe("security headers (review P1): nosniff, referrer policy, a report-only CSP", () => {
+  const PATHS = ["/", "/earn", "/safety", "/replay", "/stats", "/embed/docs", "/cover/abc", "/api/health", "/icon"];
+
+  it("every response, /embed included, sends nosniff and strict-origin-when-cross-origin", async () => {
+    for (const p of [...PATHS, "/embed"]) {
+      const h = await headersFor(p);
+      expect(h["x-content-type-options"], p).toBe("nosniff");
+      expect(h["referrer-policy"], p).toBe("strict-origin-when-cross-origin");
+    }
+  });
+
+  it("every route but /embed carries the report-only policy; /embed keeps its enforced one alone", async () => {
+    for (const p of PATHS) {
+      const ro = (await headersFor(p))["content-security-policy-report-only"];
+      expect(ro, p).toBeDefined();
+      for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-src 'self'", "form-action 'self'"]) expect(ro, `${p}: ${d}`).toContain(d);
+      expect(ro, p).toMatch(/connect-src 'self' [^;]*https:\/\/pm-amm-devnet\.vercel\.app/);
+    }
+    const embed = await headersFor("/embed");
+    expect(embed["content-security-policy-report-only"]).toBeUndefined();
+    expect(embed["content-security-policy"]).toBe("frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'");
+  });
+
+  it("the report-only policy names the browser RPC by origin only (https + its websocket), never its path or key", () => {
+    const p = reportOnlyCsp({ rpcUrl: "https://devnet.example-rpc.test/v1/?api-key=SECRET" });
+    expect(p).toContain("connect-src 'self' https://devnet.example-rpc.test wss://devnet.example-rpc.test https://pm-amm-devnet.vercel.app");
+    expect(p).not.toMatch(/SECRET|api-key|\/v1/);
+    expect(reportOnlyCsp({})).toContain("https://api.devnet.solana.com wss://api.devnet.solana.com");
+    // A faucet override is added beside the burner kit's fixed one; junk is ignored.
+    expect(reportOnlyCsp({ faucetUrl: "https://faucet.example.test/api/faucet" })).toContain("https://pm-amm-devnet.vercel.app https://faucet.example.test");
+    expect(reportOnlyCsp({ rpcUrl: "not a url", faucetUrl: "javascript:alert(1)" })).toContain("connect-src 'self' https://api.devnet.solana.com wss://api.devnet.solana.com https://pm-amm-devnet.vercel.app;");
+    // Eval only under `next dev`.
+    expect(reportOnlyCsp({ dev: false })).toMatch(/script-src 'self' 'unsafe-inline';/);
+    expect(reportOnlyCsp({ dev: true })).toMatch(/script-src 'self' 'unsafe-inline' 'unsafe-eval';/);
+    expect(STATIC_SECURITY_HEADERS.map((h) => h.key)).toEqual(["X-Content-Type-Options", "Referrer-Policy"]);
   });
 });
 

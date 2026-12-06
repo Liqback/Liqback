@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { GUARDIAN, GUARDIAN_MAX_PREMIUM_USD_DAY } from "@/config/guardian";
+import { GUARDIAN, GUARDIAN_MAX_PREMIUM_USD_DAY, guardianMaxPremiumUsdDay } from "@/config/guardian";
 import { readRiskSignals, type RiskSignals } from "@/lib/engine/cover-value";
 import { demoPosition } from "@/lib/engine/liq";
 import {
   candidates,
+  coveredByPolicy,
   emptyState,
   guardianRisk,
   holdReason,
@@ -22,7 +23,7 @@ import {
   type GuardianAction,
   type GuardianState,
 } from "@/lib/guardian/engine";
-import type { PerpPosition } from "@/lib/types";
+import type { PerpPosition, PolicyReceipt } from "@/lib/types";
 
 const T0 = 1_800_000_000_000; // ms
 const WALLET = "Burner1111111111111111111111111111111111111";
@@ -55,9 +56,41 @@ const armed = (key: string, ts: number, premiumUsd = 5, wallet = WALLET, endTs =
 const on = (s: GuardianState = emptyState(), keys: string[] = []) => turnedOn(s, keys, T0);
 
 describe("positions: key, new, covered, risky", () => {
-  it("keys a position as authority:symbol:side:entryRounded", () => {
+  it("keys a Phoenix position as authority:symbol:side:entryRounded, a simulation by its own id", () => {
     expect(positionKey(live("p1", 145.123456))).toBe("Trader11111111111111111111111111111111111111:SOL:long:145.12");
-    expect(positionKey(sim("a"))).toBe("demo-a:SOL:long:100.00");
+    expect(positionKey(sim("a"))).toBe("sim:a:SOL:long");
+    // Two simulations opened at the same price (SOL's mark unmoved to the cent) are two positions.
+    expect(positionKey(sim("a", 100))).not.toBe(positionKey(sim("b", 100)));
+    // Not even the authority the hook gives a simulation decides it: the id does.
+    expect(positionKey({ ...sim("a"), authority: "demo" })).toBe(positionKey({ ...sim("a"), authority: "demo-other" }));
+  });
+
+  it("an open policy covers only the position it was bought for: a simulation by its id, never by an equal entry price", () => {
+    const NOW = Math.floor(T0 / 1000);
+    const receipt = (o: Partial<PolicyReceipt>) =>
+      ({ exitSig: undefined, endTs: NOW + 3600, symbol: "SOL", side: "long", positionSource: "simulated", ...o }) as PolicyReceipt;
+    const [a, b] = [sim("a", 100), sim("b", 100)];
+    // Guardian's receipt for simulation a (it now records the simulation's id).
+    const forA = receipt({ positionId: "a", entryPrice: 100 });
+    expect(coveredByPolicy(a, [forA], NOW)).toBe(true);
+    expect(coveredByPolicy(b, [forA], NOW)).toBe(false);
+    // So watch() leaves b uncovered and a candidate (the e2e's second simulation after Stop).
+    const keys = new Set([a, b].filter((p) => coveredByPolicy(p, [forA], NOW)).map(positionKey));
+    const w = watch([a, b], on(emptyState(), [positionKey(a)]), T0, keys);
+    expect(w.map((x) => x.covered)).toEqual([true, false]);
+    expect(candidates(w, on(emptyState(), [positionKey(a)]), T0).map((x) => x.key)).toEqual([positionKey(b)]);
+    // A simulated receipt with no id (a manual demo cover, or one from before) covers no Guardian simulation.
+    expect(coveredByPolicy(a, [receipt({ entryPrice: 100 })], NOW)).toBe(false);
+    // Expired, cashed out, other side or other asset: not cover.
+    expect(coveredByPolicy(a, [receipt({ positionId: "a", endTs: NOW })], NOW)).toBe(false);
+    expect(coveredByPolicy(a, [receipt({ positionId: "a", exitSig: "x" })], NOW)).toBe(false);
+    expect(coveredByPolicy(a, [receipt({ positionId: "a", side: "short" })], NOW)).toBe(false);
+    expect(coveredByPolicy(a, [receipt({ positionId: "a", symbol: "BTC" })], NOW)).toBe(false);
+    // A Phoenix position, as before: by its id, and only by a receipt for a Phoenix position.
+    const p = live("p1", 145);
+    expect(coveredByPolicy(p, [receipt({ positionSource: "phoenix-live", positionId: "p1" })], NOW)).toBe(true);
+    expect(coveredByPolicy(p, [receipt({ positionSource: "phoenix-live", positionId: "p2" })], NOW)).toBe(false);
+    expect(coveredByPolicy(p, [receipt({ positionSource: "simulated", positionId: "p1" })], NOW)).toBe(false);
   });
 
   it("a position open when Guardian was turned on is not new; one opened after is", () => {
@@ -119,9 +152,13 @@ describe("what Guardian covers (idempotent by positionKey)", () => {
 });
 
 describe("caps and stop conditions", () => {
+  /** The stricter cap (mainnet-beta, or a keeper that does not say its profile); devnet's is tested on its own below. */
+  const CAP = guardianMaxPremiumUsdDay(undefined);
   const spent = (s: GuardianState, at = T0) => spend(s, WALLET, at);
   const hold = (s: GuardianState, over: Partial<Parameters<typeof holdReason>[0]> = {}) =>
-    holdReason({ wallet: WALLET, balanceUsd: 1000, risk: NORMAL, spent: spent(s), ...over });
+    holdReason({ wallet: WALLET, balanceUsd: 1000, risk: NORMAL, spent: spent(s), maxPremiumUsdDay: CAP, ...over });
+  const allowed = (premiumUsd: number, key: string, s: GuardianState, maxPremiumUsdDay = CAP) =>
+    premiumAllowed(premiumUsd, { key, s, spent: spent(s), maxPremiumUsdDay });
 
   it("counts per wallet, over the last hour and the last 24 hours", () => {
     let s = on();
@@ -138,7 +175,7 @@ describe("caps and stop conditions", () => {
     expect(hold(s)).toBeNull();
     s = withAction(s, armed("k9", T0 - 59 * 60_000, 1));
     expect(hold(s)).toMatch(/hourly cap/);
-    expect(holdReason({ wallet: WALLET, balanceUsd: 1000, risk: NORMAL, spent: spent(s, T0 + HOUR) })).toBeNull();
+    expect(holdReason({ wallet: WALLET, balanceUsd: 1000, risk: NORMAL, spent: spent(s, T0 + HOUR), maxPremiumUsdDay: CAP })).toBeNull();
   });
 
   it("holds at 5 covers a day", () => {
@@ -147,23 +184,45 @@ describe("caps and stop conditions", () => {
     expect(hold(s)).toMatch(/daily cap/);
   });
 
-  it("holds once $25 of premium was spent in 24 hours, and refuses a quote that would pass it", () => {
+  it("the daily premium cap follows the keeper's profile: $60 on devnet, $25 on mainnet-beta and whenever the profile is not known", () => {
+    expect(GUARDIAN_MAX_PREMIUM_USD_DAY).toEqual({ devnet: 60, "mainnet-beta": 25 });
+    expect(guardianMaxPremiumUsdDay("devnet")).toBe(60);
+    for (const p of ["mainnet-beta", undefined, null, "", "DEVNET", "testnet"]) expect(guardianMaxPremiumUsdDay(p), String(p)).toBe(25);
+    // The cover itself does not change with the profile (decision a): 80%, 1 hour, NORMAL only.
+    expect(GUARDIAN.COVER_PCT).toBe(80);
+    expect(GUARDIAN.DURATION).toBe("1h");
+    expect(riskHold({ regime: "ELEVATED", salesHalted: false, haltReason: null })).toMatch(/Guardian buys only in NORMAL/);
+  });
+
+  it("holds once $25 of premium was spent in 24 hours under mainnet-beta, and refuses a quote that would pass it", () => {
     let s = on();
     s = withAction(s, armed("k1", T0 - 2 * HOUR, 20));
     expect(hold(s)).toBeNull();
-    expect(premiumAllowed(4.99, { key: "new", s, spent: spent(s) })).toBeNull();
-    expect(premiumAllowed(5.01, { key: "new", s, spent: spent(s) })).toMatch(/daily budget/);
+    expect(allowed(4.99, "new", s)).toBeNull();
+    expect(allowed(5.01, "new", s)).toBe("$5.01 is over what is left of the $25 daily budget ($5.00).");
     s = withAction(s, armed("k2", T0 - HOUR - 1, 5));
-    expect(hold(s)).toMatch(/daily budget/);
-    expect(GUARDIAN.MAX_PREMIUM_USD_DAY).toBe(GUARDIAN_MAX_PREMIUM_USD_DAY);
-    expect(GUARDIAN_MAX_PREMIUM_USD_DAY).toBe(25);
+    expect(hold(s)).toBe("$25 of premium in the last 24 hours: the daily budget.");
+  });
+
+  it("on devnet the same wallet may spend up to $60: two covers priced while SOL was ELEVATED fit", () => {
+    const DEVNET = guardianMaxPremiumUsdDay("devnet");
+    // The review's two quotes from Dec 5 ($28.08 and $28.69 for a $400 payout): both fit under $60; under $25 the second is refused.
+    const quoted = withAction(on(), armed("k1", T0 - 2 * HOUR, 28.08));
+    expect(allowed(28.69, "new", quoted, DEVNET)).toBeNull();
+    expect(allowed(28.69, "new", quoted)).toMatch(/over what is left of the \$25 daily budget/);
+    // The edge, in round numbers: $30 + $30 fills it exactly; a cent more is refused.
+    let s = withAction(on(), armed("k1", T0 - 2 * HOUR, 30));
+    expect(allowed(30, "new", s, DEVNET)).toBeNull();
+    expect(allowed(30.01, "new", s, DEVNET)).toBe("$30.01 is over what is left of the $60 daily budget ($30.00).");
+    s = withAction(s, armed("k2", T0 - HOUR - 1, 30));
+    expect(hold(s, { maxPremiumUsdDay: DEVNET })).toBe("$60 of premium in the last 24 hours: the daily budget.");
   });
 
   it("never pays more than 1.5x a position's first premium", () => {
     const s = withAction(on(), armed("k", T0 - 2 * HOUR, 4));
     expect(s.firstPremium.k).toBe(4);
-    expect(premiumAllowed(6, { key: "k", s, spent: spent(s) })).toBeNull();
-    expect(premiumAllowed(6.01, { key: "k", s, spent: spent(s) })).toMatch(/1\.5× this position's first premium/);
+    expect(allowed(6, "k", s)).toBeNull();
+    expect(allowed(6.01, "k", s)).toMatch(/1\.5× this position's first premium/);
     // The first premium is the first one: a later cover does not move it.
     expect(withAction(s, armed("k", T0, 5)).firstPremium.k).toBe(4);
   });
@@ -219,7 +278,7 @@ describe("caps and stop conditions", () => {
   });
 
   it("premium quotes of zero or less are refused", () => {
-    expect(premiumAllowed(0, { key: "k", s: on(), spent: spend(on(), WALLET, T0) })).toMatch(/no premium/);
+    expect(premiumAllowed(0, { key: "k", s: on(), spent: spend(on(), WALLET, T0), maxPremiumUsdDay: CAP })).toMatch(/no premium/);
   });
 });
 

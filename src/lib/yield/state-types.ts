@@ -70,10 +70,15 @@ export interface YieldState {
   capacity: {
     /** min(Safe + Boost active, Boost active / BOOST_FLOOR). */
     capacityUsdc: number;
-    /** Seed currently in open pools, at cost. */
+    /**
+     * Seed in open pools, at cost. With `basis` "open-seed", only pools the keeper still has its liquidity
+     * in (a pulled pool holds none), as /api/health and /api/safety count it; "at-cost" (or absent, from an
+     * older keeper) keeps a pool's seed until the pool settles, pulled or not.
+     */
     deployedUsdc: number;
     /** deployedUsdc / capacityUsdc, 0 when capacity is 0. */
     usedFrac: number;
+    basis?: "open-seed" | "at-cost";
   };
   /** Boost ≥ 50% of Safe. */
   safeDepositsOpen: boolean;
@@ -95,8 +100,11 @@ export interface YieldState {
   genesisTs?: number;
   /** The project's share of creator fees that paid pool rent, held in the book wallet (not LP money). */
   projectHeld?: number;
-  /** Outside top-ups (faucet, returned test funds) waiting for the next close. */
-  pendingDepositsUsdc?: number;
+  /**
+   * The keeper's own top-ups waiting for the next close, net: book-wallet changes no pool caused (devnet
+   * faucet claims, test funds coming back). Not outside deposits: those are switched off.
+   */
+  pendingTopUpsUsdc?: number;
   /** Every book-wallet transaction before this unix second is in the ledger. */
   scanCaughtUpTs?: number;
   /** The last close's check of the ledger against the book wallet. */

@@ -321,7 +321,8 @@ export interface PolicyReceipt {
   /**
    * For a Phoenix position: the mainnet wallet it was read from, its id in that wallet, and its size.
    * Public addresses only; kept in this browser so the policy can be shown beside its own position
-   * again after a reload. Absent on receipts written before 2026-12-04 and on simulated positions.
+   * again after a reload. Absent on receipts written before 2026-12-04 and on simulated positions, except
+   * `positionId` on a Guardian simulation's receipt (from 2026-12-06): its own id, so its cover is its alone.
    */
   positionAuthority?: string;
   positionId?: string;

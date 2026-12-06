@@ -12,7 +12,7 @@ import { GUARDIAN } from "@/config/guardian";
 import { readRiskSignals, type RiskSignals } from "@/lib/engine/cover-value";
 import { liqDistance } from "@/lib/engine/strikes";
 import { regimeRefusal } from "@/lib/risk/regime";
-import type { PerpPosition, Regime } from "@/lib/types";
+import type { PerpPosition, PolicyReceipt, Regime } from "@/lib/types";
 
 export interface SimPosition {
   id: string;
@@ -56,9 +56,37 @@ export const emptyState = (): GuardianState => ({ v: 1, enabledUntil: null, base
 
 export const isOn = (s: GuardianState, nowMs: number): boolean => s.enabledUntil != null && nowMs < s.enabledUntil;
 
-/** `authority:symbol:side:entryRounded`. A simulated position's authority names the simulation. */
-export function positionKey(p: Pick<PerpPosition, "authority" | "symbol" | "side" | "entryPrice">): string {
+/**
+ * A real Phoenix position: `authority:symbol:side:entryRounded`. A simulated one is its own: `sim:<id>:symbol:side`,
+ * from the id it was opened with, so two simulations opened at the same price (SOL's mark unmoved to the
+ * cent) are two positions, never one.
+ */
+export function positionKey(p: Pick<PerpPosition, "source" | "id" | "authority" | "symbol" | "side" | "entryPrice">): string {
+  if (p.source === "simulated") return `sim:${p.id}:${p.symbol}:${p.side}`;
   return `${p.authority}:${p.symbol}:${p.side}:${p.entryPrice.toFixed(2)}`;
+}
+
+/**
+ * Does an open policy this browser holds already cover this position? A Phoenix position by its id; a
+ * Guardian simulation by the id its receipt records. A simulated receipt without one (a manual demo
+ * cover, or one bought before receipts carried it) covers no Guardian simulation: matching on the entry
+ * price let one simulation's policy cover another opened at the same price.
+ */
+export function coveredByPolicy(
+  p: Pick<PerpPosition, "source" | "id" | "symbol" | "side">,
+  policies: readonly Pick<PolicyReceipt, "exitSig" | "endTs" | "symbol" | "side" | "positionSource" | "positionId">[],
+  nowSecs: number,
+): boolean {
+  return policies.some(
+    (r) =>
+      !r.exitSig &&
+      r.endTs > nowSecs &&
+      r.symbol === p.symbol &&
+      r.side === p.side &&
+      r.positionId != null &&
+      r.positionId === p.id &&
+      r.positionSource === (p.source === "simulated" ? "simulated" : "phoenix-live"),
+  );
 }
 
 export interface Watched {
@@ -145,15 +173,18 @@ export function guardianRisk(keeper: unknown, symbol?: string): RiskSignals {
   return { regime, salesHalted: haltReason != null, haltReason };
 }
 
-/** Why Guardian buys nothing right now, whatever the positions (null: it may buy). */
-export function holdReason(a: { wallet: string | null; balanceUsd: number | null; risk: RiskSignals; spent: Spend }): string | null {
+/**
+ * Why Guardian buys nothing right now, whatever the positions (null: it may buy). `maxPremiumUsdDay` is
+ * the profile's cap (`guardianMaxPremiumUsdDay` in src/config/guardian.ts).
+ */
+export function holdReason(a: { wallet: string | null; balanceUsd: number | null; risk: RiskSignals; spent: Spend; maxPremiumUsdDay: number }): string | null {
   if (!a.wallet) return "The wallet is still loading.";
   if (a.balanceUsd != null && a.balanceUsd < GUARDIAN.MIN_BALANCE_USD) return `The wallet holds under $${GUARDIAN.MIN_BALANCE_USD} mUSDC.`;
   const risky = riskHold(a.risk);
   if (risky) return risky;
   if (a.spent.hour >= GUARDIAN.MAX_PER_HOUR) return `${GUARDIAN.MAX_PER_HOUR} covers in the last hour: the hourly cap.`;
   if (a.spent.day >= GUARDIAN.MAX_PER_DAY) return `${GUARDIAN.MAX_PER_DAY} covers in the last 24 hours: the daily cap.`;
-  if (a.spent.premiumDayUsd >= GUARDIAN.MAX_PREMIUM_USD_DAY) return `$${GUARDIAN.MAX_PREMIUM_USD_DAY} of premium in the last 24 hours: the daily budget.`;
+  if (a.spent.premiumDayUsd >= a.maxPremiumUsdDay) return `$${a.maxPremiumUsdDay} of premium in the last 24 hours: the daily budget.`;
   return null;
 }
 
@@ -172,12 +203,12 @@ export function candidates(w: Watched[], s: GuardianState, nowMs: number, all = 
   return all ? list.slice(0, GUARDIAN.COVER_ALL_MAX) : list;
 }
 
-/** After the fresh quote: may Guardian pay this premium for this position? */
-export function premiumAllowed(premiumUsd: number, a: { key: string; s: GuardianState; spent: Spend }): string | null {
+/** After the fresh quote: may Guardian pay this premium for this position, under the profile's daily cap? */
+export function premiumAllowed(premiumUsd: number, a: { key: string; s: GuardianState; spent: Spend; maxPremiumUsdDay: number }): string | null {
   if (!(premiumUsd > 0)) return "The quote had no premium.";
-  if (a.spent.premiumDayUsd + premiumUsd > GUARDIAN.MAX_PREMIUM_USD_DAY + 1e-9) {
-    const left = Math.max(0, GUARDIAN.MAX_PREMIUM_USD_DAY - a.spent.premiumDayUsd);
-    return `$${premiumUsd.toFixed(2)} is over what is left of the $${GUARDIAN.MAX_PREMIUM_USD_DAY} daily budget ($${left.toFixed(2)}).`;
+  if (a.spent.premiumDayUsd + premiumUsd > a.maxPremiumUsdDay + 1e-9) {
+    const left = Math.max(0, a.maxPremiumUsdDay - a.spent.premiumDayUsd);
+    return `$${premiumUsd.toFixed(2)} is over what is left of the $${a.maxPremiumUsdDay} daily budget ($${left.toFixed(2)}).`;
   }
   const first = a.s.firstPremium[a.key];
   if (first != null && premiumUsd > first * GUARDIAN.MAX_PREMIUM_MULTIPLE + 1e-9) {

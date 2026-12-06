@@ -333,3 +333,8 @@ export function useApp(): AppCtx {
   if (!v) throw new Error("useApp must be used inside <AppProvider>");
   return v;
 }
+
+/** The app state when there is a provider, else null: for small read-only parts (the footer's credits) that also render on their own. */
+export function useAppMaybe(): AppCtx | null {
+  return useContext(Ctx);
+}

@@ -686,11 +686,18 @@ test.describe("resilience", () => {
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "resilience-aged-out-pool");
 
-    // An address the keeper has never seen still says so, and is not asked for again and again.
+    // An address the keeper has never seen says "Pool not found", with no explorer link to it, and is not
+    // asked for again and again.
     const made = "11111111111111111111111111111111";
     await page.goto(`/cover/${made}`);
-    await expect(page.locator("main").getByText("Unknown pool")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("main").getByRole("heading", { level: 1, name: "Pool not found" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("main a[href*='solscan.io']")).toHaveCount(0);
     expect(lookups).toContain(made);
+    // An id that is not an address at all is a real 404, before anything is read.
+    const junk = await page.request.get("/cover/not-a-pool");
+    expect(junk.status()).toBe(404);
+    expect(await junk.text()).toContain("Pool not found");
+    expect(await junk.text()).not.toContain("solscan.io/account/not-a-pool");
     expect(errors, "uncaught page errors").toEqual([]);
     // The list is polled every three seconds through the route above. One caught mid-flight when the
     // test ends would be reported as an error in whichever test runs next.

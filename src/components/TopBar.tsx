@@ -19,6 +19,10 @@ const DOT: Record<KeeperTone, string> = {
   quiet: "bg-ink-3",
 };
 
+/** What the traction counts leave out (R-TRACT-1, keeper/stats.ts), as /stats says it. */
+export const TRACTION_EXCLUDES_NOTE =
+  "Only real use counts: our test runs, pools with a simulated wick, the keeper and over-insured wallets are left out. The rule is on /stats.";
+
 /** The two pages, as plain links: the trader's flow is the home page, underwriting has its own. */
 export const NAV: { href: string; label: string }[] = [
   { href: "/", label: "Get Covered" },
@@ -151,6 +155,13 @@ export function TopBar() {
                 <div className="hidden gap-1.5 sm:flex">
                   <dt>VOLUME</dt>
                   <dd className="font-bold text-ink">{t ? fmtUsd(t.volumeUsd, 0) : <Skeleton w="2.4em" />}</dd>
+                </div>
+                {/* So a 0 reads as counted, not broken: what R-TRACT-1 leaves out, in a few words. Only where it
+                    fits beside the rest (1280px up): below that it wrapped the strip onto another row (640px,
+                    1024px), and the bar stays one row. /stats, which the bar opens, says it on every screen. */}
+                <div className="hidden gap-1.5 xl:flex" data-part="traction-excludes" title={TRACTION_EXCLUDES_NOTE}>
+                  <dt className="sr-only">Not counted</dt>
+                  <dd>(OUR TESTS EXCLUDED)</dd>
                 </div>
               </>
             )}

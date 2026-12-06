@@ -22,7 +22,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
   const caps = [
     `≤ ${GUARDIAN.MAX_PER_HOUR} covers an hour`,
     `≤ ${GUARDIAN.MAX_PER_DAY} a day`,
-    `≤ $${GUARDIAN.MAX_PREMIUM_USD_DAY} of premium a day`,
+    `≤ $${g.maxPremiumUsdDay} of premium a day`,
     `≤ ${GUARDIAN.MAX_PREMIUM_MULTIPLE}× a position's first premium`,
     `holds under $${GUARDIAN.MIN_BALANCE_USD} mUSDC or while new cover is paused`,
   ];

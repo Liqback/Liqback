@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { EARN_WINDOW_RETURNS } from "@/app/safety/SafetyView";
 import { EARN_COPY, EarnYieldPanel, HouseBookView } from "@/components/EarnYieldPanel";
 import { RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
 import {
@@ -203,7 +204,7 @@ const STATE: YieldState = {
   boost: { nav: 333.5, principal: 333.33, shares: 333.33, sharePrice: 1.0005 },
   reserve: 0,
   safeDebt: 0,
-  capacity: { capacityUsdc: 1000, deployedUsdc: 250, usedFrac: 0.25 },
+  capacity: { capacityUsdc: 1000, deployedUsdc: 250, usedFrac: 0.25, basis: "open-seed" },
   safeDepositsOpen: true,
   params: { kappa: 0.4, boostFloor: 0.25, boostTarget: 1 / 3, lpFeeShare: 0.8, rentPayer: "project" },
   epochs: [
@@ -247,6 +248,20 @@ describe("house book read (/api/yield/state)", () => {
     expect(fmtEpochClose(STATE.epochs[0].closeTs)).toMatch(/^[A-Z][a-z]{2} \d{1,2}, 6 PM C[SD]T$/);
   });
 
+  it("the deployed figure says which it is: the open seed (/safety's), or an older keeper's at-cost one", () => {
+    const capacity = (s: YieldState) =>
+      renderToStaticMarkup(createElement(HouseBookView, { state: s }))
+        .split('data-part="hb-capacity"')[1]
+        .split("</div>")[0]
+        .replace(/<[^>]+>/g, "|");
+    expect(capacity(STATE)).toContain("$250 seed in open pools, of $1,000");
+    // An older keeper's answer has no basis: its figure counts pulled pools at cost until they settle.
+    const older = parseYieldState({ ...STATE, capacity: { capacityUsdc: 1000, deployedUsdc: 250, usedFrac: 0.25 } })!;
+    expect(older.capacity.basis).toBe("at-cost");
+    expect(capacity(older)).toContain("$250 at cost until settled, of $1,000");
+    expect(parseYieldState({ ...STATE, capacity: { ...STATE.capacity, basis: "anything" } })!.capacity.basis).toBe("at-cost");
+  });
+
   it("before the first close it says so, with the close time, not an empty table", () => {
     const html = renderToStaticMarkup(createElement(HouseBookView, { state: { ...STATE, epochs: [] } }));
     expect(html).toContain("No epoch has closed yet");
@@ -281,7 +296,12 @@ describe("panel copy (§4.3)", () => {
     expect(EARN_COPY.withdrawals).toBe(
       "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
     );
-    expect(EARN_COPY.token).toBe("Token boost: coming with token launch. Paid in $AIRBAG, shown separately, never added to your USDC yield.");
+    // Decision (e): no ticker, no launch promised; the footer's "NO TOKEN" stays true.
+    expect(EARN_COPY.token).toBe(
+      "Token boost: not live. Airbag has no token today. If one launches, any reward will be shown separately and never added to your USDC yield.",
+    );
+    expect(EARN_COPY.tokenNotLive).toBe("Not live");
+    expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/\$AIRBAG|token launch/i);
     expect(EARN_COPY.devnet).toBe("Public Beta · Devnet: test mUSDC only. Mainnet coming soon.");
     expect(`${RELEASE_LABEL}|${RELEASE_NOTE}`).toBe("Public Beta · Devnet|Mainnet coming soon");
     expect(EARN_COPY.split).toBe(
@@ -315,6 +335,24 @@ describe("panel copy (§4.3)", () => {
     // The yearly estimates are lines of text, never a badge.
     const badges = html.match(/class="badge[^"]*"[^>]*>[^<]*</g) ?? [];
     for (const b of badges) expect(b, b).not.toMatch(/%|\/yr/);
+  });
+
+  it("each card puts the calculator's Stress answer on $1,000 beside its headline (§2.2.7)", () => {
+    const line = (t: Tranche) => {
+      const card = html.slice(html.indexOf(`data-part="tranche-${t}"`));
+      const at = card.indexOf('data-part="tranche-stress"');
+      return card.slice(card.indexOf(">", at) + 1, card.indexOf("</p>", at)).replace(/<[^>]+>/g, "");
+    };
+    for (const t of ["safe", "boost"] as const) {
+      const e = estimateYear(BT, { amount: 1000, tranche: t, scenario: "stress" });
+      expect(line(t)).toBe(`Stress (fast bots): ${fmtEstimateRange(e)} in a year on $1,000`);
+    }
+    expect(line("safe")).toBe("Stress (fast bots): $34 – $375 in a year on $1,000");
+  });
+
+  it("/safety's whole-book line links to the window returns, and they are where it points", () => {
+    expect(EARN_WINDOW_RETURNS).toBe("/earn#window-returns");
+    expect(html).toMatch(/<section id="window-returns"[^>]*data-part="regimes"/);
   });
 
   it("no window return is shown as a yearly rate: '/yr' appears only on the long-run figures", () => {
