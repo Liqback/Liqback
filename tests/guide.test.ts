@@ -13,6 +13,7 @@ import { guideNumbers, type GuideNumbers } from "@/app/guide/guideNumbers";
 import { judgeCoverPaused } from "@/app/guide/judgePause";
 import { shouldAutoStart, TOUR_STEPS, tourParam, tourRecord } from "@/components/tour/steps";
 import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
+import { SURGE_CARD_COPY } from "@/lib/risk/modes";
 import type { KeeperState } from "@/lib/types";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
@@ -157,6 +158,7 @@ describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
     expect(guide.SURGE_TERMS).toContain(
       "Markets are fast, so cover is on surge terms: 1-hour windows, strikes at least 4% away, smaller size, price includes a fast-market premium.",
     );
+    expect(guide.SURGE_TERMS).toContain(SURGE_CARD_COPY);
   });
 
   it("twelve FAQs with their own anchors, including the ones the spec requires", () => {

@@ -2,6 +2,7 @@
  * The words of /guide (GUIDE_AND_TOUR_SPEC §2, §5), kept as data so the page, the tour and the tests share one source.
  * Figures that live elsewhere are not repeated here: the sections that state one take them from guideNumbers.ts.
  */
+import { SURGE_CARD_COPY } from "@/lib/risk/modes";
 import type { GuideNumbers } from "./guideNumbers";
 
 /** SESSION M, M1: the one quiet roadmap line, exactly as Nathan decided it on Dec 6. Plain text, nothing else. */
@@ -310,9 +311,11 @@ export function whyPaused(n: GuideNumbers): { intro: string; steps: string[]; ba
   };
 }
 
-/** PAUSE_REDUCTION_SPEC §4.5 item 2: shown only while the keeper publishes risk modes (RISK_MODES_V2 on). */
-export const SURGE_TERMS =
-  "Between calm and a full pause there is a middle step, surge terms: “Markets are fast, so cover is on surge terms: 1-hour windows, strikes at least 4% away, smaller size, price includes a fast-market premium.”";
+/**
+ * PAUSE_REDUCTION_SPEC §4.5 item 2: shown only while the keeper publishes risk modes (RISK_MODES_V2 on).
+ * It quotes the cover card's own sentence (src/lib/risk/modes.ts), so the two cannot drift apart.
+ */
+export const SURGE_TERMS = `Between calm and a full pause there is a middle step, surge terms: “${SURGE_CARD_COPY}”`;
 
 export interface Faq {
   id: string;
