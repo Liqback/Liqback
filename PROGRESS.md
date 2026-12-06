@@ -1607,3 +1607,124 @@ volatility pause.
 - touch recovery on adoption;
 - the smoke kept to its own pools;
 - the store's 400-pool cap archiving resolved pools instead of dropping them.
+
+### 2026-12-06 05:05 CST — BUILD_REVIEW_02671a5 fixes: health split, SOL runway, sandbox caps, adoption follow-up, 1-minute σ, site copy and headers, in one gate
+
+Nathan forwarded an outside review of 02671a5 (`BUILD_REVIEW_02671a5.md`, a 6th docs zip, extracted to
+`E:\Claude\scratch\airbag-docs-v6\docs\`). Its fix list and decisions (a)–(g) were split across four sessions
+and merged here clean, in this order: `claude/recursing-sammet-6d5f28` (a6476f5),
+`claude/health-runway-111b5e` (480f74e, 33a6be6, 2515ec3, e29bcdc, 492c7ae), `claude/vol-calibration-6ccc36`
+(b862cfb, a639fa4), `claude/site-copy-b2f538` (7ef4c49, 3756cb6, d5d4b8c, faf4b92). Every claim in the review
+was checked in code before acting; where the code differed, the code's facts are below.
+
+One decision differs from the review on purpose: §4.3 asks for a separately funded smoke key. Nathan answered
+"Keep using production" to that on Dec 5, so the smoke keeps the production key and acts only on pools it
+opened itself (below), which removes the second writer without a new key.
+
+**Health was red for a test snipe, not a user** (480f74e, 2515ec3).
+- The one buy counted in `swapsAfterTouch` was D3 sniper-check run 1: sig `3FJzXndE…`, Dec 5 14:46:16 CST,
+  $20 on sandbox pool `ABG:SOL:DN:54.4800:1796503879:D`, 2 s after its simulated touch, by keeper-derived test
+  wallet `4XASCd…`. No live pool was bought after its touch by an outside wallet.
+- `classifySwapsAfterTouch` (keeper/health.ts) splits late buys: an outside wallet on a live pool is
+  `swapsAfterTouch` and pages, as before; a buy on a sandbox pool or by a wallet in `notUsers()` is
+  `swapsAfterTouchDemoOrTest`, shown on `/api/health` and /safety as information, never hidden and never an
+  alert. /safety's keeper panel has a row "Buys after a touch (24 h)"; a keeper without the split reads
+  "unavailable".
+
+**SOL runway** (33a6be6, 2515ec3).
+- Refilling standing pools into a CRISIS was already blocked. What burned SOL was reopening as soon as the
+  CRISIS cleared: BTC's standing pair opened and was crisis-pulled three times on Dec 5. An asset's standing
+  slots now stay closed for 2 h (`STANDING_CRISIS_HOLD_SECS`) after its latest crisis pull, and a held asset no
+  longer blocks the other assets' empty slots.
+- `solBurn.perDay` and `runwayDays` were null because the SOL log restarts at each deploy and the rate needed
+  6 h of samples. /safety now shows an early estimate from 1 h and 3 samples, labelled with its span, then the
+  firm figure at 6 h; "measuring" before that; never an invented figure.
+- Nathan topped the keeper up by 10 SOL (5.10 → 15.07 at 00:09 CST).
+
+**Sandbox pools have their own caps** (e29bcdc). A sandbox request needs no quote, and it shared the live
+pool-opening buckets, so anyone could use up the 12-an-hour cap and lock judges out of live cover. Sandbox
+pools now have 3/min and 6/h per IP, 3/min and 10/h overall, and at most 6 open. Live caps and keys are
+unchanged byte for byte.
+
+**Adoption, the smoke and the store cap** (a6476f5, follow-up to c6095b3, review §4).
+- An adopted pool that still holds keeper shares takes its real seed from the LP position's deposit (standing
+  pools count 1,000, not the 5,000 fallback). An emptied one is never pulled, recycled or counted again.
+- discover() reads each open adopted pool's history for its touch receipt before the pool enters the store;
+  until that read succeeds the pool sells nothing.
+- The smoke runs with `keepToOwnPools()`: its in-process keeper adopts nothing and refuses to pull, publish,
+  resolve, recycle, sweep or wick a pool it did not open. It keeps the production key and its own store.
+- Past `MAX_MARKETS` (400) settled pools move to `<store>.archive.json` (written before they leave the store);
+  discover() skips archived pools and old policy pages read their receipt from the archive.
+
+**Volatility on 1-minute returns** (b862cfb, a639fa4; decision f, first step only).
+- `realizedSigma` (keeper/halt.ts) now measures the 15-minute window on 1-minute closes, the bars REGIME_BACKTEST
+  set the 1.5×/2.0× lines on, instead of 10-second steps. Lines, calm minutes and the start-up rule are
+  unchanged; p6-replay's totals are identical to 02671a5's. σ_eff uses the same reading, so seed prices drop
+  from the noise-inflated level.
+- **The per-asset bases are unchanged** (SOL 0.85, BTC 0.55, ETH 0.65). The gate the review asks for needs
+  BTC/ETH 1-minute history and the reviewer's backtest engine, and neither is on this machine; downloading
+  needs Nathan's OK. `scripts/vol-calibration.ts` replays Binance 1-minute files through the keeper's own code
+  for when the data is approved. On Dec 5 BTC's own 1-minute σ had a median of 1.07 (1.95× its base), so this
+  step alone will likely not end BTC pauses on such a day.
+
+**Site copy, routing and headers** (7ef4c49, 3756cb6, d5d4b8c, faf4b92).
+- Token (decision e): "Token boost: not live. Airbag has no token today. If one launches, any reward will be
+  shown separately and never added to your USDC yield." `$AIRBAG` is gone; the footer keeps NO TOKEN.
+- Credits: Pyth follows the keeper's `pythEnabled` ("supported, off on this beta"). Helius and OrbitFlare are
+  thanked as hackathon RPC sponsors, not used on this beta (the browser uses the public devnet RPC).
+- /safety's −6.3% says "(whole book, honest buyers)" and links /earn's window returns by tranche. Each /earn
+  tranche card shows its Stress range on $1,000. The home traction bar says "(OUR TESTS EXCLUDED)" from 1280 px
+  up (below that it would wrap the bar onto a second row). The policy page names "Get Covered".
+- One deployed-capital figure: the keeper's yield state counts seed in pools that still hold keeper liquidity
+  (health's definition) and says so; the disk fallback says "at cost until settled". `pendingDepositsUsdc`,
+  which was faucet top-ups and strays (deposits are off), is now `pendingTopUpsUsdc`.
+- `/cover/<not an address>` is a 404 "Pool not found"; an address with no pool shows "Pool not found" after
+  the read, with no Solscan link.
+- Headers: `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` on every
+  route; a report-only CSP on every route but /embed (no violations on the main pages); /embed's framing
+  policy unchanged.
+- Guardian (decision a): the daily premium cap is $60 on devnet and $25 on mainnet-beta, printed from the
+  constant; 80 % cover, 1 h and NORMAL-only unchanged. Two simulated positions at the same entry price were
+  one position to Guardian (the e2e step at guardian.spec.ts ~142 failed whenever SOL's mark did not move a
+  cent between them); each simulated position now has its own identity. Live Phoenix positions are keyed as
+  before.
+- P0-6 strike (decision c), checked, no change: the code takes the qualifying strike nearest the liquidation
+  price on the safe side for both sides; a short-side unit test pins it.
+
+**Not changed, and why.**
+- The /stats underwriter `GNnPnAPtdh6avsxb3khVHU64cFWJBwXhHBEtT6V58aAg` (17:18 CST Dec 5) stays counted:
+  transcripts, notes, PROGRESS, git log and e2e artifacts show no run of ours then (decision g: exclude only
+  with evidence). The Earn e2e now deposits into a sandbox pool (492c7ae), so a test can never count as an
+  underwriter again.
+- Decision (b) (P-W2 over P-W8, fair-value activation) changes the yield spec, not code that runs: deposits
+  stay off and Y4 waits until after Dec 15.
+- `runwayDays` still counts to 0 SOL, not to the keeper's 1.0 SOL floor.
+
+**Found by the gate, fixed here** (on `integrate-review`):
+- **The sponsor line wrapped** (c8178ea). "…(hackathon RPC sponsors, not used on this beta)" took the home
+  page's credit to a second row at 1440×900 and pushed the devnet proof strip to 905 px, below the first
+  screen P0-5 holds it to. It now reads "(RPC sponsors, not used on this beta)": same claim, one line.
+- **The Guardian e2e still said $25** (5e52c65). Its caps line read the constant, but the premium check
+  was hard-coded, so a $25.11 cover inside the $60 devnet cap failed it. It reads the constant now.
+- **Standing pools held 12 of the 16 open-pool slots** (d6e0606). A pulled standing pool sells nothing
+  but stays open, and counted, until it ends, while its slot is refilled; the job kept only 4 slots back.
+  After Dec 5's pulls (six of the twelve were BTC) visitors had 4 slots, and the phone tests met "Too many
+  open cover pools right now" while the desktop run's pools were open; a few judges at once would have
+  too. `standingHasRoom` keeps that rule and adds that standing pools, pulled ones included, stop at half
+  the cap, so visitors keep at least 8. Nothing is raised; the standing job opens less. The 12 pools
+  already open expire by about 22:00 CST Dec 6.
+- **The smoke sold on a stale price** (0107531). Its tape pass (~30 Phoenix requests) left Phoenix
+  rate-limiting this machine, the price read fell back to step 2's sample, and step 3 was rightly refused
+  ("The SOL price is 17 s old"). The smoke now waits up to 60 s for a price under 5 s old.
+- Also seen, not changed: Guardian skipped a 1 h demo pool opened while SOL was calmer, as priced below the
+  current odds of a touch (the model floor), which is its rule. The next run, with SOL calm, bought cover
+  in 3.1 s for $25.11.
+
+**Gate** (integrate-review): typecheck 0, lint 0, vitest 1218/1218 (76 files). Playwright: every setup and desktop
+test passed at 5e52c65 (the fourth run, 03:49–04:18 CST: 144 of 146 passed, and the 2 failures, both on
+the phone, were the open-pool slots above); phone 67/67 (with setup 2/2 and the refund teardown 1/1, 04:55–05:01 CST) in a phone-only rerun at 0107531 once the earlier runs' pools had
+closed (no site or e2e code changed between). Smoke green at 0107531 (04:35–04:43 CST, net 241.55 = 241.55,
+nothing adopted, keeper SOL −0.039). Build OK (in the e2e web server).
+
+**Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, after this entry; the live
+check is in the next entry.
