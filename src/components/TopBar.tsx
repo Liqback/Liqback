@@ -34,9 +34,10 @@ export const NAV: { href: string; label: string }[] = [
 /**
  * The header, and under it the circuit-breaker banner (FINAL_SWEEP J2) while new cover on any asset is
  * paused: one banner, the same on every page. `width` is the page's own column, so the banner lines up
- * with it (the policy pages are narrower).
+ * with it (the policy pages are narrower). Get Covered places it itself (`banner={false}`), under the
+ * hero, so its first screen stays the hero and its buttons.
  */
-export function TopBar({ width = "max-w-[1240px]" }: { width?: string } = {}) {
+export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: string; banner?: boolean } = {}) {
   const { keeper, keeperUnreachable, walletKind, solflare } = useApp();
   const pathname = usePathname();
   // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
@@ -189,9 +190,11 @@ export function TopBar({ width = "max-w-[1240px]" }: { width?: string } = {}) {
         </div>
       </div>
     </header>
-      <div className={`mx-auto ${width} px-4 sm:px-6`}>
-        <CircuitBreakerBanner />
-      </div>
+      {banner && (
+        <div className={`mx-auto ${width} px-4 sm:px-6`}>
+          <CircuitBreakerBanner />
+        </div>
+      )}
     </>
   );
 }

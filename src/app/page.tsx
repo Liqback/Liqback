@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CircuitBreakerBanner } from "@/components/CircuitBreaker";
 import { Footer } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
 import { PolicyFeed } from "@/components/PolicyFeed";
@@ -15,7 +16,7 @@ import { WickTape } from "@/components/WickTape";
 export default function Home() {
   return (
     <>
-      <TopBar />
+      <TopBar banner={false} />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <Hero />
         <ProofStrip>
@@ -24,6 +25,8 @@ export default function Home() {
             <WickTape list={false} />
           </div>
         </ProofStrip>
+        {/* FINAL_SWEEP J2: under the hero here, right above the card its sandbox button leads to. */}
+        <CircuitBreakerBanner />
         <div id="protect">
           <ProtectView />
         </div>
