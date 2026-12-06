@@ -1728,3 +1728,61 @@ nothing adopted, keeper SOL −0.039). Build OK (in the e2e web server).
 
 **Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, after this entry; the live
 check is in the next entry.
+
+### 2026-12-06 10:15 CST — Crisis reads amber "safety-pause" on /health; /state publishes each asset's crisis and a crisis log (MASTER_DEV_HANDOFF §2, Session A steps 1–2)
+
+FINAL_SWEEP_e2ac717 B1/J1 and J2's data. Live `/health` read 503 red all morning while BTC and ETH were in a
+crisis pause and the six standing slots sat empty by design. A judge opening it saw a broken keeper.
+
+**Health** (keeper/health.ts, keeper/standing.ts, 65d4948).
+- `standingStatus` now reports the empty slots a rule holds closed (`heldEmpty`, `heldAssets`, `heldBy`
+  crisis or elevated) and until when (`heldUntil`: the later of the 2 h crisis hold and the crisis's earliest
+  resume; null while a trigger is still live). The standing job no longer tries a held slot.
+- Held empty slots are a by-design warn ("Standing pools are closed on BTC and ETH by the crisis rule until
+  ~7:52 AM CST (by design)."), not a page. They page again if still empty 10 minutes past `heldUntil`, or if
+  no slot is held and none is open (10 minutes of grace while the job reopens them after a hold ends).
+- A CRISIS regime alert is by design too. When every alert is by design, `mode` is `"safety-pause"`, the
+  status is amber, `/health` answers 200, and `haltReason` is J1's calm sentence. Red, with 503, stays for
+  real faults: heartbeat, SOL floor, overdue resolve, an unpulled touch, a live post-touch buy, a verifier
+  mismatch, a program change, the kill switch. Low SOL with empty slots stays red.
+
+**The pool cap holds slots too** (e23d04d). Found while checking live `/state` mid-gate: SOL left CRISIS and
+its 2 h hold ends ~8:32 AM CST, but its slots still cannot reopen, because the 12 pulled standing pools fill
+the standing share (8 of 16, `standingHasRoom`) until they end. Health would have paged "No standing pool is
+open." right after deploy. Those slots are now held by a third rule, `room`, until enough open pools have
+ended (`standingRoomFreesAt`), and page only if still empty 10 minutes after that. `standingStatus` also
+reports each asset's rule (`heldOn`) and each rule's end (`heldUntilBy`), so the warn reads "Standing pools
+are closed on BTC and ETH by the crisis rule until the market calms and on SOL by the pool cap (open pools,
+pulled ones included, keep their place until they end) until ~H:MM PM CST (by design)."
+
+**/state** (keeper/crisis.ts, keeper/pull.ts, keeper/core.ts).
+- `crisis[sym]`: `{ since, trigger (move | volatility | stale-feed), poolsPulled, pullLatencySecs,
+  earliestResumeTs | null }`, from the live triggers and the pools' own pull records.
+- `crisisLog`: the last 5 crisis events, newest first, built from each pool's pull record (store and archive)
+  and a new per-asset crisis history (`crisisHistory`, capped at 200). Each lists its pools with withdraw
+  signatures, first/last withdraw latency, mUSDC withdrawn where recorded, outside buys after the pull, and
+  when new cover resumed.
+
+**What the records say about this morning** (checked against live `/state` before building the log): the
+6:31:59–6:32:35 AM CST event pulled **4** pools (3 by the crisis rule, 1 at its halt zone), first withdraw
+1 s after detection, all 4 within 36 s. The other 8 pulled pools open at the time were pulled on Dec 5 (19:11,
+21:10, 22:55 CST). FINAL_SWEEP's "12 pools in the 6:30 pull" counts every pulled pool on the page; the log
+shows what the records hold.
+
+**Gate** (65d4948 + e23d04d, rebased on 7b98f2a): typecheck 0, lint 0, vitest 79 files / 1268 tests (one first
+run had keeper-image time out at 5 s while a second suite shared the CPU; it passed alone, and the whole suite
+passed alone), build OK. Playwright, on the live keeper before the coordinator stopped live runs: desktop 78 of 79 at
+the pre-rebase tree, a 30-minute run started ~08:15 CST (the one failure, the zero-wallet judge test, was an uncaught RPC 429 from the
+burner's balance refresh, unrelated; follow-up below); after the rebase, judge-path + guide on desktop 7/7
+(09:22–09:30) and the phone project 71/71 with setup 1/1 and the refund 1/1 (09:32–09:44).
+**Smoke waived by Nathan** ("Ship it now", relayed by the coordinator at ~10:15 CST, for these two commits only):
+`npm run smoke` at 10:05 CST passed steps 1–3s (live Phoenix, the Wick Tape, a 5m sandbox pool opened and
+fully backed) and stopped at step 4 on Predict's faucet daily cap ("try again in 3 h"). It ran against the live
+keeper before I had seen the coordinator's rule against that; nothing ran on the live keeper after it. A full
+smoke on Session B's test keeper follows once B is on main and the faucet cap resets.
+
+**Follow-ups:** catch errors in the burner's balance refresh (an RPC 429 there is an uncaught page error);
+a keeper restart drops the in-memory volatility marks, so a volatility crisis in progress is forgotten.
+
+**Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, after this entry; the live check is
+in the report and the next entry.
