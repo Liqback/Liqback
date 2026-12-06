@@ -4,7 +4,7 @@ import { Providers } from "@/components/Providers";
 import { SEARCH_INDEXING } from "@/config/launch";
 import { BRAND, BRAND_LINE, RELEASE_LABEL } from "@/lib/config";
 import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
-import { THEME_BOOT, THEME_COLOR } from "@/lib/theme";
+import { DEFAULT_THEME, THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
 const title = `${BRAND} (${RELEASE_LABEL}) — ${BRAND_LINE}`;
 const description = `${BRAND}: one-click liquidation cover for Phoenix perp traders, struck at your own liquidation price, priced by Predict's pm-AMM and settled by a keeper watching the Phoenix mark and oracle. Devnet test funds only.`;
@@ -27,16 +27,17 @@ export const metadata: Metadata = {
     : { index: false, follow: false, googleBot: { index: false, follow: false } },
 };
 
-// Light unless the visitor picks dark with the header toggle; the system setting never switches it.
+// Dark unless the visitor picks light with the header toggle; the system setting never switches it.
 export const viewport: Viewport = {
-  themeColor: THEME_COLOR.light,
-  colorScheme: "light",
+  themeColor: THEME_COLOR[DEFAULT_THEME],
+  colorScheme: DEFAULT_THEME,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // suppressHydrationWarning: THEME_BOOT may set data-theme on <html> before React hydrates.
-    <html lang="en" className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    // Dark from the server. suppressHydrationWarning: THEME_BOOT takes data-theme off <html> before React
+    // hydrates when the visitor chose light.
+    <html lang="en" data-theme={DEFAULT_THEME} className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>

@@ -1,17 +1,19 @@
-// Light (Option D, bone paper) is the default and the only theme a visitor gets unless they pick dark
-// with the header toggle. The system's dark-mode setting never switches it. The choice is kept in
-// localStorage and applied before first paint by THEME_BOOT, as `data-theme="dark"` on <html>.
+// Dark (the control room) is the default and the only theme a visitor gets unless they pick light (Option D,
+// bone paper) with the header toggle. The system's light/dark setting never switches it. <html> carries
+// `data-theme="dark"` from the server (app/layout.tsx); a stored "light" choice takes it off before first
+// paint (THEME_BOOT), so neither theme flashes the other.
 // Brand images (favicon, link previews, the payout share card) stay light in both themes.
 export type Theme = "light" | "dark";
 
+export const DEFAULT_THEME: Theme = "dark";
 export const THEME_KEY = "airbag-theme";
 const THEME_EVENT = "airbag-theme";
 
 /** The browser chrome colour (meta theme-color) for each theme: the page background. */
 export const THEME_COLOR: Record<Theme, string> = { light: "#F4F1EA", dark: "#1C1B19" };
 
-/** Inline script for <head>: runs before the page paints, so a dark choice never flashes light. */
-export const THEME_BOOT = `try{if(localStorage.getItem(${JSON.stringify(THEME_KEY)})==="dark"){document.documentElement.dataset.theme="dark";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",${JSON.stringify(THEME_COLOR.dark)})}}catch(e){}`;
+/** Inline script for <head>: runs before the page paints, so a light choice never flashes dark. */
+export const THEME_BOOT = `try{if(localStorage.getItem(${JSON.stringify(THEME_KEY)})==="light"){delete document.documentElement.dataset.theme;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",${JSON.stringify(THEME_COLOR.light)})}}catch(e){}`;
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
@@ -28,7 +30,8 @@ function apply(theme: Theme) {
 export function setTheme(theme: Theme) {
   apply(theme);
   try {
-    if (theme === "dark") localStorage.setItem(THEME_KEY, "dark");
+    // Only the choice that differs from the default is kept.
+    if (theme === "light") localStorage.setItem(THEME_KEY, "light");
     else localStorage.removeItem(THEME_KEY);
   } catch {
     // Storage blocked (private mode, policy): the theme still changes for this page.
@@ -38,7 +41,7 @@ export function setTheme(theme: Theme) {
 /** For useSyncExternalStore. Also follows a choice made in another tab. */
 export function subscribeTheme(onChange: () => void): () => void {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === THEME_KEY || e.key === null) apply(e.newValue === "dark" ? "dark" : "light");
+    if (e.key === THEME_KEY || e.key === null) apply(e.newValue === "light" ? "light" : DEFAULT_THEME);
   };
   window.addEventListener(THEME_EVENT, onChange);
   window.addEventListener("storage", onStorage);

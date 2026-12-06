@@ -39,6 +39,10 @@ const RENEW_OPTS = [
   { value: 10, label: "10 windows" },
 ];
 
+/** What the SANDBOX badge on a simulated position means, for a pointer that rests on it. */
+export const SANDBOX_BADGE_NOTE =
+  "A simulated position on a sandbox pool. The cover purchase and its settlement are real devnet transactions; the wick is simulated.";
+
 const STAGE_LABEL: Record<CoverState["stage"], string> = {
   idle: "Activate Airbag",
   opening: "Opening cover pool…",
@@ -170,9 +174,17 @@ function QuotePanel(p: Props) {
 
   return (
     <>
-      <header className="px-3">
-        <span className="label">Activate Airbag</span>
-        <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
+      <header className="flex items-start justify-between gap-3 px-3">
+        <div>
+          <span className="label">Activate Airbag</span>
+          <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
+        </div>
+        {position?.source === "simulated" && (
+          // The simulated position buys on a sandbox pool: said on the card before anything is bought.
+          <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
+            SANDBOX
+          </span>
+        )}
       </header>
 
       <div className="mt-5 flex flex-col gap-4 px-3">
@@ -276,21 +288,22 @@ function QuotePanel(p: Props) {
           <p className="mono text-[12.5px] text-ink-3">{cover.loading ? "Finding a cover pool…" : "Pricing on pm-AMM…"}</p>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <div className="label">You pay</div>
-                <div className="mono mt-1 text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
-                <div className="mono mt-1.5 text-[12px] text-ink-2">
+            {/* The quote as rows: what a touch pays, then the price (the larger figure, last, over the key). */}
+            <div className="flex flex-col" data-part="quote-rows">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-3">
+                <div className="text-[15px] text-ink-2">You receive if touched</div>
+                <div className="mono text-[20px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
+                <div className="mono mt-1.5 w-full text-right text-[12px] text-ink-2">{q.payoutMultiple.toFixed(1)}x payout</div>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-edge pt-4">
+                <div className="text-[15px] font-semibold text-ink">You pay</div>
+                <div className="mono text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
+                <div className="mono mt-1.5 w-full text-right text-[12px] text-ink-2">
                   {/* "% of margin" only where the margin is the position's own. */}
                   {cover.coverBaseKind === "margin"
                     ? `${fmtPct(q.premiumPctOfMargin, 1)} of margin`
                     : `hedges a ${fmtUsd(q.coverBaseUsdc, q.coverBaseUsdc >= 1000 ? 0 : 2)} loss`}
                 </div>
-              </div>
-              <div>
-                <div className="label">You receive if touched</div>
-                <div className="mono mt-1 text-[30px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
-                <div className="mono mt-1.5 text-[12px] text-ink-2">{q.payoutMultiple.toFixed(1)}x payout</div>
               </div>
             </div>
             <p className="mt-4 text-[13.5px] leading-snug text-ink">

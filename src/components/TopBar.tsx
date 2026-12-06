@@ -3,23 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/app-context";
-import { CLUSTER_LABEL, RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
-import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
+import { CLUSTER_LABEL } from "@/lib/config";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
 import { CircuitBreakerBanner } from "./CircuitBreaker";
 import { Skeleton } from "./Skeleton";
+import { StatusStrip } from "./StatusStrip";
 import { ThemeToggle } from "./ThemeToggle";
 import { TourButton } from "./tour/TourButton";
 import { WalletPill } from "./WalletPill";
-
-const DOT: Record<KeeperTone, string> = {
-  live: "bg-green pulse-dot",
-  warn: "bg-orange",
-  down: "bg-red",
-  quiet: "bg-ink-3",
-};
 
 /** What the traction counts leave out (R-TRACT-1, keeper/stats.ts), as /stats says it. */
 export const TRACTION_EXCLUDES_NOTE =
@@ -40,30 +33,25 @@ export const NAV: { href: string; label: string }[] = [
 export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: string; banner?: boolean } = {}) {
   const { keeper, keeperUnreachable, walletKind, solflare, funding } = useApp();
   const pathname = usePathname();
-  // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
-  const status = keeperStatus(keeper, keeperUnreachable);
   const txBusy = useTxBusy();
   const t = keeper?.traction;
 
   return (
     <>
-      {/* On a phone only the logo, wallet and nav follow the scroll; the status strip stays at the top of
-          the page. `contents` lets the bar stick to the page rather than to this (short) element.
-          From `sm` up the whole header sticks, as one block. */}
-    <header className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
+    {/* Top to bottom: the control room's status strip (keeper, each asset, liquidations, the release label),
+        the bar (logo, nav, wallet), then where the cover lives and the traction counts. The status strip
+        scrolls away with the page. On a phone only the bar follows the scroll; from `sm` up the bar and the
+        row under it stick, as one block. `contents` lets what sticks stick to the page rather than to this
+        (short) element. */}
+    <header className="contents">
+      <StatusStrip />
+      <div className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone sm:static sm:z-auto sm:border-b-0 sm:bg-transparent" data-part="top-bar">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-3 sm:flex-nowrap sm:gap-y-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/" aria-label="Airbag home" className="shrink-0">
               <AirbagLockup size={36} />
             </Link>
-            {/* The release label: what this is (a public beta on devnet) and what is next, with no date.
-                Beside the logo on a wide screen; under lg it moves to the status strip, so the phone's
-                sticky bar stays two rows (logo + wallet, then the nav). */}
-            <span className="hidden flex-col items-start gap-[3px] lg:flex" data-part="release">
-              <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none" data-tour="beta">{RELEASE_LABEL}</span>
-              <span className="mono pl-0.5 text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
-            </span>
           </div>
 
           {/* Safety-manual nav: plain words, the current page underlined in orange. No pills. */}
@@ -129,18 +117,14 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
 
       {/* cluster honesty + live on-chain traction (zero is shown as zero) */}
       <div className="border-b border-ink/15 bg-bone sm:border-b-0 sm:border-t sm:bg-transparent" data-part="status-strip">
-        {/* On a phone the strip is four rows (release, the cluster line on two, traction), so its spacing
-            is tighter there: with the release row it went past a fifth of the screen (198px of 844). */}
+        {/* On a phone the row is three lines (the cluster line on two, traction), so its spacing is tighter
+            there. The release label and the keeper's status are in the status strip at the top. */}
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-4 py-1 sm:gap-y-1 sm:px-6 sm:py-1.5">
-          <span className="flex items-center gap-2 lg:hidden" data-part="release">
-            <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none" data-tour="beta">{RELEASE_LABEL}</span>
-            <span className="mono text-[9.5px] leading-none text-ink-3">{RELEASE_NOTE}</span>
-          </span>
           <span className="mono text-[10.5px] leading-[1.4] text-ink-3 sm:leading-normal">{CLUSTER_LABEL}</span>
           {/* User traction under R-TRACT-1 (keeper/stats.ts): simulated-wick pools, the keeper, test wallets and
               over-insured wallets are left out, so it can read 0; the proof strip on the page shows the
               system at work. Zero is 0, a first read in flight is a grey bar, a failed one says so.
-              The whole bar opens /stats. VOLUME joins KEEPER on wide screens: a phone keeps one row. */}
+              The whole bar opens /stats. VOLUME shows on wide screens: a phone keeps one row. */}
           <dl className="mono flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-ink-3" aria-label="On-chain traction">
             {!t && keeperUnreachable ? (
               <div className="flex gap-1.5">
@@ -180,16 +164,9 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
                 </div>
               </>
             )}
-            <div className="hidden items-center gap-1.5 sm:flex">
-              <span className={`h-1.5 w-1.5 rounded-full ${DOT[status.tone]}`} aria-hidden />
-              <dt>KEEPER</dt>
-              <dd className="font-bold text-ink" data-part="keeper-status" title={status.note ?? undefined}>
-                {/* "—" is the first read still in flight: a grey bar, as for the numbers. */}
-                {status.label === "—" ? <Skeleton w="2.4em" /> : status.label}
-              </dd>
-            </div>
           </dl>
         </div>
+      </div>
       </div>
     </header>
       {banner && (

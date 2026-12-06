@@ -1,12 +1,15 @@
 @import "tailwindcss";
 
 /*
- * AIRBAG — Option D: Swiss Safety Manual (LOCKED).
- * Bone paper, jet-black ink, one rescue-orange accent. That is the default and what every visitor
- * sees first. An opt-in dark theme (header toggle, lib/theme.ts) swaps the paper for dark gray; the
- * system's dark-mode setting never switches it.
+ * AIRBAG — the control room (dark) is the default and what every visitor sees first: dark-gray paper,
+ * bone ink, one rescue-orange accent. <html> carries data-theme="dark" from the server (app/layout.tsx).
+ * Option D, the Swiss safety manual on bone paper, is the opt-in light theme (header toggle,
+ * lib/theme.ts): its tokens are the :root values below, and it is drawn exactly as before. The system's
+ * light/dark setting never switches either.
  */
 :root {
+  /* Said outright: the page's own <meta name="color-scheme"> is the default theme's (dark). */
+  color-scheme: light;
   --bone: #F4F1EA;
   --grid: #E5E0D5;
   --card: #FAF8F3;
@@ -21,13 +24,24 @@
   --hatch: rgba(255, 77, 0, 0.14);
   /* Text and rules on an orange surface: always jet ink, whatever the theme. */
   --on-orange: #111111;
+  /* Rules and edges. On paper every edge is ink; the control room draws them in three quieter grays. */
+  --line: color-mix(in srgb, var(--ink) 14%, var(--bone));
+  --edge: var(--ink);
+  --edge-soft: color-mix(in srgb, var(--ink) 50%, var(--bone));
+  --card-edge: var(--ink);
+  --card-edge-w: 1.5px;
+  --card-radius: 12px;
+  /* A pressed pill: orange on paper, bone in the control room (orange is kept for the one call to action). */
+  --pill-on: var(--orange);
+  /* Gridlines inside a chart (the page's own grid is --grid). */
+  --chart-grid: var(--grid);
 }
 
-/* Opt-in dark theme: dark-gray paper, bone ink, the same rescue orange; green and red lifted for contrast. */
+/* The control room: dark-gray paper, bone ink, the same rescue orange; green and red lifted for contrast. */
 [data-theme="dark"] {
   color-scheme: dark;
   --bone: #1C1B19;
-  --grid: #2A2825;
+  --grid: #23221F;
   --card: #252420;
   --ink: #F4F1EA;
   --ink-2: #C8C2B6;
@@ -37,9 +51,21 @@
   --green-tint: #0F2A21;
   --red: #F87171;
   --hatch: rgba(255, 77, 0, 0.2);
+  --line: #3A3733;
+  --edge: #A8A196;
+  --edge-soft: #6B665E;
+  --card-edge: #4A4640;
+  --card-edge-w: 1px;
+  --card-radius: 16px;
+  --pill-on: #F4F1EA;
+  --chart-grid: #34322E;
+}
+/* Ink-coloured rules (table heads, inputs, the header's edge) are bone-bright on dark paper: quieten them. */
+[data-theme="dark"] .border-ink {
+  border-color: var(--edge-soft);
 }
 /* Orange surfaces keep dark ink in the dark theme too (light ink on orange fails contrast). */
-[data-theme="dark"] :is(.bg-orange, .key-primary, .badge-orange, .pill[aria-pressed="true"], .pill[aria-selected="true"]) {
+[data-theme="dark"] :is(.bg-orange, .key-primary, .badge-orange, .pill[aria-pressed="true"], .pill[aria-selected="true"], .step-pill[aria-pressed="true"]) {
   --ink: var(--on-orange);
   --ink-2: var(--on-orange);
   --ink-3: var(--on-orange);
@@ -57,6 +83,11 @@
   --color-green: var(--green);
   --color-green-tint: var(--green-tint);
   --color-red: var(--red);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-edge-soft: var(--edge-soft);
+  --color-card-edge: var(--card-edge);
+  --color-chart-grid: var(--chart-grid);
   --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", monospace;
@@ -118,12 +149,12 @@ body {
   font-feature-settings: "zero" 0;
 }
 
-/* ---- instrument card: 1.5px ink border, 12px radius, no shadow ---------- */
+/* ---- instrument card: on paper a 1.5px ink border and 12px radius; in the control room 1px, 16px. No shadow. */
 .card {
   position: relative;
   background: var(--card);
-  border: 1.5px solid var(--ink);
-  border-radius: 12px;
+  border: var(--card-edge-w) solid var(--card-edge);
+  border-radius: var(--card-radius);
 }
 
 /* corner "+" registration marks */
@@ -133,8 +164,8 @@ body {
   height: 11px;
   pointer-events: none;
   background:
-    linear-gradient(var(--ink), var(--ink)) center / 11px 1.5px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) center / 1.5px 11px no-repeat;
+    linear-gradient(var(--edge), var(--edge)) center / 11px var(--card-edge-w) no-repeat,
+    linear-gradient(var(--edge), var(--edge)) center / var(--card-edge-w) 11px no-repeat;
 }
 .crosshair.tl { top: 10px; left: 10px; }
 .crosshair.tr { top: 10px; right: 10px; }
@@ -170,7 +201,7 @@ body {
   line-height: 1;
   padding: 9px 14px;
   border-radius: 999px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--edge);
   background: var(--card);
   color: var(--ink);
   cursor: pointer;
@@ -181,8 +212,14 @@ body {
 .pill:active { transform: translateY(1px); }
 .pill[aria-pressed="true"],
 .pill[aria-selected="true"] {
-  background: var(--orange);
+  background: var(--pill-on);
+  border-color: var(--pill-on);
   color: var(--ink);
+}
+[data-theme="dark"] .pill { border-width: 1px; }
+/* A finger needs 44px. The pill grows on a touch screen and below the two-column width; a mouse keeps the compact row. */
+@media (pointer: coarse), (max-width: 1023px) {
+  .pill { min-height: 44px; }
 }
 .pill:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -195,7 +232,7 @@ body {
   font-family: var(--font-sans);
   font-weight: 600;
   border-radius: 10px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--edge);
   padding: 12px 18px;
   cursor: pointer;
   transition: background-color 120ms, transform 60ms;
@@ -204,6 +241,8 @@ body {
 .key:active { transform: translateY(1px); }
 .key:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .key-primary { background: var(--orange); color: var(--ink); }
+[data-theme="dark"] .key { border-width: 1px; border-radius: 12px; }
+[data-theme="dark"] .key-primary { border-color: var(--orange); }
 .key-primary:hover:not(:disabled) { background: var(--orange-hover); }
 .key-outline { background: transparent; color: var(--ink); }
 .key-outline:hover:not(:disabled) { background: var(--card); }
@@ -276,7 +315,76 @@ body {
   to { stroke-dashoffset: 0; }
 }
 
+/* ---- home: the control room ------------------------------------------------ */
+
+/* A row that scrolls sideways on a narrow screen (the status strip, the liquidation tape), with no bar drawn. */
+.scroll-x {
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.scroll-x::-webkit-scrollbar { display: none; }
+
+/* 01 ARM / 02 WICK / 03 PAID */
+.step-pill {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color 250ms, color 250ms;
+  white-space: nowrap;
+}
+.step-pill[aria-pressed="true"] {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: var(--on-orange);
+}
+
+/* "How a payout happens": candles draw in one after another, fade when the loop restarts. */
+@keyframes story-pop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes story-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes story-ping {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+@keyframes story-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+.story .cdl { transition: opacity 0.5s ease; }
+.story .story-off .cdl { opacity: 0; }
+.story .story-on .cdl { animation: story-pop 0.55s ease-out both; }
+.story-ping {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: story-ping 2s ease-out 2.1s infinite;
+}
+.story-rise { animation: story-rise 0.5s ease-out; }
+.story-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--orange);
+  animation: story-fill linear forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shake, .cushion, .flash, .pulse-dot { animation: none !important; }
+  /* The story shows its complete chart and switches cards with no motion. */
+  .story, .story * { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
 }

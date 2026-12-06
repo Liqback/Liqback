@@ -1,0 +1,76 @@
+"use client";
+
+import { useApp } from "@/lib/app-context";
+import { RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
+import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
+import { assetStripStatus, tape24h, type StripTone } from "@/lib/home/strip";
+import { SYMBOLS } from "@/lib/types";
+import { Skeleton } from "./Skeleton";
+
+const DOT: Record<KeeperTone, string> = {
+  live: "bg-green pulse-dot",
+  warn: "bg-orange",
+  down: "bg-red",
+  quiet: "bg-ink-3",
+};
+
+const TONE: Record<StripTone, string> = {
+  ok: "text-ink",
+  warn: "text-orange",
+  quiet: "text-ink-2",
+};
+
+/**
+ * The control room's status strip, above the header on every page: the keeper, each asset's cover right
+ * now, Phoenix liquidations over 24 hours, and the release label (what this is: a public beta on devnet).
+ * Every value is live, from the keeper state the app already polls (src/lib/home/strip.ts): a first read
+ * in flight is a grey bar or "reading…", a failed one says "unavailable", zero is 0.
+ *
+ * One row. On a narrow screen it scrolls sideways rather than wrap, and the release label leads so it is
+ * on screen without a swipe; from `sm` up the label sits at the right end.
+ */
+export function StatusStrip() {
+  const { keeper, keeperUnreachable, now } = useApp();
+  // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
+  const status = keeperStatus(keeper, keeperUnreachable);
+  const liq = tape24h(keeper?.tape, now, !keeper && !keeperUnreachable);
+
+  return (
+    <div className="border-b border-line bg-bone" data-part="control-strip">
+      <div className="scroll-x mono mx-auto flex max-w-[1240px] items-center gap-x-6 px-4 py-[7px] text-[11px] font-medium uppercase leading-[16px] tracking-[0.06em] text-ink-2 sm:gap-x-7 sm:px-6">
+        {/* The release label: what this is and what is next, with no date. */}
+        <span className="flex shrink-0 items-center gap-2 sm:order-last sm:ml-auto sm:pl-3" data-part="release">
+          <span className="badge badge-orange px-2 py-[3px] text-[9.5px] leading-none" data-tour="beta">
+            {RELEASE_LABEL}
+          </span>
+          <span className="text-[9.5px] normal-case leading-none tracking-normal text-ink-3">{RELEASE_NOTE}</span>
+        </span>
+        <dl className="flex shrink-0 items-center gap-x-6 sm:gap-x-7" aria-label="System status">
+          <div className="flex items-center gap-2">
+            <span className={`h-[7px] w-[7px] rounded-full ${DOT[status.tone]}`} aria-hidden />
+            <dt>KEEPER</dt>
+            <dd className="font-bold text-ink" data-part="keeper-status" title={status.note ?? undefined}>
+              {/* "—" is the first read still in flight: a grey bar, as for the numbers. */}
+              {status.label === "—" ? <Skeleton w="2.4em" /> : status.label}
+            </dd>
+          </div>
+          {SYMBOLS.map((s) => {
+            const v = assetStripStatus(keeper, keeperUnreachable, s);
+            return (
+              <div key={s} className="flex items-center gap-1.5" data-part="strip-asset" data-asset={s}>
+                <dt>{s}</dt>
+                <span aria-hidden>·</span>
+                <dd className={`font-bold ${TONE[v.tone]}`}>{v.text}</dd>
+              </div>
+            );
+          })}
+          <div className="flex items-center gap-1.5" data-part="strip-liq24" data-state={liq.state}>
+            <dt>Phoenix liquidations 24h</dt>
+            <span aria-hidden>·</span>
+            <dd className={`font-bold ${TONE[liq.tone]}`}>{liq.text}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}

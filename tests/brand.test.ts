@@ -11,10 +11,13 @@ import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
 import robots from "@/app/robots";
 import { Footer } from "@/components/Footer";
-import { Hero } from "@/components/Hero";
+import { Hero, TAGLINE_ACCENT } from "@/components/Hero";
+import { PayoutStory } from "@/components/PayoutStory";
+import { SponsorStrip } from "@/components/SponsorStrip";
 import { HowItWorks } from "@/components/WhyPmAmm";
 import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "@/config/launch";
 import { BRAND, BRAND_LINE, TAGLINE } from "@/lib/config";
+import { STORY_BEATS } from "@/lib/home/story";
 
 const ROOT = join(__dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
@@ -32,10 +35,12 @@ const DIFFERENTIATORS = [
   "Both sides of the market: get covered or earn yield.",
 ];
 
-/** The home page's own copy around the instrument: hero, how it works, footer (as page.tsx mounts it). */
+/** The home page's own copy around the instrument: hero, the payout story, how it works, the sponsor credits, footer (as page.tsx mounts them). */
 const homeCopy = () =>
   renderToStaticMarkup(createElement(Hero)) +
+  renderToStaticMarkup(createElement(PayoutStory)) +
   renderToStaticMarkup(createElement(HowItWorks)) +
+  renderToStaticMarkup(createElement(SponsorStrip, { className: "mt-8" })) +
   renderToStaticMarkup(createElement(Footer, { sponsors: false }));
 
 describe("Airbag for Phoenix branding (P0-7)", () => {
@@ -44,7 +49,15 @@ describe("Airbag for Phoenix branding (P0-7)", () => {
     expect(BRAND_LINE).toBe("liquidation cover priced by pm-AMM");
     expect(TAGLINE).toBe("One tap and your liquidation pays you.");
     const hero = renderToStaticMarkup(createElement(Hero));
-    expect(hero).toMatch(/<h1[^>]*>One tap and your liquidation pays you\.<\/h1>/);
+    // One H1, the tagline word for word; its last two words ("pays you.") are the part said in orange.
+    const h1 = [...hero.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)];
+    expect(h1).toHaveLength(1);
+    expect(h1[0][1].replace(/<[^>]+>/g, "")).toBe("One tap and your liquidation pays you.");
+    expect(TAGLINE_ACCENT).toBe("pays you.");
+    expect(h1[0][1]).toMatch(/^One tap and your liquidation <span class="text-orange">pays you\.<\/span>$/);
+    // Who it is for, above the headline.
+    expect(hero.indexOf("AIRBAG FOR PHOENIX")).toBeGreaterThan(-1);
+    expect(hero.indexOf("AIRBAG FOR PHOENIX")).toBeLessThan(hero.indexOf("<h1"));
   });
 
   it("the title, link previews and Twitter card carry the brand", () => {
@@ -97,27 +110,44 @@ describe("the first screen and how it works (P0-7)", () => {
   });
 
   it("the fast payout is qualified honestly: locked at the touch, cash at expiry, from 5 minutes", () => {
+    const story = renderToStaticMarkup(createElement(PayoutStory));
+    expect(story).toContain("Price touches your line: payout locks.");
+    expect(story).toContain(STORY_BEATS[2].note);
+    expect(STORY_BEATS[2].note).toMatch(/^Cash is claimable at expiry, from 5\sminutes\.$/);
+    // The hero's short form of it says minutes, never "instant".
     const hero = renderToStaticMarkup(createElement(Hero));
+    expect(hero).toContain("Pays in minutes");
+    expect(hero + story).not.toMatch(/instant/i);
     // FINAL_SWEEP B8: "minutes after the wick, not tomorrow" overstated a 1h or 24h cover.
-    expect(hero).toContain("Price touches your line.");
-    expect(hero).toContain("Payout locks the second it&#x27;s touched.");
-    expect(hero).toContain("Cash at expiry, from 5\u00a0minutes.");
-    expect(hero).not.toMatch(/not tomorrow|minutes after the wick/i);
+    expect(hero + story).not.toMatch(/not tomorrow|minutes after the wick/i);
     // No "or cash out now": after a touch the pool stops trading and buys no cover back (config/cashout.ts).
-    expect(hero).not.toMatch(/cash out now/i);
+    expect(hero + story).not.toMatch(/cash out now/i);
   });
 
-  it("the hero keeps its plain sentence, then a three-step Arm → Wick → Paid strip", () => {
+  it("the hero keeps its plain sentence and its keys; Arm → Wick → Paid is the three-step story panel after it", () => {
     const hero = renderToStaticMarkup(createElement(Hero));
     expect(hero).toContain(`data-part="page-subtitle">Pay a small premium. If you get liquidated, Airbag pays you.</p>`);
-    const strip = hero.match(/<ol aria-label="Arm → Wick → Paid" data-part="arm-wick-paid"[^>]*>([\s\S]*?)<\/ol>/);
-    expect(strip, "the strip is an ordered list").not.toBeNull();
-    const steps = [...strip![1].matchAll(/data-step="(\w+)"/g)].map((m) => m[1]);
-    expect(steps).toEqual(["arm", "wick", "paid"]);
-    // In that order, after the plain sentence and before the call to action.
+    // In order: the headline, the plain sentence, the call to action, "How it works", the judges' link, three facts.
     const at = (s: string) => hero.indexOf(s);
-    expect(at("page-subtitle")).toBeLessThan(at("arm-wick-paid"));
-    expect(at("arm-wick-paid")).toBeLessThan(at("Try it now — no wallet needed"));
+    const order = ["<h1", "page-subtitle", "Try it now — no wallet needed", "How it works", "Judges: 60-second tour →", `aria-label="At a glance"`];
+    for (const s of order) expect(at(s), s).toBeGreaterThan(-1);
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
+    const facts = hero.match(/<ul aria-label="At a glance"[^>]*>([\s\S]*?)<\/ul>/);
+    expect(facts, "the three facts are a list").not.toBeNull();
+    expect([...facts![1].matchAll(/<\/svg>([^<]+)<\/li>/g)].map((m) => m[1])).toEqual(["No wallet needed", "Settles on-chain", "Pays in minutes"]);
+    // The strip the hero used to carry is the story panel now, said once: not in the hero as well.
+    expect(hero).not.toContain("arm-wick-paid");
+    const story = renderToStaticMarkup(createElement(PayoutStory));
+    const steps = [...story.matchAll(/<button[^>]*data-step="(\w+)"[^>]*>/g)].map((m) => m[1]);
+    expect(steps).toEqual(["arm", "wick", "paid"]);
+    const cards = [...story.matchAll(/data-part="story-card" data-step="(\w+)"/g)].map((m) => m[1]);
+    expect(cards).toEqual(["arm", "wick", "paid"]);
+    // On the page the hero comes first, then the panel; "How it works" opens it.
+    const page = read("src/app/page.tsx");
+    expect(page.indexOf("lead={<Hero />}")).toBeGreaterThan(-1);
+    expect(page.indexOf("lead={<Hero />}")).toBeLessThan(page.indexOf("<PayoutStory"));
+    expect(read("src/components/Hero.tsx")).toContain(`onClick={() => scrollTo("how")}`);
+    expect(story).toMatch(/^<section id="how" /);
     // The old paragraph that said the same thing in prose is gone.
     expect(hero).not.toContain("One-click crash cover for Solana perps.");
   });
@@ -146,15 +176,17 @@ describe("the first screen and how it works (P0-7)", () => {
   });
 
   it("the sponsor strip shows once on each page, with Powered by Phoenix as a link", () => {
-    // Home: under the hero only.
+    // Home: once, at the end of the page's own content (the hero no longer carries it, and the home footer leaves it out).
     expect(count(homeCopy(), "Powered by:")).toBe(1);
-    expect(count(renderToStaticMarkup(createElement(Hero)), "Powered by:")).toBe(1);
-    expect(read("src/app/page.tsx")).toMatch(/<Footer sponsors=\{false\} \/>/);
+    expect(count(renderToStaticMarkup(createElement(Hero)), "Powered by:")).toBe(0);
+    const page = read("src/app/page.tsx");
+    expect(count(page, "<SponsorStrip")).toBe(1);
+    expect(page).toMatch(/<SponsorStrip className="mt-8" \/>\n\s+<\/main>\n\s+<Footer sponsors=\{false\} \/>/);
     // Every other page: in the footer.
     expect(count(renderToStaticMarkup(createElement(Footer)), "Powered by:")).toBe(1);
     expect(read("src/app/earn/page.tsx")).toMatch(/<Footer \/>/);
-    const hero = renderToStaticMarkup(createElement(Hero));
-    expect(hero).toMatch(
+    const strip = renderToStaticMarkup(createElement(SponsorStrip));
+    expect(strip).toMatch(
       /<a href="https:\/\/phoenix\.trade" target="_blank" rel="noopener noreferrer" data-part="phoenix-link"[^>]*><b[^>]*>Phoenix<\/b><\/a>/,
     );
   });

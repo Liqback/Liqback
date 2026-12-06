@@ -186,7 +186,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         <rect x={PAD.l} y={PAD.t} width={model.plotW} height={model.plotH} className="fill-bone stroke-ink" strokeOpacity="0.18" />
         {model.ticks.map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-grid" strokeWidth="1" />
+            <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-chart-grid" strokeWidth="1" />
             {/* an axis tick that would sit under the K / LIQ tag is dropped */}
             {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > TAG_CLEARANCE) && (
               <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10" data-part="axis-price">

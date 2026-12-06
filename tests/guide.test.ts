@@ -188,6 +188,7 @@ describe("T1: the tour (GUIDE_AND_TOUR_SPEC §1)", () => {
   it("every anchor a step names is on the page it tours", () => {
     const sources = [
       "src/components/TopBar.tsx",
+      "src/components/StatusStrip.tsx",
       "src/components/WalletPill.tsx",
       "src/components/ProtectView.tsx",
       "src/components/RiskRules.tsx",

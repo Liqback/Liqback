@@ -311,9 +311,11 @@ describe("payout and LP estimate copy", () => {
     expect(RELEASE_NOTE).toBe("Mainnet coming soon");
     expect(RELEASE_NOTE, "no date on the mainnet note").not.toMatch(/\d|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i);
     expect(FUNDS_DISCLOSURE).toBe("Devnet test funds only — no real money.");
-    const bar = read("src/components/TopBar.tsx");
-    expect(bar).toMatch(/\{RELEASE_LABEL\}/);
-    expect(bar).toMatch(/\{RELEASE_NOTE\}/);
+    // The label is in the status strip, which the header mounts above its bar on every page.
+    const strip = read("src/components/StatusStrip.tsx");
+    expect(strip).toMatch(/\{RELEASE_LABEL\}/);
+    expect(strip).toMatch(/\{RELEASE_NOTE\}/);
+    expect(read("src/components/TopBar.tsx")).toMatch(/<header className="contents">\n\s+<StatusStrip \/>/);
     expect(read("src/components/Footer.tsx")).toMatch(/\{FUNDS_DISCLOSURE\}/);
     const layout = read("src/app/layout.tsx");
     expect(layout).toMatch(/const title = `\$\{BRAND\} \(\$\{RELEASE_LABEL\}\) — \$\{BRAND_LINE\}`/);
@@ -325,7 +327,14 @@ describe("payout and LP estimate copy", () => {
     expect(readme).toContain("**Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.");
     expect(readme).not.toMatch(/live demo/i);
     // "Demo" is the name of the wick button's badge and the position preset, never of the product.
-    for (const f of ["src/app/layout.tsx", "src/app/opengraph-image.tsx", "src/components/TopBar.tsx", "src/components/Footer.tsx", "src/lib/config.ts"]) {
+    for (const f of [
+      "src/app/layout.tsx",
+      "src/app/opengraph-image.tsx",
+      "src/components/TopBar.tsx",
+      "src/components/StatusStrip.tsx",
+      "src/components/Footer.tsx",
+      "src/lib/config.ts",
+    ]) {
       // `demoMode` is the config switch for the wick simulator, not a label.
       const text = read(f).replace(/demoMode|NEXT_PUBLIC_DEMO_MODE/g, "");
       expect(text, f).not.toMatch(/\bdemo\b/i);

@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { useAppMaybe } from "@/lib/app-context";
 import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
-import { AirbagLockup } from "./AirbagLogo";
-import { SponsorStrip } from "./SponsorStrip";
+
+/** From this width the cover card sits beside the hero (Tailwind's `lg`), so the CTA has nowhere to scroll to. */
+const BESIDE = "(min-width: 1024px)";
+
+/** The words of the headline said in orange: what the product does for you. */
+export const TAGLINE_ACCENT = "pays you.";
 
 const scrollTo = (id: string) => {
   const el = document.getElementById(id);
@@ -16,95 +20,85 @@ const scrollTo = (id: string) => {
 };
 
 /**
- * The product in three beats. Two of Airbag's differentiators are the captions, each said once on the page:
- * cover at your own liquidation price, and payment minutes after the wick (with when the cash is claimable).
+ * "Try it now": to the instrument. Where the cover card is beside the hero the card is already on screen,
+ * so focus goes to its key (the page moves only if the card is partly off screen). Where the page is one
+ * column, the page scrolls to the position card, and the cover card follows it.
  */
-const STEPS: { n: string; word: string; line: string; note?: string }[] = [
-  { n: "01", word: "Arm", line: "Cover at your exact liquidation price." },
-  { n: "02", word: "Wick", line: "Price touches your line." },
-  {
-    n: "03",
-    word: "Paid",
-    // FINAL_SWEEP B8: honest for every window (a 24h cover pays at its expiry, not minutes after the wick).
-    // No "or cash out now": after a touch the pool stops trading and buys no cover back (config/cashout.ts).
-    line: "Payout locks the second it's touched.",
-    // A no-break space keeps "5 minutes" on one line on a phone.
-    note: "Cash at expiry, from 5\u00a0minutes.",
-  },
-];
+const toCover = () => {
+  if (!window.matchMedia(BESIDE).matches) return scrollTo("protect");
+  const card = document.getElementById("cover-quote");
+  if (!card) return scrollTo("protect");
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const target =
+    card.querySelector<HTMLElement>("button.key-primary:not(:disabled)") ?? card.querySelector<HTMLElement>("button:not(:disabled), a, input");
+  target?.focus({ preventScroll: true });
+};
 
-function ArmWickPaid() {
+/** What a first-time visitor asks before tapping, each one true of the product as it runs today. */
+const AT_A_GLANCE = ["No wallet needed", "Settles on-chain", "Pays in minutes"];
+
+function Check() {
   return (
-    <ol
-      aria-label="Arm → Wick → Paid"
-      data-part="arm-wick-paid"
-      className="mt-5 grid max-w-[940px] grid-cols-1 border-y-[1.5px] border-ink sm:mt-6 sm:grid-cols-3"
-    >
-      {STEPS.map((s, i) => (
-        <li
-          key={s.word}
-          data-step={s.word.toLowerCase()}
-          className={`grid grid-cols-[76px_1fr] gap-x-2 py-2 sm:block sm:px-4 sm:py-4 sm:first:pl-0 ${
-            i > 0 ? "border-t border-ink/15 sm:border-l sm:border-t-0" : ""
-          }`}
-        >
-          <div className="flex items-baseline gap-2">
-            <span className="mono text-[12px] font-bold text-orange">{s.n}</span>
-            <span className="font-display text-[19px] font-bold uppercase leading-none tracking-[0.02em] text-ink">{s.word}</span>
-            {i < STEPS.length - 1 && (
-              <span aria-hidden className="ml-auto hidden text-[19px] leading-none text-orange sm:inline">
-                →
-              </span>
-            )}
-          </div>
-          <div className="sm:mt-2">
-            <p className="text-[14px] font-medium leading-snug text-ink sm:text-[15px]">{s.line}</p>
-            {s.note && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2 sm:mt-1 sm:text-[13px]">{s.note}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" className="shrink-0 stroke-green" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 8.5l3.2 3.2L13 5" />
+    </svg>
   );
 }
 
+/**
+ * The control room's hero: who it is for, the headline (what it does for you, in orange), one sentence,
+ * the two keys and the judges' link, then three facts at a glance. The cover card sits beside it from
+ * `lg` up (src/components/ProtectView.tsx places both), so the headline is sized to its own column
+ * there (`cqi`), and to the screen below that.
+ *
+ * Arm → Wick → Paid is the story panel lower on the page (src/components/PayoutStory.tsx), which
+ * "How it works" opens.
+ */
 export function Hero() {
   const app = useAppMaybe();
+  const accented = TAGLINE.endsWith(TAGLINE_ACCENT);
   return (
-    <section className="pb-6 pt-7 sm:pt-10">
-      <AirbagLockup size={44} />
-      <h1 className="font-display mt-5 max-w-[15ch] text-[44px] font-bold leading-[0.98] tracking-[-0.03em] text-ink sm:mt-7 sm:text-[68px]">
-        {TAGLINE}
+    <section className="@container pb-2 pt-7 sm:pt-9 lg:py-0" data-part="hero">
+      <p className="mono text-[12px] font-bold tracking-[0.1em] text-ink-2">AIRBAG FOR PHOENIX</p>
+      <h1 className="font-display mt-[18px] text-[clamp(44px,11.5vw,80px)] font-bold leading-[0.96] tracking-[-0.035em] text-ink lg:text-[clamp(44px,12cqi,80px)]">
+        {accented ? TAGLINE.slice(0, -TAGLINE_ACCENT.length) : TAGLINE}
+        {accented && <span className="text-orange">{TAGLINE_ACCENT}</span>}
       </h1>
-      <p className="mt-4 max-w-[70ch] text-[19px] font-medium leading-snug text-ink sm:mt-5 sm:text-[21px]" data-part="page-subtitle">
+      <p className="mt-[22px] max-w-[38ch] text-[clamp(17px,4.6vw,21px)] font-medium leading-[1.4] text-ink-2" data-part="page-subtitle">
         {GET_COVERED_SUBTITLE}
       </p>
-      <ArmWickPaid />
-      <div className="mt-6 flex flex-wrap gap-3 sm:mt-7">
+      <div className="mt-[30px] flex flex-wrap items-center gap-x-4 gap-y-3">
         <button
           type="button"
-          className="key key-primary px-6 py-4 text-[16px]"
+          className="key key-primary w-full px-6 py-4 text-[16px] sm:w-auto"
           onClick={() => {
             // The first "Try it now" funds the wallet (lazily, not on page load: FINAL_SWEEP P2-3).
             app?.funding.request();
-            scrollTo("protect");
+            toCover();
           }}
         >
           Try it now — no wallet needed
         </button>
-        <button type="button" className="key key-outline px-6 py-4 text-[16px]" onClick={() => scrollTo("how-it-works")}>
+        <button type="button" className="key key-outline w-full px-6 py-4 text-[16px] sm:w-auto" onClick={() => scrollTo("how")}>
           How it works
         </button>
-        {/* GUIDE_AND_TOUR_SPEC §3.2 / §5: in the button row, so the first screen keeps its height (the proof strip stays
-            inside 1440×900). */}
+        {/* GUIDE_AND_TOUR_SPEC §3.2 / §5: in the button row, so the first screen keeps its height. */}
         <Link
           href="/guide#judges"
           data-part="judges-link"
-          className="self-center px-1 text-[14px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
+          className="inline-flex min-h-[44px] items-center px-1 text-[14px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
         >
           Judges: 60-second tour →
         </Link>
       </div>
-      <SponsorStrip className="mt-6" />
+      <ul aria-label="At a glance" data-part="at-a-glance" className="mono mt-[26px] flex flex-wrap gap-x-[26px] gap-y-2 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2">
+        {AT_A_GLANCE.map((fact) => (
+          <li key={fact} className="flex items-center gap-2">
+            <Check />
+            {fact}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

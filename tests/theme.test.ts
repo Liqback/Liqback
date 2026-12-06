@@ -1,17 +1,17 @@
-// The opt-in dark theme (cycle 30) and logo C. Light is the default: only an explicit choice of
-// dark in this browser switches it, never the system setting. Brand images stay light.
+// The themes and logo C. Dark (the control room) is the default, written on <html> by the server: only an
+// explicit choice of light in this browser switches it, never the system setting. Brand images stay light.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LOGO_BAR, LOGO_DOME, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
-import { THEME_BOOT, THEME_COLOR, THEME_KEY } from "@/lib/theme";
+import { DEFAULT_THEME, THEME_BOOT, THEME_COLOR, THEME_KEY } from "@/lib/theme";
 
 const src = (...p: string[]) => readFileSync(join(__dirname, "..", ...p), "utf8");
 
-/** Runs the <head> boot script against a stand-in document and storage. */
+/** Runs the <head> boot script against a stand-in document (as the server sends it: dark) and storage. */
 function boot(stored: string | null | Error) {
-  const dataset: Record<string, string> = {};
-  const meta = { content: THEME_COLOR.light, setAttribute(_: string, v: string) { this.content = v; } };
+  const dataset: Record<string, string> = { theme: "dark" };
+  const meta = { content: THEME_COLOR.dark, setAttribute(_: string, v: string) { this.content = v; } };
   const document = { documentElement: { dataset }, querySelector: () => meta };
   const localStorage = {
     getItem(key: string) {
@@ -29,19 +29,26 @@ function boot(stored: string | null | Error) {
 }
 
 describe("theme boot script", () => {
-  it("applies dark, and the dark browser colour, only when dark was picked", () => {
-    expect(boot("dark")).toEqual({ theme: "dark", themeColor: THEME_COLOR.dark, askedSystem: false });
+  it("dark is the default, and the server writes it on <html>", () => {
+    expect(DEFAULT_THEME).toBe("dark");
+    const layout = src("src", "app", "layout.tsx");
+    expect(layout).toMatch(/<html lang="en" data-theme=\{DEFAULT_THEME\}/);
+    expect(layout).toMatch(/themeColor: THEME_COLOR\[DEFAULT_THEME\],\s*colorScheme: DEFAULT_THEME,/);
   });
 
-  it("leaves the light default alone otherwise, and never asks the system", () => {
-    for (const stored of [null, "light", "DARK", "", "system"]) {
-      expect(boot(stored)).toEqual({ theme: undefined, themeColor: THEME_COLOR.light, askedSystem: false });
+  it("applies light, and the light browser colour, only when light was picked", () => {
+    expect(boot("light")).toEqual({ theme: undefined, themeColor: THEME_COLOR.light, askedSystem: false });
+  });
+
+  it("leaves the dark default alone otherwise, and never asks the system", () => {
+    for (const stored of [null, "dark", "LIGHT", "", "system"]) {
+      expect(boot(stored)).toEqual({ theme: "dark", themeColor: THEME_COLOR.dark, askedSystem: false });
     }
   });
 
   it("does not throw when storage is blocked", () => {
     expect(() => boot(new Error("SecurityError"))).not.toThrow();
-    expect(boot(new Error("SecurityError")).theme).toBeUndefined();
+    expect(boot(new Error("SecurityError")).theme).toBe("dark");
   });
 
   it("the theme colours are the two papers", () => {
@@ -52,8 +59,9 @@ describe("theme boot script", () => {
 describe("stylesheet", () => {
   const css = src("src", "styles", "globals.css");
 
-  it("dark is a data-theme override, never a system media query", () => {
+  it("dark is a data-theme override, never a system media query; the light tokens are the root's", () => {
     expect(css).toMatch(/\[data-theme="dark"\]\s*\{[^}]*--bone:\s*#1C1B19;/);
+    expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*light;[^}]*--bone:\s*#F4F1EA;/);
     expect(css).not.toMatch(/prefers-color-scheme/);
   });
 
