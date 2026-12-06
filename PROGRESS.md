@@ -1888,3 +1888,129 @@ until Session B's in-process test keeper is funded; they run before the flag goe
 **Deployed:** the site (Vercel) from 6b2f093 at ~12:28 CST; live read-only: /guide 200 with its eight sections, 12 FAQs and the M1 line once, the 404 with its five links, the tour button and every `data-tour` anchor on Home.
 
 **Not done:** `docs/guide-shots/` not retaken yet. After the 10:24 CST volatility crisis (SOL, BTC, ETH) the keeper read NORMAL from 12:30 to 13:49, but the e2e lock was busy the whole hour, and BTC went ELEVATED at 13:51 and CRISIS at 13:53. The retake (`npx tsx scripts/guide-shots.ts`, under the e2e lock) waits for the next hour of calm. Two test-side follow-ups wait on the lock too: the tour e2e waits for each step's scroll to stop and, on a phone, checks every target shows above the sheet; `guide-shots.ts` waits the same way (the first pass's phone shots of step 4 were taken mid-scroll). They land once they have run green.
+
+### 2026-12-06 17:40 CST — Session B: e2e and smoke on a test keeper, keeper runway to the 1 SOL reserve, a ledger of every SOL outflow, sandbox pool reuse
+
+MASTER_DEV_HANDOFF §2 Session B. Live keeper SOL at 08:37 CST: **13.570**, burning **5.09 SOL/day** (its own
+`solBurn`, 13.3 h of samples): **2.5 days** to the 1 SOL reserve, so new pools stop about Tue Dec 8, 8–9 PM
+CST at that rate. Health red (standing 0/6 in the CRISIS hold, Session A's item).
+
+**How sessions run the suite now** (from 7c84fed):
+- `npm run test:e2e` builds the site with the keeper **in-process, signing with the test keeper**
+  `CKJw42kheNXpCiz9A9tUDAfyRmwEcwqG4e45Mg91oTWx` (key in the main clone's `.data/e2e/test-keeper.json`, made
+  once, never printed; worktrees reach it through the `.data\e2e` junction; its store sits next to it). Nothing
+  goes to the hosted keeper. Its pools have the test keeper as authority, so the live keeper, /stats and
+  traction never see them. Burner top-ups come from it and the teardown returns them to it.
+- The setup refuses a build whose keeper is the live one, and a test keeper under 1.5 SOL (1 SOL reserve + a
+  run's pools), saying to fund it from a devnet faucet, never from the live keeper.
+- `npm run smoke` signs with the test keeper too. `npm run smoke:final` is the **one** final pre-submission
+  smoke on the live keeper (handoff §0), and prints a banner saying so.
+- Unchanged: one Playwright run at a time on port 3100 (`mkdir E:/Claude/locks/airbag-e2e`), desktop first,
+  phone once `/state` shows no visitor pools, no smoke or RPC-heavy script alongside. A run costs the test
+  keeper about 0.3–0.4 SOL; the line for funding it is in the setup's refusal.
+- Funding SOL: the public devnet airdrop is closed ("The RPC faucet is closed on this cluster", 410). Nathan
+  sent 10 devnet SOL from faucet.solana.com (two drops of 5 SOL, 08:43 CST).
+- Funding mUSDC: a fresh keeper can only get mUSDC from Predict's faucet (about 1,000 an hour, capped daily; it
+  was capped all morning), and the suite's caps assume a keeper with tens of thousands (full payout caps from
+  12,500; several 5,000 sandbox seeds at once). The first test-keeper run (09:48–10:58 CST, 0 mUSDC) passed 59
+  and failed 25, every failure a quote that could not price or a pool that could not open. **Nathan approved,
+  Dec 6**: one transfer of 30,000 devnet mUSDC from the live keeper to the test keeper, made with
+  `scripts/fund-test-keeper.ts` (run from the coordinator session with Nathan's permission) at 11:04:33 CST,
+  signature `4uf3W52XgJXXsC5eAzDvL8TSvVWNEHqDzCxkHAbXFHF9RE3Xj3xhKF7GAFYwpzjVcHPVYSwz7SDnCAGggHKi7wPz`.
+  Live keeper 74,914.180128 → 44,914.180128 mUSDC, SOL 13.432914150 unchanged (it only signed the transfer);
+  test keeper 0 → 30,000 mUSDC, SOL 10.000000000 → 9.999235525 (it paid the fee and its token account). Any
+  later top-up needs Nathan's yes again; the script refuses without a named approval or if the live keeper
+  would keep under 12,500 mUSDC.
+- The test keeper's **house book** (keeper/yield) started at 10:06 CST during that first run, from the 0
+  mUSDC it held then; mUSDC that arrives later joins the book only at the next 00:00 UTC close. Every cap
+  is taken of the book's capacity, so with the 30,000 in the wallet its max payout was still $0 and the
+  14:12 CST desktop run's quotes stayed on "Pricing on pm-AMM…" (5 failures in 37 tests, stopped there).
+  `npm run test-keeper:close` (new) runs one forced test close on the test keeper's own e2e book (the
+  smoke's `forceClose`, marked "test" in its memo; it refuses any other keeper, book or store, and while
+  a server holds the tick lease). Run at 14:40 CST: capacity 0 → 31,000 mUSDC (30,000 + 1,000 from
+  Predict's faucet), memo `5D6UXuemDNEgTbCQNZYwSb6WQeXY6PdWjwaFDB7gRiwEhrosCoTy6WdxiYvAZosRmY8XNtfoC1KkcShQKfTT84rJ`.
+  The e2e setup now stops at once when the book holds under 12,500 (full caps) or the max payout is $0,
+  saying when the pending top-ups join and how to book them now.
+- On a loaded machine `next build` can outlast Playwright's 15-minute webServer wait (Dec 6 afternoon:
+  compile 8 min, lint + types 27 min). Start the same command with the same env first
+  (`npm run build && npx next start -p 3100` with `testKeeperEnv(testKeeper())`, e.g. from a small tsx
+  launcher); Playwright reuses a server already on 3100.
+
+**Where the live keeper's SOL went** (every keeper transaction, Dec 5 ~9 AM to Dec 6 ~7 AM CST, 21.9 h, 991
+txs, read from chain): pools opened 186 × 0.0278 = 5.17 SOL (85%); transfers 0.67 (43 fee grants of 0.012 and
+three e2e burner top-ups of ~0.05 to AetV…agW1); ClaimLpResiduals account rent 0.14; all fees together 0.09.
+6.07 SOL out, 6.7 SOL/day. Of the 186 pools, 156 were sandbox pools (141 of them 5-minute), opened at every
+hour of the night; in a sample of 10, the e2e burner AetV…agW1 bought 7 and e2e wallets that later refunded
+the keeper bought 3. Standing pools were 9. **Test traffic was most of the burn**; with it off the live
+keeper, what is left is standing pools (~0.25 SOL/day), visitors' pools and their fee grants (≤0.25 SOL/day
+budget), which should hold the **≤1.5 SOL/day** target. The new /safety row shows the real figure daily.
+- 43 fee grants in 22 h (38 of them 10:10 AM–6:40 PM Dec 5) is more than the hosted keeper's default budget of
+  20 a day: `GAS_DAILY_BUDGET_SOL` may be set higher as a Fly secret, or some came from in-process keepers that
+  signed with the live key (smoke runs keep their own gas log). From now on the ledger names each one.
+
+**Accidental e2e on the live wallet, Dec 6 11:12–12:42 CST (coordinator, not a leak):** an old C1 gate
+script of the coordinator's, the live-keeper version it believed stopped, kept waiting, took the e2e lock
+at 11:12 and ran setup + desktop (79/79), phone (67/67), refund and the smoke against the live keeper
+from the `claude/vol-bases` worktree. It accounts for the live keeper's 52 transactions 11:17:32–12:42:32
+(checked on chain); live keeper SOL 13.43291415 → 13.14637175 (−0.2865), mUSDC 44,914.18 → 46,180.05 (the
+refund returned the burner's demo winnings). It counts as no one's gate; no process is left.
+
+**The 0.048 SOL** (6:59–7:08 AM CST Dec 6, no event): seven 0.012 SOL fee grants to brand-new burner wallets
+between 6:58:38 and 7:00:23 (an e2e run's pages); the four after 6:59:30 are the 0.048. Grants lived only in
+`store.gas`, and Fly logs show nothing then.
+
+**Shipped** (06689a3):
+- **Runway to the reserve** (`keeper/runway.ts`): days = (SOL − KEEPER_MIN_SOL) / measured SOL per day.
+  `/health` carries `runway` and warns under 5 days, pages under 2 (an early estimate, under 6 h of samples,
+  only warns). `/safety` counts to the same reserve and says so ("2.5 days to the 1 SOL reserve · 5.092
+  SOL/day over 13.3 h").
+- **Every SOL outflow recorded** (`keeper/sol-ledger.ts`): after each 20-minute SOL sample the keeper reads its
+  own new signatures and records one move per transaction that changed its SOL (pool opened, fee grant,
+  transfer with its recipient, token account, touch receipt, resolution, claim, liquidity, fee). `/state`
+  carries `solSpend` (last day by kind, latest outflows); `/safety` shows "SOL spent (last day)", "not read
+  yet" until the first pass. A pass that cannot read them all says so (`gapAt`); a transaction the RPC cannot
+  return yet is read on the next pass.
+- **Sandbox pool reuse**: a demo request joins an open, untouched `:D` pool on the same asset, side and window
+  with ≥70% of its window left and a strike within ±0.5% of the line it would get, before opening one; never a
+  pool another wallet holds cover in (the wick guard would refuse their wick). The existing join already
+  shared near-identical pools; reuse adds the band the drifting demo line used to miss.
+- Why not a local validator or a second keeper: a validator would need Predict's live mUSDC faucet stubbed (rule
+  1), and a second Fly keeper is scaling.
+
+**Gate** (ac6b7db + this branch, on the test keeper; e2e lock held 12:42–17:39 CST, then handed to Session
+A): tsc clean; lint clean; vitest 1364 passed / 4 skipped, with 2 files timing out under load (limits.test
+HTTP edges, hardening malformed address) that pass 98/98 alone; build ok; smoke GREEN (15:23–15:33, net
+241.51 as expected); refund ok. Playwright, first full runs: desktop 96 passed / 4 failed (14:45–15:17),
+phone 88 passed / 3 failed (15:50–16:00). After the fixes below: **desktop 99 passed / 1 failed**
+(16:17–16:46; Guardian, a devnet RPC 429 during its buy, passed alone on the rerun), **phone 90 passed / 1
+failed** (17:22–17:29; resilience:34, fixed after, then 6 of 6 repeated on desktop and phone). By owner:
+- C2 (`e2e/risk-modes.spec.ts`, b49f705): `getByRole("button", { name: "5m" })` also matched the "15m"
+  pill (strict mode; the pill reads "5m Fast"). Fixed in this branch at the coordinator's word, selectors
+  only: the pills by their exact names ("5m Fast", "15m", "1h", "24h"), same assertions (92604d6). 4 of 4
+  on the phone, passing on desktop.
+- Mine: solflare.spec:134 hit "SOL cover is at its cap": 40% of a 31,000 book is two 5,000 SOL pools at
+  once, where the live keeper's 45–75k allowed four to six. The test now waits (up to 8 min) for the test
+  keeper to have a SOL slot free before its wallet opens its own pool, as earlier tests' pools settle
+  (6f56be6); no skip, no cap change, no more mUSDC.
+- Mine: resilience.spec:34 failed twice, at the end, after every assertion passed (desktop "read
+  ECONNRESET", phone "Response has been disposed" after teardown outlasted the timeout). The page keeps
+  polling the price and the server holds a poll up to 8 s on a slow Phoenix, so one was still inside the
+  test's route when the page closed. It now unroutes with `ignoreErrors` before closing (c2b96ed).
+- E1 (guide, hero, footer, 404) and C1: nothing failed.
+
+Test keeper over the gate (13:04 → 17:35 CST): 9.999235525 → **9.465392275 SOL** (0.53 for every run,
+rerun and smoke above), 30,000 → 28,497.52 mUSDC. Live keeper: 13.146371750 → **13.012309600 SOL**,
+46,180.05 → 47,217.16 mUSDC, and **none of it is the gate**. Read on chain, the −0.134062150 is 22
+transactions, all signed by the live keeper alone:
+- two visitors' instant demos on the live site, 14:18 and 17:18 (each a 0.012 fee grant, one 5m demo
+  pool, its pull, resolve and claim: 0.039 each);
+- the 24h standing pools turning over, 16:37–16:41 (six resolved, two new SOL standing pools: 0.056).
+
+The gate ran on localhost against the test keeper and signed nothing with the live key. The smoke's step
+7c still calls the hosted keeper's `/tick` twice (an existing check); those calls signed nothing. With test
+traffic off it, the live keeper spent 0.134 SOL in 4.5 h (about 0.7 SOL/day), under the 1.5 SOL/day target.
+
+**Keeper SOL, daily** (to Dec 15; `curl -s https://airbag-keeper.fly.dev/health` gives keeperSol and runway):
+- Dec 6, 08:37 CST: 13.570 SOL · 5.09 SOL/day · 2.5 days to the reserve (before this entry's deploy).
+- Dec 6, 17:38 CST: 13.012 SOL · 3.70 SOL/day over 22.3 h (still counting the night's test traffic) · 3.2 days
+  to the reserve; 0.7 SOL/day since the gate moved off the live keeper at 13:04 (before this entry's deploy).
