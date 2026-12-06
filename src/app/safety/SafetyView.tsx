@@ -6,8 +6,11 @@
  */
 import { Card } from "@/components/ui";
 import { fmtCst } from "@/components/WickTapeView";
-import { solscanAccount } from "@/lib/config";
-import { fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { solscanAccount, solscanTx } from "@/lib/config";
+import { fmtCountdown, fmtCstClock, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { decodeMarketName } from "@/lib/market-name";
+import { buysWords, entryTrigger, latencyWords, pausedWords, poolsWords, withdrawnWords } from "@/lib/safety/crisis-log";
+import type { CrisisLogEntry } from "@/lib/types";
 import { BACKTEST, CRASH_LABEL, DUST_CAUSE, REGIME_RULES_SHIPPED, SHOCK_SECS, SHOCKS, type Shock } from "@/config/safety";
 import { KEEPER_FLOOR_SOL } from "@/lib/engine/keeper-status";
 import { crashPools, crashTest, type CrashResult } from "@/lib/safety/crash";
@@ -19,6 +22,7 @@ import type { AssetMode, ModeShare, RiskMode, Sym } from "@/lib/types";
 
 const BADGE_CLASS: Record<Badge, string> = {
   "FULLY BACKED": "badge badge-green",
+  "FULLY BACKED · SAFETY PAUSE": "badge badge-green",
   "BACKED · ROUNDING DUST": "badge badge-green",
   UNDERFUNDED: "badge badge-red",
   UNKNOWN: "badge badge-muted",
@@ -123,7 +127,9 @@ function PoolTitle({ p, now }: { p: LedgerPool; now: number }) {
       </div>
       <div className="mono mt-0.5 flex flex-wrap gap-x-2 text-[10.5px] text-ink-3">
         <span>{p.ended ? "ended · resolving" : `ends ${fmtEnds(p.endTs, now)} (${fmtCountdown(p.endTs - now)})`}</span>
-        {p.touched && <span className="text-red">touched · settles YES</span>}
+        {/* A touched pool nobody holds cover in owes nothing: the safety system at work, not an alarm (J5). */}
+        {p.touched &&
+          (p.owedUsd === 0 ? <span className="text-ink">touched · settles YES (no cover held)</span> : <span className="text-red">touched · settles YES</span>)}
         {p.pulled && <span>LP liquidity pulled</span>}
         {p.demo && <span>sandbox pool</span>}
       </div>
@@ -592,6 +598,69 @@ function BacktestBox({ rulesShipped }: { rulesShipped: boolean }) {
   );
 }
 
+/** One pulled pool in a crisis-log entry: its name and its withdraw on Solscan. */
+function PulledPool({ p }: { p: CrisisLogEntry["pools"][number] }) {
+  const n = decodeMarketName(p.name);
+  const title = n ? `${n.symbol} ${n.dir === "DN" ? "↓" : "↑"} ${fmtPrice(n.symbol, n.strike)}` : shortAddr(p.pda);
+  const tags = [p.reason === "halt-zone" ? "halt zone" : null, p.standing ? "standing" : null, p.demo ? "sandbox" : null].filter(Boolean);
+  return (
+    <li className="mono flex flex-wrap justify-between gap-x-3 gap-y-0.5 border-b border-ink/12 py-1.5 text-[11.5px]">
+      <span>
+        {title}
+        {tags.length > 0 && <span className="ml-1.5 text-ink-3">{tags.join(" · ")}</span>}
+      </span>
+      <span>
+        {p.withdrawSig ? (
+          <a href={solscanTx(p.withdrawSig)} target="_blank" rel="noreferrer" className="underline decoration-ink/30 underline-offset-2 hover:decoration-orange" data-part="crisis-withdraw-tx">
+            withdraw tx {shortAddr(p.withdrawSig, 6)} ↗
+          </a>
+        ) : p.state === "pending" ? (
+          <span className="text-ink-3">withdraw pending</span>
+        ) : p.state === "none" ? (
+          <span className="text-ink-3">no keeper liquidity to withdraw</span>
+        ) : (
+          <span className="text-ink-3">withdraw tx not on record</span>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function CrisisLogPanel({ log, now }: { log: CrisisLogEntry[] | null; now: number }) {
+  return (
+    <Card className="mt-5 scroll-mt-28 p-5" crosshairs={false} id="crisis-log" part="crisis-log">
+      <div className="label">Crisis log</div>
+      <p className="mt-2 max-w-[92ch] text-[13px] text-ink-2">
+        When an asset moves too fast, the keeper withdraws its liquidity from that asset&apos;s pools and pauses new cover until the market calms.
+        Each event below is from the keeper&apos;s own records, with every withdraw on Solscan.
+      </p>
+      {log == null ? (
+        <p className="mt-3 text-[12.5px] text-ink-3">unavailable: the keeper did not report its crisis log.</p>
+      ) : log.length === 0 ? (
+        <p className="mt-3 text-[12.5px] text-ink-2">No crisis pause on record.</p>
+      ) : (
+        <ol className="mt-3 grid gap-4">
+          {log.map((e) => (
+            <li key={`${e.at}`} className="border-t border-ink/15 pt-3" data-part="crisis-entry">
+              <p className="text-[13.5px] font-semibold text-ink">
+                <span className="mono">{fmtCstClock(e.at)}</span> · {entryTrigger(e)}
+              </p>
+              <dl className="mono mt-2 grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2">
+                <div className="flex justify-between gap-3"><dt className="text-ink-3">Pools pulled</dt><dd data-part="crisis-pools">{poolsWords(e)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-ink-3">Pull latency</dt><dd data-part="crisis-latency">{latencyWords(e)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-ink-3">Seed withdrawn</dt><dd>{withdrawnWords(e)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-ink-3">New cover</dt><dd>{pausedWords(e, now)}</dd></div>
+                <div className="flex justify-between gap-3 sm:col-span-2"><dt className="text-ink-3">Buys after the pull</dt><dd>{buysWords(e.buysAfterPull)}</dd></div>
+              </dl>
+              <ul className="mt-2 border-t border-ink/12">{e.pools.map((p) => <PulledPool key={p.pda} p={p} />)}</ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
+  );
+}
+
 export interface SafetyViewProps {
   report: SafetyReport | null;
   /** True while the first answer is on its way. */
@@ -629,6 +698,11 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
             {report ? report.reason : state === "loading" ? "Reading the open pools from devnet…" : "The ledger could not be read right now."}
           </span>
         </div>
+        {report?.pulledSummary && (
+          <p className="mt-2 max-w-[92ch] text-[13px] leading-snug text-ink" data-part="safety-pulled-summary">
+            {report.pulledSummary}
+          </p>
+        )}
         {report && (
           <p className="mono mt-2 text-[11px] text-ink-3" data-part="safety-asof">
             as of {fmtCst(report.asOf)} · refreshes every 15 s · devnet accounts, Solscan links on every number
@@ -675,6 +749,7 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
         )}
       </Card>
       {report && <KeeperPanel r={report} />}
+      {report && <CrisisLogPanel log={report.crisisLog ?? null} now={now} />}
       {report && <RiskModesPanel r={report} />}
       {report && <CrashPanel r={report} shock={shock} onShock={onShock} now={now} />}
       <BacktestBox rulesShipped={regimeRulesShipped} />

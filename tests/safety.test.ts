@@ -841,3 +841,33 @@ describe("/safety: the Risk modes row (PAUSE_REDUCTION_SPEC §4.5 item 5)", () =
     expect(modeShareLine({ minutes: 0, hardPct: 0, surgePct: 0, elevatedPct: 0, normalPct: 0 })).toBe("no minutes counted yet");
   });
 });
+
+describe("report in a safety pause (FINAL_SWEEP J5)", () => {
+  const pause = { status: "amber", mode: "safety-pause", keeperSol: 8.2, keeperUsdc: fx.keeperUsdc, regime: "CRISIS" };
+
+  it("every pool backed while the keeper reports a safety pause reads FULLY BACKED · SAFETY PAUSE", async () => {
+    const r = await buildSafetyReport(sources(BACKED, { health: async () => pause }));
+    expect(r.badge).toBe("FULLY BACKED · SAFETY PAUSE");
+    expect(r.mode).toBe("safety-pause");
+  });
+
+  it("a safety pause never lifts a pool that is not backed", async () => {
+    const r = await buildSafetyReport(sources(BACKED, { health: async () => pause, readPools: async () => { throw new Error("rpc down"); } }));
+    expect(r.badge).toBe("UNKNOWN");
+  });
+
+  it("plain health reads mode normal; a failed health read reads null", async () => {
+    expect((await buildSafetyReport(sources(BACKED, { health: async () => ({ status: "green", mode: "normal" }) }))).mode).toBe("normal");
+    expect((await buildSafetyReport(sources(BACKED, { health: async () => null }))).mode).toBeNull();
+  });
+
+  it("the crisis log is the keeper's own, and unavailable (null) when it did not report one", async () => {
+    const log = [{ at: NOW - 3600, endedAt: null, ongoing: true, assets: [], pools: [], firstWithdrawSecs: null, allWithdrawnSecs: null, withdrawnUsdc: null, buysAfterPull: 0 }];
+    const base = sources(BACKED);
+    const withLog = await buildSafetyReport({ ...base, state: async () => ({ ...(await base.state())!, crisisLog: log }) as KeeperState });
+    expect(withLog.crisisLog).toEqual(log);
+    expect((await buildSafetyReport(sources(BACKED))).crisisLog).toBeNull();
+    expect((await buildSafetyReport(sources(BACKED, { state: async () => null }))).crisisLog).toBeNull();
+  });
+});
+

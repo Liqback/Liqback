@@ -89,7 +89,7 @@ test.describe("/safety", () => {
     const root = await openSafety(page);
     await expect(root).toHaveAttribute("data-state", "ready");
     const badge = await root.getAttribute("data-badge");
-    expect(["FULLY BACKED", "BACKED · ROUNDING DUST", "UNDERFUNDED", "UNKNOWN", "NO OPEN POOLS"]).toContain(badge);
+    expect(["FULLY BACKED", "FULLY BACKED · SAFETY PAUSE", "BACKED · ROUNDING DUST", "UNDERFUNDED", "UNKNOWN", "NO OPEN POOLS"]).toContain(badge);
     await expect(page.locator('[data-part="safety-asof"]')).toContainText(/^as of \d{1,2}:\d{2} [AP]M C[SD]T/);
 
     // The page shows what the API said, pool for pool.
@@ -99,11 +99,17 @@ test.describe("/safety", () => {
     expect(live.status).toBe(200);
     expect(api.ok).toBe(true);
     expect(badge).toBe(api.badge);
-    if (api.pools.every((p) => p.status === "backed") && api.pools.length > 0 && api.errors.length === 0) expect(badge).toBe("FULLY BACKED");
-    if (api.pools.some((p) => p.status === "unknown")) expect(badge).not.toBe("FULLY BACKED");
+    // Every pool backed reads FULLY BACKED, and FULLY BACKED · SAFETY PAUSE while the keeper reports a safety pause (J5).
+    if (api.pools.every((p) => p.status === "backed") && api.pools.length > 0 && api.errors.length === 0) {
+      expect(badge).toBe(api.mode === "safety-pause" ? "FULLY BACKED · SAFETY PAUSE" : "FULLY BACKED");
+    }
+    if (api.pools.some((p) => p.status === "unknown")) expect(badge).not.toMatch(/^FULLY BACKED/);
+    // B7: twelve pulled pools owing $0 say why, in one line above the ledger.
+    if (api.pulledSummary) await expect(page.locator('[data-part="safety-pulled-summary"]')).toHaveText(api.pulledSummary);
+    else await expect(page.locator('[data-part="safety-pulled-summary"]')).toHaveCount(0);
     // pm-AMM rounding dust (a pool under 0.01 mUSDC short): never FULLY BACKED, and each such pool prints its exact gap.
     const dust = api.pools.filter((p) => p.status === "dust");
-    if (dust.length > 0) expect(badge).not.toBe("FULLY BACKED");
+    if (dust.length > 0) expect(badge).not.toMatch(/^FULLY BACKED/);
     if (dust.length > 0 && api.errors.length === 0 && api.pools.every((p) => p.status === "backed" || p.status === "dust")) expect(badge).toBe("BACKED · ROUNDING DUST");
     await expect(page.locator('[data-part="safety-dust"]:visible')).toHaveCount(dust.length);
     for (const p of dust) {

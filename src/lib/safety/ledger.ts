@@ -29,7 +29,7 @@
  * has no LP exposure: its seed and LP figures are 0 and it is marked `pulled`.
  */
 import { DUST_CAUSE, DUST_MAX_RAW } from "../../config/safety";
-import type { Dir, Sym } from "../types";
+import type { Dir, PullReason, Sym } from "../types";
 
 export const RAW_PER_USDC = 1_000_000;
 const usd = (raw: number): number => Math.round(raw) / RAW_PER_USDC;
@@ -55,6 +55,9 @@ export interface PoolMeta {
   demo: boolean;
   /** The keeper recorded a touch: the pool will settle YES. */
   touched: boolean;
+  /** Why the keeper pulled its liquidity, and when (unix seconds): B7's line above a ledger of pulled pools. */
+  pullReason?: PullReason | null;
+  pulledAt?: number | null;
 }
 
 /** What one batched chain read found for a pool (raw 6-dp integers). */
@@ -164,7 +167,11 @@ export function ledgerPool(meta: PoolMeta, read: PoolRead, now: number): LedgerP
 const sum = (xs: (number | null)[]): number | null =>
   xs.some((x) => x == null) ? null : Math.round(xs.reduce<number>((a, x) => a + (x as number), 0) * 1e6) / 1e6;
 
-export type Badge = "FULLY BACKED" | "BACKED · ROUNDING DUST" | "UNDERFUNDED" | "UNKNOWN" | "NO OPEN POOLS";
+/**
+ * "FULLY BACKED · SAFETY PAUSE" is FULLY BACKED while the keeper reports a safety pause (FINAL_SWEEP J5):
+ * every pool is backed, and new cover is paused on purpose.
+ */
+export type Badge = "FULLY BACKED" | "FULLY BACKED · SAFETY PAUSE" | "BACKED · ROUNDING DUST" | "UNDERFUNDED" | "UNKNOWN" | "NO OPEN POOLS";
 
 export function ledgerBadge(
   pools: Pick<LedgerPool, "status" | "gapUsd">[],
