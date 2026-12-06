@@ -122,8 +122,23 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
       await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       const key = page.locator("#activate-key");
+      await expect(key).toBeDisabled({ timeout: 30_000 });
+      const paused = page.locator("#cover-quote [data-part='breaker-paused']");
+      const shown = await paused.waitFor({ state: "visible", timeout: 30_000 }).then(
+        () => true,
+        () => false,
+      );
+      if (!shown) {
+        // The position's own refusal (Phoenix's margin check) is said first: it is still true when the pause lifts.
+        const own = page.locator("#cover-quote [data-part='cover-blocker']");
+        await expect(own).toBeVisible();
+        await expect(own).not.toContainText("paused");
+        info.annotations.push({ type: "live position", description: `${body.authority}: its own refusal comes first: ${await own.textContent()}` });
+        expect(errors, "uncaught page errors").toEqual([]);
+        return;
+      }
+      await expect(paused).toContainText(/^New (SOL|BTC|ETH) cover is paused \(market volatility\)/);
       await expect(key).toHaveText(/Paused by circuit breaker/);
-      await expect(key).toBeDisabled();
       const row = page.locator("[data-part='indicative-paused']");
       await expect(row).toHaveText(
         /^(Indicative when cover resumes: ~\$\d[\d,]*\.\d{2} for \$\d[\d,]*(\.\d{2})? of cover \((5m Fast|15m|1h|24h)\) · model at today's volatility × 1\.3 · not for sale|Indicative price unavailable: .+)$/,

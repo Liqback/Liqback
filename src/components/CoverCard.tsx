@@ -246,7 +246,9 @@ function QuotePanel(p: Props) {
           <PreviewCycle why={cover.previewWhy} />
         ) : cover.blocker ? (
           <>
-            <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
+            <p className="text-[14px] leading-snug text-ink-2" data-part="cover-blocker">
+              {cover.blocker}
+            </p>
             {cover.openAssets && (
               <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
                 {cover.openAssets}
