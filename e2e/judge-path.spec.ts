@@ -9,7 +9,7 @@ import {
   directPools,
   expectChrome,
   expectNoHorizontalOverflow,
-  expectOptionD,
+  expectDefaultTheme,
   goToEarnYield,
   goToGetCovered,
   openDemoInstrument,
@@ -149,7 +149,7 @@ test.describe("judge path", () => {
 
     await downloadShareCard(page, info);
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "protect-deployed");
 
     // The longest status must not squeeze the link beside it onto two lines.
@@ -374,7 +374,7 @@ test.describe("judge path", () => {
     await expect(page.getByRole("button", { name: /Simulate -4% Scam Wick/ })).toBeVisible();
     await expect(page.getByText(/^Window closes in$/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "protect-armed");
 
     // Early exit from the policy page: sell the cover back to the pool. One more real devnet swap,
@@ -404,7 +404,7 @@ test.describe("judge path", () => {
     await expect(page.getByRole("button", { name: /^Claim/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Early exit/ })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "policy-exited");
     expect(errors, "uncaught page errors").toEqual([]);
   });
@@ -478,7 +478,7 @@ test.describe("judge path", () => {
     expect(name.width).toBeGreaterThan(rowBox.width - 2);
     await expect(row).toContainText(/claim opens in \d{2}:\d{2}/);
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "my-policies", { viewport: true });
     expect(errors, "uncaught page errors").toEqual([]);
   });
@@ -513,7 +513,7 @@ test.describe("judge path", () => {
     await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible();
     await downloadShareCard(page, info);
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "protect-deployed");
     await context.close();
   });

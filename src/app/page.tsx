@@ -74,7 +74,7 @@ export default function Home() {
         </section>
         {/* F3: the latest Phoenix liquidations in full; the tape under the hero links here, and the 24h stat
             line is with the proof tiles above. */}
-        <section id={WICK_TAPE_ID} className="card mt-5 scroll-mt-28 p-5" aria-label="Latest Phoenix liquidations" data-part="wick-tape-mount" data-tour="wick-tape">
+        <section id={WICK_TAPE_ID} className="card mt-5 scroll-mt-32 p-5" aria-label="Latest Phoenix liquidations" data-part="wick-tape-mount" data-tour="wick-tape">
           <WickTape stat={false} />
         </section>
         <HowItWorks />

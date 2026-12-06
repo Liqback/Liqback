@@ -5,9 +5,11 @@ import { SCREENSHOT_DIR } from "./paths";
 import {
   SOLSCAN_DEVNET_TX,
   expectDarkTheme,
+  expectDefaultTheme,
   expectMonoNumerals,
   expectNoHorizontalOverflow,
   expectOptionD,
+  themeToggle,
   openDemoInstrument,
   trackPageErrors,
   walletBalance,
@@ -125,16 +127,18 @@ test.describe("Guardian: automatic cover", () => {
 
     await expectNoHorizontalOverflow(page);
     await expectMonoNumerals(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await g.scrollIntoViewIfNeeded();
     await g.screenshot({ path: path.join(SCREENSHOT_DIR, `${info.project.name}-guardian-armed.png`), animations: "disabled" });
-    const toggle = page.locator("header").getByRole("button", { name: "Dark theme" });
+    // The same panel on paper (the light theme), then back to the dark default.
+    const toggle = themeToggle(page);
+    await toggle.click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+    await expectOptionD(page);
+    await g.screenshot({ path: path.join(SCREENSHOT_DIR, `${info.project.name}-light-guardian-armed.png`), animations: "disabled" });
     await toggle.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expectDarkTheme(page);
-    await g.screenshot({ path: path.join(SCREENSHOT_DIR, `${info.project.name}-dark-guardian-armed.png`), animations: "disabled" });
-    await toggle.click();
-    await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
 
     // Stop: off in both tabs; the log stays so the trader can see what it did.
     await g.getByRole("button", { name: "Stop Guardian" }).click();

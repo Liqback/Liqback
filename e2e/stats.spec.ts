@@ -103,9 +103,16 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
       }
     }
 
-    // Above the fold on a wide screen; on a phone it follows the hero's call to action.
+    // Four tiles, one per figure: one row on a wide screen, two per row on a phone. They follow the story panel.
+    const tiles = strip.locator("[data-part='proof-tile']");
+    await expect(tiles).toHaveCount(4);
+    await expect(tiles.locator("[data-part='proof-figure']")).toHaveCount(4);
+    const tops = await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    const perRow = [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
+    expect(perRow, `tiles per row: ${perRow.join(" + ")}`).toEqual(phone ? [2, 2] : [4]);
     const box = (await strip.boundingBox())!;
-    if (!phone) expect(box.y + box.height, "proof strip inside the first 1440×900 screen").toBeLessThanOrEqual(900);
+    const story = (await page.locator("[data-part='payout-story']").boundingBox())!;
+    expect(box.y, "the proof tiles follow the story panel").toBeGreaterThanOrEqual(story.y + story.height);
     await expectNoHorizontalOverflow(page);
 
     // The strip opens /stats.

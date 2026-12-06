@@ -1,0 +1,614 @@
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { assetStripStatus, tape24h, tapeRead } from "../src/lib/home/strip";
+import { STORY_STEP_MS, STORY_STILL_MS } from "../src/lib/home/story";
+import type { TapeRow, TapeSnapshot } from "../src/lib/tape/tape";
+import type { KeeperState } from "../src/lib/types";
+import {
+  CTA,
+  HEADLINE,
+  RELEASE_LABEL,
+  RELEASE_NOTE,
+  contrastReport,
+  expectDefaultTheme,
+  expectNoHorizontalOverflow,
+  mainNav,
+  shot,
+  themeToggle,
+  trackPageErrors,
+} from "./helpers";
+
+/**
+ * The control-room home page (draft B): the status strip above the header, the hero with the real cover
+ * card beside it, the one-row tape of Phoenix liquidations, "How a payout happens" and the proof tiles.
+ * What each shows is compared with what the keeper and /api/stats answer: nothing on the page is a typed-in
+ * figure, and the one illustration says it is one. No test here buys anything.
+ */
+const SYMBOLS = ["SOL", "BTC", "ETH"] as const;
+const SOLSCAN_MAINNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,90}$/;
+
+const strip = (page: Page) => page.locator("[data-part='control-strip']");
+const tape = (page: Page) => page.locator("[data-part='liq-tape']");
+const story = (page: Page) => page.locator("[data-part='payout-story']");
+const stepButtons = (page: Page) => story(page).getByRole("group", { name: "Step" }).getByRole("button");
+const storyCard = (page: Page, step: "arm" | "wick" | "paid") => story(page).locator(`[data-part='story-card'][data-step='${step}']`);
+
+const keeperState = async (page: Page) => (await (await page.request.get("/api/keeper/state")).json()) as KeeperState & { now?: number };
+
+/** The page's keeper state with its tape replaced: the rest is the live answer. */
+async function withTape(page: Page, make: (now: number) => TapeSnapshot | null) {
+  await page.route("**/api/keeper/state", async (route: Route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { now?: number };
+    const now = typeof body.now === "number" ? body.now : Math.floor(Date.now() / 1000);
+    return route.fulfill({ response: res, json: { ...body, tape: make(now) } });
+  });
+}
+
+const sig = (n: number) => "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".repeat(2).slice(n, n + 88);
+const row = (now: number, n: number, over: Partial<TapeRow> = {}): TapeRow => ({
+  ts: now - 60 * n - 20,
+  asset: "SOL",
+  liquidated: "long",
+  baseQty: 10,
+  notionalUsd: 1234,
+  price: 123.4,
+  fills: 1,
+  sig: sig(n),
+  ...over,
+});
+const snapshot = (now: number, over: Partial<TapeSnapshot> = {}): TapeSnapshot => {
+  const stat = (fills: number) => ({ fills, txs: fills, notionalUsd: fills * 100, complete: true, pages: 1 });
+  return {
+    asOf: now - 20,
+    windowStart: now - 86_400,
+    windowEnd: now,
+    byAsset: { SOL: stat(1000), BTC: stat(150), ETH: stat(54) },
+    total: { fills: 1204, txs: 900, notionalUsd: 1_320_000, complete: true },
+    latest: Array.from({ length: 8 }, (_, i) => row(now, i + 1, i === 1 ? { asset: "BTC", liquidated: "short", notionalUsd: 250_000 } : {})),
+    requests: 9,
+    source: "phoenix-mainnet",
+    ...over,
+  };
+};
+
+/** Every item of a one-row strip sits on the same line (to 3px: the items differ in font size). */
+async function expectOneRow(items: Locator, what: string) {
+  const mids = await items.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)));
+  expect(Math.max(...mids) - Math.min(...mids), `${what} is one row: ${mids.join(", ")}`).toBeLessThanOrEqual(3);
+}
+
+/** A row that scrolls sideways inside itself: wider than its box, while the page stays as wide as the screen. */
+async function expectScrollsSideways(row: Locator, lastItem: Locator) {
+  const m = await row.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, overflowX: getComputedStyle(el).overflowX, wrap: getComputedStyle(el).whiteSpace }));
+  expect(m.overflowX).toBe("auto");
+  expect(m.wrap).toBe("nowrap");
+  expect(m.scroll, "the row is wider than the screen").toBeGreaterThan(m.client);
+  await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  await expect(lastItem, "its last item is reached by a sideways swipe").toBeInViewport({ ratio: 1 });
+  await row.evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
+}
+
+test.describe("the control-room home page", () => {
+  test("status strip: the keeper, each asset and Phoenix liquidations, read live; the release label; on every page", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const phone = info.project.name === "mobile";
+    await page.goto("/");
+    const s = strip(page);
+    await expect(s).toBeVisible();
+    // Above the header's bar, the first thing on the page.
+    expect((await s.boundingBox())!.y).toBeLessThanOrEqual(1);
+    expect((await s.boundingBox())!.y + (await s.boundingBox())!.height).toBeLessThanOrEqual((await page.locator("[data-part='top-bar']").boundingBox())!.y + 1);
+
+    // The keeper: one of the words the header has always used, never a bare dash.
+    const keeperWord = s.locator("[data-part='keeper-status']");
+    await expect(keeperWord.locator("[data-part='skeleton']")).toHaveCount(0, { timeout: 30_000 });
+    await expect(keeperWord).toHaveText(/^(LIVE|IDLE|LOW ON SOL|OUT OF SOL|RETRYING|OFFLINE)$/);
+
+    // Each asset: exactly what the keeper's state says of it right now (its risk mode, else its regime).
+    const assets = s.locator("[data-part='strip-asset']");
+    await expect(assets).toHaveCount(3);
+    expect(await assets.evaluateAll((els) => els.map((el) => el.getAttribute("data-asset")))).toEqual([...SYMBOLS]);
+    await expect
+      .poll(
+        async () => {
+          const state = await keeperState(page);
+          const want = SYMBOLS.map((sym) => assetStripStatus(state, false, sym).text);
+          const shown = (await assets.locator("dd").allInnerTexts()).map((t) => t.trim());
+          // The strip is drawn in capitals; the words are the keeper's.
+          return JSON.stringify(shown.map((t) => t.toLowerCase())) === JSON.stringify(want.map((t) => t.toLowerCase()));
+        },
+        { message: "each asset's status is the keeper's", timeout: 45_000 },
+      )
+      .toBe(true);
+    for (const text of await assets.locator("dd").allInnerTexts()) {
+      expect(text.trim().toLowerCase()).toMatch(/^(normal|elevated|surge|hard|crisis|paused|not measured|unavailable)$/);
+    }
+
+    // Phoenix liquidations over 24 hours: the Wick Tape's own snapshot, or the honest word for its state.
+    const liq = s.locator("[data-part='strip-liq24']");
+    await expect(liq).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
+    await expect
+      .poll(
+        async () => {
+          const state = await keeperState(page);
+          const want = tape24h(state.tape, state.now ?? Math.floor(Date.now() / 1000), false);
+          return (await liq.locator("dd").innerText()).trim().toLowerCase() === want.text.toLowerCase() && (await liq.getAttribute("data-state")) === want.state;
+        },
+        { message: "the 24h figure is the keeper's tape", timeout: 45_000 },
+      )
+      .toBe(true);
+    await expect(liq.locator("dt")).toHaveText("Phoenix liquidations 24h");
+
+    // The release label: what this is, once on the page.
+    const release = page.locator("[data-part='release']:visible");
+    await expect(release).toHaveCount(1);
+    await expect(s.locator("[data-part='release']")).toContainText(RELEASE_LABEL);
+    await expect(s.locator("[data-part='release']")).toContainText(RELEASE_NOTE);
+
+    // One row. On a phone it scrolls sideways rather than wrap, the release label first.
+    const scroller = s.locator(".scroll-x");
+    await expectOneRow(scroller.locator("dt, dd, [data-tour='beta']"), "the status strip");
+    if (phone) {
+      await expect(s.locator("[data-part='release']")).toBeInViewport({ ratio: 1 });
+      await expectScrollsSideways(scroller, liq.locator("dd"));
+    } else {
+      // On a wide screen everything fits, the release label at the right end.
+      const boxes = await Promise.all([liq.boundingBox(), s.locator("[data-part='release']").boundingBox()]);
+      expect(boxes[1]!.x, "the release label is at the right end").toBeGreaterThan(boxes[0]!.x + boxes[0]!.width);
+      await expect(liq).toBeInViewport({ ratio: 1 });
+    }
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "control-strip", { viewport: true });
+
+    // The strip is part of the header: it is on the other pages too, with the same live words.
+    for (const route of ["/earn", "/stats", "/safety", "/replay", "/guide"]) {
+      await page.goto(route);
+      await expect(strip(page), route).toBeVisible();
+      await expect(strip(page).locator("[data-part='keeper-status']"), route).toHaveText(/^(LIVE|IDLE|LOW ON SOL|OUT OF SOL|RETRYING|OFFLINE)$/, { timeout: 30_000 });
+      await expect(strip(page).locator("[data-part='strip-asset']"), route).toHaveCount(3);
+      await expect(page.locator("[data-part='release']:visible"), route).toHaveCount(1);
+      await expectNoHorizontalOverflow(page);
+    }
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("status strip and tape: a failed keeper read says unavailable, never a number", async ({ page }) => {
+    await page.route("**/api/keeper/state", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false }) }));
+    await page.goto("/");
+    const s = strip(page);
+    await expect(s.locator("[data-part='strip-asset'] dd")).toHaveText(["unavailable", "unavailable", "unavailable"], { timeout: 45_000, ignoreCase: true });
+    await expect(s.locator("[data-part='strip-liq24']")).toHaveAttribute("data-state", "unavailable");
+    await expect(s.locator("[data-part='strip-liq24'] dd")).toHaveText("unavailable", { ignoreCase: true });
+    await expect(s.locator("[data-part='keeper-status']")).toHaveText(/^(RETRYING|OFFLINE)$/);
+    expect(await s.locator("dl").innerText(), "no figure is shown for a read that failed").not.toMatch(/\d+ fills|\$\d/);
+    // The tape on the page says the same, with no row made up.
+    const t = tape(page);
+    await expect(t).toHaveAttribute("data-state", "unavailable");
+    await expect(t.locator("[data-part='liq-tape-state']")).toHaveText("unavailable");
+    await expect(t.locator("[data-part='liq-tape-chip']")).toHaveCount(0);
+    await expect(t.locator("[data-part='liq-tape-more']")).toBeVisible();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("tape: the latest Phoenix liquidations under the hero, each chip its Solscan mainnet transaction, linking to the Wick Tape", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const phone = info.project.name === "mobile";
+    // First the live page: the tape's state is the keeper's, whatever it is right now.
+    await page.goto("/");
+    const t = tape(page);
+    await expect(t).toBeVisible();
+    await expect(t).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
+    await expect
+      .poll(async () => {
+        const state = await keeperState(page);
+        return (await t.getAttribute("data-state")) === tapeRead(state.tape, state.now ?? Math.floor(Date.now() / 1000), false);
+      }, { timeout: 45_000 })
+      .toBe(true);
+    for (const href of await t.locator("[data-part='liq-tape-chip']").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) {
+      expect(href).toMatch(SOLSCAN_MAINNET_TX);
+    }
+    await expect(t).toContainText("LATEST PHOENIX LIQUIDATIONS");
+    await expect(t).toContainText("MAINNET");
+    // It sits between the hero and the position card.
+    const [hero, tapeBox, position] = [
+      (await page.locator("[data-part='hero']").boundingBox())!,
+      (await t.boundingBox())!,
+      (await page.locator("#instrument").boundingBox())!,
+    ];
+    expect(tapeBox.y, "the tape follows the hero").toBeGreaterThanOrEqual(hero.y + hero.height);
+    expect(position.y, "the position card follows the tape").toBeGreaterThanOrEqual(tapeBox.y + tapeBox.height);
+
+    // Then a known snapshot (eight liquidations): six chips, newest first, each to its own transaction.
+    await withTape(page, (now) => snapshot(now));
+    await page.reload();
+    await expect(t).toHaveAttribute("data-state", "fresh", { timeout: 30_000 });
+    const chips = t.locator("[data-part='liq-tape-chip']");
+    await expect(chips).toHaveCount(6);
+    await expect(chips.first()).toHaveText(/^SOL · LONG · \$1\.2K · 1m ago$/);
+    await expect(chips.nth(1)).toHaveText(/^BTC · SHORT · \$250\.0K · 2m ago$/);
+    expect(await chips.evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([1, 2, 3, 4, 5, 6].map((n) => `https://solscan.io/tx/${sig(n)}`));
+    for (const chip of await chips.all()) {
+      await expect(chip).toHaveAttribute("target", "_blank");
+      await expect(chip).toHaveAttribute("rel", "noreferrer");
+    }
+    // The status strip counts the same snapshot.
+    await expect(strip(page).locator("[data-part='strip-liq24'] dd")).toHaveText("1,204 fills · $1.32M", { ignoreCase: true });
+    // One row; on a phone it scrolls sideways inside itself.
+    await expectOneRow(t.locator("[data-part='liq-tape-chip'], [data-part='liq-tape-more']"), "the tape");
+    const more = t.locator("[data-part='liq-tape-more']");
+    if (phone) await expectScrollsSideways(t, more);
+    await expectNoHorizontalOverflow(page);
+    await t.scrollIntoViewIfNeeded();
+    await shot(page, info, "liq-tape", { viewport: true });
+
+    // "Wick Tape →": to the full list lower on the page.
+    await expect(more).toHaveAttribute("href", "#wick-tape");
+    await expect(more).toHaveText(/^Wick Tape\s*→$/);
+    if (phone) await t.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+    await more.click();
+    await expect(page).toHaveURL(/#wick-tape$/);
+    const list = page.locator("#wick-tape");
+    await expect(list).toHaveAttribute("data-part", "wick-tape-mount");
+    await expect(list).toBeInViewport();
+    // Let the scroll come to rest before measuring where it stopped.
+    let lastY = Number.NaN;
+    await expect
+      .poll(async () => {
+        const y = (await list.boundingBox())!.y;
+        const rested = y === lastY;
+        lastY = y;
+        return rested;
+      })
+      .toBe(true);
+    // Not hidden under the header that follows the scroll.
+    const pinned = (await page.locator(phone ? "[data-part='top-bar']" : "[data-part='status-strip']").boundingBox())!;
+    expect((await list.boundingBox())!.y, "the list's top is below the pinned header").toBeGreaterThanOrEqual(pinned.y + pinned.height - 1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    // A stale snapshot says so and when it was read; an empty window says so in a sentence.
+    await withTape(page, (now) => snapshot(now, { asOf: now - 3 * 3600 }));
+    await page.goto("/");
+    await expect(t).toHaveAttribute("data-state", "stale", { timeout: 30_000 });
+    await expect(t.locator("[data-part='liq-tape-state']")).toContainText(/^stale · last read /);
+    await expect(strip(page).locator("[data-part='strip-liq24'] dd")).toHaveText("stale", { ignoreCase: true });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await withTape(page, (now) => snapshot(now, { latest: [], total: { fills: 0, txs: 0, notionalUsd: 0, complete: true } }));
+    await page.goto("/");
+    await expect(t.locator("[data-part='liq-tape-empty']")).toHaveText("No SOL, BTC or ETH liquidations in the window.", { timeout: 30_000 });
+    await expect(t.locator("[data-part='liq-tape-chip']")).toHaveCount(0);
+    // Zero is zero.
+    await expect(strip(page).locator("[data-part='strip-liq24'] dd")).toHaveText("0 fills · $0", { ignoreCase: true });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("story panel: an illustration that says so, three steps that loop, a tap stops it, one height throughout", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const phone = info.project.name === "mobile";
+    const stats = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/stats" && r.status() === 200, { timeout: 60_000 });
+    await page.goto("/");
+    const panel = story(page);
+    await expect(panel).toHaveAttribute("id", "how");
+    await expect(panel).toHaveAttribute("data-motion", "full");
+    // Off screen it waits: the complete chart, the finished story's card.
+    await expect(panel).toHaveAttribute("data-phase", "0");
+    await expect(panel).toHaveAttribute("data-auto", "false");
+
+    await panel.scrollIntoViewIfNeeded();
+    await panel.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(panel.getByRole("heading", { level: 2, name: "How a payout happens" })).toBeVisible();
+    // Labelled so nobody reads its figures as live.
+    await expect(panel.locator("[data-part='story-example']")).toHaveText("Illustration · example values");
+    await expect(panel.locator("[data-part='story-example']")).toBeVisible();
+    await expect(panel.locator("[data-part='story-example-note']")).toHaveText("An example cover: $400 payout, 1-hour window. Not live data.");
+    await expect(panel.locator("[data-part='story-example-note']")).toBeVisible();
+    const steps = stepButtons(page);
+    await expect(steps).toHaveText(["01 ARM", "02 WICK", "03 PAID"]);
+
+    // The loop: the still chart, then Arm, Wick, Paid, and round again.
+    const loop = STORY_STILL_MS + 2_500;
+    await expect(panel, "the loop starts at step 1 once the panel is on screen").toHaveAttribute("data-phase", "1", { timeout: loop });
+    await expect(panel).toHaveAttribute("data-auto", "true");
+    await expect(steps.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await expect(storyCard(page, "arm")).toBeVisible();
+    await expect(storyCard(page, "arm")).toContainText("Cover ticket");
+    await expect(panel.locator("[data-part='story-progress'] [data-state='running']")).toHaveCount(1);
+    await expect(panel, "then the wick").toHaveAttribute("data-phase", "2", { timeout: STORY_STEP_MS[1] + 2_500 });
+    await expect(storyCard(page, "wick")).toBeVisible();
+    await expect(storyCard(page, "wick")).toContainText("Touch recorded");
+    await expect(storyCard(page, "arm")).toBeHidden();
+    await expect(panel, "then the payout").toHaveAttribute("data-phase", "3", { timeout: STORY_STEP_MS[2] + 2_500 });
+    await expect(storyCard(page, "paid")).toBeVisible();
+    await expect(storyCard(page, "paid")).toContainText("Payout receipt");
+    await expect(panel, "and round again").toHaveAttribute("data-phase", "1", { timeout: STORY_STEP_MS[3] + 2_500 });
+    // The later candles are faded out while the story starts over.
+    await expect(panel.locator("[data-part='story-candles'][data-step='3']:visible").first()).toHaveAttribute("data-state", "off");
+    await expect(panel.locator("[data-part='story-candles'][data-step='3']:visible .cdl").first()).toHaveCSS("opacity", "0");
+
+    // A tap on a step stops the loop, there.
+    await steps.nth(1).click();
+    await expect(panel).toHaveAttribute("data-phase", "2");
+    await expect(panel).toHaveAttribute("data-auto", "false");
+    expect(await steps.evaluateAll((els) => els.map((el) => el.getAttribute("aria-pressed")))).toEqual(["false", "true", "false"]);
+    await expect(panel.locator("[data-part='story-progress'] [data-state='running']")).toHaveCount(0);
+    // Longer than the wick step lasts in the loop: it has not moved on.
+    await page.waitForTimeout(STORY_STEP_MS[2] + 1_500);
+    await expect(panel).toHaveAttribute("data-phase", "2");
+    await expect(storyCard(page, "wick")).toBeVisible();
+    // The touch: a ring where the wick meets the line.
+    await expect(panel.locator("[data-part='story-candles'][data-step='2']:visible [data-part='story-mark'] circle")).toHaveCount(3);
+
+    // One height through all three steps, and one card showing at a time.
+    const heights: number[] = [];
+    for (const [i, step] of (["arm", "wick", "paid"] as const).entries()) {
+      await steps.nth(i).click();
+      await expect(storyCard(page, step)).toBeVisible();
+      await expect(panel.locator("[data-part='story-card']:visible")).toHaveCount(1);
+      await expect(storyCard(page, step)).toHaveAttribute("aria-hidden", "false");
+      heights.push(Math.round((await panel.boundingBox())!.height));
+    }
+    expect(Math.max(...heights) - Math.min(...heights), `panel heights by step: ${heights.join(", ")}`).toBeLessThanOrEqual(1);
+
+    // One drawing shows: the wide one, or on a phone the small-screen one with larger labels.
+    const chart = panel.locator("[data-part='story-chart']:visible");
+    await expect(chart).toHaveCount(1);
+    await expect(chart).toHaveAttribute("data-chart", phone ? "small" : "wide");
+    const label = await chart.evaluate((svg) => {
+      const text = svg.querySelector("text")!;
+      const scale = svg.getBoundingClientRect().width / (svg as SVGSVGElement).viewBox.baseVal.width;
+      return parseFloat(getComputedStyle(text).fontSize) * scale;
+    });
+    expect(label, "chart labels are readable (px on screen)").toBeGreaterThanOrEqual(phone ? 11.5 : 10);
+    const box = (await chart.boundingBox())!;
+    const inside = (await panel.boundingBox())!;
+    expect(box.x >= inside.x && box.x + box.width <= inside.x + inside.width + 1, "the chart is inside the panel").toBe(true);
+
+    // The example has no transaction of its own: its one link goes to a real page (a pool the keeper settled, or /stats).
+    const api = (await (await stats).json()) as { proof: { pda: string } | null };
+    const real = panel.locator("[data-part='story-real-link']");
+    await expect(real).toBeVisible();
+    await expect(real).toHaveAttribute("href", api.proof ? `/cover/${api.proof.pda}` : "/stats");
+    expect((await page.request.get((await real.getAttribute("href"))!)).status(), "the link's page exists").toBe(200);
+    await expect(panel.locator("a")).toHaveCount(1);
+    expect(await panel.innerText(), "no made-up signature in the illustration").not.toMatch(/[1-9A-HJ-NP-Za-km-z]{32,}/);
+
+    await expectNoHorizontalOverflow(page);
+    await expectDefaultTheme(page);
+    await shot(page, info, "payout-story", { viewport: true });
+
+    // "How it works" in the hero opens the panel.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.getByRole("button", { name: "How it works", exact: true }).click();
+    await expect(panel).toBeInViewport();
+    // The light theme draws it too.
+    await themeToggle(page).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+    await expect(panel.getByRole("heading", { level: 2 })).toBeVisible();
+    await shot(page, info, "payout-story-light", { viewport: true });
+    await themeToggle(page).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("story panel with reduced motion: the complete chart, nothing moving, the steps still switch the card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const panel = story(page);
+    await panel.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(panel).toHaveAttribute("data-motion", "reduced");
+    // Well past when the loop would have started and taken its first step.
+    await page.waitForTimeout(STORY_STILL_MS + STORY_STEP_MS[1] + 1_000);
+    await expect(panel).toHaveAttribute("data-phase", "0");
+    await expect(panel).toHaveAttribute("data-auto", "false");
+    const groups = panel.locator("[data-part='story-chart']:visible [data-part='story-candles']");
+    await expect(groups).toHaveCount(3);
+    const still = async () => {
+      expect(await groups.evaluateAll((els) => els.map((el) => el.getAttribute("data-state")))).toEqual(["still", "still", "still"]);
+      const moving = await panel.evaluate((el) =>
+        Array.from(el.querySelectorAll("*")).filter((n) => {
+          const cs = getComputedStyle(n);
+          return cs.animationName !== "none" || parseFloat(cs.transitionDuration) > 0;
+        }).length,
+      );
+      expect(moving, "elements with an animation or a transition").toBe(0);
+      expect(await groups.locator(".cdl").evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === "1")), "every candle is drawn").toBe(true);
+    };
+    await still();
+    await expect(storyCard(page, "paid")).toBeVisible();
+    await expect(panel.locator("[data-part='story-progress'] [data-state='full']")).toHaveCount(3);
+
+    // The steps still work, and the chart stays complete.
+    const steps = stepButtons(page);
+    await steps.nth(0).click();
+    await expect(storyCard(page, "arm")).toBeVisible();
+    await expect(storyCard(page, "paid")).toBeHidden();
+    await expect(steps.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await still();
+    await steps.nth(1).click();
+    await expect(storyCard(page, "wick")).toBeVisible();
+    await still();
+    // The rest of the page is complete too.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
+    await expect(page.getByRole("button", { name: CTA })).toBeVisible();
+  });
+
+  test("320, 375, 390, 768 and 1440 wide: no sideways overflow, the headline sized to the screen, the layout for each @desktop-only", async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    for (const width of [320, 375, 390, 768, 1440]) {
+      const at = `at ${width}px`;
+      await page.setViewportSize({ width, height: width >= 768 ? 900 : 844 });
+      await page.goto("/");
+      const h1 = page.getByRole("heading", { level: 1 });
+      await expect(h1, at).toHaveText(HEADLINE);
+      await expect(page.locator("#instrument").getByText("Mark", { exact: true }), at).toBeVisible({ timeout: 60_000 });
+      await expect(story(page), at).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      // The headline: clamp(44px, 11.5vw, 80px) while the page is one column; beside the cover card it is sized
+      // to its own column, inside the same 44 to 80px.
+      const size = parseFloat(await h1.evaluate((el) => getComputedStyle(el).fontSize));
+      if (width < 1024) expect(Math.abs(size - Math.min(80, Math.max(44, width * 0.115))), `headline ${size}px ${at}`).toBeLessThan(0.6);
+      else expect(size >= 44 && size <= 80, `headline ${size}px ${at}`).toBe(true);
+      const hero = (await page.locator("[data-part='hero']").boundingBox())!;
+      const fits = await h1.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+      expect(fits, `no word of the headline is wider than its column ${at}`).toBe(true);
+
+      // The two keys: the full width of a phone, side by side from 640px.
+      const cta = (await page.getByRole("button", { name: CTA }).boundingBox())!;
+      const how = (await page.getByRole("button", { name: "How it works", exact: true }).boundingBox())!;
+      if (width < 640) {
+        expect(Math.abs(cta.width - hero.width), `the call to action is full width ${at}`).toBeLessThan(2);
+        expect(Math.abs(how.width - hero.width), `"How it works" is full width ${at}`).toBeLessThan(2);
+      } else {
+        expect(Math.abs(cta.y - how.y), `the two keys share a row ${at}`).toBeLessThan(2);
+      }
+
+      // The cover card: beside the hero from 1024px, else under the position card and as wide as the page.
+      const cover = (await page.locator("#cover-quote").boundingBox())!;
+      const position = (await page.locator("#instrument").boundingBox())!;
+      if (width >= 1024) expect(cover.x, `the cover card is beside the hero ${at}`).toBeGreaterThanOrEqual(hero.x + hero.width);
+      else {
+        expect(cover.y, `the cover card follows the position card ${at}`).toBeGreaterThanOrEqual(position.y + position.height);
+        expect(Math.abs(cover.width - hero.width), `the cover card spans the row ${at}`).toBeLessThan(2);
+      }
+
+      // The status strip and the tape stay one row each, whatever the width.
+      await expectOneRow(strip(page).locator(".scroll-x").locator("dt, dd, [data-tour='beta']"), `the status strip ${at}`);
+      const strips = await page.locator(".scroll-x").evaluateAll((els) => els.map((el) => ({ w: el.getBoundingClientRect().width, vw: document.documentElement.clientWidth })));
+      for (const m of strips) expect(m.w, `a scrolling row is no wider than the screen ${at}`).toBeLessThanOrEqual(m.vw + 1);
+
+      // The proof tiles: two per row below 1024px, four in a row from there.
+      const tiles = page.locator("[data-part='proof-tile']");
+      await tiles.first().scrollIntoViewIfNeeded();
+      const tops = await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      const perRow = [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
+      expect(perRow, `proof tiles per row ${at}`).toEqual(width >= 1024 ? [4] : [2, 2]);
+      const tileOverflow = await tiles.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
+      expect(tileOverflow, `a figure wider than its tile ${at}`).toBe(0);
+
+      // The story panel: its own small-screen drawing below 640px, and one height through the steps.
+      const panel = story(page);
+      await panel.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await expect(panel.locator("[data-part='story-chart']:visible"), at).toHaveAttribute("data-chart", width < 640 ? "small" : "wide");
+      const heights: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        await stepButtons(page).nth(i).click();
+        heights.push(Math.round((await panel.boundingBox())!.height));
+      }
+      expect(Math.max(...heights) - Math.min(...heights), `story panel heights ${at}: ${heights.join(", ")}`).toBeLessThanOrEqual(1);
+      const stepTops = await stepButtons(page).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      expect(new Set(stepTops).size, `the three step buttons share a row ${at}`).toBe(1);
+      await expectNoHorizontalOverflow(page);
+
+      // Down the whole page, nothing sticks out sideways.
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      await expectNoHorizontalOverflow(page);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await page.waitForTimeout(200);
+      await shot(page, info, `home-${width}`, width >= 768 ? {} : { viewport: true });
+    }
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("on a phone every key is at least 44px to the finger @mobile-only", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#instrument").getByText("Mark", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+
+    // Controls drawn at their full size: the hero's keys and link, the step buttons, the tape, the cards' pills and key.
+    const drawn: [string, Locator][] = [
+      ["the call to action", page.getByRole("button", { name: CTA })],
+      ["How it works", page.getByRole("button", { name: "How it works", exact: true })],
+      ["the judges' link", page.locator("[data-part='judges-link']")],
+      ["the tape's chips and its link", tape(page).locator("a")],
+      ["the story's step buttons", stepButtons(page)],
+      ["the story's link", story(page).locator("a")],
+      ["the position card's pills", page.locator("#instrument .pill")],
+      ["the cover card's pills", page.locator("#cover-quote .pill")],
+      ["the cover card's key", page.locator("#activate-key")],
+      ["the proof strip's page links", page.locator("[data-part='proof-strip'] [data-part='safety-strip-link'], [data-part='proof-strip'] [data-part='stats-link']")],
+    ];
+    for (const [name, group] of drawn) {
+      expect(await group.count(), name).toBeGreaterThan(0);
+      const short = await group.evaluateAll((els) =>
+        els
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => ({ text: (el.textContent ?? "").trim().slice(0, 30), h: el.getBoundingClientRect().height }))
+          .filter((m) => m.h < 43.5),
+      );
+      expect(short, `${name}: under 44px tall`).toEqual([]);
+    }
+
+    // The header's keys keep their drawn size and get a 44px place to tap around them: a tap 21px off the
+    // middle, up, down, left or right, still lands on the key.
+    const header: [string, Locator][] = [
+      ["the logo", page.locator("header").getByRole("link", { name: "Airbag home" })],
+      ["the wallet", page.locator("header button[aria-haspopup='dialog']")],
+      ["the theme switch", themeToggle(page)],
+      ["the tour key", page.locator("header [data-part='tour-button']:visible")],
+      ["Get Covered", mainNav(page).getByRole("link", { name: "Get Covered" })],
+      ["Earn Yield", mainNav(page).getByRole("link", { name: "Earn Yield" })],
+    ];
+    for (const [name, key] of header) {
+      await expect(key, name).toHaveCount(1);
+      const missed = await key.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
+        const probes: [string, number, number][] = [
+          ["up", cx, cy - 21],
+          ["down", cx, cy + 21],
+          ["left", cx - Math.max(21, r.width / 2 - 1), cy],
+          ["right", cx + Math.max(21, r.width / 2 - 1), cy],
+        ];
+        return probes.filter(([, x, y]) => !el.contains(document.elementFromPoint(x, y))).map(([dir]) => dir);
+      });
+      expect(missed, `${name}: a tap 21px off its middle misses it`).toEqual([]);
+    }
+  });
+
+  test("the other pages in the dark default: readable, no light panel left behind", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    /** Painted backgrounds lighter than the dark theme allows (its lightest surface is the card, #252420), bar the accents. */
+    const lightPanels = () =>
+      page.evaluate(() => {
+        const lum = (c: string) => {
+          const m = c.match(/rgba?\(([^)]+)\)/);
+          if (!m) return null;
+          const p = m[1].split(/[,/ ]+/).filter(Boolean).map(Number);
+          if ((p[3] ?? 1) < 0.5) return null;
+          const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+          return { l: 0.2126 * f(p[0]) + 0.7152 * f(p[1]) + 0.0722 * f(p[2]), rgb: p.slice(0, 3) };
+        };
+        const out: string[] = [];
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+          const r = el.getBoundingClientRect();
+          // A panel: at least 160 × 48px, and not a control. Light marks (a pressed pill, a key, a badge, the logo
+          // tile) are by design.
+          if (r.width < 160 || r.height < 48 || el.closest(".pill, .step-pill, .key, .badge")) continue;
+          const bg = lum(getComputedStyle(el).backgroundColor);
+          if (!bg) continue;
+          const [red, green, blue] = bg.rgb;
+          const orange = red > 200 && green < 140 && blue < 80;
+          if (bg.l > 0.2 && !orange && out.length < 6) out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} ${getComputedStyle(el).backgroundColor}`);
+        }
+        return out;
+      });
+    for (const route of ["/guide", "/safety", "/stats", "/replay", "/earn", "/this-page-does-not-exist"]) {
+      const res = await page.goto(route);
+      if (route === "/this-page-does-not-exist") expect(res?.status()).toBe(404);
+      await expect(page.getByRole("heading", { level: 1 }).first(), route).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("footer, [role='contentinfo']").first(), route).toBeVisible();
+      await page.waitForTimeout(1_500); // live figures in: skeletons are not text
+      await expectDefaultTheme(page);
+      expect(await lightPanels(), `${route}: light panels in the dark theme`).toEqual([]);
+      const contrast = await contrastReport(page);
+      info.annotations.push({ type: `contrast ${route}`, description: `${contrast.body.checked} text runs, ${contrast.body.worst.length} below 4.5:1` });
+      expect(contrast.body.worst, `${route}: text below 4.5:1 in the dark theme`).toEqual([]);
+      expect(contrast.accent.worst.filter((w) => w.ratio < 2.9), `${route}: accent text below 2.9:1`).toEqual([]);
+      await expectNoHorizontalOverflow(page);
+      await shot(page, info, `dark${route === "/this-page-does-not-exist" ? "-404" : route.replace("/", "-")}`, { viewport: true });
+    }
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+});

@@ -4,7 +4,7 @@ import {
   expectChrome,
   expectMonoNumerals,
   expectNoHorizontalOverflow,
-  expectOptionD,
+  expectDefaultTheme,
   goToEarnYield,
   openDirectPools,
   pills,
@@ -183,7 +183,7 @@ test.describe("Earn Yield page (underwriting)", () => {
     info.annotations.push({ type: "withdraw tx", description: (await withdrawTx.getAttribute("href")) as string });
 
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await expectMonoNumerals(page);
     await shot(page, info, "underwrite");
     expect(errors, "uncaught page errors").toEqual([]);

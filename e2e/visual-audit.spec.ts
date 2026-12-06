@@ -9,8 +9,9 @@ import {
   INK,
   ORANGE,
   contrastReport,
+  coverBesideHero,
   expectChrome,
-  expectDarkTheme,
+  expectDefaultTheme,
   expectMonoNumerals,
   expectNoHorizontalOverflow,
   expectOptionD,
@@ -18,6 +19,7 @@ import {
   goToGetCovered,
   mainNav,
   shot,
+  themeToggle,
   trackPageErrors,
 } from "./helpers";
 import { calmState, editKeeperState } from "./fixtures";
@@ -25,13 +27,12 @@ import { calmState, editKeeperState } from "./fixtures";
 const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
 const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 
-test.describe("Option D visual audit", () => {
+test.describe("visual audit: the control room (dark by default) and Option D (the light theme)", () => {
   // The calm page's look, whatever the market does meanwhile: the page is told every asset is NORMAL
   // (./fixtures). The circuit-breaker banner's own look is checked in crisis.spec.ts.
   test.beforeEach(async ({ page }) => {
     await editKeeperState(page, calmState);
   });
-
   test("hero: locked copy, logo C, palette, type, no overflow", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const failed: string[] = [];
@@ -59,10 +60,19 @@ test.describe("Option D visual audit", () => {
     );
     expect(fontRequests.length, "the page fetched its fonts").toBeGreaterThanOrEqual(3);
     expect(fontRequests.filter((u) => new URL(u).origin !== new URL(page.url()).origin), "fonts from another site").toEqual([]);
-    await expect(page.locator("body")).toHaveCSS("background-color", BONE);
+    // Dark by default: the ground is dark-gray paper, with nothing picked.
+    await expect(page.locator("body")).toHaveCSS("background-color", DARK_PAPER);
+    expect(await page.evaluate(() => localStorage.getItem("airbag-theme")), "no theme was picked").toBeNull();
 
-    // Logo C ("Catch"): rescue-orange tile, a white bar falling onto a white dome cushion.
-    const logo = page.locator("main").getByRole("img", { name: "Airbag" }).first();
+    // The hero: who it is for, then the headline with its last words in orange.
+    const hero = page.locator("[data-part='hero']");
+    await expect(hero.getByText("AIRBAG FOR PHOENIX", { exact: true })).toBeVisible();
+    await expect(h1.locator("span")).toHaveText("pays you.");
+    await expect(h1.locator("span")).toHaveCSS("color", ORANGE);
+    await expect(h1).toHaveCSS("color", BONE);
+
+    // Logo C ("Catch"), in the header: rescue-orange tile, a white bar falling onto a white dome cushion.
+    const logo = page.locator("header").getByRole("img", { name: "Airbag" }).first();
     await expect(logo).toBeVisible();
     await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
     await expect(logo.locator("rect")).toHaveCount(2);
@@ -76,7 +86,7 @@ test.describe("Option D visual audit", () => {
     await expect(cta).toHaveCSS("background-color", ORANGE);
     await expect(cta).toBeInViewport(); // reachable without hunting, on a phone too
     await expect(page.getByText(HONEST_LINE)).toBeVisible();
-    // Sponsor strip: once, under the hero (the home footer leaves it out), with Phoenix linked.
+    // Sponsor strip: once, at the end of the page's own content (the home footer leaves it out), with Phoenix linked.
     await expect(page.getByText("Powered by:")).toHaveCount(1);
     await expect(page.locator("[data-part='sponsors']")).toHaveCount(1);
     const strip = page.getByRole("main").locator("[data-part='sponsors']");
@@ -94,16 +104,16 @@ test.describe("Option D visual audit", () => {
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
 
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await expectMonoNumerals(page);
 
     const contrast = await contrastReport(page);
     info.annotations.push({
-      type: "contrast",
+      type: "contrast (dark, the default)",
       description: `${contrast.body.checked} text runs ≥ 4.5:1 checked, ${contrast.body.worst.length} below · accents: ${contrast.accent.checked} checked, lowest ${contrast.accent.worst[0]?.ratio ?? "ok"}`,
     });
     expect(contrast.body.worst, "ink text below 4.5:1 on its background").toEqual([]);
-    // The three accents are locked by the design spec; they must still clear 2.9:1 (orange on bone paper).
+    // The three accents are locked by the design spec; they must still clear 2.9:1 (orange on bone paper, in the light theme).
     expect(contrast.accent.worst.filter((w) => w.ratio < 2.9), "accent text below 2.9:1").toEqual([]);
 
     await shot(page, info, "hero");
@@ -124,71 +134,81 @@ test.describe("Option D visual audit", () => {
     await expect(page.locator("link[rel='icon']")).toHaveAttribute("href", /^\/icon(\?|$)/);
   });
 
-  test("a dark-mode system setting changes nothing", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-    await expectOptionD(page);
-    await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(250, 248, 243)");
-    // The toggle offers dark, but nothing has picked it.
-    await expect(page.locator("header").getByRole("button", { name: "Dark theme" })).toHaveAttribute("aria-pressed", "false");
+  test("the system's colour setting changes nothing: dark by default under a light setting and under a dark one", async ({ page }) => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
+      await expectDefaultTheme(page);
+      await expect(page.locator("section.card").first(), colorScheme).toHaveCSS("background-color", "rgb(37, 36, 32)");
+      // The switch shows dark as on: the site's default, not the system's, and nothing has picked it.
+      await expect(themeToggle(page), colorScheme).toHaveAttribute("aria-pressed", "true");
+      expect(await page.evaluate(() => localStorage.getItem("airbag-theme")), colorScheme).toBeNull();
+    }
   });
 
-  test("dark theme: opt-in from the header, kept after a reload, readable, and back to paper", async ({ page }, info) => {
+  test("light theme: opt-in from the header, kept after a reload, readable, and back to dark", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     await page.goto("/");
     const html = page.locator("html");
-    const toggle = page.locator("header").getByRole("button", { name: "Dark theme" });
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await expect(html).not.toHaveAttribute("data-theme", "dark");
-
-    await toggle.click();
+    const toggle = themeToggle(page);
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(html).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("body")).toHaveCSS("background-color", DARK_PAPER);
     await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#1C1B19");
 
-    // Kept after a reload, and set before the page paints: dark already at DOMContentLoaded, so no light flash.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(html).not.toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("body")).toHaveCSS("background-color", BONE);
+    await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#F4F1EA");
+
+    // Kept after a reload, and set before the page paints: paper already at DOMContentLoaded, so no dark flash.
     await page.reload({ waitUntil: "domcontentloaded" });
     expect(
-      await page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]),
-    ).toEqual(["dark", DARK_PAPER]);
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await page.evaluate(() => [document.documentElement.dataset.theme ?? null, getComputedStyle(document.body).backgroundColor]),
+    ).toEqual([null, BONE]);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#F4F1EA");
 
     // The whole instrument drawn, then audited: palette, logo, contrast of every text run.
     await expect(page.locator("#instrument").getByText("Mark", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
-    await expectDarkTheme(page);
+    await expectOptionD(page);
     await expectNoHorizontalOverflow(page);
-    const logo = page.locator("main").getByRole("img", { name: "Airbag" }).first();
+    const logo = page.locator("header").getByRole("img", { name: "Airbag" }).first();
     await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
-    await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(37, 36, 32)");
-    // Orange keys keep jet ink in the dark (bone on orange would fail contrast).
+    await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(250, 248, 243)");
+    // Orange keys keep jet ink in both themes (bone on orange would fail contrast).
     await expect(page.getByRole("button", { name: CTA })).toHaveCSS("background-color", ORANGE);
     await expect(page.getByRole("button", { name: CTA })).toHaveCSS("color", INK);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", INK);
+    await expect(page.getByRole("heading", { level: 1 }).locator("span")).toHaveCSS("color", ORANGE);
     const contrast = await contrastReport(page);
     info.annotations.push({
-      type: "contrast (dark)",
+      type: "contrast (light)",
       description: `${contrast.body.checked} text runs checked, ${contrast.body.worst.length} below 4.5:1 · accents lowest ${contrast.accent.worst[0]?.ratio ?? "ok"}`,
     });
-    expect(contrast.body.worst, "text below 4.5:1 in the dark theme").toEqual([]);
-    expect(contrast.accent.worst.filter((w) => w.ratio < 2.9), "accent text below 2.9:1 in the dark theme").toEqual([]);
-    await shot(page, info, "dark-hero");
+    expect(contrast.body.worst, "text below 4.5:1 in the light theme").toEqual([]);
+    expect(contrast.accent.worst.filter((w) => w.ratio < 2.9), "accent text below 2.9:1 in the light theme").toEqual([]);
+    await shot(page, info, "light-hero");
 
     // The Earn Yield page follows the choice too.
     await goToEarnYield(page);
-    await expectDarkTheme(page);
-    expect((await contrastReport(page)).body.worst, "Earn Yield text below 4.5:1 in the dark theme").toEqual([]);
-    await shot(page, info, "dark-earn", { viewport: true });
+    await expectOptionD(page);
+    expect((await contrastReport(page)).body.worst, "Earn Yield text below 4.5:1 in the light theme").toEqual([]);
+    await shot(page, info, "light-earn", { viewport: true });
 
-    // Back to paper, and that choice is kept too.
+    // Back to dark, and that choice is kept too.
     await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await expect(html).not.toHaveAttribute("data-theme", "dark");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(html).toHaveAttribute("data-theme", "dark");
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
-    await expectOptionD(page);
-    await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#F4F1EA");
+    await expectDefaultTheme(page);
+    await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#1C1B19");
+    expect((await contrastReport(page)).body.worst, "Earn Yield text below 4.5:1 in the dark theme").toEqual([]);
+    await shot(page, info, "dark-earn", { viewport: true });
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
@@ -198,6 +218,7 @@ test.describe("Option D visual audit", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
     const bar = page.locator("[data-part='top-bar']");
     const strip = page.locator("[data-part='status-strip']");
+    const control = page.locator("[data-part='control-strip']");
     const nav = mainNav(page);
     const label = page.getByText(CLUSTER_LABEL);
     const bottom = async (l: typeof bar) => {
@@ -207,7 +228,12 @@ test.describe("Option D visual audit", () => {
     };
     const screen = page.viewportSize()!.height;
 
-    // At the top of the page everything is there: logo, wallet, nav, where the cover lives, traction.
+    // At the top of the page everything is there: the status strip (above the bar), logo, wallet, nav, where the
+    // cover lives, traction.
+    await expect(control).toBeInViewport();
+    expect((await control.boundingBox())!.y, "the status strip is the first thing on the page").toBeLessThanOrEqual(1);
+    expect(await bottom(control), "the status strip sits above the bar").toBeLessThanOrEqual((await bar.boundingBox())!.y + 1);
+    await expect(control.locator("[data-part='keeper-status']")).toBeVisible();
     await expect(nav).toBeInViewport();
     await expect(label).toBeInViewport();
     await expect(page.locator("header").getByText("POLICIES")).toBeInViewport();
@@ -220,6 +246,8 @@ test.describe("Option D visual audit", () => {
     expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.22 : 0.13);
 
     await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+    // The status strip scrolls away with the page: what follows is the bar (and, on a wide screen, the row under it).
+    await expect(control).not.toBeInViewport();
     await expect(nav).toBeInViewport();
     await expect(page.locator("header button[aria-haspopup='dialog']")).toBeInViewport();
     if (phone) {
@@ -234,7 +262,7 @@ test.describe("Option D visual audit", () => {
       expect((await bottom(strip)) / screen).toBeLessThan(0.13);
     }
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
   });
 
   test("header nav: Get Covered and Earn Yield are links, the current page underlined in orange, no tabs", async ({ page }, info) => {
@@ -261,9 +289,10 @@ test.describe("Option D visual audit", () => {
 
     const subtitle = page.locator("[data-part='page-subtitle']");
     await expect(subtitle).toHaveText(GET_COVERED_SUBTITLE);
-    const oneLine = () =>
-      subtitle.evaluate((el) => el.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(el).lineHeight));
-    if (wide) expect(await oneLine(), "the subtitle is one line on a wide screen").toBe(true);
+    const lines = () => subtitle.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+    const oneLine = async () => (await lines()) === 1;
+    // The home hero shares its row with the cover card: its sentence is held to 38 characters a line, two lines at most.
+    expect(await lines(), "the home subtitle is at most two lines").toBeLessThanOrEqual(wide ? 2 : 3);
     // Below the trader's flow: the way to the other side.
     const other = page.locator("[data-part='other-side']");
     await expect(other).toContainText("Want the other side? Earn the premiums");
@@ -280,7 +309,7 @@ test.describe("Option D visual audit", () => {
     await expect(covered).not.toHaveAttribute("aria-current", "page");
     await expect(nav).toBeInViewport();
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "nav-earn-yield", { viewport: true });
     // Earn Yield is a page of its own: a reload stays on it.
     await page.reload();
@@ -290,22 +319,57 @@ test.describe("Option D visual audit", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("instrument: the two cards end level, no trigger pill alone on a row, chart tags clear and inside the card", async ({ page }, info) => {
+  test("instrument: the cover card beside the hero, the position across the page, no trigger pill alone on a row, chart tags clear and inside the card", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const wide = info.project.name !== "mobile";
     await page.goto("/");
     const instrument = page.locator("#instrument");
     await expect(instrument.locator("svg[role='img']")).toBeVisible({ timeout: 30_000 });
-    await instrument.scrollIntoViewIfNeeded();
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
 
-    // Side by side, the position card ends where the cover card ends: no empty band under it.
+    // Measured from the top of the page, before anything scrolls.
     const cover = page.locator("section.card", { has: page.getByRole("heading", { name: "Crash cover" }) });
-    const [p, c] = [(await instrument.boundingBox())!, (await cover.boundingBox())!];
+    const box = async (l: typeof cover) => (await l.boundingBox())!;
+    const [h, t, p, c, m] = [
+      await box(page.locator("[data-part='hero']")),
+      await box(page.locator("[data-part='liq-tape']")),
+      await box(instrument),
+      await box(cover),
+      await box(page.locator("#cover-quote")),
+    ];
+    const content = await page.locator("main").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) };
+    });
+    expect(coverBesideHero(page), "a wide screen has the cover card beside the hero").toBe(wide);
     if (wide) {
-      expect(Math.abs(p.y + p.height - (c.y + c.height)), "the two cards end level").toBeLessThan(2);
+      // One row: the hero on the left, the real cover card on the right, its key on the first screen.
+      expect(c.x, "the cover card is to the right of the hero").toBeGreaterThanOrEqual(h.x + h.width);
+      expect(Math.abs(c.x + c.width - content.right), "the cover card ends at the page's right edge").toBeLessThan(2);
+      expect(h.y, "the hero is inside the cover card's row").toBeGreaterThanOrEqual(c.y - 1);
+      expect(h.y + h.height, "the hero is inside the cover card's row").toBeLessThanOrEqual(c.y + c.height + 1);
+      expect(Math.abs(m.y + m.height - (c.y + c.height)), "the cover card fills its cell: no empty band under it").toBeLessThan(2);
+      const key = await box(page.locator("#activate-key"));
+      expect(key.y + key.height, "the cover card's key is on the first 1440×900 screen").toBeLessThanOrEqual(page.viewportSize()!.height);
+      // Then the tape, then the position and its chart across the whole page.
+      expect(t.y, "the tape follows the hero's row").toBeGreaterThanOrEqual(c.y + c.height);
+      expect(p.y, "the position card follows the tape").toBeGreaterThanOrEqual(t.y + t.height);
+      expect(Math.abs(p.x - content.left), "the position card starts at the page's left edge").toBeLessThan(2);
+      expect(Math.abs(p.x + p.width - content.right), "the position card ends at the page's right edge").toBeLessThan(2);
       const chart = (await instrument.locator("svg[role='img']").boundingBox())!;
-      expect(chart.height, "the chart takes the spare height").toBeGreaterThanOrEqual(300);
+      expect(chart.height, "the chart keeps its height").toBeGreaterThanOrEqual(300);
+    } else {
+      // One column, in reading order: hero, tape, position, cover; each as wide as the page.
+      expect(t.y, "the tape follows the hero").toBeGreaterThanOrEqual(h.y + h.height);
+      expect(p.y, "the position card follows the tape").toBeGreaterThanOrEqual(t.y + t.height);
+      expect(c.y, "the cover card follows the position card").toBeGreaterThanOrEqual(p.y + p.height);
+      for (const [name, b] of [["position", p], ["cover", c]] as const) {
+        expect(Math.abs(b.x - content.left), `the ${name} card starts at the page's left edge`).toBeLessThan(2);
+        expect(Math.abs(b.x + b.width - content.right), `the ${name} card spans the row`).toBeLessThan(2);
+      }
     }
+    await instrument.scrollIntoViewIfNeeded();
 
     // Six trigger choices: every row holds at least two, and none spills out of the card.
     const trigger = page.getByRole("group", { name: "Cover trigger" });
@@ -357,7 +421,10 @@ test.describe("Option D visual audit", () => {
     await expect(cta).toHaveCSS("outline-color", ORANGE);
     await expect(cta).toHaveCSS("outline-style", "solid");
     await page.keyboard.press("Enter");
-    await expect(page.locator("#instrument")).toBeInViewport();
+    // On a wide screen the cover card is beside the hero: focus moves into it, and it stays on screen.
+    await expect(page.locator("#cover-quote")).toBeInViewport();
+    await expect(page.locator("#cover-quote :focus"), "focus moved into the cover card").toHaveCount(1);
+    await expect(page.getByRole("button", { name: CTA }), "the hero stays on screen").toBeInViewport();
   });
 
   test("reduced motion: the page still renders and the instrument is complete", async ({ page }) => {

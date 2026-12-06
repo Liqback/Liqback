@@ -100,12 +100,15 @@ function Chart({ chart, phase, className }: { chart: StoryChart; phase: StoryPha
  *
  * An illustration with example values, labelled so on the panel; nothing here is a live figure. The loop
  * starts once the panel is on screen (a still, complete chart first), a tap on a step stops it, and with
- * `prefers-reduced-motion` it never starts: the complete chart stays, and the steps still switch the card.
+ * `prefers-reduced-motion` it never starts: the complete chart stays (also when a step is tapped), and the
+ * steps still switch the card.
  * All three cards are in the page at once, stacked in one cell, so the panel keeps one height.
  */
 export function PayoutStory({ className = "" }: { className?: string }) {
   const [phase, setPhase] = useState<StoryPhase>(0);
   const [auto, setAuto] = useState(false);
+  /** `prefers-reduced-motion`: the chart stays complete and still; the steps only switch the card. */
+  const [reduced, setReduced] = useState(false);
   const root = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** A step was tapped: the loop is over for this visit. */
@@ -115,7 +118,11 @@ export function PayoutStory({ className = "" }: { className?: string }) {
 
   useEffect(() => {
     const el = root.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!el) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setReduced(true);
+      return;
+    }
     const run = (step: StoryStep) => {
       if (picked.current) return;
       setPhase(step);
@@ -148,6 +155,7 @@ export function PayoutStory({ className = "" }: { className?: string }) {
   }, []);
 
   const shown = storyCard(phase);
+  const drawn: StoryPhase = reduced ? 0 : phase;
 
   return (
     <section
@@ -157,6 +165,7 @@ export function PayoutStory({ className = "" }: { className?: string }) {
       data-part="payout-story"
       data-phase={phase}
       data-auto={auto}
+      data-motion={reduced ? "reduced" : "full"}
       className={`story card px-4 pb-6 pt-6 sm:px-7 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
@@ -196,9 +205,9 @@ export function PayoutStory({ className = "" }: { className?: string }) {
 
       <div className="mt-5 grid grid-cols-1 items-center gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <div className="min-w-0">
-          <Chart chart={STORY_CHARTS.wide} phase={phase} className="hidden sm:block" />
+          <Chart chart={STORY_CHARTS.wide} phase={drawn} className="hidden sm:block" />
           {/* A phone gets its own drawing: the wide one's labels would be 6px tall at this width. */}
-          <Chart chart={STORY_CHARTS.small} phase={phase} className="block sm:hidden" />
+          <Chart chart={STORY_CHARTS.small} phase={drawn} className="block sm:hidden" />
           <p className="mono mt-2 text-[11px] leading-snug text-ink-3" data-part="story-example-note">
             {STORY_EXAMPLE_NOTE}
           </p>
@@ -239,7 +248,7 @@ export function PayoutStory({ className = "" }: { className?: string }) {
                       <Link
                         href={proof ? `/cover/${proof.pda}` : "/stats"}
                         data-part="story-real-link"
-                        className="inline-block py-3 text-ink underline decoration-orange decoration-[1.5px] underline-offset-[3px] hover:text-orange"
+                        className="inline-flex min-h-[44px] items-center text-ink underline decoration-orange decoration-[1.5px] underline-offset-[3px] hover:text-orange"
                       >
                         {proof ? "See a real settled pool" : "See real settled pools"} <span aria-hidden>→</span>
                       </Link>

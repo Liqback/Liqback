@@ -72,11 +72,20 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(o.scrollWidth, `page is wider than the viewport: ${o.wide.join(" | ")}`).toBeLessThanOrEqual(o.vw + 1);
 }
 
-/** The opt-in dark theme: dark-gray paper (#1C1B19) with bone ink. */
+/** The dark theme, the one a first visit gets: dark-gray paper (#1C1B19) with bone ink. */
 export const DARK_PAPER = "rgb(28, 27, 25)";
 export const INK = "rgb(17, 17, 17)";
 
-/** Dark theme, picked with the header toggle: no forbidden colour, dark-gray paper, bone ink, dark form controls. */
+/** The header's theme switch: pressed while the page is dark (the default), released on paper. */
+export const themeToggle = (page: Page): Locator => page.locator("header").getByRole("button", { name: "Dark theme" });
+
+/** What a visitor who has picked nothing sees: the dark theme, marked on <html>, the switch pressed. */
+export async function expectDefaultTheme(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectDarkTheme(page);
+}
+
+/** Dark theme: no forbidden colour, dark-gray paper, bone ink, dark form controls. */
 export async function expectDarkTheme(page: Page): Promise<void> {
   const r = await paintedColours(page);
   expect(r.hits, "forbidden colours in computed styles").toEqual([]);
@@ -85,7 +94,7 @@ export async function expectDarkTheme(page: Page): Promise<void> {
   expect(r.scheme).toContain("dark");
 }
 
-/** No element may paint a forbidden colour, and the page itself is bone paper. */
+/** The light theme (Option D), picked with the header switch: no forbidden colour, and the page itself is bone paper. */
 export async function expectOptionD(page: Page): Promise<void> {
   const r = await paintedColours(page);
   expect(r.hits, "forbidden colours in computed styles").toEqual([]);
@@ -344,14 +353,33 @@ export async function openDemoInstrument(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
   await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
-  await page.getByRole("button", { name: CTA }).click();
-
-  const instrument = page.locator("#instrument");
-  await expect(instrument).toBeInViewport();
+  const instrument = await ctaToInstrument(page);
   await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
   await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
   await expect(page.getByText(HONEST_LINE)).toBeVisible();
   await waitForFundedWallet(page);
+}
+
+/** From this width the cover card sits beside the hero (Tailwind's `lg`). */
+export const BESIDE_PX = 1024;
+export const coverBesideHero = (page: Page): boolean => (page.viewportSize()?.width ?? 0) >= BESIDE_PX;
+
+/**
+ * The hero's call to action, and where it leads. Where the cover card is beside the hero it is already on
+ * screen: focus lands in the card and the page does not leave it. On a one-column page the page scrolls to
+ * the position card. Either way the position card is brought on screen for what follows, and returned.
+ */
+export async function ctaToInstrument(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: CTA }).click();
+  const instrument = page.locator("#instrument");
+  if (coverBesideHero(page)) {
+    const card = page.locator("#cover-quote");
+    await expect(card).toBeInViewport();
+    await expect(card.locator(":focus"), "keyboard focus moved into the cover card").toHaveCount(1);
+    await instrument.scrollIntoViewIfNeeded();
+  }
+  await expect(instrument).toBeInViewport();
+  return instrument;
 }
 
 /** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */

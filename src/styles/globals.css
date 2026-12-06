@@ -317,6 +317,21 @@ body {
 
 /* ---- home: the control room ------------------------------------------------ */
 
+/* A control drawn smaller than 44px keeps its look and gets a 44px place to tap, centred on it (the header's
+   keys and links). In `components`, so a positioning utility on the same element (`absolute`) still wins. */
+@layer components {
+  .hit { position: relative; }
+}
+.hit::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
 /* A row that scrolls sideways on a narrow screen (the status strip, the liquidation tape), with no bar drawn. */
 .scroll-x {
   overflow-x: auto;

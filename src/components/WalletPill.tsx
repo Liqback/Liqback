@@ -82,7 +82,7 @@ export function WalletPill() {
         aria-expanded={open}
         aria-haspopup="dialog"
         data-tour="wallet"
-        className="mono flex items-center gap-2 rounded-full border-[1.5px] border-ink bg-card px-3 py-2 text-[11.5px] text-ink hover:bg-bone"
+        className="hit mono flex items-center gap-2 rounded-full border-[1.5px] border-ink bg-card px-3 py-2 text-[11.5px] text-ink hover:bg-bone"
       >
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
         <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>

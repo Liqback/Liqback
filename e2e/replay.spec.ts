@@ -5,9 +5,10 @@ import { REPLAY_EXAMPLES } from "../src/config/replayExamples";
 import { replayNetLine } from "../src/lib/replay/copy";
 import fixture from "../tests/fixtures/phoenix/HUByaw-positions.json";
 import {
-  expectDarkTheme,
+  expectDefaultTheme,
   expectNoHorizontalOverflow,
   expectOptionD,
+  themeToggle,
   pngPixels,
   pngSize,
   shot,
@@ -112,7 +113,7 @@ test.describe("Airbag Replay", () => {
         await shot(page, info, "replay-above-fold", { viewport: true });
       }
     }
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     // Which burner the header holds (public, truncated): on any E2E_PORT it must be the one saved test wallet.
     const pill = page.locator("header").getByText(/^[1-9A-HJ-NP-Za-km-z]{4}…[1-9A-HJ-NP-Za-km-z]{4}$/).first();
     info.annotations.push({ type: "burner", description: (await pill.textContent({ timeout: 10_000 }).catch(() => null)) ?? "not shown" });
@@ -130,14 +131,17 @@ test.describe("Airbag Replay", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("dark theme keeps the palette", async ({ page }, info) => {
+  test("both themes keep the palette: dark by default, paper from the header switch", async ({ page }, info) => {
     await page.goto(`/replay?wallet=${HUB}`);
     await expect(page.locator("[data-part='replay-totals'], [data-part='replay-empty']").first()).toBeVisible({ timeout: 60_000 });
-    const toggle = page.locator("header").getByRole("button", { name: "Dark theme" });
-    await toggle.click();
-    await expectDarkTheme(page);
+    await expectDefaultTheme(page);
     await expectHonestyOnScreen(page);
     await shot(page, info, "replay-dark");
+    await themeToggle(page).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+    await expectOptionD(page);
+    await expectHonestyOnScreen(page);
+    await shot(page, info, "replay-light");
   });
 
   test("a wallet with no history, and an address Phoenix has never seen, get calm answers", async ({ page }, info) => {

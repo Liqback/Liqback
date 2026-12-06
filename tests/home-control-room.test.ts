@@ -167,7 +167,7 @@ describe("How a payout happens: the panel's markup", () => {
   const html = renderToStaticMarkup(createElement(PayoutStory));
 
   it("is the #how section with its title, the illustration label and three step buttons", () => {
-    expect(html).toMatch(/^<section id="how" aria-label="How a payout happens" data-part="payout-story" data-phase="0" data-auto="false"/);
+    expect(html).toMatch(/^<section id="how" aria-label="How a payout happens" data-part="payout-story" data-phase="0" data-auto="false" data-motion="full"/);
     expect(html).toMatch(/<h2[^>]*>How a payout happens<\/h2>/);
     expect(html).toMatch(/data-part="story-example">Illustration · example values<\/span>/);
     expect(html).toMatch(/data-part="story-example-note">An example cover: \$400 payout, 1-hour window\. Not live data\.<\/p>/);
@@ -226,7 +226,13 @@ describe("How a payout happens: the panel's markup", () => {
 
   it("stops for reduced motion and when a step is tapped", () => {
     const src = read("src/components/PayoutStory.tsx");
-    expect(src).toContain(`window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;`);
+    // Reduced motion: the loop never starts, and the chart is drawn complete and still whatever step is picked.
+    expect(src).toContain(`if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setReduced(true);
+      return;
+    }`);
+    expect(src).toContain("const drawn: StoryPhase = reduced ? 0 : phase;");
+    expect(src.match(/<Chart chart=\{STORY_CHARTS\.(wide|small)\} phase=\{drawn\}/g)).toHaveLength(2);
     expect(src).toMatch(/const pick = useCallback\(\(step: StoryStep\) => \{\n\s+picked\.current = true;\n\s+if \(timer\.current\) clearTimeout\(timer\.current\);\n\s+setAuto\(false\);/);
     const css = read("src/styles/globals.css");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.story,\s*\.story \* \{[^}]*animation: none !important;/);

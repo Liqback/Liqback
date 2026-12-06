@@ -1,15 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "../src/config/launch";
 import {
   CTA,
   HEADLINE,
+  ORANGE,
   RELEASE_LABEL,
   expectNoHorizontalOverflow,
   pngPixels,
   pngSize,
   positionStat,
+  themeToggle,
   trackPageErrors,
 } from "./helpers";
 import { SCREENSHOT_DIR } from "./paths";
@@ -69,43 +71,71 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
     await expect(page.getByText(/no custom program/i)).toHaveCount(0);
   });
 
-  test("first screen: the plain sentence, then Arm → Wick → Paid, then the call to action; each differentiator once", async ({ page }, info) => {
+  test("first screen: the headline, the plain sentence and the call to action; Arm → Wick → Paid is the story panel; each differentiator once", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const wide = info.project.name !== "mobile";
     await page.goto("/");
 
+    // Who it is for, the headline (its last words in orange), the plain sentence, then the keys: in that order down the page.
+    const hero = page.locator("[data-part='hero']");
+    await expect(hero.getByText("AIRBAG FOR PHOENIX", { exact: true })).toBeVisible();
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1).toHaveText(HEADLINE);
+    await expect(h1.locator("span")).toHaveText("pays you.");
+    await expect(h1.locator("span")).toHaveCSS("color", ORANGE);
     await expect(page.locator("[data-part='page-subtitle']")).toHaveText(GET_COVERED_SUBTITLE);
-    const strip = page.locator("[data-part='arm-wick-paid']");
-    await expect(strip).toHaveAttribute("aria-label", "Arm → Wick → Paid");
-    await expect(strip, "the whole strip is on the first screen").toBeInViewport({ ratio: 1 });
-    const steps = strip.locator("li");
-    await expect(steps).toHaveCount(3);
-    expect(await steps.evaluateAll((els) => els.map((el) => el.getAttribute("data-step")))).toEqual(["arm", "wick", "paid"]);
-    await expect(steps).toContainText(["Arm", "Wick", "Paid"]);
-    const tops = await steps.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-    if (wide) expect(new Set(tops).size, "one row on a wide screen").toBe(1);
-    else expect(tops[0] < tops[1] && tops[1] < tops[2], `stacked on a phone: ${tops.join(", ")}`).toBe(true);
-    // The fast payout keeps its honest qualifier: locked at the touch, cash at expiry.
-    await expect(strip.locator("[data-step='wick']")).toContainText("Price touches your line.");
-    await expect(strip.locator("[data-step='paid']")).toContainText("Payout locks the second it's touched.");
-    await expect(strip.locator("[data-step='paid']")).toContainText(/Cash at expiry, from 5\s+minutes\./);
-    await expect(strip).not.toContainText(/not tomorrow|cash out now/i);
-    // Sentence, strip, button: in that order down the page, and the button within reach.
-    const y = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
-    expect(await y("[data-part='page-subtitle']")).toBeLessThan(await y("[data-part='arm-wick-paid']"));
     const cta = page.getByRole("button", { name: CTA });
-    expect(await y("[data-part='arm-wick-paid']")).toBeLessThan((await cta.boundingBox())!.y);
+    const y = async (l: Locator) => (await l.first().boundingBox())!.y;
+    expect(await y(hero.getByText("AIRBAG FOR PHOENIX", { exact: true }))).toBeLessThan(await y(h1));
+    expect(await y(h1)).toBeLessThan(await y(page.locator("[data-part='page-subtitle']")));
+    expect(await y(page.locator("[data-part='page-subtitle']"))).toBeLessThan(await y(cta));
     await expect(cta, "the call to action is on the first screen").toBeInViewport({ ratio: 1 });
+    // Three facts at a glance, under the keys.
+    const facts = hero.getByRole("list", { name: "At a glance" }).getByRole("listitem");
+    await expect(facts).toHaveText(["No wallet needed", "Settles on-chain", "Pays in minutes"]);
+    expect(await y(cta)).toBeLessThan(await y(facts));
+    // The hero no longer carries the strip: the story panel says it, once.
+    await expect(page.locator("[data-part='arm-wick-paid']")).toHaveCount(0);
+    // On a wide screen the real cover card is beside the hero, on the first screen.
+    if (wide) {
+      const card = page.locator("#cover-quote");
+      await expect(card).toBeInViewport();
+      const [h, c] = [(await hero.boundingBox())!, (await card.boundingBox())!];
+      expect(c.x, "the cover card is to the right of the hero").toBeGreaterThanOrEqual(h.x + h.width);
+      expect(c.y < h.y + h.height && h.y < c.y + c.height, "the hero and the cover card share a row").toBe(true);
+    }
 
-    // Each differentiator line is on the page exactly once, hidden copies included.
+    // Arm → Wick → Paid: three steps, in order, in the "How a payout happens" panel after the hero.
+    const story = page.locator("[data-part='payout-story']");
+    await expect(story).toHaveAttribute("aria-label", "How a payout happens");
+    expect(await y(cta)).toBeLessThan(await y(story));
+    await story.scrollIntoViewIfNeeded();
+    const steps = story.getByRole("group", { name: "Step" }).getByRole("button");
+    await expect(steps).toHaveText(["01 ARM", "02 WICK", "03 PAID"]);
+    expect(await steps.evaluateAll((els) => els.map((el) => el.getAttribute("data-step")))).toEqual(["arm", "wick", "paid"]);
+    const tops = await steps.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(tops).size, "the three step buttons sit on one row").toBe(1);
+    const card = (step: string) => story.locator(`[data-part='story-card'][data-step='${step}']`);
+    // The fast payout keeps its honest qualifier: locked at the touch, cash at expiry.
+    await steps.nth(1).click();
+    await expect(card("wick")).toBeVisible();
+    await expect(card("wick")).toContainText("Price touches your line: payout locks.");
+    await steps.nth(2).click();
+    await expect(card("paid")).toBeVisible();
+    await expect(card("paid")).toContainText(/Cash is claimable at expiry, from 5\s+minutes\./);
+
+    // Each differentiator line is on the page exactly once, hidden copies included. Two of them are the story's
+    // captions, shown on their own step; the third is under "How it works".
     const counts = await page.evaluate(
       (lines) => lines.map((line) => (document.body.textContent ?? "").split(line).length - 1),
       DIFFERENTIATORS,
     );
     expect(counts, DIFFERENTIATORS.join(" | ")).toEqual([1, 1, 1]);
-    for (const line of DIFFERENTIATORS) {
+    const stepOf: (number | null)[] = [2, 0, null];
+    for (const [i, line] of DIFFERENTIATORS.entries()) {
       const el = page.getByText(line, { exact: true });
       await expect(el, line).toHaveCount(1);
+      if (stepOf[i] != null) await steps.nth(stepOf[i]!).click();
       await el.scrollIntoViewIfNeeded();
       await expect(el, line).toBeVisible();
     }
@@ -172,22 +202,23 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
     else expect(body).toMatch(/^User-Agent: \*\nDisallow: \/\n/);
   });
 
-  test("screenshots of the first screen, light and dark", async ({ page }, info) => {
+  test("screenshots of the first screen, dark (the default) and light", async ({ page }, info) => {
     const device = info.project.name === "mobile" ? "phone" : "desktop";
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
     await page.goto("/");
-    await expect(page.locator("[data-part='arm-wick-paid']")).toBeVisible();
-    // The live price drawn, so the instrument below the hero is not a row of dashes on a wide screen.
+    await expect(page.locator("[data-part='hero']")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    // The live price drawn, so the instrument is not a row of dashes on a wide screen.
     await expect(positionStat(page, "Mark")).toHaveText(/\d/, { timeout: 60_000 });
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `brand-${device}-light.png`), animations: "disabled" });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `brand-${device}-dark.png`), animations: "disabled" });
 
-    await page.locator("header").getByRole("button", { name: "Dark theme" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await themeToggle(page).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
     await expectNoHorizontalOverflow(page);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `brand-${device}-dark.png`), animations: "disabled" });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, `brand-${device}-light.png`), animations: "disabled" });
   });
 });

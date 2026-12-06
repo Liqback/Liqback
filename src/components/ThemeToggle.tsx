@@ -21,7 +21,7 @@ export function ThemeToggle() {
       title={dark ? "Switch to the light theme" : "Switch to the dark theme"}
       onClick={() => setTheme(dark ? "light" : "dark")}
       data-part="theme-toggle"
-      className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-edge bg-card text-ink transition-colors hover:bg-bone"
+      className="hit inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-edge bg-card text-ink transition-colors hover:bg-bone"
     >
       {dark ? (
         // In dark: a sun, the way to paper.

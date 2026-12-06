@@ -4,9 +4,11 @@ import { SCREENSHOT_DIR } from "./paths";
 import {
   activate,
   expectDarkTheme,
+  expectDefaultTheme,
   expectMonoNumerals,
   expectNoHorizontalOverflow,
   expectOptionD,
+  themeToggle,
   openDemoInstrument,
   pickCheapestCover,
   shot,
@@ -67,19 +69,19 @@ test.describe("cash out: cover value meter and sell back", () => {
 
     await expectNoHorizontalOverflow(page);
     await expectMonoNumerals(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await panel.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: path.join(SCREENSHOT_DIR, `${info.project.name}-cashout-meter.png`), animations: "disabled" });
 
-    // Both themes: the same panel on the dark theme picked from the header, then back to paper.
-    const toggle = page.locator("header").getByRole("button", { name: "Dark theme" });
-    await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expectDarkTheme(page);
-    await panel.screenshot({ path: path.join(SCREENSHOT_DIR, `${info.project.name}-dark-cashout-meter.png`), animations: "disabled" });
+    // Both themes: the same panel on paper (the light theme, picked from the header), then back to the dark default.
+    const toggle = themeToggle(page);
     await toggle.click();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
     await expectOptionD(page);
+    await panel.screenshot({ path: path.join(SCREENSHOT_DIR, `${info.project.name}-light-cashout-meter.png`), animations: "disabled" });
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expectDarkTheme(page);
 
     // The premium has left the wallet before the sale is measured.
     await expect.poll(async () => (await walletBalance(page)) ?? funded, { timeout: 60_000 }).toBeLessThan(funded);
@@ -118,7 +120,7 @@ test.describe("cash out: cover value meter and sell back", () => {
     await expect(page.getByRole("button", { name: /^Sell back/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Claim in \d+:\d{2}$/ })).toBeDisabled();
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await closed.scrollIntoViewIfNeeded();
     await shot(page, info, "cashout-touched", { viewport: true });
     expect(errors, "uncaught page errors").toEqual([]);

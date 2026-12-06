@@ -19,7 +19,7 @@ import {
   expectDarkTheme,
   expectMonoNumerals,
   expectNoHorizontalOverflow,
-  expectOptionD,
+  expectDefaultTheme,
   openDirectPools,
   pills,
   shot,
@@ -174,7 +174,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expect(advanced.locator("summary")).toContainText("Advanced: back one pool directly (no tranche, pro-rata)");
     await expect(pills(page, "Deposit size")).toBeHidden();
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await expectMonoNumerals(page);
     const contrast = await contrastReport(page);
     expect(contrast.body.worst, "text below 4.5:1").toEqual([]);

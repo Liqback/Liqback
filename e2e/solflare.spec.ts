@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type Request } from "@playwright
 import {
   SOLSCAN_DEVNET_TX,
   expectNoHorizontalOverflow,
-  expectOptionD,
+  expectDefaultTheme,
   openDemoInstrument,
   pickCheapestCover,
   shot,
@@ -97,7 +97,7 @@ test.describe("Solflare wallet", () => {
     expect(await remembered(page)).toBe(wallet.address);
     await waitForFundedWallet(page);
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     await shot(page, info, "solflare-connected", { viewport: true });
 
     // 5. Disconnect: back to the burner, and the wallet is no longer remembered.
@@ -213,7 +213,7 @@ test.describe("Solflare wallet", () => {
     expect(wallet.signatures(), "the exit was signed by Solflare").toBeGreaterThan(afterBuy);
     await expect.poll(async () => (await walletBalance(page)) ?? 0, { timeout: 60_000 }).toBeGreaterThan(before);
     await expectNoHorizontalOverflow(page);
-    await expectOptionD(page);
+    await expectDefaultTheme(page);
     expect(errors, "uncaught page errors").toEqual([]);
   });
 });

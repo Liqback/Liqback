@@ -69,7 +69,7 @@ export function TourButton({ className = "" }: { className?: string }) {
       title="Take the tour"
       data-tour-button
       data-part="tour-button"
-      className={`mono h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card text-[13px] font-bold text-ink transition-colors hover:bg-bone ${className}`}
+      className={`hit mono h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card text-[13px] font-bold text-ink transition-colors hover:bg-bone ${className}`}
     >
       <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center lg:w-auto lg:pl-2.5">
         ?

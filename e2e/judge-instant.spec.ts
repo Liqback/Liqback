@@ -4,10 +4,10 @@ import { expect, test, type Browser, type BrowserContext, type Locator, type Pag
 import { REAL_TRADERS } from "../src/config/real-traders";
 import { BURNER_STATE, SCREENSHOT_DIR } from "./paths";
 import {
-  CTA,
   HEADLINE,
   SOLSCAN_DEVNET_TX,
   activate,
+  ctaToInstrument,
   expectNoHorizontalOverflow,
   pickCheapestCover,
   pills,
@@ -134,9 +134,7 @@ test.describe("instant judge path", () => {
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
       mark("page");
-      await page.getByRole("button", { name: CTA }).click();
-      const instrument = page.locator("#instrument");
-      await expect(instrument).toBeInViewport();
+      const instrument = await ctaToInstrument(page);
       await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
 
       // The short preset sits beside the long one; Long stays the default.
