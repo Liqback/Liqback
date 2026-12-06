@@ -1307,3 +1307,206 @@
 - Keeper SOL 7.18 → 6.72 (16:53 → 18:10: two e2e runs, five smokes, and the live keeper's own activity).
 - **Remaining risk (on main before E):** web3.js's transaction confirm starts a signature-status read that nothing awaits. A 429 on that read is an unhandled rejection, and Node exits. That ended the 17:59 smoke, and it can end the live keeper's process mid-pass the same way. Neither entry point handles it; only `scripts/sniper-check.ts` does.
 - **Deploy:** the keeper (Fly) and the site (Vercel) together. Either order is safe: the old keeper ignores the new fields (`buyer`, `wallet`), and the new keeper serves the old site. Nothing to set for devnet: every new variable is optional under `PROFILE=devnet`.
+
+### 2026-12-05 22:55 CST — Integration: the yield blocks (Y1–Y3), P0-3 and P0-5 to P0-8, the REGIME_BACKTEST §5 rules and differentiators F1–F6, in one gate
+
+Each piece was built in its own session and worktree, then merged into one `integrate` branch on top of
+main (Blocks B to E). One full gate and smoke ran on the result. Y4 (tranche deposits) stays off behind
+its flag.
+
+**What landed** (branch, then the feature commit):
+- **Y1** `claude/yield-waterfall` f9085a2: the Safe/Boost waterfall as a pure module (`src/lib/yield/waterfall.ts`).
+  It has property tests P-W1..P-W9 at 10,000 fast-check runs and golden parity to 1e-6 with the reference.
+  fast-check is a new devDependency.
+- **Y3** `claude/yield-panel` ea55f36: the top of `/earn` is the tranche panel. It has the Safe and Boost cards,
+  the calculator, "How the split works", nine market chips (window returns, never annualised), the live house
+  book and the §1.5 caveats. Every figure comes from `public/yield/backtest.json`. Deposit keys are disabled.
+  Direct per-pool LP moves under "Advanced".
+- **Y2** `claude/yield-ledger` 86e7cf8: the house-book ledger on the keeper (`keeper/yield/`), with genesis
+  2/3 Safe and 1/3 Boost. Epoch closes run on the 00:00 UTC grid, under Block B's tick lease, with an
+  `ABG-EPOCH v1` memo. It is served read-only at `GET /api/yield/state`, which answers 503 with a reason
+  (never zeros) when the ledger is missing.
+- **P0-5** `claude/proof-stats` b837863: a proof strip after the hero, the public `/stats` page and
+  R-TRACT-1 traction counting. Traction leaves out the keeper family, TRACTION_EXCLUDE_WALLETS, demo pools,
+  unknown pools and over-insured wallet-pools. The header reads "unique wallets (devnet)".
+- **P0-6** `claude/judge-path` 2ca56db: "Try a real trader" (a public Phoenix mainnet position, read-only),
+  the payout locked the moment the keeper answers, a 25x Short SOL demo preset and calm retry notices.
+  Open for Nathan: the strike rule takes the qualifying K closest to liquidation. The P0-6 text says
+  "lowest", which for a short would take the furthest one.
+- **P0-7** `claude/brand-hero` a5edd3e: "Airbag for Phoenix" branding, the Arm → Wick → Paid first screen,
+  one sponsor strip per page, and one launch switch (`src/config/launch.ts SEARCH_INDEXING = false`:
+  noindex, X-Robots-Tag, robots.txt Disallow). **Flip it to true after submission on Tuesday.**
+- **F1** b8843f9: Airbag Replay at `/replay`. It shows a wallet's real Phoenix liquidations beside what a
+  cover pays up to. It never says "would have saved you".
+- **F6** 6676399: Airbag as a URL. A cover link `/?wallet=&symbol=`, a framable 360x220 card at `/embed`
+  (no script, no storage) and `/embed/docs`. Only `/embed` may be framed; `/embed/docs` refuses framing
+  by design.
+- **F2** 7ca908c: Cash-Out Now, a cover value meter and sell-back. There is no sell-back on a touched or
+  pulled pool. Pull-to-par stays off because probe V7 failed (the holder got 65.0% of the payout against a
+  90% bar).
+- **F5** 243554b: Guardian, automatic cover while the tab is open. It is off by default, with caps of
+  3/h, 5/day and $25/day, and holds in a crisis or a non-NORMAL regime.
+- **F3/F4 wiring** 23b8f7a: the Wick Tape 24h stat sits in the proof strip and its list lower on the page.
+  `/api/health` reports `tape`. Solvency ledger links are on the strip, the footer and `/stats`. The 40%
+  per-asset cap shows on `/safety`. `npm run stress` (stress-sim) is added.
+
+- **P0-3** `claude/risk-rules-5113cd` 92ae969: the server-verified margin and signed quote, the risk-rules panel
+  and the crisis banner. Rows Phoenix gives no liquidation price get no cover (see the Dec 3 note, now superseded).
+- **REGIME_BACKTEST §5** `claude/regime-rules-13abc0` d587cbc (items 1–5, 7, 8) and 40d177a (item 6, the /safety
+  switch, README §6), live pools only (`:D` demo pools exempt):
+  - a live pool opens at clamp(1.3 × p_model(σ_eff), 3%..95%), and the buy page's floor is 0.85 × that;
+  - a flat 1% halt-and-pull zone, with new live strikes outside it (1.5% for 5m);
+  - CRISIS at 2.0× base σ, 1.5% in 5 min or 4.0% in 60 min, 20 calm minutes to clear, and a crisis pulls
+    the keeper's liquidity from every open live pool on the asset;
+  - live 24 h pools at most 25% of capital, none sold while ELEVATED;
+  - a busy-side surcharge on new live seeds;
+  - item 6: 60% of capital overall and 40% per side, built into Block E's caps; past the side cap the seed
+    and max payout shrink in proportion (at today's ~62k capital they do not);
+  - `REGIME_RULES_SHIPPED = true`: /safety shows §6's backtest numbers. Item 9 (Earn Yield copy) is not
+    shipped: it would repeat YIELD_SPEC's caveat. The Nov 6–14 2022 fixture replay is not run (CSV missing).
+  - f498a43: Block E's P6 replay opens its pools where §5 allows (1.55–2.15% from spot) on a tape with wicks;
+    its touchPulls > 10 became > 5 because the halt zone or a crisis now usually pulls first (new:
+    crisisPulls > 5). Every invariant check is unchanged.
+- **P0-8** `claude/readme-p08-f9f5ee` 3d4e9ee and c293bb2: the judge-ready README, in the polish round's order,
+  updated for Blocks D and E and the standing pools.
+
+**Fixes made while merging** (integrate branch):
+- 73c635f: `/earn` said its promise twice (page header + panel heading). The panel's h2 is now for screen
+  readers only. Nathan's h1 and subtitle stay.
+- 9ae7d07: two tests that each counted the other's work. The embed framing-rule test now also asserts that
+  every non-framing rule carries only X-Robots-Tag. The launch-switch test lists the two embed files that
+  are always noindex and checks they never index. Nothing was loosened.
+- 593cc62: P0-6's third position mode ("real") is read as a live wallet by Guardian.
+- c60ad7b: a way into Replay from the home page ("Liquidated on Phoenix before?") and REPLAY/EMBED links in
+  the footer.
+- 68f5b9e: P0-3's keeper refuses a live sale without a signed quote, and two paths met it here.
+  - Guardian (F5) bought with no quote. It now asks the way Activate does: lookup, then
+    `/api/cover/quote`, then the sale.
+  - On a deployment with no quote key (the local browser tests), Activate stopped every sale, demo included.
+    `src/lib/engine/sale-quote.ts` now lets only the simulated preset go on unsigned there, as the keeper
+    already allows. A live position never sells without a signed quote. Production signs every quote.
+  - `/api/cover/quote` is now rate-limited: 20 a minute per visitor on the P0-1 limiter. That was P0-3's
+    open caveat 6.
+- F4 follow-ups:
+  - dd1aa3c: sub-cent pm-AMM withdraw rounding reads "backed · rounding dust" with the exact gap, not
+    UNDERFUNDED. Pool 2kH6QH… was 0.000119 mUSDC short because an LP kept 121 µYES after redeeming its
+    pairs. A gap of 0.01 or more still reads UNDERFUNDED.
+  - 57cde68: the /safety backtest card shows the REGIME_BACKTEST rules results only once its §5 rules
+    ship, behind `REGIME_RULES_SHIPPED`.
+- 1377fbb (merge of Block E): a sale checks its signed quote, then E's per-wallet caps, both before any
+  network call; on a known pool the caps count the sale last. The seed caps take the tighter of the fixed and
+  profile fractions over the house book's capacity (Y2). The kill switch is a halt reason on /state, so
+  /safety and Cash-Out show it.
+- fb7fa6a (merge of §5): E's deployment caps and kill switch, then §5's 24 h pool cap; C's own-history
+  crisis test at §5's numbers.
+- 00dd487 (Block E's session, after E landed): a stray RPC rejection no longer ends the keeper process.
+  web3.js's confirm leaves its getSignatureStatus read unhandled, and a 429 there made Node exit (it ended
+  E's smoke at 17:59). `keeper/stray.ts` logs it redacted and runs on; installed only by `keeper/index.ts`
+  and the smoke. The risk Block E's entry lists as remaining is now guarded.
+- 6b93177: /replay's wallet box reads "Phoenix wallet address", so a phone shows it whole.
+- cd704d8: /safety names the weekday when a pool ends tomorrow, so a 24 h standing pool never reads as
+  already ended.
+- PROGRESS's Dec 3 standing note (price-move cover for rows with no liquidation price) is marked as
+  superseded by P0-3's verified quote (0dc685f).
+- 9bbd63d: the first integrated browser run (11 failed) found features meeting on one page, not broken ones.
+  - The quote card's "Demo tool" badge and live line are now looked up in `#cover-quote`, since Guardian has
+    its own demo tool and the Wick Tape stat is a live region too.
+  - Replay's MODELLED badge is matched exactly.
+  - Risk Rules uses P0-3's own wording, and the crisis refusal sits in the quote card.
+  - With the keeper down, the header reads "TRACTION unavailable" (P0-5), never a zero.
+  - Edge 158 now blocks a public page from framing localhost ("Local Network Access"). The embed test
+    grants its stand-in host the permission a visitor would. Production frames a public site from a public
+    site, where this check does not apply.
+  - The test helper that reads the wallet pill no longer runs an address ending in a digit into the balance.
+  - One app fix: with Guardian on in two tabs, the tab that only watches now re-reads its balance and the
+    keeper when the other tab buys. Before, it showed the old balance.
+- e024e67: Block E's stray-rejection guard (00dd487) merged; the smoke prints how many it ran past.
+- 5e84383, **a keeper outage of about 6 minutes** (18:57 to 19:03 CST). The integrated keeper's first
+  deploy (e024e67) exited at start-up: `src/lib/tape/tape.ts` imports `src/config/tape.ts`, and the
+  Dockerfile copied only `keeper/` and `src/lib/`. Fly gave up after 10 restarts and left the machine
+  stopped. The smoke runs from the whole repository, so it could not see this. The image now copies
+  `src/config/`. `tests/keeper-image.test.ts` bundles `keeper/index.ts` and fails on any input no COPY line
+  covers; without the fix it names `src/config/tape.ts`.
+- f46f1c1, from the first browser run against the integrated keeper. At the time BTC was in CRISIS and ETH
+  ELEVATED on real volatility: Phoenix and Binance 1-minute candles agree, with BTC's 15-minute σ about 1.5
+  against a 0.55 base.
+  - Guardian (F5) read P0-3's keeper-wide regime (the worst asset) and halt reason (every asset's pause),
+    so a BTC pause held its SOL cover. `guardianRisk` reads the position's own asset, as Activate does,
+    and only the kill switch holds every position.
+  - The quote card now shows a position's margin refusal (for example, no liquidation price) before an
+    asset's volatility pause, because the refusal is still true once the pause lifts.
+  - The SOL crisis test sets BTC and ETH calm in the state it serves.
+  - The embed spec's browser runs without Local Network Access checks, because Edge refuses to grant that
+    permission to the test page.
+- 1496056: F6's cover-link test now picks a position the page's own margin check would cover, on an asset not in
+  CRISIS. If no candidate has one, it checks the refusal instead: a 26x short with $4.82 of margin is refused,
+  because cover needs at least $10.
+- 3e74b67: with live Wick Tape data (two lines), the proof strip ended at 917 px, past P0-5's first-screen
+  rule at 1440x900. The hero's top padding, bottom padding and sponsor gap give back 32 px; no content is
+  dropped. The judge specs now match the policy's own claim link and the "Simulated wick" badge exactly,
+  since the proof strip and the status line share those words.
+- 977da2a: /earn could lose track of a pool the visitor had just backed. The per-wallet pool scan was cached
+  from before the deposit, so once the pool settled while the visitor was on another page and eight open
+  pools filled the first cards, it dropped off "N yours". The deposit now adds its pool to the scan, and each
+  visit scans again (deduped within a minute). The framed-card test now asks for the asset the candidate
+  wallet holds (today a BTC long), not always SOL.
+- 222c176: the cover-link test matched a refusal's margin figure to the cent, but the page reads the live
+  mainnet position again, and its margin had moved from $2.07 to $2.23 by then. Each cents figure in the
+  refusal now matches any amount; the words and the whole-dollar $10 minimum stay exact.
+- c72d042: during a CRISIS's 20 calm minutes, BTC's pause read "BTC volatility is 1.1x its usual level",
+  which does not explain a pause. Back under the 2.0x line it now reads "BTC volatility went over 2.0x its
+  usual level and is 1.1x now; new cover resumes after 20 calm minutes." Over the line it is unchanged.
+  **Not on the live keeper yet:** it is the only keeper change since 5e84383, and the smoke cannot pass
+  tonight (next item), so the keeper stays on 5e84383 until it does.
+- **The smoke is blocked by an over-count, not by this change.** Its in-process keeper uses the live
+  keeper's wallet, adopts that keeper's pools from chain, and counts each adopted pool as still holding a
+  full 5,000 fallback seed, because an adopted pool has no pull record. With 11 standing 24 h pools open
+  (BTC's strikes followed the price up twice), that is 55,000 against a 38,561 global cap, so step 3
+  ("Find-or-create the 5m demo cover pool") is refused: "keeper mUSDC is at its seed cap". The live keeper
+  is not affected: it knows which pools it pulled (9,000 deployed, 23.3%), and the same smoke run's house
+  book reads 5 pools holding 9,000. A fresh store file does not help, since discovery adopts them again.
+  It errs on the safe side, but a live keeper that lost its store would refuse new pools for up to a day.
+  The fix (adoption reads the keeper's LP position and counts a seed only where it still holds shares) is
+  left for its own session, with c72d042's keeper deploy. Earlier attempts also met Phoenix 429s on the
+  fills feed from this machine; the live keeper's tape stayed fresh.
+- The Guardian test buys only while SOL is NORMAL, as F5's spec says ("stop if … regime ≠ NORMAL"). On
+  Dec 5 evening SOL went in and out of ELEVATED (15-minute σ about 1.35 against a 1.275 line), and two runs
+  stopped at Guardian's correct hold. Two more stopped with SOL NORMAL (σ 1.25, then 1.02): Guardian priced
+  the demo position's cover (80% of its $500 margin, a $400 payout) at $28.08 and $28.69 and skipped it as
+  over the $25 daily budget, also its spec. The pool was the cause, not the market at the time: a demo pool
+  opens at p_model for the σ at its creation and keeps that price for its hour, and the 1 h SOL demo pool
+  (5GxcR3…) had opened while SOL was ELEVATED, at 6.07% (a calm one opens near the 3% floor). The rules, the
+  caps and the test are unchanged; the gate run started after that pool ended (22:27 CST) with SOL calm.
+- The gate's worktree lacked `.env.production.local`, which `next start` loads. Without it the local server
+  neither signs quotes nor counts as the operator, so the suite hit the keeper's 6-pools-an-hour visitor
+  cap. It is copied in now (by `cp`, never read).
+
+**Gate** (c72d042, 21:55–22:54 CST): typecheck 0, lint 0, vitest 1128/1128 (70 files), playwright 146/146
+(desktop and phone, 26.4 min, against the live keeper), build OK. Smoke: not green tonight (above); the last
+green smoke (18:52, e024e67) ran the keeper code that is live now (5e84383 changed only the Dockerfile).
+
+**Deployed:** the site (Vercel) from this entry's commit. The keeper stays on 5e84383; c72d042's wording
+goes live with the adoption fix, once a smoke passes.
+
+**Open items for Nathan:**
+- P-W8 vs P-W2 in YIELD_SPEC (Y1 notes): this decides Y4.
+- The P0-6 strike direction (above).
+- The SEARCH_INDEXING flip on Tuesday after submission.
+- /earn's "Token boost: coming with token launch. Paid in $AIRBAG" (YIELD_SPEC copy) next to the footer's
+  "NO TOKEN" and the README's "no token".
+- **BTC and ETH regime lines.** REGIME_BACKTEST calibrated on SOL only. With BTC's 0.55 base σ and §5's 2.0x CRISIS
+  line, BTC cover was paused for about half of the 6 hours before 19:30 CST on Dec 5: its 1-minute 15-minute σ
+  had a median of 1.07 and peaked near 2.1, on Phoenix and Binance alike. ETH (0.65 base) sat around ELEVATED.
+  The rules work as written; whether BTC and ETH need their own base σ is a calibration call. Nothing was
+  loosened.
+- **Guardian's demo beat needs a calm SOL, and a calm hour before it.** Guardian buys only while SOL is
+  NORMAL, and its $25 daily premium cap fits the demo position's $400 cover only while it costs under about
+  6% of the payout. A 1 h demo pool keeps the price it opened at for its whole hour, so a pool opened during
+  a volatile spell stays too dear for Guardian after SOL calms ($28.69 at σ 1.02 on Dec 5). For the video,
+  record that beat when /safety has shown SOL NORMAL for an hour. If it should work in any NORMAL market,
+  the choices are a smaller cover for Guardian's demo or a higher devnet cap; both change F5's stated
+  defaults, so they are Nathan's call.
+- E94G3YPo…TM7v: a wallet nobody here recognises. It ran the judge path once on the live site at 16:11
+  CST (faucet, $500 cover on a demo pool, LP 50 in and out). With the P0-5 keeper live (19:03 CST), it is
+  left out as demo-pool cover, and the header reads 0 unique wallets: /stats leaves out 413 trades from the
+  keeper's own wallets and 2 on demo pools. It was not added to the exclusion list by hand.
