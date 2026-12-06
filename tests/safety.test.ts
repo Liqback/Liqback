@@ -14,9 +14,18 @@ import { BACKTEST, CRASH_LABEL, DUST_CAUSE, DUST_MAX_RAW, REGIME_RULES_SHIPPED, 
 import { crashTest, touchTime, type CrashPool } from "@/lib/safety/crash";
 import { backingStatus, fmtGap, keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type LedgerPool, type PoolMeta, type PoolRead } from "@/lib/safety/ledger";
 import { buildSafetyReport, type SafetySources } from "@/lib/safety/report";
-import { addSolSample, runwayDays, SOL_BURN_MIN_SECS, solBurn, solSampleDueInMs, type SolSample } from "@/lib/safety/runway";
+import {
+  addSolSample,
+  runwayDays,
+  SOL_BURN_EARLY_SAMPLES,
+  SOL_BURN_EARLY_SECS,
+  SOL_BURN_MIN_SECS,
+  solBurn,
+  solSampleDueInMs,
+  type SolSample,
+} from "@/lib/safety/runway";
 import type { KeeperMarket, KeeperState, Sym } from "@/lib/types";
-import { capsNote, crashPools, fmtEnds, SafetyView } from "@/app/safety/SafetyView";
+import { capsNote, crashPools, fmtEnds, lateBuys, runwayLine, SafetyView } from "@/app/safety/SafetyView";
 
 type Key = (typeof fx.pools)[number]["key"];
 const NOW = fx.now;
@@ -352,6 +361,30 @@ describe("report: the /api/safety answer", () => {
     const r = await buildSafetyReport({ ...s, state: async () => st });
     expect(r.keeper.burnPerDay).toBe(0.41);
     expect(r.keeper.runwayDays).toBe(20);
+    expect(r.keeper.burnEarlyPerDay).toBeNull();
+    expect(r.keeper.runwayEarlyDays).toBeNull();
+  });
+
+  it("before 6 h of samples, an early burn estimate and its runway, apart from the firm figures", async () => {
+    const s = sources(BACKED);
+    const st = (await s.state())!;
+    st.solBurn = { perDay: null, hours: 5, samples: 16, earlyPerDay: 2.05 };
+    const r = await buildSafetyReport({ ...s, state: async () => st });
+    expect(r.keeper).toMatchObject({ burnPerDay: null, runwayDays: null, burnHours: 5, burnEarlyPerDay: 2.05, runwayEarlyDays: 4 });
+    // A keeper from before the field: no early estimate, never a made-up one.
+    st.solBurn = { perDay: null, hours: 5, samples: 16 };
+    const old = await buildSafetyReport({ ...s, state: async () => st });
+    expect(old.keeper).toMatchObject({ burnEarlyPerDay: null, runwayEarlyDays: null });
+  });
+
+  it("carries the keeper's split of buys after a touch; a keeper from before the split shows neither figure", async () => {
+    const health = (h: object) => async () => ({ status: "green", keeperSol: 8.2, keeperUsdc: fx.keeperUsdc, regime: null, ...h });
+    const split = await buildSafetyReport(sources(BACKED, { health: health({ swapsAfterTouch: 0, swapsAfterTouchDemoOrTest: 1 }) }));
+    expect(split.keeper.buysAfterTouch).toEqual({ live: 0, demoOrTest: 1 });
+    const before = await buildSafetyReport(sources(BACKED, { health: health({ swapsAfterTouch: 1 }) }));
+    expect(before.keeper.buysAfterTouch).toEqual({ live: null, demoOrTest: null });
+    const none = await buildSafetyReport(sources(BACKED, { health: async () => null }));
+    expect(none.keeper.buysAfterTouch).toEqual({ live: null, demoOrTest: null });
   });
 });
 
@@ -491,6 +524,28 @@ describe("keeper SOL runway", () => {
     expect(SOL_BURN_MIN_SECS).toBe(6 * H);
   });
 
+  it("from 1 h and 3 samples to 6 h, the same rate as an early estimate; the firm rate stays null", () => {
+    // The live keeper at 00:09 CST Dec 6: its log started with the 19:03 deploy, 16 samples over 5.0 h.
+    const live: SolSample[] = Array.from({ length: 16 }, (_, i) => ({ ts: NOW - 5 * H + i * 1200, sol: 10 - i * 0.02 }));
+    const b = solBurn(live, NOW);
+    expect(b.perDay).toBeNull();
+    expect(b.hours).toBe(5);
+    expect(b.earlyPerDay).toBeCloseTo((15 * 0.02) / (5 / 24), 5);
+    // Under an hour, or only two samples: nothing yet.
+    expect(solBurn(live.slice(-3), NOW).earlyPerDay).toBeNull(); // 40 minutes
+    expect(solBurn([{ ts: NOW - 2 * H, sol: 9 }, { ts: NOW, sol: 8 }], NOW).earlyPerDay).toBeNull();
+    expect(SOL_BURN_EARLY_SECS).toBe(H);
+    expect(SOL_BURN_EARLY_SAMPLES).toBe(3);
+    // Refills are not burn here either.
+    const refilled = solBurn([{ ts: NOW - 2 * H, sol: 5 }, { ts: NOW - H, sol: 10 }, { ts: NOW, sol: 9.9 }], NOW);
+    expect(refilled.earlyPerDay).toBeCloseTo(0.1 * 12, 5);
+    // Once the firm rate is there, the early one goes.
+    const firm = solBurn([{ ts: NOW - 7 * H, sol: 9 }, { ts: NOW - 3 * H, sol: 8.9 }, { ts: NOW, sol: 8.8 }], NOW);
+    expect(firm.perDay).not.toBeNull();
+    expect(firm.earlyPerDay).toBeNull();
+    expect(solBurn([], NOW)).toEqual({ perDay: null, hours: 0, samples: 0, earlyPerDay: null });
+  });
+
   it("no spend is an infinite runway, which the report shows as 'no SOL spent', not a number", () => {
     expect(runwayDays(5, { perDay: 0 })).toBe(Number.POSITIVE_INFINITY);
     expect(runwayDays(null, { perDay: 1 })).toBeNull();
@@ -619,5 +674,39 @@ describe("/safety: a pool's end time", () => {
   });
   it("names the weekday when a 24 h pool ends tomorrow, so it never reads as already ended", () => {
     expect(fmtEnds(1796596620, now)).toBe("Sun 4:37 PM CST");
+  });
+});
+
+describe("/safety: the keeper's runway and its late buys", () => {
+  const none = { runwayDays: null, burnPerDay: null, burnHours: null, burnEarlyPerDay: null, runwayEarlyDays: null };
+
+  it("the runway always names the span it is measured over, and never a figure it has not measured", () => {
+    expect(runwayLine({ ...none, runwayDays: 20, burnPerDay: 0.41, burnHours: 30 })).toBe("20 days · 0.410 SOL/day over 30 h");
+    expect(runwayLine({ ...none, burnPerDay: 0, burnHours: 30 })).toBe("no SOL spent in the window");
+    expect(runwayLine({ ...none, burnPerDay: 0.41, burnHours: 30 })).toBe("unavailable (keeper SOL not read) · 0.410 SOL/day over 30 h");
+    // Under 6 h: an early estimate, said to be one.
+    expect(runwayLine({ ...none, burnHours: 5, burnEarlyPerDay: 2.05, runwayEarlyDays: 4.9 })).toBe("about 4.9 days · early estimate, 2.050 SOL/day over 5 h");
+    expect(runwayLine({ ...none, burnHours: 5, burnEarlyPerDay: 0 })).toBe("no SOL spent yet (early: 5 h of samples)");
+    // Under 1 h, or a keeper that sends no early figure: measuring, with the span.
+    expect(runwayLine({ ...none, burnHours: 0.7 })).toBe("measuring (0.7 h of samples)");
+    expect(runwayLine({ ...none, burnHours: 0 })).toBe("unavailable");
+    expect(runwayLine(none)).toBe("unavailable");
+  });
+
+  it("late buys: live ones and the rest each named; unavailable, not zero, when the keeper does not split them", () => {
+    expect(lateBuys({ live: 0, demoOrTest: 1 })).toBe("0 by outside wallets on live pools · 1 on sandbox pools or by our test wallets (information)");
+    expect(lateBuys({ live: null, demoOrTest: null })).toBe("unavailable");
+    expect(lateBuys({ live: 2, demoOrTest: null })).toBe("unavailable");
+  });
+
+  it("the keeper panel prints both, from the report", async () => {
+    const s = sources(BACKED, { health: async () => ({ status: "green", keeperSol: 8.2, keeperUsdc: fx.keeperUsdc, regime: null, swapsAfterTouch: 0, swapsAfterTouchDemoOrTest: 1 }) });
+    const st = (await s.state())!;
+    st.solBurn = { perDay: null, hours: 5, samples: 16, earlyPerDay: 2.05 };
+    const r = await buildSafetyReport({ ...s, state: async () => st });
+    const h = renderToStaticMarkup(createElement(SafetyView, { report: r, now: NOW }));
+    expect(h).toContain('data-part="safety-runway">about 4 days · early estimate, 2.050 SOL/day over 5 h<');
+    expect(h).toContain('data-part="safety-late-buys">0 by outside wallets on live pools · 1 on sandbox pools or by our test wallets (information)<');
+    expect(h).toContain("none (keeper health green)");
   });
 });

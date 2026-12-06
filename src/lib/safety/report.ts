@@ -15,6 +15,9 @@ export interface HealthLike {
   keeperUsdc?: number | null;
   regime?: string | null;
   haltReason?: string;
+  /** Outside wallets' buys on live pools after a touch (pages), and sandbox / our test wallets' (information). */
+  swapsAfterTouch?: number;
+  swapsAfterTouchDemoOrTest?: number;
 }
 
 export interface SafetySources {
@@ -58,9 +61,21 @@ export interface SafetyReport {
     burnHours: number | null;
     /** Days of SOL at that burn; null when unknown or when nothing was spent. */
     runwayDays: number | null;
+    /**
+     * Before `burnPerDay` is known (under 6 h of samples, from 1 h): the burn so far, and the days of
+     * SOL at it, to be shown as an early estimate over `burnHours`. Null otherwise.
+     */
+    burnEarlyPerDay: number | null;
+    runwayEarlyDays: number | null;
     regime: string | null;
     haltReason: string | null;
     health: string | null;
+    /**
+     * Buys that landed after a pool's touch over the last day of touches: by outside wallets on live
+     * pools (`live`, red health) and on sandbox pools or by our own test wallets (`demoOrTest`, shown
+     * as information). Null where the keeper did not report the figure.
+     */
+    buysAfterTouch: { live: number | null; demoOrTest: number | null };
   };
   spot: Partial<Record<Sym, number>>;
   errors: string[];
@@ -113,6 +128,9 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
   const cap = keeperCapital(pools, usdc);
   const burn = state?.solBurn ?? null;
   const days = runwayDays(sol, burn);
+  const earlyPerDay = burn?.perDay == null ? num(burn?.earlyPerDay) : null;
+  const earlyDays = runwayDays(sol, { perDay: earlyPerDay });
+  const tenths = (d: number | null) => (d != null && Number.isFinite(d) ? Math.round(d * 10) / 10 : null);
 
   return {
     ok: true,
@@ -135,10 +153,17 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
       sides: cap.sides,
       burnPerDay: burn?.perDay ?? null,
       burnHours: burn ? burn.hours : null,
-      runwayDays: days != null && Number.isFinite(days) ? Math.round(days * 10) / 10 : null,
+      runwayDays: tenths(days),
+      burnEarlyPerDay: earlyPerDay,
+      runwayEarlyDays: tenths(earlyDays),
       regime: health?.regime ?? null,
       haltReason: health?.haltReason ?? null,
       health: typeof health?.status === "string" ? health.status : null,
+      // A keeper from before the split reports one total and no demo/test figure: neither is shown as a split.
+      buysAfterTouch:
+        num(health?.swapsAfterTouchDemoOrTest) == null
+          ? { live: null, demoOrTest: null }
+          : { live: num(health?.swapsAfterTouch), demoOrTest: num(health?.swapsAfterTouchDemoOrTest) },
     },
     spot,
     errors,
