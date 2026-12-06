@@ -15,6 +15,24 @@ async function noFunding(page: Page) {
   await page.route("**/api/cover/gas", (route) => route.abort());
 }
 
+/**
+ * The tour scrolls smoothly to each target: wait until the page has stopped, so what a test measures or
+ * photographs is where the step lands, not a frame of the scroll.
+ */
+async function scrollSettled(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((done) => {
+            const y = window.scrollY;
+            setTimeout(() => done(window.scrollY === y), 250);
+          }),
+      ),
+    )
+    .toBe(true);
+}
+
 /** The only sentences on /guide that may mention a token (MASTER_DEV_HANDOFF §0). */
 const TOKEN_OK = /^(“?Token boost: not live”?|No token|Airbag has no token|Is there a token\?)$/;
 
@@ -251,6 +269,7 @@ test.describe("T1: the guided tour", () => {
             return box != null && box.y < vp.height && box.y + box.height > 0;
           })
           .toBe(true);
+        await scrollSettled(page);
       }
       if (n === 4) await shot(page, info, "tour-step4", { viewport: true });
       if (n < 7) await dlg.getByRole("button", { name: "Next" }).click();
@@ -306,6 +325,16 @@ test.describe("T1: the guided tour", () => {
       expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
       expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      if (n > 1) {
+        // Every phone step after the first has a target on the home page: once the scroll stops, its top
+        // shows between the header and the sheet, never hidden under the sheet.
+        const spot = page.locator("[data-tour-spotlight]");
+        await expect(spot).toHaveCount(1);
+        await scrollSettled(page);
+        const s = (await spot.boundingBox())!;
+        const sheet = (await dlg.boundingBox())!;
+        expect(s.y + 24).toBeLessThan(sheet.y);
+      }
       if (n === 4) await shot(page, info, "tour-step4-sheet", { viewport: true });
       if (n < 7) await dlg.getByRole("button", { name: "Next" }).click();
     }
