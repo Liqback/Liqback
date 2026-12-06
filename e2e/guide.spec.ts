@@ -283,7 +283,10 @@ test.describe("T1: the guided tour", () => {
     page.on("request", (r) => {
       if (r.method() !== "POST") return;
       const url = r.url();
-      if (/\/api\/(cover\/market|keeper\/market|sim\/wick)/.test(url) || /sendTransaction/.test(r.postData() ?? "")) writes.push(url);
+      const body = r.postData() ?? "";
+      // The cover card looks pools up on load ({findOnly: true}); only an open, a wick or a signed transaction writes.
+      const opens = /\/api\/cover\/market/.test(url) && !/"findOnly":true/.test(body);
+      if (opens || /\/api\/sim\/wick/.test(url) || /sendTransaction/.test(body)) writes.push(url);
     });
     await page.goto("/?tour=1");
     const dlg = page.getByRole("dialog");
