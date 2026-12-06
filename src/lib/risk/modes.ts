@@ -13,8 +13,8 @@
  * Demo (`:D`) pools are exempt, as from every REGIME_BACKTEST §5 rule. With the flag off no mode is
  * published and none of this applies: every rule is exactly today's.
  */
-import { DURATION_LABEL, MOVE_OPTIONS, type MovePct } from "../engine/strikes";
-import type { DurationPreset, Regime, RiskMode } from "../types";
+import { DURATION_LABEL, LIQ_BUFFER, MOVE_OPTIONS, type MovePct } from "../engine/strikes";
+import type { AssetRisk, DurationPreset, Regime, RiskMode, Sym } from "../types";
 import { RISK, RISK_MODES } from "./config";
 
 export type { RiskMode };
@@ -105,3 +105,45 @@ export function surgeWindowBlocker(symbol: string, mode: RiskMode | null | undef
 /** The refusal for a quote over SURGE's one-third size. */
 export const surgeSizeRefusal = (symbol: string, capUsdc: number): string =>
   `${symbol} is on surge terms, so one cover pays at most ${capUsdc} USDC right now. ${SURGE_CARD_COPY}`;
+
+/**
+ * The buy page under SURGE (spec §4.5 item 1): the window a live position is sold in. SURGE sells the
+ * 1-hour window only, so another pick reads as 1 hour while SURGE lasts and comes back after it.
+ */
+export function modeDuration(picked: DurationPreset, mode: RiskMode | null | undefined, demo = false): DurationPreset {
+  if (mode !== "SURGE" || demo) return picked;
+  const ok = RISK_MODES.SURGE_PRODUCTS as readonly DurationPreset[];
+  return ok.includes(picked) ? picked : ok[0];
+}
+
+/** The trigger presets a live position keeps in this mode: SURGE keeps those at least 4% from the price. */
+export function modeMoveChoices(choices: readonly MovePct[], mode: RiskMode | null | undefined, demo = false): MovePct[] {
+  if (mode !== "SURGE" || demo) return [...choices];
+  return choices.filter((m) => m >= RISK_MODES.SURGE_MIN_STRIKE_PCT);
+}
+
+/**
+ * Whether the liquidation line can be a live position's trigger in this mode: in SURGE only when the
+ * pool's strike (up to LIQ_BUFFER inside the line) would still sit 4% from the price.
+ */
+export function modeLiqOk(liqDist: number | null, mode: RiskMode | null | undefined, demo = false): boolean {
+  if (mode !== "SURGE" || demo) return true;
+  return liqDist != null && liqDist - LIQ_BUFFER >= RISK_MODES.SURGE_MIN_STRIKE_PCT / 100 - 1e-9;
+}
+
+const ASSETS: readonly Sym[] = ["SOL", "BTC", "ETH"];
+
+/** An asset sells no new cover: HARD with RISK_MODES_V2, a CRISIS regime without it. */
+export const assetPaused = (r: AssetRisk | undefined): boolean => r?.mode?.mode === "HARD" || r?.regime === "CRISIS";
+
+/**
+ * Spec §4.5 item 4: while a live position's asset is paused, the card names the assets that still sell
+ * cover (no auto-switch). Only an asset the keeper has measured (a regime on /state) and whose price is
+ * fresh (`fresh`) is named; null when the asset is not paused or nothing else is open.
+ */
+export function openAssetsLine(symbol: Sym, risk: Partial<Record<Sym, AssetRisk>> | undefined, fresh: (s: Sym) => boolean): string | null {
+  if (!assetPaused(risk?.[symbol])) return null;
+  const open = ASSETS.filter((s) => s !== symbol && risk?.[s]?.regime != null && !assetPaused(risk[s]) && fresh(s));
+  if (open.length === 0) return null;
+  return `${open.join(" and ")} cover is open right now: load a position on ${open.length > 1 ? "either" : "it"} to get covered.`;
+}

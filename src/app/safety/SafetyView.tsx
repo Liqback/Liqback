@@ -14,6 +14,7 @@ import { fmtGap, type Badge, type LedgerPool } from "@/lib/safety/ledger";
 
 export { crashPools } from "@/lib/safety/crash";
 import type { SafetyReport } from "@/lib/safety/report";
+import type { AssetMode, ModeShare, RiskMode, Sym } from "@/lib/types";
 
 const BADGE_CLASS: Record<Badge, string> = {
   "FULLY BACKED": "badge badge-green",
@@ -288,6 +289,109 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
   );
 }
 
+const MODE_WORD: Record<RiskMode, string> = { NORMAL: "normal", ELEVATED: "elevated", SURGE: "surge pricing", HARD: "paused" };
+const MODE_BAR: Record<RiskMode, string> = { NORMAL: "bg-green", ELEVATED: "bg-ink-3/50", SURGE: "bg-orange/50", HARD: "bg-orange" };
+const share = (x: number) => `${x.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
+
+/** One asset's mode now, in words: what is on and, for a pause or surge, when it ends if calm. */
+export function modeNowLine(m: AssetMode | undefined): string {
+  if (!m) return "not measured yet";
+  if (m.mode === "HARD" && m.trigger === "stale") return "paused · price feed stale, resumes when it is fresh";
+  const ends = m.calmAt != null ? ` · ends ~${fmtCst(m.calmAt)} if calm` : "";
+  return `${MODE_WORD[m.mode]}${m.mode === "HARD" || m.mode === "SURGE" ? ends : ""}${m.crashGuard ? " · crash guard on" : ""}`;
+}
+
+/** A share of minutes per mode, in words: "paused 1.2% · surge 0.4% · elevated 3% · normal 95.4% of 612 min". */
+export function modeShareLine(s: ModeShare | undefined): string {
+  if (!s || s.minutes === 0) return "no minutes counted yet";
+  return `paused ${share(s.hardPct)} · surge ${share(s.surgePct)} · elevated ${share(s.elevatedPct)} · normal ${share(s.normalPct)} of ${s.minutes.toLocaleString("en-US")} min`;
+}
+
+function ModeBar({ s }: { s: ModeShare }) {
+  const parts: [RiskMode, number][] = [
+    ["NORMAL", s.normalPct],
+    ["ELEVATED", s.elevatedPct],
+    ["SURGE", s.surgePct],
+    ["HARD", s.hardPct],
+  ];
+  return (
+    <div className="mt-1 flex h-1.5 w-full overflow-hidden rounded-sm bg-ink/10" aria-hidden="true">
+      {parts.map(([m, p]) => (p > 0 ? <span key={m} className={MODE_BAR[m]} style={{ width: `${p}%` }} /> : null))}
+    </div>
+  );
+}
+
+/** The paused share against its target, on a 0–10% scale with the target marked. */
+function TargetMeter({ pct: p, target }: { pct: number; target: number }) {
+  const scale = Math.max(10, target * 2);
+  return (
+    <div className="relative mt-1 h-1.5 w-full rounded-sm bg-ink/10" aria-hidden="true">
+      <span className={`absolute inset-y-0 left-0 rounded-sm ${p > target ? "bg-orange" : "bg-green"}`} style={{ width: `${Math.min(100, (100 * p) / scale)}%` }} />
+      <span className="absolute -inset-y-0.5 w-px bg-ink" style={{ left: `${(100 * target) / scale}%` }} />
+    </div>
+  );
+}
+
+const SYMS_SHOWN: Sym[] = ["SOL", "BTC", "ETH"];
+
+/**
+ * PAUSE_REDUCTION_SPEC §4.5 item 5: today's share of minutes per mode per asset, and the paused share
+ * over the days the keeper has counted (up to 30) against the 3% target. Only minutes the keeper
+ * measured count; days before risk modes ran are not filled in.
+ */
+function RiskModesPanel({ r }: { r: SafetyReport }) {
+  const rm = r.riskModes;
+  return (
+    <Card className="mt-5 p-5" crosshairs={false}>
+      <div className="label">Risk modes</div>
+      <div data-part="safety-risk-modes" data-state={rm.state}>
+        {rm.state === "unavailable" && <p className="mono mt-2 text-[12px] text-ink-3">unavailable (the keeper&apos;s state could not be read)</p>}
+        {rm.state === "off" && (
+          <p className="mt-2 text-[12.5px] text-ink-2">
+            Off on this keeper: one strict rule set, so a fast move pauses new cover on that asset until it is calm again.
+          </p>
+        )}
+        {rm.state === "on" && (
+          <>
+            <p className="mt-2 max-w-[92ch] text-[12.5px] text-ink-2">
+              Each asset is normal, elevated (a wider safety zone), on surge pricing (1-hour cover only, strikes at least 4% away,
+              smaller size) or paused. Shares are of the minutes the keeper measured, by CST day.
+            </p>
+            <ul className="mt-3 grid gap-4 sm:grid-cols-3">
+              {SYMS_SHOWN.map((s) => {
+                const today = rm.summary.today[s];
+                const last = rm.summary.last30[s];
+                return (
+                  <li key={s} className="mono text-[12px]" data-part="safety-risk-mode" data-asset={s} data-mode={rm.now[s]?.mode ?? "unmeasured"}>
+                    <div className="flex justify-between gap-3">
+                      <span className="font-semibold text-ink">{s}</span>
+                      <span className="text-right text-ink-2">now {modeNowLine(rm.now[s])}</span>
+                    </div>
+                    <div className="mt-2 text-ink-3">Today</div>
+                    <div className="text-ink-2" data-part="safety-risk-today">
+                      {modeShareLine(today)}
+                    </div>
+                    {today && today.minutes > 0 && <ModeBar s={today} />}
+                    <div className="mt-2 text-ink-3">
+                      {last ? `Last ${last.days} day${last.days === 1 ? "" : "s"} (since ${last.since})` : "Last 30 days"}
+                    </div>
+                    <div className="text-ink-2" data-part="safety-risk-last30">
+                      {last && last.minutes > 0
+                        ? `paused ${share(last.hardPct)} · target ≤ ${rm.summary.targetHardPct}% · surge ${share(last.surgePct)}`
+                        : "no minutes counted yet"}
+                    </div>
+                    {last && last.minutes > 0 && <TargetMeter pct={last.hardPct} target={rm.summary.targetHardPct} />}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 const shockLabel = (s: number) => `${s > 0 ? "+" : "−"}${Math.abs(s)}%`;
 
 function CrashResultView({ c, pools }: { c: CrashResult; pools: LedgerPool[] }) {
@@ -515,6 +619,7 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
         )}
       </Card>
       {report && <KeeperPanel r={report} />}
+      {report && <RiskModesPanel r={report} />}
       {report && <CrashPanel r={report} shock={shock} onShock={onShock} now={now} />}
       <BacktestBox rulesShipped={regimeRulesShipped} />
       <p className="mt-5 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">

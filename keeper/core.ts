@@ -100,6 +100,7 @@ import {
   sigmaEffFor,
   touchReleased,
 } from "./pull";
+import { modeSummary } from "./modes";
 import { checkSaleQuote, quoteFitsPool } from "./quote-check";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, resolveIfDue } from "./resolver";
@@ -789,6 +790,8 @@ export async function getState(): Promise<KeeperState> {
     seedUsdc: env.seedUsdc,
     profile: env.profile,
     killSwitch: killState(),
+    // RISK_MODES_V2: today's and the last 30 days' share per mode per asset (/safety); null with the flag off.
+    riskModes: modeSummary(d.modeDays, now * 1000),
   };
 }
 

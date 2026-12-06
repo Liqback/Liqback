@@ -15,6 +15,7 @@ import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import { verifyMargin } from "./risk/margin";
 import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
+import { modePayoutCap, openAssetsLine, surgeWindowBlocker } from "./risk/modes";
 import { saleQuote } from "./engine/sale-quote";
 import type {
   CoverMarketResponse,
@@ -42,6 +43,8 @@ export interface CoverState {
   insurable: boolean;
   /** Why cover cannot be quoted (no liq price, price through the buffer, …). */
   blocker: string | null;
+  /** While a live position's asset is paused: the assets that still sell cover, in words (spec §4.5 item 4). */
+  openAssets: string | null;
   /** Dollars that cover % applies to: the margin, the loss at the price-move trigger, or (cross margin) this position's loss at liquidation. */
   coverBaseUsd: number | null;
   /** Which of those it is: the card words itself by it. */
@@ -132,10 +135,13 @@ export function useCover(
   const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
   // P0-3: no sale on a price older than 10 s (R-DATA-1), and none while the asset is in CRISIS (R-VOL-1).
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
+  // RISK_MODES_V2: the asset's mode on /state (absent with the flag off: every rule as today).
+  const assetMode = position ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
   const saleHold = position
     ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
       regimeRefusal(position.symbol, { regime: keeper?.risk?.[position.symbol]?.regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) ??
-      dayCoverBlocker(position.symbol, duration, demo, keeper?.risk?.[position.symbol]?.regime))
+      dayCoverBlocker(position.symbol, duration, demo, keeper?.risk?.[position.symbol]?.regime) ??
+      surgeWindowBlocker(position.symbol, assetMode, duration, demo))
     : null;
 
   // The seed of the last "no pool yet" answer, filed under the exact cover it answered (see indicativeSeed).
@@ -167,7 +173,8 @@ export function useCover(
     },
   );
 
-  const maxPayoutUsdc = keeper?.maxPayoutUsdc ?? 500;
+  // SURGE: one live cover pays at most a third of the usual cap (the keeper refuses more).
+  const maxPayoutUsdc = modePayoutCap(keeper?.maxPayoutUsdc ?? 500, assetMode, demo);
   const notFound = lookup && !lookup.ok && lookup.code === "not-found" ? lookup : null;
   const seed = indicativeSeed({
     notFound,
@@ -455,6 +462,10 @@ export function useCover(
     indicative: requote ? false : indicative,
     poolReadAt: pool && account && poolRead?.pda === pool.pda ? poolRead.at : null,
     insurable: Boolean(position && lookupBody && !blocker),
+    openAssets:
+      position && !demo && blocker
+        ? openAssetsLine(position.symbol, keeper?.risk, (s) => feedBlocker(s, feed[s]) == null && saleFeedBlocker(s, feed[s]?.ageSecs) == null)
+        : null,
     blocker,
     coverBaseUsd,
     coverBaseKind,

@@ -11,9 +11,10 @@ import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
-import { RISK } from "@/lib/risk/config";
+import { RISK, RISK_MODES } from "@/lib/risk/config";
+import { modeDuration, SURGE_CARD_COPY } from "@/lib/risk/modes";
 import { busySurchargeText } from "@/lib/risk/pricing";
-import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt } from "@/lib/types";
+import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt, RiskMode } from "@/lib/types";
 import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
@@ -54,8 +55,10 @@ interface Props {
   onTrigger: (t: Trigger) => void;
   /** Price-move triggers that sit safely before this position's liquidation line. */
   moveChoices: MovePct[];
-  /** False when the liquidation line is missing or too far to price. */
+  /** False when the liquidation line is missing or too far to price (or, in SURGE, under 4% away). */
   liqAvailable: boolean;
+  /** RISK_MODES_V2: the live position's asset mode on /state (null: none published, or a simulated position). */
+  mode?: RiskMode | null;
   /** Renewals left on the auto-renew plan (0 = off). */
   renewLeft: number;
   onRenew: (left: number) => void;
@@ -92,6 +95,12 @@ export function CoverCard(p: Props) {
 
 function QuotePanel(p: Props) {
   const { position, cover, duration, onDuration, coverPct, onCoverPct, onActivate, trigger, onTrigger } = p;
+  const surge = p.mode === "SURGE";
+  const surgeWhy = `Surge terms: the trigger must sit at least ${RISK_MODES.SURGE_MIN_STRIKE_PCT}% from the price right now.`;
+  // SURGE sells live positions the 1-hour window only (spec §4.5): the others are shown, not offered.
+  const durationOpts = DURATION_OPTS.map((o) =>
+    surge && modeDuration(o.value, p.mode) !== o.value ? { ...o, disabled: true, title: "Surge terms: 1-hour cover only right now." } : o,
+  );
   const { burner, keeper, now, retryFunding } = useApp();
   const q = cover.quote;
   // How old the on-chain pool read behind this quote is. The price itself re-computes every second.
@@ -103,7 +112,12 @@ function QuotePanel(p: Props) {
       value: "liq",
       label: "Liquidation",
       disabled: Boolean(position) && !p.liqAvailable,
-      title: position && !p.liqAvailable ? "This position's liquidation price is missing or too far away to price." : undefined,
+      title:
+        position && !p.liqAvailable
+          ? surge && position.liqPrice != null
+            ? surgeWhy
+            : "This position's liquidation price is missing or too far away to price."
+          : undefined,
     },
     ...MOVE_OPTIONS.map((m) => ({
       value: m as Trigger,
@@ -113,7 +127,9 @@ function QuotePanel(p: Props) {
         position && !p.moveChoices.includes(m)
           ? position.source !== "simulated" && m <= RISK.HALT_ZONE_PCT
             ? `Inside the ${RISK.HALT_ZONE_PCT}% zone near the price where live pools sell no cover: pick a wider trigger.`
-            : "Past your liquidation line: use Liquidation instead."
+            : surge && m < RISK_MODES.SURGE_MIN_STRIKE_PCT
+              ? surgeWhy
+              : "Past your liquidation line: use Liquidation instead."
           : undefined,
     })),
   ];
@@ -136,8 +152,16 @@ function QuotePanel(p: Props) {
       <div className="mt-5 flex flex-col gap-4 px-3">
         <div>
           <div className="label mb-2">Window</div>
-          <Pills label="Cover window" options={DURATION_OPTS} value={duration} onChange={onDuration} disabled={busy} />
+          <Pills label="Cover window" options={durationOpts} value={duration} onChange={onDuration} disabled={busy} />
         </div>
+        {surge && (
+          <p className="rounded-lg border border-orange px-3 py-2 text-[12.5px] leading-snug text-ink" data-part="surge-terms">
+            {SURGE_CARD_COPY}{" "}
+            <Link href="/guide#why-paused" className="underline decoration-orange underline-offset-2" data-part="surge-why">
+              Why?
+            </Link>
+          </p>
+        )}
         <div>
           <div className="label mb-2">Pays when price hits</div>
           {/* Six choices: one row where they fit, else two even rows of three (never one left alone). */}
@@ -180,7 +204,14 @@ function QuotePanel(p: Props) {
         {!position ? (
           <p className="text-[14px] text-ink-2">Cover is priced as soon as a position is loaded.</p>
         ) : cover.blocker ? (
-          <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
+          <>
+            <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
+            {cover.openAssets && (
+              <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
+                {cover.openAssets}
+              </p>
+            )}
+          </>
         ) : !q ? (
           <p className="mono text-[12.5px] text-ink-3">{cover.loading ? "Finding a cover pool…" : "Pricing on pm-AMM…"}</p>
         ) : (
@@ -219,6 +250,7 @@ function QuotePanel(p: Props) {
               pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
               {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
               {busySurchargeText(cover.busyMult) ? ` · ${busySurchargeText(cover.busyMult)}` : ""}
+              {surge ? ` · fast-market premium ×${RISK_MODES.SURGE_PRICE_MULT}` : ""}
               {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
               {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
             </p>
@@ -231,7 +263,11 @@ function QuotePanel(p: Props) {
                     of the full amount at a poor one. More underwriter liquidity lifts the cap.
                   </>
                 ) : (
-                  <>Cover is capped at {fmtUsd(q.payoutUsdc, 0)} per policy on this deployment.</>
+                  <>
+                    {surge
+                      ? `On surge terms one cover pays at most ${fmtUsd(q.payoutUsdc, 0)}, a third of the usual cap.`
+                      : `Cover is capped at ${fmtUsd(q.payoutUsdc, 0)} per policy on this deployment.`}
+                  </>
                 )}
               </p>
             )}

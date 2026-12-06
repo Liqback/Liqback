@@ -390,7 +390,8 @@ async function main(): Promise<void> {
     const flows = (arg("flows") ?? FLOWS.join(",")).split(",").filter((f): f is BuyerFlow => (FLOWS as string[]).includes(f));
     const jobs: LpJob[] = [];
     for (const period of lpPeriods) for (const asset of assets) for (const rules of ["today", "v2"] as RuleSet[]) for (const flow of flows) for (let seed = 1; seed <= seeds; seed++) jobs.push({ period, asset, rules, flow, seed });
-    const workers = Number(arg("workers") ?? Math.max(1, Math.min(12, os.cpus().length - 2)));
+    // Half the cores by default: the machine is shared (other builds and browser runs).
+    const workers = Number(arg("workers") ?? Math.max(1, Math.min(6, Math.floor(os.cpus().length / 2))));
     const t1 = Date.now();
     console.error(`LP grid: ${jobs.length} runs on ${workers} threads`);
     const rs = await lpGrid(dir, jobs, workers);

@@ -41,7 +41,19 @@ import { modeSeries, ModeTracker, topMoveCoverage, type MinuteBar, type ModeStep
 import { DEFAULT_VOL, seedPriceBps, touchProbability } from "../src/lib/engine/barrier";
 import { floorMultFrom, modeFrom } from "../src/lib/engine/model-floor";
 import { CRISIS_CLEAR_SECS, RISK, RISK_MODES } from "../src/lib/risk/config";
-import { modeHaltPct, modePriceMult, modeSizeFrac, regimeOfMode, SURGE_MOVE_OPTIONS, surgeSaleBlocker } from "../src/lib/risk/modes";
+import {
+  modeDuration,
+  modeHaltPct,
+  modeLiqOk,
+  modeMoveChoices,
+  modePayoutCap,
+  modePriceMult,
+  modeSizeFrac,
+  openAssetsLine,
+  regimeOfMode,
+  SURGE_MOVE_OPTIONS,
+  surgeSaleBlocker,
+} from "../src/lib/risk/modes";
 import { floorMult, seedMult } from "../src/lib/risk/pricing";
 import type { KeeperState, RiskMode, Sym } from "../src/lib/types";
 
@@ -312,6 +324,48 @@ describe("§5.4 what each mode does to a sale and a pool", () => {
     expect(floorMultFrom(keeper("ELEVATED"), pool)).toBeCloseTo(0.85 * 1.3, 12);
     expect(floorMultFrom(keeper(), pool)).toBeCloseTo(0.85 * 1.3, 12);
     expect(floorMultFrom(keeper("SURGE"), { ...pool, demo: true })).toBe(1);
+  });
+
+  it("the buy page offers in SURGE what the keeper sells: the 1-hour window, triggers 4% away, a third of the cap", () => {
+    // The window picked reads as 1 hour while SURGE lasts, and comes back after; demo keeps its pick.
+    for (const d of ["5m", "15m", "1h", "24h"] as const) expect(modeDuration(d, "SURGE")).toBe("1h");
+    for (const m of ["NORMAL", "ELEVATED", "HARD", null] as const) expect(modeDuration("5m", m)).toBe("5m");
+    expect(modeDuration("5m", "SURGE", true)).toBe("5m");
+    // The presets: 5% and 8% in SURGE, whatever the position allows otherwise.
+    expect(modeMoveChoices([2, 3, 5, 8], "SURGE")).toEqual([5, 8]);
+    expect(modeMoveChoices([2, 3], "SURGE")).toEqual([]);
+    expect(modeMoveChoices([2, 3, 5], "ELEVATED")).toEqual([2, 3, 5]);
+    expect(modeMoveChoices([2, 3], "SURGE", true)).toEqual([2, 3]);
+    // The liquidation line: only when its strike (up to 0.5% inside it) still sits 4% from the price.
+    expect(modeLiqOk(0.045, "SURGE")).toBe(true);
+    expect(modeLiqOk(0.044, "SURGE")).toBe(false);
+    expect(modeLiqOk(null, "SURGE")).toBe(false);
+    expect(modeLiqOk(0.02, "NORMAL")).toBe(true);
+    expect(modeLiqOk(0.02, "SURGE", true)).toBe(true);
+    // The size: the keeper's own rounding (src/lib/risk/modes.ts modePayoutCap, keeper/core.ts getMarket).
+    expect(modePayoutCap(500, "SURGE")).toBe(165);
+    expect(modePayoutCap(500, "ELEVATED")).toBe(500);
+    expect(modePayoutCap(500, "SURGE", true)).toBe(500);
+  });
+
+  it("while an asset is paused the card names the assets still open (spec §4.5 item 4), never one it has not measured", () => {
+    const r = (regime: "NORMAL" | "ELEVATED" | "CRISIS" | null, mode?: RiskMode) =>
+      ({ sigmaEff: 0.8, realizedSigma: null, crisis: null, regime, ...(mode ? { mode: { mode } } : {}) }) as unknown as NonNullable<KeeperState["risk"]>["SOL"];
+    const fresh = () => true;
+    // Without the flag: a CRISIS regime is the pause.
+    expect(openAssetsLine("BTC", { BTC: r("CRISIS"), SOL: r("NORMAL"), ETH: r("ELEVATED") }, fresh)).toBe(
+      "SOL and ETH cover is open right now: load a position on either to get covered.",
+    );
+    // With it: HARD is the pause; SURGE still sells, so it is named as open.
+    expect(openAssetsLine("BTC", { BTC: r("CRISIS", "HARD"), SOL: r("ELEVATED", "SURGE"), ETH: r("CRISIS", "HARD") }, fresh)).toBe(
+      "SOL cover is open right now: load a position on it to get covered.",
+    );
+    // Not paused, nothing else open, an unmeasured asset, a stale price: no line.
+    expect(openAssetsLine("BTC", { BTC: r("ELEVATED", "SURGE"), SOL: r("NORMAL") }, fresh)).toBeNull();
+    expect(openAssetsLine("BTC", { BTC: r("CRISIS"), SOL: r("CRISIS") }, fresh)).toBeNull();
+    expect(openAssetsLine("BTC", { BTC: r("CRISIS"), SOL: r(null) }, fresh)).toBeNull();
+    expect(openAssetsLine("BTC", { BTC: r("CRISIS"), SOL: r("NORMAL") }, (s) => s !== "SOL")).toBeNull();
+    expect(openAssetsLine("BTC", undefined, fresh)).toBeNull();
   });
 });
 

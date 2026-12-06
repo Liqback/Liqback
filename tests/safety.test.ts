@@ -24,8 +24,8 @@ import {
   solSampleDueInMs,
   type SolSample,
 } from "@/lib/safety/runway";
-import type { KeeperMarket, KeeperState, Sym } from "@/lib/types";
-import { capsNote, crashPools, fmtEnds, lateBuys, runwayLine, SafetyView } from "@/app/safety/SafetyView";
+import type { AssetMode, KeeperMarket, KeeperState, Sym } from "@/lib/types";
+import { capsNote, crashPools, fmtEnds, lateBuys, modeNowLine, modeShareLine, runwayLine, SafetyView } from "@/app/safety/SafetyView";
 
 type Key = (typeof fx.pools)[number]["key"];
 const NOW = fx.now;
@@ -710,5 +710,60 @@ describe("/safety: the keeper's runway and its late buys", () => {
     expect(h).toContain('data-part="safety-runway">about 4 days · early estimate, 2.050 SOL/day over 5 h<');
     expect(h).toContain('data-part="safety-late-buys">0 by outside wallets on live pools · 1 on sandbox pools or by our test wallets (information)<');
     expect(h).toContain("none (keeper health green)");
+  });
+});
+
+describe("/safety: the Risk modes row (PAUSE_REDUCTION_SPEC §4.5 item 5)", () => {
+  const summary = {
+    today: { SOL: { minutes: 720, hardPct: 5, surgePct: 1.25, elevatedPct: 3.75, normalPct: 90 } },
+    last30: { SOL: { minutes: 3600, hardPct: 2.1, surgePct: 1.4, elevatedPct: 3, normalPct: 93.5, days: 3, since: "2026-12-04" } },
+    targetHardPct: 3,
+    targetSurgePct: 3,
+  };
+  const withModes = async (riskModes: KeeperState["riskModes"], risk?: KeeperState["risk"]) => {
+    const s = sources(BACKED);
+    const st = (await s.state())!;
+    st.riskModes = riskModes;
+    if (risk) st.risk = risk;
+    return buildSafetyReport({ ...s, state: async () => st });
+  };
+  const mode: AssetMode = { mode: "SURGE", trigger: "move5", since: NOW - 120, calmAt: 1796535000, crashGuard: false, dayRangePct: 4.2, reason: "SOL moved 1.7% in 5 minutes." };
+
+  it("on: the keeper's minutes per mode and each asset's mode now; an asset without one is not measured yet", async () => {
+    const r = await withModes(summary, { SOL: { sigmaEff: 0.9, realizedSigma: 0.7, crisis: null, mode } });
+    expect(r.riskModes).toEqual({ state: "on", summary, now: { SOL: mode } });
+    const h = renderToStaticMarkup(createElement(SafetyView, { report: r, now: NOW }));
+    expect(h).toContain('data-part="safety-risk-modes" data-state="on"');
+    expect(h).toContain('data-asset="SOL" data-mode="SURGE"');
+    expect(h).toContain("now surge pricing · ends ~11:30 PM CST if calm");
+    expect(h).toContain('data-part="safety-risk-today">paused 5.0% · surge 1.25% · elevated 3.75% · normal 90.0% of 720 min<');
+    expect(h).toContain("Last 3 days (since 2026-12-04)");
+    expect(h).toContain('data-part="safety-risk-last30">paused 2.1% · target ≤ 3% · surge 1.4%<');
+    // BTC and ETH: no mode and no minutes, said so, never a 0%.
+    expect(h).toContain('data-asset="BTC" data-mode="unmeasured"');
+    expect(h).toContain("now not measured yet");
+    expect(h).toContain('data-part="safety-risk-today">no minutes counted yet<');
+  });
+
+  it("off (null, or a keeper from before the field) and unavailable (no state) each say so", async () => {
+    expect((await withModes(null)).riskModes).toEqual({ state: "off" });
+    expect((await withModes(undefined)).riskModes).toEqual({ state: "off" });
+    const none = await buildSafetyReport(sources(BACKED, { state: async () => null }));
+    expect(none.riskModes).toEqual({ state: "unavailable" });
+    const off = renderToStaticMarkup(createElement(SafetyView, { report: await withModes(null), now: NOW }));
+    expect(off).toContain('data-part="safety-risk-modes" data-state="off"');
+    expect(off).toContain("Off on this keeper");
+    const un = renderToStaticMarkup(createElement(SafetyView, { report: none, now: NOW }));
+    expect(un).toContain("unavailable (the keeper&#x27;s state could not be read)");
+  });
+
+  it("the mode now in words: a stale feed, a HARD end time, the crash guard", () => {
+    expect(modeNowLine(undefined)).toBe("not measured yet");
+    expect(modeNowLine({ ...mode, mode: "HARD", trigger: "stale", calmAt: null })).toBe("paused · price feed stale, resumes when it is fresh");
+    expect(modeNowLine({ ...mode, mode: "HARD", trigger: "move5" })).toBe("paused · ends ~11:30 PM CST if calm");
+    expect(modeNowLine({ ...mode, mode: "NORMAL", trigger: null, calmAt: null, crashGuard: true })).toBe("normal · crash guard on");
+    expect(modeNowLine({ ...mode, mode: "ELEVATED", trigger: null, calmAt: null })).toBe("elevated");
+    expect(modeShareLine(undefined)).toBe("no minutes counted yet");
+    expect(modeShareLine({ minutes: 0, hardPct: 0, surgePct: 0, elevatedPct: 0, normalPct: 0 })).toBe("no minutes counted yet");
   });
 });

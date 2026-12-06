@@ -8,6 +8,7 @@ import { anchorIsStale, demoPosition, policyPosition, withTick, type DemoAnchor 
 import { isRetrying, nextReadMs, positionsInHand, READ_EVERY_MS, type KeptRead, type LiveRead } from "@/lib/engine/live-read";
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
+import { modeDuration, modeLiqOk, modeMoveChoices } from "@/lib/risk/modes";
 import type { CoverPct, DurationPreset, PerpPosition, Side } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
@@ -56,7 +57,7 @@ const readJson = <T,>(key: string): T | null => {
 };
 
 export function ProtectView() {
-  const { prices, policies, setHistorySymbol, now, burner } = useApp();
+  const { prices, policies, setHistorySymbol, now, burner, keeper } = useApp();
   const [mode, setMode] = useState<PositionMode>("demo");
   /** Side of the simulated position. Long is the default and the demo video's path. */
   const [demoSide, setDemoSide] = useState<Side>("long");
@@ -202,12 +203,19 @@ export function ProtectView() {
 
   // ---- trigger: the liquidation line, or a % move from the live price ------
   const liqDist = position ? liqDistance(position.side, position.markPrice, position.liqPrice) : null;
-  const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE;
   // A live position's triggers must also clear the 1% halt zone (1.5% for 5m Fast): REGIME_BACKTEST §5 item 2.
   const liveTriggers = position != null && position.source !== "simulated";
+  // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4.5): the asset's mode on /state. In SURGE a live position is
+  // sold 1-hour cover only, with its trigger at least 4% from the price; the window picked comes back after.
+  const liveMode = position && liveTriggers ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
+  const saleDuration = modeDuration(duration, liveMode);
+  const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE && modeLiqOk(liqDist, liveMode);
   const moveChoices = useMemo(
-    () => (position ? moveOptions(position.side, position.markPrice, position.liqPrice, liveTriggers ? { duration } : undefined) : []),
-    [position?.side, position?.markPrice, position?.liqPrice, liveTriggers, duration], // eslint-disable-line react-hooks/exhaustive-deps
+    () =>
+      position
+        ? modeMoveChoices(moveOptions(position.side, position.markPrice, position.liqPrice, liveTriggers ? { duration: saleDuration } : undefined), liveMode)
+        : [],
+    [position?.side, position?.markPrice, position?.liqPrice, liveTriggers, saleDuration, liveMode], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const trigger = useMemo<Trigger>(() => {
     if (!position) return "liq";
@@ -218,7 +226,7 @@ export function ProtectView() {
     return usable(d) ? d : (moveChoices[moveChoices.length - 1] ?? "liq");
   }, [position?.id, position?.side, position?.markPrice, position?.liqPrice, triggerPick, liqAvailable, moveChoices]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cover = useCover(policy ? null : position, duration, coverPct, trigger);
+  const cover = useCover(policy ? null : position, saleDuration, coverPct, trigger);
 
   const setCurrent = useCallback((id: string | null) => {
     setCurrentId(id);
@@ -535,8 +543,9 @@ export function ProtectView() {
             <CoverCard
               position={position}
               cover={cover}
-              duration={duration}
+              duration={saleDuration}
               onDuration={setDuration}
+              mode={liveMode}
               coverPct={coverPct}
               onCoverPct={setCoverPct}
               trigger={trigger}

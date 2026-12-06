@@ -272,6 +272,14 @@ describe("RISK_MODES_V2 at POST /market", () => {
     const s = await getState();
     expect(s.risk?.SOL?.mode).toMatchObject({ mode: "NORMAL", trigger: null, calmAt: null });
     expect(s.risk?.SOL?.regime).toBe("NORMAL");
+    // /safety's Risk modes row: the keeper's minutes per mode, against the 3% targets.
+    expect(s.riskModes).toMatchObject({ targetHardPct: 3, targetSurgePct: 3 });
+    delete process.env.RISK_MODES_V2;
+    try {
+      expect((await getState()).riskModes).toBeNull();
+    } finally {
+      process.env.RISK_MODES_V2 = "true";
+    }
   });
 
   it("SURGE: no 15-minute cover, refused before the keeper reads the position", async () => {

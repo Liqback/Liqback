@@ -384,6 +384,8 @@ export interface KeeperState {
     pullWired: boolean;
     pulled: number;
   };
+  /** RISK_MODES_V2 minutes per mode (/safety's "Risk modes" row). Null: the flag is off. Absent on older keepers. */
+  riskModes?: RiskModeSummary | null;
 }
 
 /** POST /api/cover/quote: a quote signed after the server's own Phoenix read (SOLVENCY_ANTIGAMING_SPEC R-API-3). */

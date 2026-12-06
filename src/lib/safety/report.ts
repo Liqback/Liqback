@@ -4,7 +4,7 @@
  * keeper, chain and price reads (src/app/api/safety/route.ts).
  */
 import { BACKING_RULE, SAFETY_MAX_POOLS } from "../../config/safety";
-import type { KeeperState, Sym } from "../types";
+import type { AssetMode, KeeperState, RiskModeSummary, Sym } from "../types";
 import { keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type Badge, type LedgerPool, type LedgerTotals, type PoolMeta, type PoolRead, type SideShare } from "./ledger";
 import { runwayDays } from "./runway";
 
@@ -77,8 +77,29 @@ export interface SafetyReport {
      */
     buysAfterTouch: { live: number | null; demoOrTest: number | null };
   };
+  /**
+   * /safety's "Risk modes" row (PAUSE_REDUCTION_SPEC §4.5 item 5): "on" with the keeper's minutes per
+   * mode and each asset's mode now (an asset without one is not measured yet), "off" while the keeper runs
+   * without RISK_MODES_V2 (one strict rule set; an older keeper counts as off), "unavailable" when the
+   * keeper's state could not be read.
+   */
+  riskModes: { state: "on"; summary: RiskModeSummary; now: Partial<Record<Sym, AssetMode>> } | { state: "off" } | { state: "unavailable" };
   spot: Partial<Record<Sym, number>>;
   errors: string[];
+}
+
+const SYMS: Sym[] = ["SOL", "BTC", "ETH"];
+
+/** The "Risk modes" row from the keeper's state (null: not read). */
+export function riskModesOf(state: KeeperState | null): SafetyReport["riskModes"] {
+  if (!state) return { state: "unavailable" };
+  if (!state.riskModes) return { state: "off" };
+  const now: Partial<Record<Sym, AssetMode>> = {};
+  for (const s of SYMS) {
+    const m = state.risk?.[s]?.mode;
+    if (m) now[s] = m;
+  }
+  return { state: "on", summary: state.riskModes, now };
 }
 
 const settled = <T>(p: Promise<T>): Promise<{ ok: true; v: T } | { ok: false; e: string }> =>
@@ -165,6 +186,7 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
           ? { live: null, demoOrTest: null }
           : { live: num(health?.swapsAfterTouch), demoOrTest: num(health?.swapsAfterTouchDemoOrTest) },
     },
+    riskModes: riskModesOf(state),
     spot,
     errors,
   };
