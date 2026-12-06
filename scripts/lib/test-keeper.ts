@@ -78,6 +78,9 @@ export function testKeeperEnv(kp: Keypair): Record<string, string> {
     NEXT_PUBLIC_KEEPER_URL: "",
     KEEPER_STORE_PATH: TEST_KEEPER_STORE,
     KEEPER_STANDING_POOLS: "false",
+    // As fly.toml sets it on the live devnet keeper (FINAL_SWEEP J3): the sandbox keeps selling during a
+    // circuit breaker, so the sandbox specs never wait on the market. Live cover stays paused either way.
+    DEMO_IN_CRISIS: "true",
     E2E_TEST_KEEPER: kp.publicKey.toBase58(),
   };
 }
