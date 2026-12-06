@@ -608,6 +608,24 @@ describe("the /safety page", () => {
     expect(short).not.toMatch(/rounding dust|data-part="safety-dust"/);
   });
 
+  it("a pulled pool's premiums read 'pulled' with why, not 'unavailable'; an LP deposit not read still reads 'unavailable'", async () => {
+    const premiums = (h: string) => [...h.matchAll(/data-part="safety-premiums">([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+    const cells = premiums(html({ report: await buildSafetyReport(sources(BACKED)), now: NOW }));
+    expect(cells).toHaveLength(5);
+    const pulled = cells.filter((c) => />pulled</.test(c));
+    expect(pulled).toHaveLength(1);
+    expect(pulled[0]).toContain('title="The keeper withdrew this pool&#x27;s liquidity; the premiums left the vault with it."');
+    expect(cells.some((c) => c.includes("unavailable"))).toBe(false);
+    // The ledger still holds no figure for it: nothing is invented.
+    expect(pool("pulled").premiumsUsd).toBeNull();
+
+    const f = fixture("otherLp");
+    if (!f.read.ok) throw new Error("fixture");
+    const unread: PoolRead = { ok: true, chain: { ...f.read.chain, lpDepositRaw: null } };
+    const r = await buildSafetyReport(sources(["otherLp"], { readPools: async (pdas) => pdas.map(() => unread) }));
+    expect(premiums(html({ report: r, now: NOW }))).toEqual(["unavailable"]);
+  });
+
   it("before the first answer it says reading, and if it never comes it says UNKNOWN", () => {
     expect(html({ report: null, loading: true, now: NOW })).toMatch(/data-state="loading"[\s\S]*READING…/);
     const failed = html({ report: null, failed: true, now: NOW });
