@@ -21,8 +21,11 @@
  * 15-minute cooldown, CRISIS_CLEAR_SECS).
  *
  * Effective volatility. σ_eff = max(base σ, 1.25 × 15-minute realized σ), from the keeper's own
- * price log thinned to 10-second steps. New pools are seeded at σ_eff and the buy page refuses a
- * pool priced under the touch probability at σ_eff (src/lib/engine/model-floor.ts).
+ * price log read as 1-minute closes: the 1-minute returns REGIME_BACKTEST set its 1.5×/2.0× lines on
+ * (it measured 1-minute Binance bars). At the 10-second steps used before, the mark's sub-minute
+ * noise was read as volatility, six times as heavily as at 1 minute (BUILD_REVIEW_02671a5 decision f;
+ * tests/vol-estimator.test.ts). New pools are seeded at σ_eff and the buy page refuses a pool priced
+ * under the touch probability at σ_eff (src/lib/engine/model-floor.ts).
  */
 import { DEFAULT_VOL, SECONDS_PER_YEAR } from "../src/lib/engine/barrier";
 import { CRISIS_CLEAR_SECS, RISK } from "../src/lib/risk/config";
@@ -40,11 +43,19 @@ export const CRISIS_MOVE_LONG_PCT = RISK.CRISIS_MOVE_60M_PCT;
 export const CRISIS_LONG_WINDOW_SECS = 3600;
 /** Crisis ends after this long without another such move: the 5-minute hysteresis plus the 15-minute cooldown (was 900). */
 export const CRISIS_CALM_SECS = CRISIS_CLEAR_SECS;
-/** Realized volatility window and step. */
+/** Realized volatility window: 15 minutes... */
 export const VOL_WINDOW_SECS = 900;
-export const VOL_STEP_SECS = 10;
-/** Fewer 10-second returns than this (about 5 minutes) and realized σ is not reported. */
-export const VOL_MIN_RETURNS = 30;
+/** ...of 1-minute returns (was 10 s): the bars the 1.5×/2.0× lines were calibrated on. */
+export const VOL_STEP_SECS = 60;
+/** Fewer 1-minute returns than this and realized σ is not reported... */
+export const VOL_MIN_RETURNS = 5;
+/**
+ * ...nor before the window holds VOL_READY_STEPS steps of at least VOL_READY_STEP_SECS between samples:
+ * the start-up rule of the 10-second estimator, kept as it was (about 5 minutes of the keeper's own
+ * ticks), so σ starts being reported when it always did, after a restart as on a sparse log.
+ */
+export const VOL_READY_STEPS = 30;
+export const VOL_READY_STEP_SECS = 10;
 export const SIGMA_EFF_MULT = 1.25;
 /** Samples older than this are dropped from the log: the 60-minute crisis window and the busy-side move need an hour. */
 export const LOG_KEEP_SECS = CRISIS_LONG_WINDOW_SECS + 300;
@@ -135,29 +146,61 @@ export function recordSample(log: PriceSample[], s: PriceSample, keepSecs: numbe
 
 /**
  * 15-minute realized volatility of the mark, annualised: Σ r² / Σ Δt over log returns between
- * samples at least VOL_STEP_SECS apart. Null with fewer than VOL_MIN_RETURNS returns.
+ * 1-minute closes, as REGIME_BACKTEST measured it on 1-minute bars.
+ *
+ * A step's close is its last sample with a usable mark, in (b − step, b] for a boundary b on the
+ * clock's step grid. Only whole steps count: the newest boundary is the last one at or before
+ * `nowMs` and the window opens on the close of the one `windowSecs` earlier, so a full log gives 15
+ * returns and the figure moves once a minute, not with each tick's phase against the grid. A step
+ * with no sample is skipped (the next return spans the gap, and Σ Δt counts it), and so is a close
+ * less than half a step after the one before, so no return is much shorter than a step.
+ * Null with fewer than VOL_MIN_RETURNS returns, or before the start-up rule (VOL_READY_STEPS) is met.
+ *
+ * `stepSecs` is for tests and the calibration script; the keeper uses VOL_STEP_SECS.
  */
-export function realizedSigma(log: PriceSample[], nowMs: number, windowSecs: number = VOL_WINDOW_SECS): number | null {
-  const from = nowMs - windowSecs * 1000;
+export function realizedSigma(
+  log: PriceSample[],
+  nowMs: number,
+  windowSecs: number = VOL_WINDOW_SECS,
+  stepSecs: number = VOL_STEP_SECS,
+): number | null {
+  const stepMs = stepSecs * 1000;
+  const end = Math.floor(nowMs / stepMs) * stepMs;
+  const start = end - windowSecs * 1000;
+  const closes: PriceSample[] = [];
+  for (const s of log) {
+    if (s.t <= start - stepMs || s.t > end || !usable(s.mark)) continue;
+    const last = closes[closes.length - 1];
+    if (last && Math.ceil(last.t / stepMs) === Math.ceil(s.t / stepMs)) closes[closes.length - 1] = s;
+    else closes.push(s);
+  }
   let prev: PriceSample | null = null;
   let sumSq = 0;
   let sumDt = 0;
   let n = 0;
-  for (const s of log) {
-    if (s.t < from || s.t > nowMs || !usable(s.mark)) continue;
-    if (!prev) {
-      prev = s;
-      continue;
+  for (const c of closes) {
+    if (prev) {
+      const dt = (c.t - prev.t) / 1000;
+      if (dt < stepSecs / 2) continue;
+      const r = Math.log(c.mark / prev.mark);
+      sumSq += r * r;
+      sumDt += dt;
+      n++;
     }
-    const dt = (s.t - prev.t) / 1000;
-    if (dt < VOL_STEP_SECS) continue;
-    const r = Math.log(s.mark / prev.mark);
-    sumSq += r * r;
-    sumDt += dt;
-    n++;
-    prev = s;
+    prev = c;
   }
   if (n < VOL_MIN_RETURNS || !(sumDt > 0)) return null;
+  // The start-up rule, as the 10-second estimator had it: steps of at least VOL_READY_STEP_SECS inside [now − window, now].
+  const from = nowMs - windowSecs * 1000;
+  let steps = 0;
+  let lastT: number | null = null;
+  for (const s of log) {
+    if (s.t < from || s.t > nowMs || !usable(s.mark)) continue;
+    if (lastT != null && s.t - lastT < VOL_READY_STEP_SECS * 1000) continue;
+    if (lastT != null) steps++;
+    lastT = s.t;
+  }
+  if (steps < VOL_READY_STEPS) return null;
   return Math.sqrt((sumSq / sumDt) * SECONDS_PER_YEAR);
 }
 

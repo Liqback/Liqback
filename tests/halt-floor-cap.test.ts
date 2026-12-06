@@ -148,18 +148,29 @@ function series(n: number, stepSecs: number, r: number, start = 100): PriceSampl
 }
 
 describe("σ_eff (R-VOL)", () => {
-  it("realized σ annualises Σr²/Σdt over 10-second steps, and needs 30 returns", () => {
+  it("realized σ annualises Σr²/Σdt over 1-minute returns (was 10-second steps), with the same start-up rule", () => {
     const sigma = 2.0;
-    const r = sigma / Math.sqrt(SECONDS_PER_YEAR / 10);
-    const log = series(91, 10, r);
-    const now = log[log.length - 1].t;
-    expect(realizedSigma(log, now)).toBeCloseTo(sigma, 6);
-    // Only the last 15 minutes count; under 30 returns there is no figure.
-    expect(realizedSigma(series(30, 10, r), (T0 + 29 * 10) * 1000)).toBeNull();
-    expect(realizedSigma(series(31, 10, r), (T0 + 30 * 10) * 1000)).toBeCloseTo(sigma, 6);
-    // Samples closer than 10 s are thinned, not counted as extra returns.
+    const r = sigma / Math.sqrt(SECONDS_PER_YEAR / 60);
+    // A price every 10 s that moves ±r on each minute.
+    const log: PriceSample[] = [];
+    let px = 100;
+    for (let s = 0; s <= 1800; s += 10) {
+      if (s > 0 && s % 60 === 0) px *= Math.exp((s / 60) % 2 === 0 ? r : -r);
+      log.push({ t: (T0 + s) * 1000, mark: px, oracle: px });
+    }
+    const upTo = (s: number) => realizedSigma(log.filter((x) => x.t <= (T0 + s) * 1000), (T0 + s) * 1000);
+    expect(upTo(1800)).toBeCloseTo(sigma, 6);
+    // No figure before 5 one-minute returns and 30 steps of at least 10 s (about 5 minutes, as before).
+    expect(upTo(290)).toBeNull();
+    expect(upTo(300)).toBeCloseTo(sigma, 6);
+    // Samples closer than a minute are read as 1-minute closes, not counted as extra returns.
     const dense = series(451, 2, 0);
     expect(realizedSigma(dense, dense[dense.length - 1].t)).toBe(0);
+    // 10-second steps of ±r cancel inside each minute: a 1-minute reading does not see them.
+    const wiggle = series(181, 10, r);
+    expect(realizedSigma(wiggle, wiggle[wiggle.length - 1].t)).toBe(0);
+    // One price a minute is not enough, as before: 15 steps in the window, not 30.
+    expect(realizedSigma(series(31, 60, r), (T0 + 30 * 60) * 1000)).toBeNull();
   });
 
   it("σ_eff = max(base σ, 1.25 × realized σ)", () => {
