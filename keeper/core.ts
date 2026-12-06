@@ -36,7 +36,7 @@ import {
   sleep,
 } from "./chain";
 import { keeperEnv } from "./env";
-import { noteKeeperLp } from "./adopt";
+import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
@@ -96,7 +96,8 @@ import {
 import { checkSaleQuote, quoteFitsPool } from "./quote-check";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, resolveIfDue } from "./resolver";
-import { flushStore, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
+import { mayWrite, ownPoolsOnly, refuseForeign } from "./scope";
+import { flushStore, isArchived, loadArchive, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, fetchCandles, sampleOpenMarkets } from "./watcher";
 import { poolsToVerify, VERIFY_EVERY_MS, verifyPools } from "./verifier";
 import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
@@ -210,13 +211,22 @@ async function balances(force = false) {
   return rt.balances ?? { at: 0, sol: 0, usdc: 0 };
 }
 
-/** Adopt keeper-owned ABG: markets that exist on chain but not in the store. */
+/**
+ * Adopt keeper-owned ABG: markets that exist on chain but not in the store (./adopt). Each pool's
+ * keeper LP and its history are read before it is added, so `/state` and sales never see it unread.
+ * If a read fails, the pool is added anyway: it then counts at the configured seed and sells nothing
+ * until a later pass reads it. A pool the store has moved to its archive stays there. A process kept to
+ * its own pools (./scope) adopts nothing: its pools are in its store from the moment it opens them.
+ */
 async function discover(): Promise<void> {
   const d = loadStore();
   if (Date.now() - d.lastDiscoverMs < DISCOVER_EVERY_MS) return;
   d.lastDiscoverMs = Date.now();
   markDirty();
+  if (ownPoolsOnly()) return;
   const all = await fetchKeeperMarkets();
+  const now = nowSecs();
+  const fresh: StoredMarket[] = [];
   for (const { publicKey, account } of all) {
     const name = nameFromBytes(account.name as unknown as number[]);
     const decoded = decodeMarketName(name);
@@ -225,7 +235,8 @@ async function discover(): Promise<void> {
     const known = d.markets[pda];
     const endTs = account.endTs.toNumber();
     if (!known) {
-      upsertMarket({
+      if (isArchived(pda)) continue;
+      fresh.push({
         pda,
         marketId: Number(account.marketId.toString()),
         name,
@@ -242,19 +253,25 @@ async function discover(): Promise<void> {
         resolved: account.resolved
           ? { side: account.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs }
           : null,
+        adoptedAt: now,
       });
     } else if (account.resolved && !known.resolved) {
       known.resolved = { side: account.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs };
       markDirty();
     }
   }
-  // An adopted pool has no seed or pull on record: its seed counts only while the keeper still holds
-  // LP shares in it (./adopt). Until a read settles that, it counts at the configured seed.
+  // Adopted pools (new ones, and any a failed read left unread): the keeper's LP in each, which sets
+  // its seed, and its history, which may hold a touch receipt (./adopt). Then the new ones go in.
+  const pending = [...fresh, ...Object.values(d.markets)];
+  let noted = 0;
   try {
-    if ((await noteKeeperLp(Object.values(d.markets), nowSecs())) > 0) markDirty();
+    noted += await noteKeeperLp(pending, now);
   } catch (e) {
     console.warn(`[keeper] LP read of adopted pools failed (they count at the configured seed): ${redactError((e as Error).message ?? String(e))}`);
   }
+  noted += await noteAdoptedTouch(pending, now);
+  for (const m of fresh) upsertMarket(m);
+  if (noted > 0) markDirty();
 }
 
 /** Top the keeper up from Predict's devnet faucet (1 claim / wallet / hour). */
@@ -302,7 +319,8 @@ async function runTick(): Promise<TickResult> {
     rt.lastError = `discover: ${(e as Error).message}`;
   }
 
-  const markets = Object.values(d.markets);
+  // A process kept to its own pools (the smoke, ./scope) works on those alone.
+  const markets = Object.values(d.markets).filter(mayWrite);
   result.open = markets.filter((m) => !m.resolved).length;
 
   // 0. all three assets in one read: the price log behind σ_eff and the crisis marks
@@ -439,7 +457,7 @@ async function freshSpots(): Promise<Partial<Record<Sym, number>>> {
  */
 async function maintainStanding(now: number): Promise<void> {
   const env = keeperEnv();
-  if (!env.standingPools || !env.keypair) return;
+  if (!env.standingPools || !env.keypair || ownPoolsOnly()) return;
   // The kill switch stops every create; createPool would refuse it anyway, so do not even try (./kill).
   if (!killAllows("create", killActive())) return;
   if (Date.now() - rt.lastStandingCheckMs < STANDING_CHECK_MS) return;
@@ -725,7 +743,8 @@ export async function getStats(): Promise<PublicStats> {
  * resolution stay on show for as long as the keeper remembers the pool.
  */
 export function getMarket(pda: unknown): { market: KeeperMarket; now: number; maxPayoutUsdc: number } | null {
-  const market = lookupMarket(loadStore().markets, pda);
+  // A settled pool the store has moved to its archive keeps its policy page, touch receipt included.
+  const market = lookupMarket(loadStore().markets, pda) ?? lookupMarket(loadArchive().markets, pda);
   return market ? { market, now: nowSecs(), maxPayoutUsdc: livePayoutCap(rt.balances ?? null) } : null;
 }
 
@@ -761,8 +780,10 @@ function admitSale(req: CoverMarketRequest, pda: string, now: number): string | 
 }
 
 function candidates(): PoolCandidate[] {
-  // A pool the keeper has pulled its liquidity from (touch, halt zone, crisis) is never offered again.
-  return Object.values(loadStore().markets).filter((m) => !m.pull).map((m) => ({
+  // A pool the keeper has pulled its liquidity from (touch, halt zone, crisis) is never offered again,
+  // nor an adopted one the keeper that opened it had pulled (./adopt). A process kept to its own pools
+  // (./scope) offers only those.
+  return Object.values(loadStore().markets).filter((m) => !m.pull && !adoptedEmpty(m) && mayWrite(m)).map((m) => ({
     pda: m.pda,
     symbol: m.symbol,
     dir: m.dir,
@@ -784,6 +805,8 @@ function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; 
   const last = lastMinuteBlocker(pool.endTs, now);
   if (last) return last;
   const m = loadStore().markets[pool.pda];
+  // Adopted, and its history not read yet: it may hold a touch this keeper never saw (./adopt).
+  if (m && touchUnread(m, now)) return "This pool's history is still being read after a keeper restart. Try again in a minute.";
   const h = m ? haltCheck(m, tick, haltPctFromEnv()) : null;
   if (h?.halt) {
     return `Too close to the trigger: ${m!.symbol} is ${Math.max(0, h.distPct).toFixed(2)}% from the strike (halt zone ${h.haltPct.toFixed(2)}%), so this pool sells no more cover. Cover already bought still pays if it is touched.`;
@@ -819,9 +842,10 @@ function livePayoutCap(b: { at: number; usdc: number } | null): number {
 }
 
 /**
- * mUSDC the keeper still has in open pools, per pool (a pool with no seed on record, adopted from chain
- * or from before the seed was recorded, counts at the configured seed). A pool the keeper has pulled
- * its liquidity from no longer counts, nor an adopted one it was read to hold no LP shares in (./adopt).
+ * mUSDC the keeper still has in open pools, per pool. An adopted pool counts the deposit its keeper LP
+ * position records (./adopt). A pool with no seed on record (unread, or from before the seed was
+ * recorded) counts at the configured seed. A pool the keeper has pulled its liquidity from no longer
+ * counts, nor an adopted one it was read to hold no LP shares in.
  */
 function deployedSeeds(): { symbol: Sym; seedUsdc: number }[] {
   const fallback = keeperEnv().seedUsdc;
@@ -1161,6 +1185,7 @@ export async function simulateWick(pda: string, caller: Caller, adminToken?: str
   const m = loadStore().markets[pda];
   if (!m) return { ok: false, status: 404, error: "Unknown cover pool." };
   if (!m.demo) return { ok: false, status: 403, error: "Only sandbox pools take a simulated wick: real pools resolve from recorded prices only." };
+  if (refuseForeign(m, "simulated wick")) return { ok: false, status: 409, error: "This process only acts on pools it opened." };
   const now = nowSecs();
   if (m.resolved || now >= m.endTs) return { ok: false, status: 409, error: "This pool has already expired." };
   if (m.touch) return { ok: true, market: toPublic(m), proof: m.touch };

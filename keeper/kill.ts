@@ -15,6 +15,7 @@
  */
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { adoptedEmpty } from "./adopt";
 import { keeperPubkey, withRpc } from "./chain";
 import { keeperEnv } from "./env";
 import {
@@ -153,15 +154,20 @@ export function adminKill(a: { caller: Caller; token: string | null | undefined;
  * pulled its liquidity from (./pull) counts its seed less the mUSDC the pull redeemed, which is in
  * the free balance already: the pull itself moves the book by nothing. Fee grants are SOL, not mUSDC,
  * and do not count.
+ *
+ * A pool adopted from chain counts the seed its LP position records (./adopt), or the fallback while
+ * unread. An adopted pool the keeper holds no shares in counts nothing: the keeper that opened it
+ * pulled it, and what came back is in the free balance. Counted at the fallback, each such pool would
+ * take a whole seed out of the book at its recycle, and trip the loss stop on money that never left.
  */
 export function bookMicro(
   freeUsdc: number,
-  markets: readonly Pick<StoredMarket, "seedUsdc" | "residualsClaimed" | "pull">[],
+  markets: readonly Pick<StoredMarket, "seedUsdc" | "residualsClaimed" | "pull" | "keeperLp">[],
   fallbackSeedUsdc: number,
 ): number {
   let seeded = 0;
   for (const m of markets) {
-    if (m.residualsClaimed) continue;
+    if (m.residualsClaimed || adoptedEmpty(m)) continue;
     seeded += toMicro(m.seedUsdc ?? fallbackSeedUsdc);
     const back = m.pull && m.pull.state !== "pending" ? m.pull.redeemedUsdc : null;
     if (back != null) seeded -= toMicro(back);
@@ -241,6 +247,8 @@ async function sampleBook(markets: readonly StoredMarket[], now: number): Promis
  */
 export const PULL_WIRED: boolean = true;
 async function pullOnKill(m: StoredMarket): Promise<boolean> {
+  // An adopted pool the keeper holds no shares in (./adopt): nothing of the keeper's to take out.
+  if (adoptedEmpty(m)) return true;
   const p = await pullKeeperLiquidity(m, "kill-switch");
   return p != null && (p.state === "landed" || p.state === "none");
 }

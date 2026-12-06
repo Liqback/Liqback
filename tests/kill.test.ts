@@ -55,6 +55,16 @@ describe("the daily loss stop: book down X% in 24 h", () => {
     expect(bookMicro(250, markets, 5000)).toBe(toMicro(250 + 100 + 5000));
   });
 
+  it("an adopted pool counts the seed its LP position records, an unread one the fallback, and one the keeper holds no shares in nothing", () => {
+    // keeper/adopt.ts: held → seedUsdc from the position; read empty → none of the keeper's seed is in it.
+    const held = { seedUsdc: 1000, keeperLp: { held: true, readAt: NOW } };
+    const unread = {};
+    const empty = { keeperLp: { held: false, readAt: NOW } };
+    expect(bookMicro(250, [held, unread, empty], 5000)).toBe(toMicro(250 + 1000 + 5000));
+    // Counted at the fallback, the empty pool would drop the book by a whole seed at its recycle: a false loss.
+    expect(bookMicro(250, [empty], 5000)).toBe(toMicro(250));
+  });
+
   it("a liquidity pull moves the book by nothing, and its result lands at the recycle", () => {
     const pull = (state: "pending" | "landed" | "none", redeemedUsdc: number | null) => ({
       state,

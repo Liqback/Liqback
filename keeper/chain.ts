@@ -125,16 +125,19 @@ export interface KeeperLpRead {
   seen: boolean;
   /** The keeper's LP shares (raw). Null: it has no LP position account in the pool. */
   shares: bigint | null;
+  /** The mUSDC the position records as deposited (`collateralDeposited`, raw, 6 decimals). Null without a position. */
+  deposited?: bigint | null;
 }
 
 /** Pools per getMultipleAccounts call: two accounts each, inside the RPC's 100-account limit. */
 const LP_READ_POOLS = 50;
 
 /**
- * The keeper's LP shares in each of `pdas`, in order. Each pool's market account and the keeper's LP
- * position come back from the same getMultipleAccounts call, so from one slot: a node that does not
- * show a pool yet cannot pass for a pool the keeper holds nothing in. One call per 50 pools. Throws
- * when the RPC cannot answer; a position that is not the keeper's in that pool reads as unseen.
+ * The keeper's LP shares in each of `pdas`, in order, with the deposit its position records. Each
+ * pool's market account and the keeper's LP position come back from the same getMultipleAccounts
+ * call, so from one slot: a node that does not show a pool yet cannot pass for a pool the keeper holds
+ * nothing in. One call per 50 pools. Throws when the RPC cannot answer; a position that is not the
+ * keeper's in that pool reads as unseen.
  */
 export async function fetchKeeperLp(pdas: string[]): Promise<KeeperLpRead[]> {
   const pk = keeperPubkey();
@@ -155,9 +158,15 @@ export async function fetchKeeperLp(pdas: string[]): Promise<KeeperLpRead[]> {
         if (!lp) return { seen: true, shares: null };
         try {
           if (!lp.owner.equals(program)) return { seen: false, shares: null };
-          const pos = client.program.coder.accounts.decode(lpName, lp.data) as { owner: PublicKey; market: PublicKey; shares: { toString(): string } };
+          const pos = client.program.coder.accounts.decode(lpName, lp.data) as {
+            owner: PublicKey;
+            market: PublicKey;
+            shares: { toString(): string };
+            collateralDeposited?: { toString(): string } | null;
+          };
           if (!pos.owner.equals(pk) || !pos.market.equals(market)) return { seen: false, shares: null };
-          return { seen: true, shares: BigInt(pos.shares.toString()) };
+          const deposited = pos.collateralDeposited != null ? BigInt(pos.collateralDeposited.toString()) : null;
+          return { seen: true, shares: BigInt(pos.shares.toString()), deposited };
         } catch {
           return { seen: false, shares: null };
         }

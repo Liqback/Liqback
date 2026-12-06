@@ -49,6 +49,8 @@ import {
   updateCrisis,
   type PriceSample,
 } from "./halt";
+import { adoptedEmpty } from "./adopt";
+import { mayWrite, refuseForeign } from "./scope";
 import { flushStore, loadStore, markDirty, type StoredMarket, type StoredPull } from "./store";
 
 /** Priority fee on the withdraw (micro-lamports per compute unit). Devnet is quiet; this buys the next slot when it is not. */
@@ -89,13 +91,21 @@ export const touchReleased = (m: Pick<StoredMarket, "pull">): boolean => !m.pull
 /**
  * The keeper's seed is still in this pool: it is open, the keeper has not taken its liquidity out,
  * and, for a pool adopted from chain with no seed on record, the read at adoption did not find the
- * keeper without shares in it (./adopt). A pool this store opened (its seed on record) is judged by
- * its own pull alone.
+ * keeper without shares in it (./adopt `adoptedEmpty`). A pool with a seed on record (opened by this
+ * store, or adopted with shares and its deposit read) is judged by its own pull alone.
  */
 export const keeperLiquidityIn = (m: Pick<StoredMarket, "resolved" | "pull" | "seedUsdc" | "keeperLp">): boolean =>
-  !m.resolved &&
-  !(m.pull && (m.pull.state === "landed" || m.pull.state === "none")) &&
-  !(m.seedUsdc == null && m.keeperLp?.held === false);
+  !m.resolved && !(m.pull && (m.pull.state === "landed" || m.pull.state === "none")) && !adoptedEmpty(m);
+
+/**
+ * A pool this process pulls from: not an adopted pool the keeper holds nothing in (the keeper that
+ * opened it pulled it already), and not another store's pool while this process is kept to its own
+ * (./scope). Checked before anything is recorded or sent.
+ */
+function pullable(m: StoredMarket): boolean {
+  if (adoptedEmpty(m)) return false;
+  return !refuseForeign(m, "liquidity pull");
+}
 
 // ---- the pull itself ------------------------------------------------------------------------
 
@@ -157,10 +167,12 @@ function startPull(m: StoredMarket, reason: PullReason, detail: PullDetail = {})
  * flight. The pull is recorded on the market (`m.pull`) with its reason, times and signatures.
  *
  * For callers outside the tick: the kill switch (session 9) and standing pools (session 1).
- * Returns the pull record, or null when the keeper has no key.
+ * Returns the pull record, or null when the keeper has no key or the pool is not one to pull
+ * (`pullable`: nothing is recorded on it then).
  */
 export async function pullKeeperLiquidity(m: StoredMarket, reason: PullReason, detail: PullDetail = {}): Promise<PoolPull | null> {
   if (!keeperPubkey()) return null;
+  if (!m.pull && !pullable(m)) return null;
   startPull(m, reason, detail);
   const running = inflight.get(m.pda);
   if (running) return running;
@@ -277,7 +289,8 @@ export async function preparePulls(markets: StoredMarket[], now: number = nowSec
   const open = new Set<string>();
   const todo: StoredMarket[] = [];
   for (const m of markets) {
-    if (m.resolved || now >= m.endTs || m.pull) continue;
+    // Nothing to prepare where nothing will be pulled (./adopt `adoptedEmpty`, ./scope).
+    if (m.resolved || now >= m.endTs || m.pull || adoptedEmpty(m) || !mayWrite(m)) continue;
     open.add(m.pda);
     const prep = prepared.get(m.pda);
     if (!prep || (!prep.ixs && Date.now() - prep.at > EMPTY_RECHECK_MS)) todo.push(m);
@@ -418,7 +431,8 @@ export async function pullThenPublish(
   publish: (m: StoredMarket, proof: TouchProof) => Promise<unknown>,
 ): Promise<void> {
   if (touched.length === 0) return;
-  for (const m of touched) startPull(m, "touch");
+  // An adopted pool the keeper holds nothing in has nothing to pull: its receipt goes out at once.
+  for (const m of touched) if (m.pull || pullable(m)) startPull(m, "touch");
   flushStore(true); // the touch and its pending pull are on disk before any network call
   await Promise.all(touched.map((m) => pullKeeperLiquidity(m, "touch").catch(() => null)));
   for (const m of touched) {
@@ -496,6 +510,8 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
       if (m.pull.state === "pending" || (m.pull.state === "landed" && m.pull.redeemedUsdc == null)) jobs.push({ m, reason: m.pull.reason });
       continue;
     }
+    // Adopted with none of the keeper's liquidity in it (./adopt): already pulled by the keeper that opened it.
+    if (adoptedEmpty(m)) continue;
     if (m.touch) {
       // A touch recorded before this keeper pulled on touch, or by another process with the same key.
       jobs.push({ m, reason: "touch" });

@@ -45,6 +45,7 @@ import { liveRecycleChain } from "../keeper/recycle-chain";
 import { WICK_SHARED_POOL } from "../keeper/wick-guard";
 import { installStrayRejectionHandler, strayRejections } from "../keeper/stray";
 import { loadStore } from "../keeper/store";
+import { keepToOwnPools, mayWrite, ownPoolsOnly } from "../keeper/scope";
 import { judgeWindow, windowMinutes } from "../keeper/coverage";
 import { fetchCandles } from "../keeper/watcher";
 import { fetchMarketsMeta, fetchStats, fetchTraderState, parseTraderState } from "../src/lib/adapters/phoenix";
@@ -88,15 +89,31 @@ function simulateRestart() {
 
 async function main() {
   const wick = !process.argv.includes("--no-wick");
+  // BUILD_REVIEW_02671a5 §4 item 3. This run's keeper signs with the production key, so it keeps to the
+  // pools it opens itself (keeper/scope.ts):
+  // - a store of its own, empty at the start and kept as this run's record, next to where a keeper's
+  //   store would be;
+  // - no adoption from chain;
+  // - every pull, receipt, resolution, recycle and sweep on another store's pool is refused.
+  // The hosted keeper's pools are never touched, and their number no longer decides whether this runs.
+  const runId = `smoke-${Date.now()}`;
+  const dataDir = path.dirname(process.env.KEEPER_STORE_PATH || ".data/keeper-store.json");
+  process.env.KEEPER_STORE_PATH = path.join(dataDir, `${runId}.keeper-store.json`);
+  keepToOwnPools();
   const env = keeperEnv();
+  if (path.resolve(env.storePath) !== path.resolve(process.env.KEEPER_STORE_PATH)) {
+    throw new Error("the keeper's environment was read before this run chose its own store; refusing to tick another store");
+  }
   if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set. Run `npm run keeper:keygen`.");
   const connection = new Connection(env.rpcUrl, "confirmed");
   // The house book (YIELD_SPEC §2.6) on a ledger of this run's own: a fresh genesis, and a forced test
   // close that never touches the book a keeper keeps next to its store.
-  process.env.YIELD_LEDGER_PATH = path.join(path.dirname(env.storePath), `smoke-${Date.now()}.yield-ledger.json`);
+  process.env.YIELD_LEDGER_PATH = path.join(dataDir, `${runId}.yield-ledger.json`);
   const nowSecs = () => Math.floor(Date.now() / 1000);
 
   step(1, "Keeper wallet");
+  console.log(`    this run's keeper store: ${env.storePath}`);
+  check(ownPoolsOnly() && !mayWrite({ createSig: undefined }), "this run's keeper writes only to pools it opens (no adoption, no other store's pool)");
   const kb = await keeperBalances();
   const lamports0 = await connection.getBalance(env.keypair.publicKey, "confirmed");
   console.log(`    ${env.keypair.publicKey.toBase58()}  ${kb.sol.toFixed(4)} SOL · ${kb.usdc.toFixed(2)} mUSDC`);
@@ -166,6 +183,7 @@ async function main() {
   const m = found.market;
   console.log(`    ${m.name}  ${found.created ? "created" : "joined"}  ${m.pda}`);
   if (m.createSig) console.log(`    ${solscanTx(m.createSig)}`);
+  check(found.created && Boolean(m.createSig), "a pool this run opened (it joins no other store's pool)");
 
   // /safety (F4): the ledger's own chain read on this pool, at each step.
   const ledgerClient = PmAmmClient.readOnly(connection, new PublicKey(env.programId), new PublicKey(env.usdcMint));
@@ -572,6 +590,8 @@ async function main() {
   const memoFee = (await connection.getParsedTransaction(memoSig!, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }).catch(() => null))?.meta?.fee ?? null;
 
   const final = loadStore().markets[m.pda];
+  const kept = Object.values(loadStore().markets);
+  check(kept.every((x) => Boolean(x.createSig)), `this run's store holds only pools it opened (${kept.length}): nothing adopted`);
   console.log("\nRECAP");
   console.log(`    faucet        funded ${b0.usdc} mUSDC to ${buyer.publicKey.toBase58()}`);
   console.log(`    market        ${m.name}  ${m.pda}`);
