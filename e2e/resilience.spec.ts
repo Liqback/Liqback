@@ -694,6 +694,8 @@ test.describe("resilience", () => {
     await expect(proof.getByText(pool.resolved?.side === "yes" ? "Resolved YES — touched" : "Resolved NO — not touched")).toBeVisible({ timeout: 30_000 });
     await expect(proof.getByText("Unknown pool")).toHaveCount(0);
     await expect(proof.getByRole("heading", { level: 1 })).toContainText("touch");
+    // D7: the pool's end with its zone and date, as /safety prints times, for a reader elsewhere or later.
+    await expect(proof.getByRole("heading", { level: 1 })).toHaveText(/ before \d{1,2}:\d{2} [AP]M C[SD]T, [A-Z][a-z]{2} \d{1,2}\?$/);
     await expect(proof.getByRole("link", { name: /createMarket/ })).toBeVisible();
     await expect(proof.getByRole("link", { name: /resolveMarket/ })).toHaveAttribute("href", new RegExp(pool.resolved?.sig as string));
     // The pool really was missing from the list the page was given, and the page really asked for it by address.

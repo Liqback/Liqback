@@ -13,7 +13,7 @@ import { Card, Stat, TxLink } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
 import { predictMarketUrl, SETTLEMENT_LINE, solscanAccount, solscanTx } from "@/lib/config";
 import { STATUS_LABEL } from "@/lib/engine/policy";
-import { fmtClock, fmtCountdown, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { fmtCountdown, fmtCstDateTime, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { useMarket } from "@/lib/use-market";
 import { usePolicy } from "@/lib/use-policy";
 
@@ -72,7 +72,7 @@ export default function PolicyPage() {
       done: Boolean(market),
       body: market ? (
         <>
-          <span className="mono">{fmtClock(market.createdAt)}</span>
+          <span className="mono">{fmtCstDateTime(market.createdAt)}</span>
           {market.createSig && (
             <>
               {" · "}
@@ -89,7 +89,7 @@ export default function PolicyPage() {
       done: Boolean(touch),
       body: touch ? (
         <>
-          <span className="mono">{fmtPrice(symbol, touch.price, 2)}</span> at <span className="mono">{fmtClock(touch.ts)}</span> ·{" "}
+          <span className="mono">{fmtPrice(symbol, touch.price, 2)}</span> at <span className="mono">{fmtCstDateTime(touch.ts)}</span> ·{" "}
           {SOURCE_LABEL[touch.source] ?? touch.source}
           {touch.memoSig && (
             <>
@@ -165,7 +165,7 @@ export default function PolicyPage() {
           {strike != null && endTs != null ? (
             <>
               Will {symbol} touch <span className="mono text-orange">{fmtPrice(symbol, strike)}</span> before{" "}
-              <span className="mono">{fmtClock(endTs)}</span>?
+              <span className="mono">{fmtCstDateTime(endTs)}</span>?
             </>
           ) : (
             "Cover pool"
