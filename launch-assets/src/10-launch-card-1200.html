@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:44px}
+.beta{position:absolute;right:56px;top:46px;font-size:18px}
+h1{position:absolute;left:56px;top:128px;width:1100px;font-size:100px}
+h1 em{font-style:normal;color:var(--orange)}
+.sub{position:absolute;left:56px;top:356px;width:1090px;font-size:25px;line-height:1.32;font-weight:500}
+.sub span{color:var(--ink-2)}
+.chart{left:56px;top:446px;width:1088px;height:138px;overflow:hidden;border-radius:22px}
+.cap{position:absolute;left:50%;transform:translateX(-50%);top:8px;font-size:12px;color:var(--ink-3);z-index:2}
+.foot{left:56px;right:56px;bottom:28px;font-size:15px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<h1 class="disp">One tap and your <em>liquidation</em> pays you.</h1>
+<p class="sub">Liquidation cover for Phoenix perp traders, priced by a live pm&#8209;AMM pool.<br><span>It pays when price touches your liquidation line, not when Phoenix closes you.</span></p>
+<div class="bp chart noplus"><div id="ch"></div><div class="cap mono up">Illustration · not live data</div></div>
+<div class="foot mono"><span>Test funds only · positions &amp; prices read from Phoenix mainnet</span><b><span data-handle></span> · airbag-seven.vercel.app</b></div>
+</div><script>lockup(document.getElementById('lk'),58,32);plus();wick(document.getElementById('ch'),1082,132,{labels:false,r:17,sw:3,liq:0.58});</script></body></html>

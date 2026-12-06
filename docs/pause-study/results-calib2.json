@@ -1,0 +1,36 @@
+{
+ "last12": {
+  "SOL_share_over_2x": 1.87,
+  "BTC_base_matching_SOL_2x": 0.625,
+  "BTC_share_over_2x_at_current": 2.78,
+  "BTC_share_over_2x_at_0.65": 1.66,
+  "BTC_share_over_2x_at_0.7": 1.28,
+  "BTC_share_over_2x_at_0.75": 1.01,
+  "BTC_share_over_2x_at_0.8": 0.81,
+  "BTC_share_over_2x_at_0.85": 0.63,
+  "ETH_base_matching_SOL_2x": 0.8,
+  "ETH_share_over_2x_at_current": 3.58,
+  "ETH_share_over_2x_at_0.65": 3.58,
+  "ETH_share_over_2x_at_0.7": 2.88,
+  "ETH_share_over_2x_at_0.75": 2.32,
+  "ETH_share_over_2x_at_0.8": 1.88,
+  "ETH_share_over_2x_at_0.85": 1.54
+ },
+ "last90": {
+  "SOL_share_over_2x": 2.08,
+  "BTC_base_matching_SOL_2x": 0.74,
+  "BTC_share_over_2x_at_current": 4.18,
+  "BTC_share_over_2x_at_0.65": 2.88,
+  "BTC_share_over_2x_at_0.7": 2.4,
+  "BTC_share_over_2x_at_0.75": 2,
+  "BTC_share_over_2x_at_0.8": 1.66,
+  "BTC_share_over_2x_at_0.85": 1.4,
+  "ETH_base_matching_SOL_2x": 0.805,
+  "ETH_share_over_2x_at_current": 3.85,
+  "ETH_share_over_2x_at_0.65": 3.85,
+  "ETH_share_over_2x_at_0.7": 3.16,
+  "ETH_share_over_2x_at_0.75": 2.61,
+  "ETH_share_over_2x_at_0.8": 2.11,
+  "ETH_share_over_2x_at_0.85": 1.78
+ }
+}

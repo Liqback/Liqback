@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+/* EDITABLE: change the numbers in the DATA block below (or run `python3 refresh.py` to pull them from the live site), then `python3 render.py wick-tape`. */
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+.eyebrow{position:absolute;left:56px;top:118px;font-size:19px;color:var(--ink-3);letter-spacing:.1em}
+.eyebrow b{color:var(--orange)}
+.card{left:56px;top:158px;width:1088px;height:372px}
+.big{position:absolute;left:44px;top:34px;font-size:232px;letter-spacing:-0.05em;line-height:1}
+.lab{position:absolute;left:50px;top:262px;font-size:44px;line-height:1.1;font-weight:700}
+.lab small{display:block;font-size:26px;font-weight:500;color:var(--ink-2);margin-top:10px;letter-spacing:-0.01em}
+.vr{position:absolute;left:590px;top:36px;width:3px;height:300px;background:var(--ink)}
+.rows{position:absolute;left:640px;top:40px;width:400px}
+.row{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+.row .k{width:62px;font-size:26px;font-weight:700}
+.row .bar{height:40px;background:var(--orange);border:3px solid var(--ink);border-radius:8px;min-width:6px}
+.row .n{font-size:30px;font-weight:700}
+.note{position:absolute;left:640px;top:262px;width:410px;font-size:20px;line-height:1.35;color:var(--ink-2)}
+.tag{position:absolute;left:56px;top:560px;width:1088px;font-size:29px;font-weight:600;letter-spacing:-.01em}
+.tag span{color:var(--orange)}
+.foot{left:56px;right:56px;bottom:34px;font-size:16px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<div class="eyebrow mono up">Wick Tape · <b>Phoenix mainnet</b> · last 24 hours</div>
+<div class="bp card">
+  <div class="big disp" id="fills">228</div>
+  <div class="lab disp">liquidation fills<small id="usd">$317.2K notional</small></div>
+  <div class="vr"></div>
+  <div class="rows" id="rows"></div>
+  <div class="note" id="note">Fill rows, not unique traders.</div>
+</div>
+<div class="tag disp">Wicks liquidate real traders. <span>Airbag cover pays when price touches your line.</span></div>
+<div class="foot mono"><span id="asof">as of 7:13 AM CST</span><b><span data-handle></span> · airbag-seven.vercel.app</b></div>
+</div>
+<script>
+/*DATA*/const DATA0={"fills": 223, "notional": "$308.8K", "sol": 67, "btc": 153, "eth": 3, "txs": 171, "asOf": "7:33 AM CST · Dec 6, 2026", "complete": true};/*ENDDATA*/
+const DATA=Object.assign({source:'Source: Phoenix fills API, mainnet.'},DATA0,window.__DATA__||{});
+const num=v=>typeof v==='number';
+lockup(document.getElementById('lk'),52,28);plus();
+document.getElementById('fills').textContent=num(DATA.fills)?DATA.fills.toLocaleString('en-US'):DATA.fills;
+document.getElementById('usd').textContent=DATA.notional+' notional';if(!num(DATA.fills))document.getElementById('fills').style.fontSize='150px';
+const mx=Math.max(...[DATA.sol,DATA.btc,DATA.eth].filter(num),1);
+document.getElementById('rows').innerHTML=[['SOL',DATA.sol],['BTC',DATA.btc],['ETH',DATA.eth]].map(([k,v])=>`<div class="row mono"><span class="k">${k}</span><span class="bar" style="width:${num(v)?Math.max(6,Math.round(v/mx*250)):120}px${num(v)?'':';background:repeating-linear-gradient(135deg,rgba(255,77,0,.5) 0 3px,#faf8f3 3px 12px)'}"></span><span class="n">${v}</span></div>`).join('');
+document.getElementById('note').innerHTML='Fill rows'+(num(DATA.txs)?` from ${DATA.txs} liquidation transactions`:'')+', not unique traders.<br><b>'+DATA.source+'</b>';
+document.getElementById('asof').textContent='as of '+DATA.asOf;
+</script></body></html>

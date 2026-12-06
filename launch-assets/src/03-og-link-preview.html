@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+.canvas{width:1200px;height:630px}
+.frame{left:22px;top:22px;width:1156px;height:586px}
+#lk{position:absolute;left:76px;top:62px}
+.beta{position:absolute;right:76px;top:68px;font-size:19px}
+h1{position:absolute;left:76px;top:176px;width:1060px;font-size:92px}
+h1 em{font-style:normal;color:var(--orange)}
+.sub{position:absolute;left:76px;top:386px;font-size:26px;color:var(--ink-2);font-weight:500;width:1040px}
+.chart{left:76px;top:446px;width:1048px;height:100px;overflow:hidden;border-radius:16px;border-width:2.5px}
+#ch{position:absolute;left:0;top:0}
+.meta{position:absolute;left:76px;top:560px;font-size:16px;color:var(--ink-3);width:1048px;display:flex;justify-content:space-between}
+</style></head><body><div class="canvas">
+<div class="bp frame"></div>
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<h1 class="disp">One tap and your <em>liquidation</em> pays you.</h1>
+<p class="sub">Airbag for Phoenix: liquidation cover priced by Predict's pm-AMM.</p>
+<div class="bp chart noplus"><div id="ch"></div></div>
+<div class="meta mono"><span>Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)</span><span class="up">Test funds only</span></div>
+</div>
+<script>lockup(document.getElementById('lk'),58,32);plus();wick(document.getElementById('ch'),1044,96,{labels:false,r:15,sw:3,liq:0.58});</script></body></html>

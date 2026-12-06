@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.pg{position:absolute;right:56px;top:42px;font-size:17px}.hot{background:var(--orange)}
+h1{position:absolute;left:56px;top:104px;width:1090px;font-size:54px;white-space:nowrap}
+h1 em{font-style:normal;color:var(--orange)}
+.col{top:178px;width:530px;height:384px;padding:0}
+.col.a{left:56px}.col.b{left:614px}
+.hd{position:absolute;left:30px;top:20px;right:30px;display:flex;justify-content:space-between;align-items:center}
+.hd h2{font-size:44px}
+.hd .pill{font-size:14px}
+.m{position:absolute;left:30px;right:30px;display:flex;justify-content:space-between;align-items:center;border:3px solid var(--ink);border-radius:14px;padding:0 18px}
+.m .l{font-size:14px;color:var(--ink-3);letter-spacing:.1em}
+.m .v{font-size:30px;font-weight:700;white-space:nowrap}.m .l{white-space:nowrap;font-size:13px}
+.y{top:86px;height:76px;background:var(--card)}
+.ml{top:174px;height:76px;background:#fff0ea;border-color:var(--red)}
+.ml .v{color:var(--red)}
+.ml .l{color:var(--red);font-weight:700}
+.w{position:absolute;left:30px;right:30px;top:268px;font-size:18px;line-height:1.4;color:var(--ink-2)}
+.w b{color:var(--ink)}
+.b .y{background:repeating-linear-gradient(135deg,rgba(255,77,0,.14) 0 3px,var(--card) 3px 14px)}
+.fine{position:absolute;left:56px;top:574px;width:1088px;font-size:18px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:26px;font-size:16px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta pg mono">Public Beta · Devnet</span>
+<h1 class="disp">Underwrite the wick. <em>Max loss first.</em></h1>
+<div class="bp col a">
+  <div class="hd"><h2 class="disp">Safe</h2><span class="pill mono">Senior · paid first</span></div>
+  <div class="m y"><span class="l mono up">Backtest est.</span><span class="v mono">~39–40%/yr</span></div>
+  <div class="m ml"><span class="l mono up">Max loss</span><span class="v mono">Your deposit</span></div>
+  <div class="w">Loses last: only after Boost is at zero. Worst test window: <b>FTX crash, Nov 2022, +1.3%</b>. Range 7–40%/yr.</div>
+</div>
+<div class="bp col b">
+  <div class="hd"><h2 class="disp">Boost</h2><span class="pill hot mono">Junior · first loss</span></div>
+  <div class="m y"><span class="l mono up">Backtest est.</span><span class="v mono">~54–83%/yr</span></div>
+  <div class="m ml"><span class="l mono up">Max loss</span><span class="v mono">Your whole deposit</span></div>
+  <div class="w">Loses first and pays every claim. Worst honest window: <b>Aug 5 2024 flash crash, −50.8%</b>. Range −100% to +85%/yr.</div>
+</div>
+<div class="fine"><b>Backtest estimates, not promises:</b> real SOL prices, assumed trader demand. Past backtests don't predict returns. Tranche deposits are switched off in this beta. Test mUSDC only.</div>
+<div class="foot mono"><span>Earn Yield · estimated yield insuring degens</span><b><span data-handle></span> · airbag-seven.vercel.app/earn</b></div>
+</div><script>lockup(document.getElementById('lk'),52,28);plus();</script></body></html>

@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+/* TEMPLATE: Replay result card. Fill from /replay (data/replay.json is a REAL read). MODELLED, not a quote. Keys: trader, closed, liquidated, lost, pays, cost1h, cost24h, asOf */
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+.eyebrow{position:absolute;left:56px;top:114px;font-size:18px;color:var(--ink-3);letter-spacing:.1em}
+h1{position:absolute;left:56px;top:146px;width:1090px;font-size:60px}
+h1 em{font-style:normal;color:var(--orange)}
+.row{position:absolute;left:56px;top:290px;width:1088px;display:flex;gap:20px}
+.t{position:relative;flex:1;height:168px;background:var(--card);border:3px solid var(--ink);border-radius:24px;padding:20px 24px}
+.t .l{font-size:14px;color:var(--ink-3);letter-spacing:.1em}
+.t .v{font-size:54px;margin-top:10px;letter-spacing:-.03em}
+.t .s{font-size:16px;color:var(--ink-2);margin-top:8px;font-weight:500}
+.red{color:var(--red)}.grn{color:var(--green)}
+.badge{position:absolute;right:24px;top:16px;font-size:12px;background:var(--orange)}
+.fine{position:absolute;left:56px;top:494px;width:1088px;font-size:18px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:26px;font-size:15px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<div class="eyebrow mono up" id="eb"></div>
+<h1 class="disp">What Airbag <em>would have paid.</em></h1>
+<div class="row" id="row"></div>
+<div class="fine"><b>Modelled, not a quote.</b> Real Phoenix liquidations next to the cover that pays on a touch of the line. Costs use entry distance; real premiums rise as price nears your liquidation line. Liquidated positions only. Cover pays on a price touch, not on account liquidation.</div>
+<div class="foot mono"><span id="asof"></span><b><span data-handle></span> · airbag-seven.vercel.app/replay</b></div>
+</div><script>
+const D=Object.assign({trader:'[wallet]',closed:'[N]',liquidated:'[N]',lost:'[$X]',pays:'[$Y]',cost1h:'[$A]',cost24h:'[$B]',asOf:'[time CST]'},window.__DATA__||{});
+lockup(document.getElementById('lk'),52,28);
+document.getElementById('eb').textContent=`Replay · ${D.trader} · ${D.liquidated} liquidated of last ${D.closed} closed`;
+const ph=v=>String(v).startsWith('[')?'style="color:#FF4D00"':'';
+document.getElementById('row').innerHTML=`<div class="t"><div class="l mono up">Lost</div><div class="v mono red" ${ph(D.lost)}>${D.lost}</div><div class="s">across those liquidations</div></div>
+<div class="t"><div class="l mono up">Airbag pays up to</div><div class="v mono grn" ${ph(D.pays)}>${D.pays}</div><div class="s">if price touched the line</div></div>
+<div class="t"><span class="pill badge mono">Modelled</span><div class="l mono up">Cost, rolling 1h</div><div class="v mono" ${ph(D.cost1h)}>${D.cost1h}</div><div class="s">single 24h cover: ${D.cost24h}</div></div>`;
+document.getElementById('asof').textContent='Phoenix mainnet data · read '+D.asOf;plus();
+</script></body></html>

@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+/* Backtest figures below are copied from the live /safety page (read Dec 6, 2026 7:20 AM CST). Devnet-proof line is a slot: `python3 refresh.py` refills it. */
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+.eyebrow{position:absolute;left:56px;top:112px;font-size:18px;color:var(--ink-3);letter-spacing:.1em}
+h1{position:absolute;left:56px;top:142px;width:1090px;font-size:58px}
+h1 em{font-style:normal;color:var(--orange)}
+.l{left:56px;top:310px;width:640px;height:236px}
+.l .big{position:absolute;left:30px;top:20px;font-size:78px;letter-spacing:-.04em}
+.l .big small{font-size:28px;letter-spacing:-.01em;font-weight:700}
+.l p{position:absolute;left:30px;top:108px;width:582px;font-size:19px;line-height:1.35;color:var(--ink-2);font-weight:500}
+.l p b{color:var(--ink)}
+.r{left:720px;top:310px;width:424px;height:236px}
+.r .t{position:absolute;left:50px;top:24px;font-size:13px;color:var(--ink-3);letter-spacing:.1em}
+.chips{position:absolute;left:30px;top:62px;right:30px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chip{border:2.5px solid var(--ink);border-radius:12px;padding:9px 12px;font-size:17px;font-weight:700;display:flex;justify-content:space-between;background:var(--card)}
+.chip i{font-style:normal;color:var(--ink-3);font-weight:500;font-size:13px;align-self:center}
+.r .c{position:absolute;left:28px;right:28px;bottom:18px;font-size:16px;line-height:1.3;color:var(--ink-2)}
+.fine{position:absolute;left:56px;top:562px;width:1088px;font-size:16px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:24px;font-size:13px}.foot b{white-space:nowrap;margin-left:20px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<div class="eyebrow mono up">Solvency ledger · Crash Test</div>
+<h1 class="disp">Every cover is its own funded pool. <em>Check it, then crash it.</em></h1>
+<div class="bp l">
+  <div class="big disp">42,048 <small>simulated runs</small></div>
+  <p><b>9 market regimes</b> from real Binance SOL 1-minute prices: no pool ever owed more than the collateral in its own vault. Worst result for the underwriting pool in any regime: <b>−6.3%</b> (whole book, honest buyers).</p>
+</div>
+<div class="bp r noplus">
+  <div class="t mono up">Crash Test · live pool state</div>
+  <div class="chips mono"><div class="chip">−10%<i>long cover</i></div><div class="chip">+10%<i>short cover</i></div><div class="chip">−20%<i>long cover</i></div><div class="chip">+20%<i>short cover</i></div><div class="chip">−30%<i>long cover</i></div><div class="chip">+30%<i>short cover</i></div></div>
+</div>
+<div class="fine"><b>Backtest, not a promise.</b> Demand was assumed, and Boost, which loses first, can lose far more. On devnet the keeper is the market authority and resolves from recorded prices: verifiable, not trustless.</div>
+<div class="foot mono"><span id="proof">Backtest figures read from /safety on Dec 6, 2026, 7:20 AM CST</span><b>airbag-seven.vercel.app/safety</b></div>
+</div><script>
+/*DATA*/const DATA={"created": 339, "settled": 327, "lag": "19.5s", "asOf": "7:36 AM CST · Dec 6, 2026"};/*ENDDATA*/
+lockup(document.getElementById('lk'),52,28);plus();
+document.getElementById('proof').textContent=`Devnet: ${DATA.settled} of ${DATA.created} keeper pools settled, avg lag ${DATA.lag.replace('s',' s')} (incl. our tests) · ${DATA.asOf}`;
+</script></body></html>

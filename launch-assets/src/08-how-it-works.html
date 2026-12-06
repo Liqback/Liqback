@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+h1{position:absolute;left:56px;top:106px;width:1090px;font-size:52px}
+h1 em{font-style:normal;color:var(--orange)}
+.cols{position:absolute;left:56px;top:226px;width:1088px;height:322px;display:flex;gap:22px}
+.c{position:relative;flex:1;height:322px;background:var(--card);border:3px solid var(--ink);border-radius:24px;padding:26px 26px}
+.c .n{font-size:17px;color:var(--orange);font-weight:700}
+.c h3{font-size:30px;margin-top:8px;line-height:1.05}
+.c p{font-size:18px;line-height:1.38;color:var(--ink-2);margin-top:14px;font-weight:500}
+.c .tag{position:absolute;left:26px;bottom:22px;font-size:14px}
+.fine{position:absolute;left:56px;top:562px;width:1088px;font-size:17px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:24px;font-size:16px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<h1 class="disp">Two sides of one market. <em>One keeper you can check.</em></h1>
+<div class="cols">
+ <div class="c"><span class="n mono">01</span><h3 class="disp">Get covered</h3><p>Pay a premium for cover at your liquidation price. Your Phoenix perp stays in your wallet; Airbag only reads it.</p><span class="pill mono tag">Traders</span></div>
+ <div class="c"><span class="n mono">02</span><h3 class="disp">Priced by pm&#8209;AMM</h3><p>Every cover is a real Predict pm-AMM pool backed by underwriter liquidity, so the premium is a live quote.</p><span class="pill mono tag">Predict Spark</span></div>
+ <div class="c"><span class="n mono">03</span><h3 class="disp">Earn the premiums</h3><p>Underwriters back the payouts and earn what traders pay. Estimated yield, not a promise: you can lose your deposit.</p><span class="pill mono tag">Underwriters</span></div>
+</div>
+<div class="fine"><b>Settlement:</b> on devnet the Airbag keeper resolves each pool from recorded Phoenix prices and publishes a price-proof receipt on every policy page. Verifiable, not trustless.</div>
+<div class="foot mono"><span>Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)</span><b><span data-handle></span> · airbag-seven.vercel.app</b></div>
+</div><script>lockup(document.getElementById('lk'),52,28);</script></body></html>

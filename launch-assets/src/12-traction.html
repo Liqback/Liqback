@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+/* TEMPLATE: live-traction card. Fill ONLY from /stats or /api/health on the day (our own tests are excluded on the site). Keys: wallets, covers, volume, fees, asOf, source */
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+h1{position:absolute;left:56px;top:112px;width:1090px;font-size:60px}
+h1 em{font-style:normal;color:var(--orange)}
+.grid{position:absolute;left:56px;top:238px;width:1088px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.t{position:relative;height:138px;background:var(--card);border:3px solid var(--ink);border-radius:24px;padding:20px 26px}
+.t .l{font-size:15px;color:var(--ink-3);letter-spacing:.1em}
+.t .v{font-size:66px;margin-top:6px;letter-spacing:-.03em}
+.ph{color:var(--orange)}
+.fine{position:absolute;left:56px;top:556px;width:1088px;font-size:17px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:26px;font-size:15px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<h1 class="disp">Devnet traction, <em>straight from the chain.</em></h1>
+<div class="grid" id="g"></div>
+<div class="fine" id="fine"></div>
+<div class="foot mono"><span id="asof"></span><b><span data-handle></span> · airbag-seven.vercel.app/stats</b></div>
+</div><script>
+const D=Object.assign({wallets:'[N]',covers:'[N]',volume:'[N]',fees:'[N]',asOf:'[as-of time, CST]',source:'Source: /stats (Airbag on-chain pools), our own tests excluded.'},window.__DATA__||{});
+lockup(document.getElementById('lk'),52,28);
+const fmt=(v,p='')=>typeof v==='number'?p+v.toLocaleString('en-US',{maximumFractionDigits:2}):v;
+document.getElementById('g').innerHTML=[['Unique wallets (devnet)',fmt(D.wallets)],['Covers bought',fmt(D.covers)],['Volume (mUSDC)',fmt(D.volume,'$')],['Fees (mUSDC)',fmt(D.fees,'$')]].map(([l,v])=>`<div class="t"><div class="l mono up">${l}</div><div class="v mono ${String(v).startsWith('[')?'ph':''}">${v}</div></div>`).join('');
+document.getElementById('fine').innerHTML='<b>Devnet test mUSDC, not real money.</b> '+D.source;
+document.getElementById('asof').textContent='as of '+D.asOf;plus();
+</script></body></html>

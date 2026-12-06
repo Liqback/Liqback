@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+h1{position:absolute;left:56px;top:108px;width:1090px;font-size:66px}
+h1 em{font-style:normal;color:var(--orange)}
+.steps{position:absolute;left:56px;top:290px;width:1088px;height:232px;display:flex;gap:22px}
+.st{position:relative;flex:1;height:232px;background:var(--card);border:3px solid var(--ink);border-radius:24px;padding:24px 26px}
+.st .n{font-size:17px;color:var(--orange);font-weight:700}
+.st h3{font-size:44px;margin-top:6px}
+.st p{font-size:21px;line-height:1.35;color:var(--ink-2);margin-top:12px;font-weight:500}
+.st.hl{background:var(--orange);}
+.st.hl .n,.st.hl p{color:var(--on-orange)} .st.hl p{font-weight:600}
+.arrow{position:absolute;right:-24px;top:50%;transform:translateY(-50%);width:26px;height:26px;z-index:3;font:700 26px var(--mono);text-align:center;line-height:26px;background:var(--bone);border-radius:50%}
+.fine{position:absolute;left:56px;top:544px;width:1088px;font-size:20px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:34px;font-size:16px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<h1 class="disp">The payout <em>locks</em> the second price touches your line.</h1>
+<div class="steps">
+ <div class="st"><span class="n mono">01</span><h3 class="disp">ARM</h3><p>Pay a premium for cover struck at your liquidation price.</p><span class="arrow">→</span></div>
+ <div class="st hl"><span class="n mono">02</span><h3 class="disp">WICK</h3><p>Price touches your line: payout locks, confirmed by two price samples.</p><span class="arrow">→</span></div>
+ <div class="st"><span class="n mono">03</span><h3 class="disp">PAID</h3><p>Claim when the window ends, from 5 minutes. Each winning share pays 1 mUSDC.</p></div>
+</div>
+<div class="fine"><b>Parametric cover:</b> pays on a price touch, not on your account's liquidation. It does not stop you being liquidated, and if price never touches your line, the premium is the cost.</div>
+<div class="foot mono"><span>Devnet test mUSDC · positions &amp; prices read from Phoenix mainnet</span><b><span data-handle></span> · airbag-seven.vercel.app</b></div>
+</div><script>lockup(document.getElementById('lk'),52,28);</script></body></html>

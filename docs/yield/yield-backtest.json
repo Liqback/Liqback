@@ -1,0 +1,705 @@
+{
+ "generated": "2026-12-05T19:30:20.850Z",
+ "source": "regime-backtest/tranche.cjs + tranche_waterfall.cjs (real Binance SOL 1m candles, ASSUMED demand, FIX_ALL rules)",
+ "split": {
+  "boostShareOfBook": 0.3333333333333333,
+  "boostFloorShareOfBook": 0.25,
+  "safeCouponKappa": 0.4,
+  "lpFeeShare": 0.8
+ },
+ "disclaimer": "Backtest estimate on assumed demand. Not a promise. Both tranches can lose money; Boost can lose 100%.",
+ "annual": {
+  "gross_1k": {
+   "full2025_launch_honest": {
+    "safeAprPct": 39.4,
+    "safeWorstSeedAprPct": 37.9,
+    "boostAprPct": 83.1,
+    "boostWorstSeedAprPct": 46.9,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 18.9,
+    "singlePoolAprPct": 53.8
+   },
+   "full2025_launch_bots": {
+    "safeAprPct": 37.5,
+    "safeWorstSeedAprPct": 23.6,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": -20.6
+   },
+   "full2025_medium_honest": {
+    "safeAprPct": 201,
+    "safeWorstSeedAprPct": 184.7,
+    "boostAprPct": 559.9,
+    "boostWorstSeedAprPct": 488.6,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 33.6,
+    "singlePoolAprPct": 319.7
+   },
+   "full2025_medium_bots": {
+    "safeAprPct": 105,
+    "safeWorstSeedAprPct": 23.3,
+    "boostAprPct": -3.5,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": 248.5
+   },
+   "jan2023_oct2026_launch_honest": {
+    "safeAprPct": 39.6,
+    "safeWorstSeedAprPct": 37.8,
+    "boostAprPct": 85,
+    "boostWorstSeedAprPct": 72.1,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 26.3,
+    "singlePoolAprPct": 54.5
+   },
+   "jan2023_oct2026_launch_bots": {
+    "safeAprPct": 7.4,
+    "safeWorstSeedAprPct": 3.4,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": -9.6
+   },
+   "jan2023_oct2026_medium_honest": {
+    "safeAprPct": 202.7,
+    "safeWorstSeedAprPct": 200.2,
+    "boostAprPct": 566.1,
+    "boostWorstSeedAprPct": 535.8,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 39,
+    "singlePoolAprPct": 322.9
+   },
+   "jan2023_oct2026_medium_bots": {
+    "safeAprPct": 17.6,
+    "safeWorstSeedAprPct": 3.7,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": 177.6
+   }
+  },
+  "afterRent_5k": {
+   "full2025_launch_honest": {
+    "safeAprPct": 37.7,
+    "safeWorstSeedAprPct": 32.5,
+    "boostAprPct": -36.7,
+    "boostWorstSeedAprPct": -69,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 72.2,
+    "singlePoolAprPct": 15
+   },
+   "full2025_launch_bots": {
+    "safeAprPct": 25,
+    "safeWorstSeedAprPct": 16.9,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": -44.1
+   },
+   "full2025_medium_honest": {
+    "safeAprPct": 200.2,
+    "safeWorstSeedAprPct": 185.1,
+    "boostAprPct": 321.5,
+    "boostWorstSeedAprPct": 252.4,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 69.1,
+    "singlePoolAprPct": 245.4
+   },
+   "full2025_medium_bots": {
+    "safeAprPct": 83.4,
+    "safeWorstSeedAprPct": 21.7,
+    "boostAprPct": -81,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": 175.3
+   },
+   "jan2023_oct2026_launch_honest": {
+    "safeAprPct": 16.9,
+    "safeWorstSeedAprPct": 13.5,
+    "boostAprPct": -24.3,
+    "boostWorstSeedAprPct": -25.5,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 98,
+    "singlePoolAprPct": 16.1
+   },
+   "jan2023_oct2026_launch_bots": {
+    "safeAprPct": 6,
+    "safeWorstSeedAprPct": 3.3,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": -12.8
+   },
+   "jan2023_oct2026_medium_honest": {
+    "safeAprPct": 202.5,
+    "safeWorstSeedAprPct": 200.4,
+    "boostAprPct": 341.6,
+    "boostWorstSeedAprPct": 313.6,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 50,
+    "singlePoolAprPct": 249.3
+   },
+   "jan2023_oct2026_medium_bots": {
+    "safeAprPct": 9,
+    "safeWorstSeedAprPct": 3.6,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": 121.6
+   }
+  },
+  "afterRent_20k": {
+   "full2025_launch_honest": {
+    "safeAprPct": 39.6,
+    "safeWorstSeedAprPct": 37.9,
+    "boostAprPct": 53.7,
+    "boostWorstSeedAprPct": 16.5,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 21.8,
+    "singlePoolAprPct": 44.3
+   },
+   "full2025_launch_bots": {
+    "safeAprPct": 34.1,
+    "safeWorstSeedAprPct": 22.2,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": -27.3
+   },
+   "full2025_medium_honest": {
+    "safeAprPct": 201.2,
+    "safeWorstSeedAprPct": 184.9,
+    "boostAprPct": 503.3,
+    "boostWorstSeedAprPct": 432.3,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 37.2,
+    "singlePoolAprPct": 301.9
+   },
+   "full2025_medium_bots": {
+    "safeAprPct": 93.7,
+    "safeWorstSeedAprPct": 22.8,
+    "boostAprPct": -19.1,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": 231.2
+   },
+   "jan2023_oct2026_launch_honest": {
+    "safeAprPct": 39.6,
+    "safeWorstSeedAprPct": 37.8,
+    "boostAprPct": 55.9,
+    "boostWorstSeedAprPct": 42.8,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 42.7,
+    "singlePoolAprPct": 45.1
+   },
+   "jan2023_oct2026_launch_bots": {
+    "safeAprPct": 7,
+    "safeWorstSeedAprPct": 3.4,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": -10.4
+   },
+   "jan2023_oct2026_medium_honest": {
+    "safeAprPct": 202.7,
+    "safeWorstSeedAprPct": 200.3,
+    "boostAprPct": 510,
+    "boostWorstSeedAprPct": 480.3,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 41.2,
+    "singlePoolAprPct": 305.2
+   },
+   "jan2023_oct2026_medium_bots": {
+    "safeAprPct": 16.1,
+    "safeWorstSeedAprPct": 3.7,
+    "boostAprPct": -100,
+    "boostWorstSeedAprPct": -100,
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100,
+    "singlePoolAprPct": 164.6
+   }
+  }
+ },
+ "regimes": {
+  "ftx": {
+   "name": "FTX crash Nov 2022",
+   "days": 9,
+   "honest": {
+    "safe": {
+     "meanPct": 1.8,
+     "worstSeedPct": 1.3
+    },
+    "boost": {
+     "meanPct": -4.5,
+     "worstSeedPct": -21.7
+    },
+    "single": {
+     "meanPct": -0.3,
+     "worstSeedPct": -6.4
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 22.3
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 10.2,
+     "worstSeedPct": 1.3
+    },
+    "boost": {
+     "meanPct": -45.7,
+     "worstSeedPct": -100
+    },
+    "single": {
+     "meanPct": -8.7,
+     "worstSeedPct": -22.5
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 14.6,
+     "worstSeedPct": 1.3
+    },
+    "boost": {
+     "meanPct": -67.1,
+     "worstSeedPct": -100
+    },
+    "single": {
+     "meanPct": -12.9,
+     "worstSeedPct": -22.5
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100
+   }
+  },
+  "aug5": {
+   "name": "Aug 5 2024 flash crash",
+   "days": 10,
+   "honest": {
+    "safe": {
+     "meanPct": 3.6,
+     "worstSeedPct": 2.7
+    },
+    "boost": {
+     "meanPct": -13,
+     "worstSeedPct": -50.8
+    },
+    "single": {
+     "meanPct": -1.9,
+     "worstSeedPct": -15.1
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 54.4
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 3.9,
+     "worstSeedPct": 2.7
+    },
+    "boost": {
+     "meanPct": -26.6,
+     "worstSeedPct": -100
+    },
+    "single": {
+     "meanPct": -5.9,
+     "worstSeedPct": -28.1
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 6.7,
+     "worstSeedPct": 2.7
+    },
+    "boost": {
+     "meanPct": -52.7,
+     "worstSeedPct": -100
+    },
+    "single": {
+     "meanPct": -12,
+     "worstSeedPct": -28.3
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 100
+   }
+  },
+  "jan25": {
+   "name": "Jan 2025 ATH pump",
+   "days": 16,
+   "honest": {
+    "safe": {
+     "meanPct": 6.6,
+     "worstSeedPct": 4.8
+    },
+    "boost": {
+     "meanPct": 11.3,
+     "worstSeedPct": 0.3
+    },
+    "single": {
+     "meanPct": 8.1,
+     "worstSeedPct": 4.7
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 21.3
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 6.6,
+     "worstSeedPct": 4.8
+    },
+    "boost": {
+     "meanPct": 11.3,
+     "worstSeedPct": 0.3
+    },
+    "single": {
+     "meanPct": 8.1,
+     "worstSeedPct": 4.7
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 21.3
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 12,
+     "worstSeedPct": 6.2
+    },
+    "boost": {
+     "meanPct": -12.2,
+     "worstSeedPct": -85
+    },
+    "single": {
+     "meanPct": 3.7,
+     "worstSeedPct": -13.4
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 87.4
+   }
+  },
+  "nov24": {
+   "name": "Nov 2024 bull run",
+   "days": 30,
+   "honest": {
+    "safe": {
+     "meanPct": 13.8,
+     "worstSeedPct": 12
+    },
+    "boost": {
+     "meanPct": 47,
+     "worstSeedPct": 18.5
+    },
+    "single": {
+     "meanPct": 24.8,
+     "worstSeedPct": 15.3
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 15.8
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 14.9,
+     "worstSeedPct": 12
+    },
+    "boost": {
+     "meanPct": 32.8,
+     "worstSeedPct": -25.2
+    },
+    "single": {
+     "meanPct": 21,
+     "worstSeedPct": 6.2
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 59.2
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 14.9,
+     "worstSeedPct": 12
+    },
+    "boost": {
+     "meanPct": 32.6,
+     "worstSeedPct": -26.2
+    },
+    "single": {
+     "meanPct": 21,
+     "worstSeedPct": 6
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 59.7
+   }
+  },
+  "oct23": {
+   "name": "Oct 2023 bull grind (+80%)",
+   "days": 31,
+   "honest": {
+    "safe": {
+     "meanPct": 14.7,
+     "worstSeedPct": 13.3
+    },
+    "boost": {
+     "meanPct": 25.2,
+     "worstSeedPct": -3.4
+    },
+    "single": {
+     "meanPct": 18.1,
+     "worstSeedPct": 8.8
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 43.1
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 25.7,
+     "worstSeedPct": 10.2
+    },
+    "boost": {
+     "meanPct": -84.7,
+     "worstSeedPct": -100
+    },
+    "single": {
+     "meanPct": -12.8,
+     "worstSeedPct": -24.3
+    },
+    "safeMaxDDPct": 2.7,
+    "boostMaxDDPct": 100
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 24.4,
+     "worstSeedPct": 9.8
+    },
+    "boost": {
+     "meanPct": -97.2,
+     "worstSeedPct": -100
+    },
+    "single": {
+     "meanPct": -18.6,
+     "worstSeedPct": -36.9
+    },
+    "safeMaxDDPct": 3.1,
+    "boostMaxDDPct": 100
+   }
+  },
+  "jun25": {
+   "name": "Jun 2025 sideways",
+   "days": 30,
+   "honest": {
+    "safe": {
+     "meanPct": 17.9,
+     "worstSeedPct": 17.3
+    },
+    "boost": {
+     "meanPct": 50.9,
+     "worstSeedPct": 27.2
+    },
+    "single": {
+     "meanPct": 28.9,
+     "worstSeedPct": 20.7
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 22.6
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 21,
+     "worstSeedPct": 17.3
+    },
+    "boost": {
+     "meanPct": 33.5,
+     "worstSeedPct": -6.3
+    },
+    "single": {
+     "meanPct": 25,
+     "worstSeedPct": 13.4
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 43
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 28.4,
+     "worstSeedPct": 17.3
+    },
+    "boost": {
+     "meanPct": -29.2,
+     "worstSeedPct": -88.5
+    },
+    "single": {
+     "meanPct": 11.7,
+     "worstSeedPct": -7.9
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 92.3
+   }
+  },
+  "jan26": {
+   "name": "Jan 2026 bear grind",
+   "days": 31,
+   "honest": {
+    "safe": {
+     "meanPct": 20.3,
+     "worstSeedPct": 18
+    },
+    "boost": {
+     "meanPct": 75.7,
+     "worstSeedPct": 55.4
+    },
+    "single": {
+     "meanPct": 38.7,
+     "worstSeedPct": 31.7
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 13.7
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 28,
+     "worstSeedPct": 21.3
+    },
+    "boost": {
+     "meanPct": 33.4,
+     "worstSeedPct": -46.2
+    },
+    "single": {
+     "meanPct": 30,
+     "worstSeedPct": 12.9
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 68.6
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 28.1,
+     "worstSeedPct": 21.3
+    },
+    "boost": {
+     "meanPct": 33.2,
+     "worstSeedPct": -46.3
+    },
+    "single": {
+     "meanPct": 29.9,
+     "worstSeedPct": 12.8
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 68.7
+   }
+  },
+  "feb25": {
+   "name": "Feb 2025 bear selloff (-36%)",
+   "days": 28,
+   "honest": {
+    "safe": {
+     "meanPct": 12.8,
+     "worstSeedPct": 9.6
+    },
+    "boost": {
+     "meanPct": 35.3,
+     "worstSeedPct": 27.3
+    },
+    "single": {
+     "meanPct": 20.3,
+     "worstSeedPct": 17.5
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 19.3
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 19.9,
+     "worstSeedPct": 10
+    },
+    "boost": {
+     "meanPct": -0.2,
+     "worstSeedPct": -72.6
+    },
+    "single": {
+     "meanPct": 13.5,
+     "worstSeedPct": -1.2
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 80.8
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 21.3,
+     "worstSeedPct": 10
+    },
+    "boost": {
+     "meanPct": -7.9,
+     "worstSeedPct": -72.7
+    },
+    "single": {
+     "meanPct": 11.9,
+     "worstSeedPct": -1.2
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 80.8
+   }
+  },
+  "recent30": {
+   "name": "Last 30 days (to Dec 5 2026)",
+   "days": 30,
+   "honest": {
+    "safe": {
+     "meanPct": 16.1,
+     "worstSeedPct": 14.3
+    },
+    "boost": {
+     "meanPct": 42.5,
+     "worstSeedPct": 29.4
+    },
+    "single": {
+     "meanPct": 24.8,
+     "worstSeedPct": 20
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 24.9
+   },
+   "bots (preBot1m+sniper)": {
+    "safe": {
+     "meanPct": 25.3,
+     "worstSeedPct": 16.6
+    },
+    "boost": {
+     "meanPct": 1.3,
+     "worstSeedPct": -82.2
+    },
+    "single": {
+     "meanPct": 17.4,
+     "worstSeedPct": -0.1
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 88.5
+   },
+   "bots + 2m oracle lag": {
+    "safe": {
+     "meanPct": 33.2,
+     "worstSeedPct": 27.1
+    },
+    "boost": {
+     "meanPct": -45.7,
+     "worstSeedPct": -90.3
+    },
+    "single": {
+     "meanPct": 8.8,
+     "worstSeedPct": -1
+    },
+    "safeMaxDDPct": 0,
+    "boostMaxDDPct": 91.6
+   }
+  }
+ }
+}

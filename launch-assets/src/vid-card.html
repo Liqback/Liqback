@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+:root{--u:calc(100vw/1920)}
+html,body{width:100vw;height:100vh}
+.canvas{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 6vw}
+.top{position:absolute;left:50%;transform:translateX(-50%);top:16px;white-space:nowrap;background:#FF4D00;color:#111;border:3px solid #111;border-radius:999px;padding:8px 20px;font:700 calc(100vw/70) 'JetBrains Mono',monospace;letter-spacing:.06em;box-shadow:0 4px 0 #111}
+.top span{font-weight:500;opacity:.8}
+h1{font-size:calc(var(--u)*118);max-width:90vw}
+h1 em{font-style:normal;color:var(--orange)}
+.sub{font-size:calc(var(--u)*38);margin-top:calc(var(--u)*34);font-weight:500;color:var(--ink-2);max-width:80vw;line-height:1.3}
+.url{font-family:var(--mono);font-weight:700;font-size:calc(var(--u)*40);margin-top:calc(var(--u)*40);background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:12px 28px}
+#lk{margin-bottom:calc(var(--u)*50)}
+.cap{position:absolute;left:24px;right:24px;bottom:28px;background:#111;color:#F4F1EA;border-radius:22px;padding:18px 26px;display:flex;gap:18px;align-items:center;box-shadow:0 6px 0 #FF4D00;font:700 calc(100vw/38) 'Space Grotesk',sans-serif;letter-spacing:-.01em;line-height:1.15;text-align:left}
+.cap b{background:#FF4D00;color:#111;border-radius:14px;min-width:1.6em;text-align:center;padding:2px 12px;font-family:'JetBrains Mono',monospace}
+.cap span{font-weight:500}
+.still{position:absolute;top:calc(100vw/17);bottom:calc(100vw/10 + 40px);left:0;right:0;display:flex;justify-content:center}
+.still img{max-height:100%;max-width:92%;object-fit:contain;align-self:center;border:3px solid var(--ink);border-radius:20px;background:#fff}
+.note{position:absolute;left:0;right:0;bottom:calc(100vw/10 + 50px - 36px);text-align:center;font:500 calc(100vw/110) 'JetBrains Mono',monospace;color:var(--ink-3);display:none}
+</style></head><body><div class="canvas" id="c"></div><script>
+const D=Object.assign({kind:'title'},window.__DATA__||{});const C=window.__CFG__||{handle:'@AirBagTrade',siteUrl:'airbag-seven.vercel.app'};
+const c=document.getElementById('c');
+const TOP='<div class="top">PUBLIC BETA · DEVNET <span>· test funds only</span></div>';
+if(D.kind==='title')c.innerHTML=TOP+`<div id="lk"></div><h1 class="disp">One tap and your <em>liquidation</em> pays you.</h1><p class="sub">Liquidation cover for Phoenix perp traders, priced by a live pm&#8209;AMM pool.</p>`;
+if(D.kind==='end')c.innerHTML=TOP+`<div id="lk"></div><h1 class="disp" style="font-size:calc(var(--u)*100)">Try it on <em>devnet.</em></h1><div class="url">${C.siteUrl}</div><p class="sub">Free test money, no real funds. ${C.handle}</p>`;
+if(D.kind==='still')c.style.cssText='display:block;padding:0',c.innerHTML=TOP+`<div class="still"><img src="${D.img}"></div><div class="cap"><b>${D.n}</b><span>${D.cap}</span></div>`;
+if(document.getElementById('lk'))lockup(document.getElementById('lk'),Math.round(innerWidth/18),Math.round(innerWidth/38));
+</script></body></html>

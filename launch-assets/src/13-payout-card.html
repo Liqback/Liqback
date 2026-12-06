@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+/* TEMPLATE: payout card. mode 'DEVNET' = a real devnet policy (needs txSig); 'SIMULATED' = the labelled wick simulator (must never show a tx). Keys: mode, asset, side, leverage, premium, payout, window, liq, touch, txSig, asOf */
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+.big{position:absolute;left:56px;top:104px;font-size:50px;padding:6px 26px;border-width:4px;letter-spacing:.1em;box-shadow:0 6px 0 var(--ink)}
+.big.sim{background:#fff0ea;color:var(--red);border-color:var(--red);box-shadow:0 6px 0 var(--red)}
+h1{position:absolute;left:56px;top:206px;width:1090px;font-size:54px;white-space:nowrap}
+h1 em{font-style:normal;color:var(--orange)}
+.stat{position:absolute;left:56px;top:304px;width:1088px;height:150px}
+.stat .l{position:absolute;left:44px;top:34px;font-size:15px;color:var(--ink-3);letter-spacing:.1em}
+.stat .v{position:absolute;left:44px;top:60px;font-size:84px;letter-spacing:-.03em;color:var(--green)}
+.stat .v.ph{color:var(--orange)}
+.stat .r{position:absolute;right:48px;top:36px;text-align:right;font-size:20px;line-height:1.7;color:var(--ink-2)}
+.stat .r b{color:var(--ink)}
+.fine{position:absolute;left:56px;top:476px;width:1088px;font-size:18px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.fine b{color:var(--ink)}
+.foot{left:56px;right:56px;bottom:26px;font-size:15px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<span class="pill big mono" id="badge">DEVNET</span>
+<h1 class="disp" id="h"></h1>
+<div class="bp stat"><div class="l mono up">Cover locked at the touch (mUSDC)</div><div class="v mono" id="pay"></div><div class="r mono" id="r"></div></div>
+<div class="fine" id="fine"></div>
+<div class="foot mono"><span id="tx"></span><b><span data-handle></span> · airbag-seven.vercel.app</b></div>
+</div><script>
+const D=Object.assign({mode:'DEVNET',asset:'[ASSET]',side:'[SIDE]',leverage:'[N]',premium:'[$X]',payout:'[$Y]',window:'[window]',liq:'[$price]',touch:'[$price]',txSig:'',asOf:'[time CST]'},window.__DATA__||{});
+lockup(document.getElementById('lk'),52,28);
+const sim=D.mode==='SIMULATED', b=document.getElementById('badge'); b.textContent=sim?'SIMULATED · DEMO':'DEVNET'; if(sim)b.classList.add('sim');
+document.getElementById('h').innerHTML=`My ${D.leverage}x ${D.asset} ${D.side} <em>touched its line.</em>`;
+const p=document.getElementById('pay'); p.textContent=D.payout; if(String(D.payout).startsWith('['))p.classList.add('ph');
+document.getElementById('r').innerHTML=`Premium paid <b>${D.premium}</b><br>Window <b>${D.window}</b><br>Line <b>${D.liq}</b> · touched <b>${D.touch}</b>`;
+document.getElementById('fine').innerHTML=sim?'<b>Simulated wick on a sandbox pool.</b> Nothing here was paid out or settled on-chain.':'<b>Payout locked at the touch; claimable when the window ends.</b> Devnet test mUSDC, not real money. Parametric: pays on a price touch, not on account liquidation.';
+document.getElementById('tx').textContent=sim?('as of '+D.asOf):('tx '+(D.txSig?D.txSig.slice(0,4)+'…'+D.txSig.slice(-4):'[add tx from policy page]')+' · as of '+D.asOf);plus();
+</script></body></html>

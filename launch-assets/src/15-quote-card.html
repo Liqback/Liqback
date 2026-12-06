@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="common.js"></script>
+<style>
+/* TEMPLATE: quote-card for the pricing explainer = a REAL screenshot of the cover/quote UI inside a frame. Keys: shot (file path or URL of the screenshot), caption, asOf */
+.canvas{width:1200px;height:675px}
+#lk{position:absolute;left:56px;top:40px}
+.beta{position:absolute;right:56px;top:42px;font-size:17px}
+h1{position:absolute;left:56px;top:108px;width:560px;font-size:52px}
+h1 em{font-style:normal;color:var(--orange)}
+.cap{position:absolute;left:56px;top:300px;width:500px;font-size:21px;line-height:1.4;color:var(--ink-2);font-weight:500}
+.cap b{color:var(--ink)}
+.shot{left:630px;top:120px;width:514px;height:426px;overflow:hidden;padding:0}
+.shot img{position:absolute;left:0;top:0;width:100%}
+.foot{left:56px;right:56px;bottom:26px;font-size:15px}.foot b{white-space:nowrap;margin-left:24px}.foot span{max-width:700px}
+</style></head><body><div class="canvas">
+<div id="lk"></div><span class="pill beta mono">Public Beta · Devnet</span>
+<h1 class="disp">The premium is <em>a live quote.</em></h1>
+<div class="cap" id="cap"></div>
+<div class="bp shot"><img id="im" alt=""></div>
+<div class="foot mono"><span id="asof"></span><b><span data-handle></span> · airbag-seven.vercel.app</b></div>
+</div><script>
+const D=Object.assign({shot:'../data/quote-ui.png',caption:'Every cover is priced by a live Predict pm&#8209;AMM pool. Pick a window, a trigger line and how much of your margin to cover.',asOf:'[time CST]'},window.__DATA__||{});
+lockup(document.getElementById('lk'),52,28);
+document.getElementById('cap').innerHTML='<b>Real screenshot of the cover card.</b> '+D.caption;
+document.getElementById('im').src=D.shot; document.getElementById('asof').textContent='captured '+D.asOf; plus();
+</script></body></html>
