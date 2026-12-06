@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import type { NextConfig } from "next";
+import { reportOnlyCsp, STATIC_SECURITY_HEADERS } from "./src/config/headers";
 import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "./src/config/launch";
 
 /**
@@ -22,6 +23,13 @@ function buildSha(): string {
 
 /** /embed: framable from anywhere, and a document that may not run script, load objects or rebase. */
 const EMBED_CSP = "frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'";
+
+/** Everything else: a full policy in report-only mode (./src/config/headers), from the RPC and faucet this build ships with. */
+const APP_CSP_REPORT_ONLY = reportOnlyCsp({
+  rpcUrl: process.env.NEXT_PUBLIC_RPC_URL,
+  faucetUrl: process.env.NEXT_PUBLIC_PM_AMM_FAUCET_URL,
+  dev: process.env.NODE_ENV !== "production",
+});
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -48,6 +56,8 @@ const nextConfig: NextConfig = {
   // path and set the same header, the later one wins, and a deny must never reach /embed.
   // Private until launch (src/config/launch.ts): the same noindex on every response, API, images and files
   // too. A different header from the framing rules, so it never meets them.
+  // nosniff and the referrer policy go on every response, /embed included; the report-only CSP rides with
+  // the deny (its own header name, so the enforced frame-ancestors above stays exactly as it was).
   async headers() {
     return [
       { source: "/embed", headers: [{ key: "Content-Security-Policy", value: EMBED_CSP }] },
@@ -56,8 +66,10 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy-Report-Only", value: APP_CSP_REPORT_ONLY },
         ],
       },
+      { source: "/:path*", headers: [...STATIC_SECURITY_HEADERS] },
       ...(SEARCH_INDEXING ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: PRIVATE_ROBOTS }] }]),
     ];
   },
