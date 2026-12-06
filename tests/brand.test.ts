@@ -27,7 +27,7 @@ const count = (text: string, needle: string) => text.split(needle).length - 1;
 
 /** The three differentiator lines (DEV_POLISH_ROUND P0-7), each said exactly once on the home page. */
 const DIFFERENTIATORS = [
-  "Pays minutes after the wick, not tomorrow.",
+  "Payout locks the second it's touched.",
   "Cover at your exact liquidation price.",
   "Both sides of the market: get covered or earn yield.",
 ];
@@ -86,7 +86,8 @@ describe("Airbag for Phoenix branding (P0-7)", () => {
 describe("the first screen and how it works (P0-7)", () => {
   it("each differentiator line appears exactly once in the home page's copy", () => {
     const html = homeCopy();
-    for (const line of DIFFERENTIATORS) expect(count(html, line), line).toBe(1);
+    // React writes an apostrophe as &#x27; in markup.
+    for (const line of DIFFERENTIATORS) expect(count(html, line.replace(/'/g, "&#x27;")), line).toBe(1);
     // ...and nowhere else in the product's source, so no other card repeats it.
     const sources = walk("src").filter((f) => /\.tsx?$/.test(f));
     for (const line of DIFFERENTIATORS) {
@@ -97,8 +98,13 @@ describe("the first screen and how it works (P0-7)", () => {
 
   it("the fast payout is qualified honestly: locked at the touch, cash at expiry, from 5 minutes", () => {
     const hero = renderToStaticMarkup(createElement(Hero));
-    expect(hero).toContain("Price touches your line: payout locks.");
-    expect(hero).toContain("Cash is claimable at expiry, from 5\u00a0minutes.");
+    // FINAL_SWEEP B8: "minutes after the wick, not tomorrow" overstated a 1h or 24h cover.
+    expect(hero).toContain("Price touches your line.");
+    expect(hero).toContain("Payout locks the second it&#x27;s touched.");
+    expect(hero).toContain("Cash at expiry, from 5\u00a0minutes.");
+    expect(hero).not.toMatch(/not tomorrow|minutes after the wick/i);
+    // No "or cash out now": after a touch the pool stops trading and buys no cover back (config/cashout.ts).
+    expect(hero).not.toMatch(/cash out now/i);
   });
 
   it("the hero keeps its plain sentence, then a three-step Arm → Wick → Paid strip", () => {

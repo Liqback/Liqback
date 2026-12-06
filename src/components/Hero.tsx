@@ -21,13 +21,15 @@ const scrollTo = (id: string) => {
  */
 const STEPS: { n: string; word: string; line: string; note?: string }[] = [
   { n: "01", word: "Arm", line: "Cover at your exact liquidation price." },
-  { n: "02", word: "Wick", line: "Price touches your line: payout locks." },
+  { n: "02", word: "Wick", line: "Price touches your line." },
   {
     n: "03",
     word: "Paid",
-    line: "Pays minutes after the wick, not tomorrow.",
+    // FINAL_SWEEP B8: honest for every window (a 24h cover pays at its expiry, not minutes after the wick).
+    // No "or cash out now": after a touch the pool stops trading and buys no cover back (config/cashout.ts).
+    line: "Payout locks the second it's touched.",
     // A no-break space keeps "5 minutes" on one line on a phone.
-    note: "Cash is claimable at expiry, from 5\u00a0minutes.",
+    note: "Cash at expiry, from 5\u00a0minutes.",
   },
 ];
 

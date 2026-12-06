@@ -19,7 +19,7 @@ const BRAND = "Airbag for Phoenix";
 const TITLE = `${BRAND} (${RELEASE_LABEL}) — liquidation cover priced by pm-AMM`;
 const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
 const DIFFERENTIATORS = [
-  "Pays minutes after the wick, not tomorrow.",
+  "Payout locks the second it's touched.",
   "Cover at your exact liquidation price.",
   "Both sides of the market: get covered or earn yield.",
 ];
@@ -86,8 +86,10 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
     if (wide) expect(new Set(tops).size, "one row on a wide screen").toBe(1);
     else expect(tops[0] < tops[1] && tops[1] < tops[2], `stacked on a phone: ${tops.join(", ")}`).toBe(true);
     // The fast payout keeps its honest qualifier: locked at the touch, cash at expiry.
-    await expect(strip.locator("[data-step='wick']")).toContainText("Price touches your line: payout locks.");
-    await expect(strip.locator("[data-step='paid']")).toContainText(/Cash is claimable at expiry, from 5\s+minutes\./);
+    await expect(strip.locator("[data-step='wick']")).toContainText("Price touches your line.");
+    await expect(strip.locator("[data-step='paid']")).toContainText("Payout locks the second it's touched.");
+    await expect(strip.locator("[data-step='paid']")).toContainText(/Cash at expiry, from 5\s+minutes\./);
+    await expect(strip).not.toContainText(/not tomorrow|cash out now/i);
     // Sentence, strip, button: in that order down the page, and the button within reach.
     const y = async (selector: string) => (await page.locator(selector).first().boundingBox())!.y;
     expect(await y("[data-part='page-subtitle']")).toBeLessThan(await y("[data-part='arm-wick-paid']"));
