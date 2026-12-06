@@ -82,6 +82,7 @@ Legend: **P0** = costs the prize or breaks the demo; **P1** = judge-visible; **N
 | J | Brand + launch meta (Milo) | **P0** at submission | E (screens) | launch-assets/README.md |
 | K | Submission package | **P0** Tue | everything green | FINAL_SWEEP §7 E |
 | L | Video recording | **P0** | A, C1, D1 live and markets calm | RECORDING_KIT.md, DEMO_VIDEO_SCRIPT.md |
+| M | Roadmap line: multi-venue next | P1 (tiny) | E (if put on /guide) | §2.M below |
 
 ### SESSION A — Judge-proof crisis (keeper + site) · P0
 This is Milo's finding 1: health is 503 red with 0 of 6 standing pools, live right now.
@@ -226,6 +227,19 @@ stills because Activate was disabled; re-record them once cover is live with the
 (src/video_record.py 1920 1080 vid169 / 1080 1080 vid11, then src/vid_cards.py, src/build_video.sh 169|11).
 ```
 
+### SESSION M — Roadmap note: multi-venue next · P1 (tiny, copy only)
+Nathan's Dec 6 decision: multi-venue (Drift, Jupiter Perps, Hyperliquid) and the token wait until **after release**. Do not start any integration. Show the plan in one quiet line:
+```
+M1 Site: ONE quiet line, in the footer, /guide (#about or the FAQ) or the /safety footer. Not on Home's hero, not in the
+   header, no banner or badge. Exact copy: "Multi-venue next: Drift, Jupiter Perps, Hyperliquid." Plain text, same
+   muted style as the footer links, no logos, no "coming soon" countdown, no token mention. Playwright pin on the string;
+   copy sweep must still show no "$AIRBAG" and no token copy beyond "not live".
+M2 Pitch/submission: a "What's next" slide (or the last line of the submission text) with one sentence: "Next: the same
+   one-touch cover on Drift, Jupiter Perps and Hyperliquid, with payouts still settled on Solana. Planned for after
+   the hackathon." Pointed at the Hyperliquid caveat: it needs wallet linking and settlement on Hyperliquid's own mark
+   price. Keep it as a roadmap line, not a feature claim.
+```
+
 ---
 
 ## 3. After submission (not for Dec 8; blocks mainnet)
@@ -237,7 +251,7 @@ From REAL_MONEY_TEST_PLAN and FINAL_SWEEP FIX-9:
 - Mainnet profile caps and the kill switch rehearsal; no direct-LP deposits under mainnet-beta; edge-minute override.
 - Staged rollout: a 7-day devnet soak, then a $20 dry run, then a capped beta (REAL_MONEY §5) and the go/no-go checklist (§7).
 - Y4 deposits; the token backstop (YIELD §3) **only after results**.
-- Telegram/Blink alerts; multi-venue import.
+- Telegram/Blink alerts; multi-venue integration (Drift first, then Jupiter Perps, then Hyperliquid, per the Dec 6 decision; only the M1 note ships before submission).
 
 ---
 
@@ -249,6 +263,7 @@ From REAL_MONEY_TEST_PLAN and FINAL_SWEEP FIX-9:
 - [ ] The F1 spoof fix is live; a share card for a real touched policy renders at 1200×675 and 1080×1350.
 - [ ] Copy sweep: no "$AIRBAG" or token-boost beyond "not live"; no APY badge; every sandbox surface badged; "Public Beta · Devnet" visible.
 - [ ] Flags: anything not green is OFF (`RISK_MODES_V2`, `SHARE_V2`, `SOCIAL_ENABLED`, `SOCIAL_LP_BOARD`, `EARN_TRANCHE_DEPOSITS`=false).
+- [ ] M1: the one-line "Multi-venue next: Drift, Jupiter Perps, Hyperliquid" is live in the footer or /guide (nothing else added); the pitch has the "What's next" line.
 - [ ] Full suite green (typecheck, lint, vitest, playwright desktop + phone); the one final production smoke green.
 - [ ] **About 1:00 PM:** secret scan clean, then Nathan flips the repo public; `NEXT_PUBLIC_SOURCE_URL` set; the footer shows the source link.
 - [ ] **About 1:30 PM:** SEARCH_INDEXING on (`noindex` removed, sitemap live); OG image = launch-assets 03; `twitter:site @AirBagTrade`; head verified with curl.
