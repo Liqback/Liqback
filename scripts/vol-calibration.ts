@@ -14,16 +14,17 @@
  *     [--target-p90 1.494] BTCUSDT-1m-2022-11.csv ...
  *
  * For each base it prints how often the asset would be paused (regime CRISIS, from any cause), paused
- * by volatility alone, and ELEVATED (no live 24h cover); and the share of minutes whose σ ratio is over
+ * by the volatility line (with or without a move), paused by volatility only (no move-rule crisis at
+ * the same minute: FINAL_SWEEP_e2ac717 §6 check a), and ELEVATED (no live 24h cover); and the share of minutes whose σ ratio is over
  * each line. It also prints σ's p50 / p90 and the base whose p90 ratio equals --target-p90 (REGIME_BACKTEST
  * SOL: p90 1.27 over its 0.85 base = 1.494, the review's matching rule). Nothing is downloaded, nothing
  * touches the chain or the network.
  */
-import fs from "node:fs";
 import path from "node:path";
 import { largestMove, realizedSigma, recordSample, updateCrisis, inCrisis, CRISIS_LONG_WINDOW_SECS, type CrisisMark, type PriceSample } from "../keeper/halt";
 import { RISK } from "../src/lib/risk/config";
 import { nextVolMark, regimeOf, volLevel, type VolMark } from "../src/lib/risk/regime";
+import { readAllBars } from "./lib/binance";
 
 interface Bar {
   /** Unix ms of the bar's close (open time + 60 s). */
@@ -33,28 +34,25 @@ interface Bar {
   close: number;
 }
 
-/** Binance kline rows: open_time, open, high, low, close, ...; open_time in ms (µs from 2025 on). A header row is skipped. */
-function readBars(file: string): Bar[] {
-  const out: Bar[] = [];
-  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const f = line.split(",");
-    if (f.length < 5) continue;
-    let open = Number(f[0]);
-    if (!Number.isFinite(open)) continue;
-    if (open > 1e14) open = Math.floor(open / 1000);
-    const [high, low, close] = [Number(f[2]), Number(f[3]), Number(f[4])];
-    if (!(high > 0 && low > 0 && close > 0)) continue;
-    out.push({ t: open + 60_000, high, low, close });
-  }
-  return out;
-}
-
 interface Replay {
   minutes: number;
   /** Measured σ, one per minute that had one. */
   sigmas: number[];
-  /** Minutes in each state, per base. */
-  byBase: Map<number, { paused: number; pausedVol: number; elevated: number; over15: number; over20: number }>;
+  /** Minutes in each state, per base; topW / topF: paused minutes among the window's / the files' top-1% 60-minute moves. */
+  byBase: Map<number, { paused: number; pausedVol: number; volOnly: number; elevated: number; over15: number; over20: number; topW: number; topF: number }>;
+  /** Counted minutes the move rule (not the base) held in CRISIS. */
+  moveCrisis: number;
+  /** Counted minutes in the window's and in the files' top 1% of absolute 60-minute moves, and the two thresholds. */
+  top: { window: number; files: number; windowPct: number; filesPct: number };
+}
+
+/** Absolute 60-minute close-to-close move at each bar (null in a bar's first hour of data or across a gap). */
+function hourMoves(bars: Bar[]): (number | null)[] {
+  const closeAt = new Map(bars.map((b) => [b.t, b.close]));
+  return bars.map((b) => {
+    const then = closeAt.get(b.t - 3_600_000);
+    return then ? Math.abs(b.close / then - 1) : null;
+  });
 }
 
 /** Replay bars (sorted, one symbol) through the keeper's estimator and regime at each base. */
@@ -62,10 +60,17 @@ function replay(symbol: string, bars: Bar[], bases: number[], fromMs = -Infinity
   const log: PriceSample[] = [];
   let crisis: CrisisMark | null = null;
   const vol = new Map<number, VolMark | null>(bases.map((b) => [b, null]));
-  const byBase = new Map(bases.map((b) => [b, { paused: 0, pausedVol: 0, elevated: 0, over15: 0, over20: 0 }]));
+  const byBase = new Map(bases.map((b) => [b, { paused: 0, pausedVol: 0, volOnly: 0, elevated: 0, over15: 0, over20: 0, topW: 0, topF: 0 }]));
   const sigmas: number[] = [];
   let minutes = 0;
-  for (const bar of bars) {
+  let moveCrisis = 0;
+  const moves = hourMoves(bars);
+  const inWindow = (t: number) => t >= fromMs && t < toMs;
+  const top99 = (xs: (number | null)[]) => quantile(xs.filter((x): x is number => x != null), 0.99);
+  const filesPct = top99(moves);
+  const windowPct = top99(moves.filter((_, i) => inWindow(bars[i].t)));
+  const top = { window: 0, files: 0, windowPct, filesPct };
+  for (const [i, bar] of bars.entries()) {
     // The minute's range before its close, so the 5- and 60-minute moves see the wicks.
     recordSample(log, { t: bar.t - 40_000, mark: bar.low, oracle: bar.low });
     recordSample(log, { t: bar.t - 20_000, mark: bar.high, oracle: bar.high });
@@ -74,10 +79,16 @@ function replay(symbol: string, bars: Bar[], bases: number[], fromMs = -Infinity
     const now = Math.floor(nowMs / 1000);
     crisis = updateCrisis(crisis, largestMove(log, nowMs), now, largestMove(log, nowMs, CRISIS_LONG_WINDOW_SECS));
     const realized = realizedSigma(log, nowMs);
-    const counted = nowMs >= fromMs && nowMs < toMs;
+    const counted = inWindow(nowMs);
+    const move = moves[i];
+    const topW = counted && move != null && move >= windowPct;
+    const topF = counted && move != null && move >= filesPct;
     if (counted) {
       minutes++;
       if (realized != null) sigmas.push(realized);
+      if (crisis && inCrisis(crisis, now)) moveCrisis++;
+      if (topW) top.window++;
+      if (topF) top.files++;
     }
     for (const base of bases) {
       const mark = nextVolMark(vol.get(base), volLevel(realized, base), now);
@@ -86,14 +97,19 @@ function replay(symbol: string, bars: Bar[], bases: number[], fromMs = -Infinity
       const c = crisis && inCrisis(crisis, now) ? crisis : null;
       const view = regimeOf({ symbol, crisis: c, vol: mark, realized, base, feedAgeSecs: 0 });
       const s = byBase.get(base)!;
-      if (view.regime === "CRISIS") s.paused++;
+      if (view.regime === "CRISIS") {
+        s.paused++;
+        if (topW) s.topW++;
+        if (topF) s.topF++;
+      }
       if (mark?.level === "CRISIS") s.pausedVol++;
+      if (mark?.level === "CRISIS" && !c) s.volOnly++;
       if (view.regime === "ELEVATED") s.elevated++;
       if (realized != null && realized / base > RISK.ELEVATED_X) s.over15++;
       if (realized != null && realized / base > RISK.CRISIS_X) s.over20++;
     }
   }
-  return { minutes, sigmas, byBase };
+  return { minutes, sigmas, byBase, moveCrisis, top };
 }
 
 function quantile(xs: number[], q: number): number {
@@ -111,26 +127,36 @@ function main(): void {
   const asset = arg("asset") ?? "BTC";
   const bases = (arg("base") ?? "").split(",").map(Number).filter((x) => x > 0);
   const target = Number(arg("target-p90") ?? 1.27 / 0.85);
-  const from = arg("from") ? Date.parse(`${arg("from")}T00:00:00Z`) : -Infinity;
-  const to = arg("to") ? Date.parse(`${arg("to")}T00:00:00Z`) : Infinity;
+  const when = (x: string | undefined, none: number) => (x ? Date.parse(x.includes("T") ? (x.endsWith("Z") ? x : `${x}Z`) : `${x}T00:00:00Z`) : none);
+  const from = when(arg("from"), -Infinity);
+  const to = when(arg("to"), Infinity);
+  if (Number.isNaN(from) || Number.isNaN(to)) {
+    console.error("--from / --to: YYYY-MM-DD or YYYY-MM-DDTHH:MM (UTC)");
+    process.exit(2);
+  }
   const flags = new Set(["--asset", "--base", "--target-p90", "--from", "--to"]);
   const files = process.argv.slice(2).filter((a, i, all) => !a.startsWith("--") && !flags.has(all[i - 1] ?? ""));
   if (bases.length === 0 || files.length === 0) {
     console.error("usage: npx tsx scripts/vol-calibration.ts --asset BTC --base 0.55,0.75 [--from YYYY-MM-DD --to YYYY-MM-DD] [--target-p90 1.494] FILE.csv ...");
     process.exit(2);
   }
-  const bars = files.flatMap(readBars).sort((a, b) => a.t - b.t);
+  const bars: Bar[] = readAllBars(files).map((b) => ({ t: b.open + 60_000, high: b.high, low: b.low, close: b.close }));
   const r = replay(asset, bars, bases, from, to);
   const pct = (n: number) => `${((n / Math.max(1, r.minutes)) * 100).toFixed(1)}%`;
   const p50 = quantile(r.sigmas, 0.5);
   const p90 = quantile(r.sigmas, 0.9);
   console.log(`${asset}: ${files.map((f) => path.basename(f)).join(", ")}; ${r.minutes} minutes, σ measured in ${r.sigmas.length}`);
   console.log(`  1-minute 15-minute σ: p50 ${p50.toFixed(3)}, p90 ${p90.toFixed(3)}; p90-matched base (p90 / ${target.toFixed(3)}): ${(p90 / target).toFixed(3)}`);
-  console.log("  base   paused  paused-by-vol  elevated  σ>1.5x  σ>2.0x");
+  console.log(`  move rule (any base): ${pct(r.moveCrisis)} of minutes in CRISIS from a 1.5%/5-min or 4%/60-min move`);
+  const share = (n: number, of: number) => (of > 0 ? `${((n / of) * 100).toFixed(0)}%` : "n/a");
+  console.log(
+    `  top-1% 60-min moves: window ≥ ${(r.top.windowPct * 100).toFixed(2)}% (${r.top.window} min), files ≥ ${(r.top.filesPct * 100).toFixed(2)}% (${r.top.files} min in the window)`,
+  );
+  console.log("  base   paused  paused-by-vol  vol-only  elevated  σ>1.5x  σ>2.0x  top-1% cover (window · files)");
   for (const base of bases) {
     const s = r.byBase.get(base)!;
     console.log(
-      `  ${base.toFixed(2)}   ${pct(s.paused).padStart(6)}  ${pct(s.pausedVol).padStart(13)}  ${pct(s.elevated).padStart(8)}  ${pct(s.over15).padStart(6)}  ${pct(s.over20).padStart(6)}`,
+      `  ${base.toFixed(2)}   ${pct(s.paused).padStart(6)}  ${pct(s.pausedVol).padStart(13)}  ${pct(s.volOnly).padStart(8)}  ${pct(s.elevated).padStart(8)}  ${pct(s.over15).padStart(6)}  ${pct(s.over20).padStart(6)}  ${`${share(s.topW, r.top.window)} · ${share(s.topF, r.top.files)}`.padStart(29)}`,
     );
   }
 }
