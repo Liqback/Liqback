@@ -1786,3 +1786,64 @@ a keeper restart drops the in-memory volatility marks, so a volatility crisis in
 
 **Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, after this entry; the live check is
 in the report and the next entry.
+
+### 2026-12-06 10:39 CST — Risk modes behind RISK_MODES_V2 (PAUSE_REDUCTION_SPEC P3e, MASTER_DEV_HANDOFF Session C2–C4), with C1's BTC/ETH bases
+Nathan's "cover paused … seems like it's on a lot". Each asset now runs in one of four modes instead of one CRISIS line:
+NORMAL (1% halt zone), ELEVATED (σ > 1.5×: no live 24h, 1.5% zone), SURGE (1.5%/5m, a fresh 4%/60m or σ > 2×: 1-hour
+cover only, strikes ≥ 4% from spot, ×1.15 price, ⅓ size, 2.5% pull zone; clears 10 min after its last trigger) and HARD
+(2.5%/5m, a fresh 7%/60m, σ > 3× or a stale price: nothing sells, every pool pulled; clears after 15 calm minutes). A
+24-hour crash guard (24 h range ≥ 10%, or under 23 h of history read: fail closed) keeps today's strict rules and the
+20-minute clear in a real crash. **Flag OFF** on main and on the deployed keeper (the code defaults off; fly.toml is
+unchanged): the brief turns it on for devnet only once the whole gate is green, and the Playwright half is held until
+Session B's test keeper is funded (coordinator, Dec 6 ~10:30). To turn it on: `RISK_MODES_V2 = "true"` in fly.toml
+[env], redeploy the keeper. With the flag off every keeper path is the old one (each mode read returns null).
+
+- **C1 ships with this push** (f5d9293, ecb128a, `claude/vol-bases`): base σ BTC 0.55 → 0.75, ETH 0.65 → 0.80 (SOL 0.85),
+  calibrated on Binance 1-minute history, plus its replay tooling. This part is live whatever the flag says.
+- Keeper (`keeper/modes.ts`, `pull.ts`, `core.ts`, `standing.ts`): the mode mark on disk; the 24 h ring backfilled from
+  Phoenix candles at boot, off the tick's path; `regimeFor` / `crisisBlock` follow the mode so every existing gate,
+  Guardian, the banner and /health do; HARD move pulls every pool, HARD vol live pools, stale nothing (as today);
+  standing pools held 45 min after a HARD pull (was 2 h). Pull-on-touch, the 1% floor, the last-minute freeze, the
+  minimum price, the stale-feed CRISIS and the kill switch are unchanged.
+- With Session A's crisis record (`keeper/crisis.ts`, `health.ts`): a HARD mode is the /state `crisis[sym]` (trigger,
+  since, earliest resume = the mode's calmAt) and the crisis history; SURGE / ELEVATED are not a crisis. /api/health
+  carries `modeByAsset` and its safety-pause words say the 45-minute cool-down with the flag (2 hours without).
+- /state: `risk[sym].mode` {mode, trigger, since, calmAt, crashGuard, dayRangePct, reason} and `riskModes` (minutes
+  per mode per asset per CST day, 31 days kept).
+- Site: the buy page offers in SURGE what the keeper sells (1h only, 5%/8% triggers, ⅓ size, surge copy + "Why?" →
+  `/guide#why-paused`), live positions only, the sandbox untouched; while a live position's asset is paused the card
+  names the assets still open (works with the flag off too); /safety "Risk modes" row (today's share per mode,
+  last-N-days paused % against the 3% target; "Off on this keeper" while the flag is off). The SURGE tier on the
+  shared regime chip waits for Session A's site branch (`claude/crisis-site`, not on main).
+- `scripts/pause-backtest.ts`: the keeper's own mode code on Binance 1-minute bars (hashes in
+  `scripts/pause-backtest.data.txt`) plus the LP grid through C1's replay engine. `e2e/risk-modes.spec.ts` (SURGE card,
+  sandbox unaffected, HARD + open assets, the /safety row) is written and has not run yet.
+
+Pause % (hard / surge / elevated), today's rules → v2, keeper code on Binance 1-minute bars. "Today" already has C1's
+bases (BTC 0.75, ETH 0.80); on the old bases MASTER_DEV_HANDOFF measured BTC 5.3% and ETH 7.0% over 12 months.
+
+| Period | SOL hard | BTC hard | ETH hard | any / all hard |
+|---|---|---|---|---|
+| last 12 mo | 5.40 → **2.08** (surge 1.48, elev 1.80) | 2.71 → **0.91** (0.83, 1.13) | 5.15 → **1.93** (1.52, 1.71) | 6.87 / 2.28 → 2.74 / 0.68 |
+| last 90 d | 5.91 → 2.56 | 4.49 → 2.22 | 5.45 → 2.48 | 7.59 / 3.22 → 3.60 / 1.43 |
+| last 30 d | 11.96 → 6.59 | 11.69 → 6.54 | 12.26 → 6.43 | 16.29 / 8.02 → 9.25 / 4.19 |
+| Dec 1–6 | 31.28 → 23.18 | 41.87 → 31.44 | 29.20 → 21.33 | 43.22 / 26.42 → 33.54 / 18.39 |
+| FTX (Nov 8–10 2022) | 75.84 → 71.10 | 25.74 → 18.06 | 38.62 → 28.48 | 75.84 / 25.37 → 71.17 / 17.51 (the crash guard holds SOL shut) |
+| Aug 5 2024 | 41.17 → 26.13 | 15.47 → 9.44 | 23.86 → 15.87 | 42.46 / 15.05 → 28.23 / 9.02 |
+
+Standing closed, last 12 mo: SOL 10.05 → 2.57%, BTC 5.04 → 1.10%, ETH 9.67 → 2.40%.
+Dec 1–6 lacks Dec 6 00:00–08:00 UTC (Binance publishes the day's file after midnight UTC), so that window runs with
+the crash guard failing closed; it is a floor on v2's gain there, rerun once the file is out.
+
+Gate: 12-month hard pause ≤ 2.5% per asset **PASS** (rerun on the final code at 10:35, identical). LP grid, 600 runs
+(5 periods × 3 assets × 2 rule sets × 5 flows (honest, nearest, informed, arb, foresight stress) × 4 seeds): 0 underfunded, 0
+loss beyond seed, honest worst +0.0%, worst gated flow +0.0% **PASS** (run on c20d92b's code; what it replays changed since only by added drawdown columns and the SURGE refusal split into helpers, which the unit tests cover). C1's engine is premium-heavy (~12 buyers/h on
+a 12k book), so a book that never dips is weak evidence; a partial rerun with drawdown columns (FTX SOL, gated
+flows) read drawdown today −13.1% vs v2 −7.2% and Boost worst −22.7% vs −32.7%. The study's REC-engine numbers
+(honest −8.4%, any flow −38.8%) stay the conservative reference.
+
+**Gate** (rebased on 2c5e0d0): typecheck 0, lint 0, vitest 83 files / 1324 tests, build OK, pause-backtest PASS.
+**Not run:** Playwright desktop + phone and smoke. The coordinator stopped every e2e and smoke run against the live keeper
+until Session B's in-process test keeper is funded; they run before the flag goes on.
+
+**Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, flag off; the live check is in the report.
