@@ -95,6 +95,11 @@ export const BRAND_LINE = "liquidation cover priced by pm-AMM";
 export const RELEASE_LABEL = "Public Beta · Devnet";
 /** The small note under the release label. No date. */
 export const RELEASE_NOTE = "Mainnet coming soon";
+/**
+ * The demo video, once it is public (FINAL_SWEEP J2's "Watch the 2-min demo" in the circuit-breaker
+ * banner). Null until then: the banner shows no video link rather than a dead one.
+ */
+export const DEMO_VIDEO_URL: string | null = null;
 /** The one-line money disclosure in the footer. */
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";

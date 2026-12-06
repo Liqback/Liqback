@@ -6,7 +6,7 @@ import { Hero } from "@/components/Hero";
 import { PolicyFeed } from "@/components/PolicyFeed";
 import { ProofStrip } from "@/components/ProofStrip";
 import { ProtectView } from "@/components/ProtectView";
-import { CrisisBanner, RiskRules } from "@/components/RiskRules";
+import { RiskRules } from "@/components/RiskRules";
 import { TopBar } from "@/components/TopBar";
 import { HowItWorks } from "@/components/WhyPmAmm";
 import { WickTape } from "@/components/WickTape";
@@ -24,7 +24,6 @@ export default function Home() {
             <WickTape list={false} />
           </div>
         </ProofStrip>
-        <CrisisBanner />
         <div id="protect">
           <ProtectView />
         </div>

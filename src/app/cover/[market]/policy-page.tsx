@@ -136,7 +136,7 @@ export default function PolicyPage() {
   if (!market && !policy && source === "unknown") {
     return (
       <>
-        <TopBar />
+        <TopBar width="max-w-[1040px]" />
         <main className="mx-auto max-w-[1040px] px-4 pb-4 pt-8 sm:px-6">
           <PoolNotFound address={pda} />
         </main>
@@ -147,7 +147,7 @@ export default function PolicyPage() {
 
   return (
     <>
-      <TopBar />
+      <TopBar width="max-w-[1040px]" />
       <main className="mx-auto max-w-[1040px] px-4 pb-4 pt-8 sm:px-6">
         <Link href="/" className="mono inline-flex items-center gap-1.5 text-[12px] text-ink-2 underline decoration-ink/30 underline-offset-2">
           <ArrowLeft size={13} aria-hidden /> Back to Airbag

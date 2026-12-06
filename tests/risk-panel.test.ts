@@ -4,7 +4,7 @@
  * "not measured", and zero shows as zero.
  */
 import { describe, expect, it } from "vitest";
-import { crisisAssets, NOT_MEASURED, riskRulesView, UNAVAILABLE } from "../src/lib/risk/panel";
+import { crisisAssets, NOT_MEASURED, pauseLine, riskRulesView, UNAVAILABLE } from "../src/lib/risk/panel";
 import type { KeeperState } from "../src/lib/types";
 
 const state = (over: Partial<KeeperState> = {}): KeeperState => ({
@@ -102,5 +102,33 @@ describe("CRISIS banner", () => {
     expect(crisisAssets(s, true)).toEqual([]);
     expect(crisisAssets(state(), false)).toEqual([]);
     expect(crisisAssets(undefined, false)).toEqual([]);
+  });
+});
+
+describe("the Pause row in a circuit breaker (FINAL_SWEEP J2)", () => {
+  const crisis = (reason: string) => ({ sigmaEff: 0.85, realizedSigma: null, crisis: null, regime: "CRISIS" as const, regimeReason: reason, feedAgeSecs: 1 });
+  const btc = "A BTC price feed moved 5.4% within 60 minutes.";
+  const eth = "ETH volatility went over 2.0x its usual level and is 1.5x now; new cover resumes after 20 calm minutes.";
+  const raw = (sym: string, reason: string) => `New ${sym} cover is paused (market volatility): ${reason} Covers already bought keep tracking and settle as usual.`;
+
+  it("one calm line names the paused assets instead of a raw sentence per asset", () => {
+    const halt = `${raw("BTC", btc)} ${raw("ETH", eth)}`;
+    const k = { haltReason: halt, risk: { BTC: crisis(btc), ETH: crisis(eth) } };
+    expect(pauseLine(k)).toBe(
+      "Circuit breaker on BTC and ETH: new cover there is paused while the market moves too fast. Covers already bought keep tracking and settle as usual.",
+    );
+    const v = riskRulesView(state(k), false);
+    expect(row(v, "pause")).toMatchObject({ tone: "warn" });
+    expect(row(v, "pause").value).toMatch(/^Circuit breaker on BTC and ETH:/);
+  });
+
+  it("whatever else the keeper said stays, word for word, after it", () => {
+    const k = { haltReason: `${raw("BTC", btc)} Keeper SOL is under its reserve.`, risk: { BTC: crisis(btc) } };
+    expect(pauseLine(k)).toMatch(/settle as usual\. Keeper SOL is under its reserve\.$/);
+  });
+
+  it("no asset in CRISIS: the keeper's own words, or none", () => {
+    expect(pauseLine({ haltReason: "The kill switch is on.", risk: {} })).toBe("The kill switch is on.");
+    expect(pauseLine({ haltReason: null, risk: {} })).toBeNull();
   });
 });

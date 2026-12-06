@@ -9,7 +9,8 @@
 import { fmtUsd } from "../format";
 import { SYMBOLS, type KeeperState, type Regime, type Sym } from "../types";
 import { CRISIS_CLEAR_SECS, RISK } from "./config";
-import { worstRegime } from "./regime";
+import { andList } from "./breaker";
+import { regimeRefusal, SETTLE_AS_USUAL, worstRegime } from "./regime";
 
 export const UNAVAILABLE = "unavailable";
 export const NOT_MEASURED = "not measured";
@@ -87,8 +88,10 @@ export function riskRulesView(keeper: KeeperState | null | undefined, unreachabl
 
   let pause: RiskRow;
   if (!read || !("haltReason" in read)) pause = { key: "pause", label: "Pause", value: UNAVAILABLE, tone: "down" };
-  else if (read.haltReason) pause = { key: "pause", label: "Pause", value: read.haltReason, tone: "warn" };
-  else pause = { key: "pause", label: "Pause", value: "None: cover is on sale", tone: "ok" };
+  else {
+    const line = pauseLine(read);
+    pause = line ? { key: "pause", label: "Pause", value: line, tone: "warn" } : { key: "pause", label: "Pause", value: "None: cover is on sale", tone: "ok" };
+  }
 
   return { rows: [maxPayout, seed, utilization, regime, pause], regimes, rules: [...RISK_RULE_LINES] };
 }
@@ -97,4 +100,23 @@ export function riskRulesView(keeper: KeeperState | null | undefined, unreachabl
 export function crisisAssets(keeper: KeeperState | null | undefined, unreachable: boolean): { symbol: Sym; reason: string | null }[] {
   if (unreachable || !keeper) return [];
   return SYMBOLS.filter((s) => keeper.risk?.[s]?.regime === "CRISIS").map((s) => ({ symbol: s, reason: keeper.risk?.[s]?.regimeReason ?? null }));
+}
+
+/**
+ * The Pause row (FINAL_SWEEP J2): the keeper's per-asset pause lines ("New SOL cover is paused (market
+ * volatility): …", one per asset) become one calm line naming the assets in a circuit breaker. Anything
+ * else the keeper said (the kill switch, its SOL reserve) is kept after it, word for word.
+ */
+export function pauseLine(keeper: Pick<KeeperState, "haltReason" | "risk">): string | null {
+  const halt = keeper.haltReason ?? null;
+  const paused = SYMBOLS.filter((s) => keeper.risk?.[s]?.regime === "CRISIS");
+  if (paused.length === 0) return halt;
+  let rest = halt ?? "";
+  for (const s of paused) {
+    const raw = regimeRefusal(s, { regime: "CRISIS", reason: keeper.risk?.[s]?.regimeReason ?? null });
+    if (raw) rest = rest.split(raw).join(" ");
+  }
+  rest = rest.replace(/\s+/g, " ").trim();
+  const calm = `Circuit breaker on ${andList(paused)}: new cover there is paused while the market moves too fast. ${SETTLE_AS_USUAL}`;
+  return rest ? `${calm} ${rest}` : calm;
 }

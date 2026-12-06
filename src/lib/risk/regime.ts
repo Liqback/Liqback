@@ -123,8 +123,6 @@ export function regimeOf(a: {
   return out("NORMAL", null);
 }
 
-/** The banner's title while an asset is in CRISIS (Option D orange hatch). */
-export const CRISIS_BANNER_TITLE = "COVER PAUSED — MARKET VOLATILITY";
 export const SETTLE_AS_USUAL = "Covers already bought keep tracking and settle as usual.";
 
 /** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */

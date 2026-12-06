@@ -8,6 +8,7 @@ import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
+import { CircuitBreakerBanner } from "./CircuitBreaker";
 import { Skeleton } from "./Skeleton";
 import { ThemeToggle } from "./ThemeToggle";
 import { TourButton } from "./tour/TourButton";
@@ -30,7 +31,12 @@ export const NAV: { href: string; label: string }[] = [
   { href: "/earn", label: "Earn Yield" },
 ];
 
-export function TopBar() {
+/**
+ * The header, and under it the circuit-breaker banner (FINAL_SWEEP J2) while new cover on any asset is
+ * paused: one banner, the same on every page. `width` is the page's own column, so the banner lines up
+ * with it (the policy pages are narrower).
+ */
+export function TopBar({ width = "max-w-[1240px]" }: { width?: string } = {}) {
   const { keeper, keeperUnreachable, walletKind, solflare } = useApp();
   const pathname = usePathname();
   // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
@@ -39,9 +45,10 @@ export function TopBar() {
   const t = keeper?.traction;
 
   return (
-    // On a phone only the logo, wallet and nav follow the scroll; the status strip stays at the top of
-    // the page. `contents` lets the bar stick to the page rather than to this (short) element.
-    // From `sm` up the whole header sticks, as one block.
+    <>
+      {/* On a phone only the logo, wallet and nav follow the scroll; the status strip stays at the top of
+          the page. `contents` lets the bar stick to the page rather than to this (short) element.
+          From `sm` up the whole header sticks, as one block. */}
     <header className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone sm:static sm:z-auto sm:border-b-0 sm:bg-transparent" data-part="top-bar">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-3 sm:flex-nowrap sm:gap-y-2.5 sm:px-6">
@@ -182,5 +189,9 @@ export function TopBar() {
         </div>
       </div>
     </header>
+      <div className={`mx-auto ${width} px-4 sm:px-6`}>
+        <CircuitBreakerBanner />
+      </div>
+    </>
   );
 }

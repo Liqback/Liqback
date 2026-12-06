@@ -348,6 +348,12 @@ export interface KeeperState {
   now: number;
   lastTickTs: number | null;
   demoSimEnabled: boolean;
+  /**
+   * FINAL_SWEEP J3: the sandbox (simulated positions, test mUSDC, a simulated wick) keeps selling while
+   * an asset is in a circuit breaker. Devnet only (keeper/profile.ts refuses it on mainnet-beta). Absent
+   * on older keepers: read as off.
+   */
+  demoInCrisis?: boolean;
   pythEnabled: boolean;
   markets: KeeperMarket[];
   events: PolicyEvent[];

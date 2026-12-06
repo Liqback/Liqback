@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import { healthOf, pauseReason, utilizationOf, type HealthInput } from "../keeper/health";
 import { CRISIS_CLEAR_SECS, RISK } from "../src/lib/risk/config";
 import {
-  CRISIS_BANNER_TITLE,
   lastMinuteBlocker,
   nextVolMark,
   regimeOf,
@@ -107,7 +106,6 @@ describe("U8: regime machine", () => {
     const r = regimeRefusal("SOL", { regime: "CRISIS", reason: "A SOL price feed moved 3.1% within 5 minutes." });
     expect(r).toMatch(/^New SOL cover is paused \(market volatility\): A SOL price feed moved 3\.1%/);
     expect(r).toMatch(/keep tracking and settle as usual/);
-    expect(CRISIS_BANNER_TITLE).toBe("COVER PAUSED — MARKET VOLATILITY");
   });
 });
 
