@@ -13,35 +13,30 @@
  * live: demo pools are exempt from §5. The asset's base σ is the keeper's own `DEFAULT_VOL[symbol]`,
  * read at each step, so a caller that sets it compares bases through the same code the keeper runs.
  *
+ * With `rules: "v2"` (RISK_MODES_V2, PAUSE_REDUCTION_SPEC §4.2) the asset's mode drives the same steps
+ * through the keeper's own functions (keeper/halt.ts `nextModeMark`, src/lib/risk/modes.ts): HARD pulls
+ * every pool as CRISIS does; the halt/pull zone widens to 1.5% in ELEVATED and 2.5% in SURGE; in SURGE
+ * only 1-hour pools open and sell, at strikes at least 4% away (the 5% and 8% presets), seeded at ×1.15
+ * and with the page's model floor at ×1.15, and a cover is at most one-third of the usual max payout.
+ *
  * Each settled pool also reports what the waterfall needs: `inc`, its premiums net of the 2% swap fee,
  * and `owe`, the claims paid to YES holders (0 when it settles NO). The vault is a closed system, so the
  * LPs' result is inc − owe whether or not the keeper pulled its liquidity early.
  */
 import type { MarketAccount } from "@pm-amm/sdk";
-import {
-  CRISIS_LONG_WINDOW_SECS,
-  distanceToStrikePct,
-  haltCheck,
-  inCrisis,
-  largestMove,
-  openDistancePct,
-  realizedSigma,
-  recordSample,
-  sigmaEffective,
-  updateCrisis,
-  type CrisisMark,
-  type PriceSample,
-} from "../../keeper/halt";
-import { DEFAULT_VOL, seedPriceBps } from "../../src/lib/engine/barrier";
+import { distanceToStrikePct, haltCheck, inCrisis, openDistancePct, sigmaEffective } from "../../keeper/halt";
+import { seedPriceBps } from "../../src/lib/engine/barrier";
 import { modelFloorRefusal, spotTowardStrike } from "../../src/lib/engine/model-floor";
 import { solvePremium, syntheticMarket } from "../../src/lib/engine/quote";
 import { chooseStrike, DURATION_SECS, strikeInBand } from "../../src/lib/engine/strikes";
 import { marketState } from "../../src/lib/pmamm-kit/pm-amm-helpers";
-import { RISK } from "../../src/lib/risk/config";
+import { RISK, RISK_MODES } from "../../src/lib/risk/config";
 import { dayExposureAllows, daySeedOpen } from "../../src/lib/risk/exposure";
 import { busySide, floorMult, seedMult, soldPayoutBySide } from "../../src/lib/risk/pricing";
-import { dayCoverBlocker, lastMinuteBlocker, nextVolMark, regimeOf, regimeRefusal, volLevel, type VolMark } from "../../src/lib/risk/regime";
-import type { Dir, DurationPreset, PolicyEvent, Regime, Side, Sym } from "../../src/lib/types";
+import { modeHaltPct, modePriceMult, modeSizeFrac, SURGE_MOVE_OPTIONS, surgeSaleBlocker } from "../../src/lib/risk/modes";
+import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal } from "../../src/lib/risk/regime";
+import type { Dir, DurationPreset, PolicyEvent, Regime, RiskMode, Side, Sym } from "../../src/lib/types";
+import { ModeTracker, type RuleSet } from "./mode-replay";
 
 /** A seeded PRNG (mulberry32), so a replay is the same every run. */
 export function rng(seed: number): () => number {
@@ -115,6 +110,8 @@ export interface Sale {
   pda: string;
   duration: DurationPreset;
   regime: Regime | null;
+  /** v2: the mode at the sale; null under today's rules. */
+  mode: RiskMode | null;
   crisisMark: boolean;
   volLevel: Regime | null;
   distPct: number;
@@ -131,6 +128,8 @@ export interface SettledReplayPool {
   inc: number;
   /** Claims paid to YES holders (0 when it settled NO). */
   owe: number;
+  /** The keeper's seed in the pool. */
+  seed: number;
   pulled: "crisis" | "halt-zone" | null;
 }
 
@@ -146,14 +145,34 @@ export interface ReplayInput {
   seed: number;
   /** No new pool opens at or after this time (unix seconds), so every pool can settle inside the path. */
   openUntil?: number;
+  /** No new pool opens before this time (unix seconds): the warm-up only measures σ and the ranges. */
+  openFrom?: number;
   /**
    * Which pool a buyer picks: "random" (honest flow, the default); "nearest", a buyer who always picks the
    * open pool whose strike is closest to the price; or "foresight", a perfect-foresight bot that buys only
    * a pool the path will touch before it ends (the soonest such touch), and nothing when none will, the
    * upper bound on fast bots. Every buyer still meets every gate.
    */
-  pick?: "random" | "nearest" | "foresight";
+  pick?: BuyerFlow;
+  /** "today" (RISK_MODES_V2 off, the default) or "v2" (the risk modes). */
+  rules?: RuleSet;
+  /** Earlier 1-minute bars for the crash guard's 24-hour ring (v2), as the keeper's candle backfill fills it. */
+  prefill?: { t: number; h: number; l: number }[];
+  /** Unix seconds of each price, for a path with gaps; t0 + i × stepSecs when absent. */
+  times?: number[];
 }
+
+/**
+ * Buyer flows. Honest: "random". Adversarial, every one inside the gates the keeper enforces unless said:
+ *   "nearest"   always the open pool closest to touching;
+ *   "informed"  one buyer in five has perfect 60-minute foresight (pause-study's informed flow): buys a
+ *               pool the next hour touches, else none; the rest are random;
+ *   "arb"       pause-study's on-chain latency arb, on top of the random flow: it sees the next minute,
+ *               and buys straight on chain (no page, so no regime, floor, size, last-minute or SURGE
+ *               rule; only a pool with liquidity in it) the max payout of any pool that minute touches;
+ *   "foresight" perfect foresight on every buyer, through every gate: the upper bound, stress only.
+ */
+export type BuyerFlow = "random" | "nearest" | "foresight" | "informed" | "arb";
 
 /** The open pool (not touched, not pulled) whose strike is closest to the price: the stress buyer's pick. */
 function nearestToTouch(pools: Pool[], tick: { mark: number; oracle: number }): Pool | undefined {
@@ -171,12 +190,12 @@ function nearestToTouch(pools: Pool[], tick: { mark: number; oracle: number }): 
 }
 
 /** The open pool the path touches soonest before it ends, looking ahead: the foresight bot's pick. */
-function nextToTouch(pools: Pool[], prices: number[], i: number, now: number, stepSecs: number): Pool | undefined {
+function nextToTouch(pools: Pool[], prices: number[], i: number, now: number, stepSecs: number, horizonSecs = Infinity): Pool | undefined {
   let best: Pool | undefined;
   let bestAt = Infinity;
   for (const p of pools) {
     if (p.resolved || p.touched || p.pulled) continue;
-    const last = Math.min(prices.length - 1, i + Math.floor((p.endTs - now) / stepSecs) - 1);
+    const last = Math.min(prices.length - 1, i + Math.floor((Math.min(p.endTs - now, horizonSecs)) / stepSecs) - 1);
     for (let j = i + 1; j <= last && j < bestAt; j++) {
       if (p.dir === "DN" ? prices[j] <= p.strike : prices[j] >= p.strike) {
         bestAt = j;
@@ -194,10 +213,12 @@ export function replayRegime(input: ReplayInput) {
   const stepsPerMinute = Math.round(60 / stepSecs);
   const buyPerStep = BUY_PER_15S * (stepSecs / 15);
   const openUntil = input.openUntil ?? Infinity;
+  const openFrom = input.openFrom ?? -Infinity;
   const r = rng(input.seed ^ 0x5eed);
-  const log: PriceSample[] = [];
-  let crisis: CrisisMark | null = null;
-  let vol: VolMark | null = null;
+  const rules: RuleSet = input.rules ?? "today";
+  const tracker = new ModeTracker(symbol, rules);
+  if (input.prefill) tracker.prefill(input.prefill);
+  const log = tracker.log;
   /** Pools not yet resolved: the only ones the gates, the limits and the checks still read. */
   let pools: Pool[] = [];
   const settled: SettledReplayPool[] = [];
@@ -210,8 +231,12 @@ export function replayRegime(input: ReplayInput) {
     elevatedSteps: 0,
     pulls: { crisis: 0, "halt-zone": 0 },
     opened: 0,
-    openRefused: { crisis: 0, elevated24h: 0, dayLimit: 0, strike: 0 },
-    buyRefused: { crisis: 0, pulled: 0, touched: 0, floor: 0, lastMinute: 0, elevated24h: 0, unfilled: 0 },
+    openRefused: { crisis: 0, elevated24h: 0, dayLimit: 0, strike: 0, surge: 0 },
+    buyRefused: { crisis: 0, pulled: 0, touched: 0, floor: 0, lastMinute: 0, elevated24h: 0, unfilled: 0, surge: 0 },
+    /** Steps in each mode (the regime's under today's rules: CRISIS counts as HARD). */
+    modeSteps: { NORMAL: 0, ELEVATED: 0, SURGE: 0, HARD: 0 } as Record<RiskMode, number>,
+    /** The on-chain arb: buys, premiums paid and payout bought (raw). */
+    arb: { buys: 0, paidRaw: 0, payoutRaw: 0 },
     touched: 0,
     paidOutRaw: 0,
     minDistPct: Infinity,
@@ -219,20 +244,19 @@ export function replayRegime(input: ReplayInput) {
   let n = 0;
 
   for (let i = 0; i < prices.length; i++) {
-    const now = t0 + i * stepSecs;
+    const now = input.times ? input.times[i] : t0 + i * stepSecs;
     const nowMs = now * 1000;
     const px = prices[i];
     const tick = { mark: px, oracle: px };
-    const base = DEFAULT_VOL[symbol];
-    recordSample(log, { t: nowMs, mark: px, oracle: px });
 
-    // The regime, as keeper/pull.ts `observePrices` and `regimeFor` build it.
-    crisis = updateCrisis(crisis, largestMove(log, nowMs), now, largestMove(log, nowMs, CRISIS_LONG_WINDOW_SECS));
-    const realized = realizedSigma(log, nowMs);
-    vol = nextVolMark(vol, volLevel(realized, base), now);
-    const c = inCrisis(crisis, now) ? crisis : null;
-    const view = regimeOf({ symbol, crisis: c ? { movePct: c.movePct, feed: c.feed, windowMins: c.windowMins } : null, vol, realized, base, feedAgeSecs: 0 });
+    // The regime (and with v2 the mode), as keeper/pull.ts `observePrices` and `regimeFor` build them.
+    const step = tracker.step(nowMs, px);
+    const view = step.regime;
+    const realized = step.realized;
+    const mode: RiskMode | null = rules === "v2" ? step.mode : null;
+    const c = rules === "today" && inCrisis(tracker.crisis, now) ? tracker.crisis : null;
     const sigma = sigmaEffective(symbol, realized);
+    if (step.mode) stats.modeSteps[step.mode]++;
     stats.steps++;
     if (view.regime === "CRISIS") stats.crisisSteps++;
     if (view.regime === "ELEVATED") stats.elevatedSteps++;
@@ -251,11 +275,13 @@ export function replayRegime(input: ReplayInput) {
           stats.paidOutRaw += p.soldRaw;
           p.vaultRaw -= p.soldRaw;
         }
-        settled.push({ pda: p.pda, duration: p.duration, endTs: p.endTs, inc: p.incRaw / 1_000_000, owe: p.touched ? p.soldRaw / 1_000_000 : 0, pulled: p.pulled });
+        settled.push({ pda: p.pda, duration: p.duration, endTs: p.endTs, inc: p.incRaw / 1_000_000, owe: p.touched ? p.soldRaw / 1_000_000 : 0, seed: p.seedUsdc, pulled: p.pulled });
         continue;
       }
       if (p.pulled || p.touched) continue;
-      const reason = view.regime === "CRISIS" ? "crisis" : haltCheck({ dir: p.dir, strike: p.strike, openDistPct: p.openDistPct, demo: false }, tick, RISK.HALT_ZONE_PCT)?.halt ? "halt-zone" : null;
+      // v2: the halt/pull zone of the mode (1.5% ELEVATED, 2.5% SURGE); HARD is CRISIS.
+      const zone = modeHaltPct(mode, RISK.HALT_ZONE_PCT);
+      const reason = view.regime === "CRISIS" ? "crisis" : haltCheck({ dir: p.dir, strike: p.strike, openDistPct: p.openDistPct, demo: false }, tick, zone)?.halt ? "halt-zone" : null;
       if (reason) {
         // The keeper withdraws its shares and redeems the pairs: buyers' YES stays backed in the vault.
         const s = marketState(p.account, now);
@@ -280,7 +306,7 @@ export function replayRegime(input: ReplayInput) {
     };
 
     // New live pools, once a minute (keeper/core.ts `createPool` and the standing job).
-    if (i % stepsPerMinute === 0 && now < openUntil) {
+    if (i % stepsPerMinute === 0 && now < openUntil && now >= openFrom) {
       for (const slot of SLOTS) {
         const key = `${slot.side}:${slot.duration}`;
         const live = pools.some((p) => p.slot === key && !p.resolved && !p.pulled && !p.touched && p.endTs - now > DURATION_SECS[slot.duration] / 2);
@@ -293,17 +319,27 @@ export function replayRegime(input: ReplayInput) {
           stats.openRefused.elevated24h++;
           continue;
         }
+        // SURGE (v2): only 1-hour pools, at the nearest preset at least 4% away.
+        if (mode === "SURGE" && !(RISK_MODES.SURGE_PRODUCTS as readonly string[]).includes(slot.duration)) {
+          stats.openRefused.surge++;
+          continue;
+        }
+        const movePct = mode === "SURGE" ? (SURGE_MOVE_OPTIONS.find((m) => m >= slot.movePct) ?? SURGE_MOVE_OPTIONS[0]) : slot.movePct;
         if (slot.duration === "24h" && !dayExposureAllows({ daySeedOpenUsdc: daySeedOpen(pools, REPLAY_SEED_USDC), nextSeedUsdc: REPLAY_SEED_USDC, capitalUsdc: REPLAY_CAPITAL_USDC })) {
           stats.openRefused.dayLimit++;
           continue;
         }
-        const choice = chooseStrike({ symbol, side: slot.side, liqPrice: null, movePct: slot.movePct, spot: px, duration: slot.duration, demo: false, now, pools: [] });
+        const choice = chooseStrike({ symbol, side: slot.side, liqPrice: null, movePct, spot: px, duration: slot.duration, demo: false, now, pools: [] });
         if ((choice.kind !== "custom" && choice.kind !== "bucket") || !strikeInBand(symbol, slot.side, px, choice.strike, { duration: slot.duration, demo: false })) {
           stats.openRefused.strike++;
           continue;
         }
+        if (surgeSaleBlocker(symbol, mode, { duration: slot.duration, demo: false, spot: px, strike: choice.strike })) {
+          stats.openRefused.surge++;
+          continue;
+        }
         const secs = DURATION_SECS[slot.duration];
-        const bps = seedPriceBps(px, choice.strike, sigma, secs, seedMult(false, busy(slot.side).mult));
+        const bps = seedPriceBps(px, choice.strike, sigma, secs, seedMult(false, busy(slot.side).mult, modePriceMult(mode)));
         pools.push({
           pda: `pool-${++n}`,
           slot: key,
@@ -328,11 +364,44 @@ export function replayRegime(input: ReplayInput) {
       }
     }
 
+    // The on-chain arb (flow "arb"): it sees the next minute and buys, straight on chain, the max payout of
+    // any pool with the keeper's liquidity still in it that the minute touches. No page, so no page rule.
+    if (input.pick === "arb") {
+      for (const p of pools) {
+        if (p.resolved || p.touched || p.pulled) continue;
+        let hits = false;
+        for (let j = i + 1; j <= Math.min(prices.length - 1, i + stepsPerMinute); j++) if (p.dir === "DN" ? prices[j] <= p.strike : prices[j] >= p.strike) hits = true;
+        if (!hits) continue;
+        const s = marketState(p.account, now);
+        for (const want of [RISK.MAX_PAYOUT_PER_COVER_USDC, 250, 100, 50]) {
+          const q = solvePremium(p.account, want * 1_000_000, now);
+          if (!q || q.premiumRaw >= q.outRaw) continue;
+          const net = q.premiumRaw - q.feeRaw;
+          p.account = withReserves(p.account, now, s.x + net - q.outRaw, s.y + net);
+          p.vaultRaw += net;
+          p.soldRaw += q.outRaw;
+          p.incRaw += net;
+          events.push({ market: p.pda, kind: "buy", yes: q.outRaw / 1_000_000 });
+          stats.arb.buys++;
+          stats.arb.paidRaw += q.premiumRaw;
+          stats.arb.payoutRaw += q.outRaw;
+          break;
+        }
+      }
+    }
+
     // A buyer picks any pool still running on the asset; the gates decide.
     if (r() < buyPerStep) {
       const drawn = pools[Math.floor(r() * pools.length)];
+      const informed = input.pick === "informed" && r() < 0.2;
       const p =
-        input.pick === "nearest" ? nearestToTouch(pools, tick) ?? drawn : input.pick === "foresight" ? nextToTouch(pools, prices, i, now, stepSecs) : drawn;
+        input.pick === "nearest"
+          ? (nearestToTouch(pools, tick) ?? drawn)
+          : input.pick === "foresight"
+            ? nextToTouch(pools, prices, i, now, stepSecs)
+            : informed
+              ? nextToTouch(pools, prices, i, now, stepSecs, 3600)
+              : drawn;
       if (p) {
         const refuse = (why: keyof typeof stats.buyRefused) => {
           stats.buyRefused[why]++;
@@ -345,9 +414,11 @@ export function replayRegime(input: ReplayInput) {
           (p.pulled != null && refuse("pulled")) ||
           (lastMinuteBlocker(p.endTs, now) != null && refuse("lastMinute")) ||
           (dayCoverBlocker(symbol, p.duration, false, view.regime) != null && refuse("elevated24h")) ||
-          (modelFloorRefusal({ poolPrice: s.price, spot: spotTowardStrike(p.dir, tick), strike: p.strike, sigma, secsLeft: p.endTs - now, mult: floorMult(false, busy(p.side).mult) }) != null && refuse("floor"));
+          (surgeSaleBlocker(symbol, mode, { duration: p.duration, demo: false, spot: px, strike: p.strike }) != null && refuse("surge")) ||
+          (modelFloorRefusal({ poolPrice: s.price, spot: spotTowardStrike(p.dir, tick), strike: p.strike, sigma, secsLeft: p.endTs - now, mult: floorMult(false, busy(p.side).mult, modePriceMult(mode)) }) != null && refuse("floor"));
         if (!blocked) {
-          const payout = 20 + Math.floor(r() * 280);
+          // SURGE: at most one-third of the max payout per cover.
+          const payout = Math.min(20 + Math.floor(r() * 280), Math.floor(RISK.MAX_PAYOUT_PER_COVER_USDC * modeSizeFrac(mode)));
           const q = solvePremium(p.account, payout * 1_000_000, now);
           if (!q) refuse("unfilled");
           else {
@@ -359,7 +430,17 @@ export function replayRegime(input: ReplayInput) {
             events.push({ market: p.pda, kind: "buy", yes: q.outRaw / 1_000_000 });
             const distPct = distanceToStrikePct(p.dir, p.strike, tick)!;
             stats.minDistPct = Math.min(stats.minDistPct, distPct);
-            sales.push({ t: now, pda: p.pda, duration: p.duration, regime: view.regime, crisisMark: c != null, volLevel: vol?.level ?? null, distPct, pricePerDollar: q.outRaw > 0 ? q.premiumRaw / q.outRaw : 0 });
+            sales.push({
+              t: now,
+              pda: p.pda,
+              duration: p.duration,
+              regime: view.regime,
+              mode,
+              crisisMark: c != null,
+              volLevel: rules === "today" ? (tracker.vol?.level ?? null) : null,
+              distPct,
+              pricePerDollar: q.outRaw > 0 ? q.premiumRaw / q.outRaw : 0,
+            });
           }
         }
       }

@@ -41,7 +41,7 @@ import { modeSeries, ModeTracker, topMoveCoverage, type MinuteBar, type ModeStep
 import { DEFAULT_VOL, seedPriceBps, touchProbability } from "../src/lib/engine/barrier";
 import { floorMultFrom, modeFrom } from "../src/lib/engine/model-floor";
 import { CRISIS_CLEAR_SECS, RISK, RISK_MODES } from "../src/lib/risk/config";
-import { modeHaltPct, modePriceMult, modeSizeFrac, regimeOfMode, surgeSaleBlocker } from "../src/lib/risk/modes";
+import { modeHaltPct, modePriceMult, modeSizeFrac, regimeOfMode, SURGE_MOVE_OPTIONS, surgeSaleBlocker } from "../src/lib/risk/modes";
 import { floorMult, seedMult } from "../src/lib/risk/pricing";
 import type { KeeperState, RiskMode, Sym } from "../src/lib/types";
 
@@ -257,9 +257,10 @@ describe("§5.4 what each mode does to a sale and a pool", () => {
     for (const d of ["5m", "15m", "24h"] as const) expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: d })).toMatch(/only 1-hour cover/);
     expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "1h" })).toBeNull();
     expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "1h", strike: 97 })).toMatch(/at least 4% from the live price \(this one is 3\.0%\)/);
-    // Short side: a strike 4% above spot is 3.85% of the strike, so it needs a little more.
-    expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "1h", strike: 104 })).toMatch(/at least 4%/);
-    expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "1h", strike: 104.2 })).toBeNull();
+    // Measured from the live price, either side.
+    expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "1h", strike: 103.9 })).toMatch(/at least 4%/);
+    expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "1h", strike: 104 })).toBeNull();
+    expect([...SURGE_MOVE_OPTIONS]).toEqual([5, 8]);
     expect(surgeSaleBlocker("BTC", "SURGE", { ...base, duration: "5m", demo: true })).toBeNull();
     for (const m of ["NORMAL", "ELEVATED", "HARD", null] as const) expect(surgeSaleBlocker("BTC", m, { ...base, duration: "5m", strike: 99.5 })).toBeNull();
   });

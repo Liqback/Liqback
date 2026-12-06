@@ -24,11 +24,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { fileURLToPath } from "node:url";
 import { RISK_MODES } from "../src/lib/risk/config";
 import type { Sym } from "../src/lib/types";
 import { readAllBars } from "./lib/binance";
-import { modeSeries, modeStats, type MinuteBar, type ModeStats, type RuleSet } from "./lib/mode-replay";
+import { barPrices, modeSeries, modeStats, type MinuteBar, type ModeStats, type RuleSet } from "./lib/mode-replay";
+import { replayRegime, type BuyerFlow } from "./lib/regime-replay";
+import { runBook } from "./lib/replay-book";
 
 const ASSETS: Sym[] = ["SOL", "BTC", "ETH"];
 /** pause-study/rules.cjs PERIODS. aug24 starts a day later than the study's so its first day has the 24 hours before it (the crash guard's backfill): the files hold no July 2024. */
@@ -128,7 +129,205 @@ function pauseTable(rows: PauseRow[]): string {
   return out;
 }
 
-// ---- LP solvency (filled in below) ----------------------------------------------------------------
+// ---- LP solvency: the replay engine with the same modes -------------------------------------------
+
+/** Flows run per cell. Honest: random. Gated adversarial: nearest, informed, arb. Stress only: foresight (C1). */
+const HONEST: BuyerFlow[] = ["random"];
+const ADVERSARIAL: BuyerFlow[] = ["nearest", "informed", "arb"];
+const STRESS: BuyerFlow[] = ["foresight"];
+const FLOWS: BuyerFlow[] = [...HONEST, ...ADVERSARIAL, ...STRESS];
+/** pause-study/lpgrid.cjs's periods. */
+const LP_PERIODS = ["last12", "last30", "dec1to6", "ftx", "aug24"];
+/** Pools settle inside the path: none opens within this long of the data's end. */
+const SETTLE_SECS = 25 * 3600;
+
+interface LpJob {
+  period: string;
+  asset: Sym;
+  rules: RuleSet;
+  flow: BuyerFlow;
+  seed: number;
+}
+
+export interface LpResult extends LpJob {
+  days: number;
+  sales: number;
+  underfunded: number;
+  lossBeyondSeed: number;
+  /** The worst settled pool's loss over its seed (1 = the whole seed). */
+  worstPoolLoss: number;
+  bookMin: number;
+  bookEnd: number;
+  boostMin: number;
+  safeMin: number;
+  premiums: number;
+  arbBuys: number;
+  arbPaid: number;
+  arbPayout: number;
+  unsettled: number;
+  pulls: number;
+  ms: number;
+}
+
+const assetCache = new Map<Sym, MinuteBar[]>();
+const pathCache = new Map<string, { prices: number[]; times: number[]; prefill: MinuteBar[]; from: number; openUntil: number }>();
+
+function lpPath(dir: string, asset: Sym, period: string) {
+  const key = `${asset}:${period}`;
+  const hit = pathCache.get(key);
+  if (hit) return hit;
+  if (!assetCache.has(asset)) assetCache.set(asset, loadAsset(dir, asset));
+  const bars = assetCache.get(asset)!;
+  const [fromIso, toIso] = PERIODS[period];
+  const from = Date.parse(fromIso);
+  const to = Date.parse(toIso);
+  const prefill = bars.filter((b) => b.t >= from - WARMUP_MS - PREFILL_MS && b.t < from - WARMUP_MS);
+  const body = bars.filter((b) => b.t >= from - WARMUP_MS && b.t < to + SETTLE_SECS * 1000);
+  const prices: number[] = [];
+  const times: number[] = [];
+  for (const b of body) {
+    const p = barPrices(b);
+    for (let k = 0; k < 4; k++) {
+      prices.push(p[k]);
+      times.push(b.t / 1000 + k * 15);
+    }
+  }
+  const last = times[times.length - 1];
+  const out = { prices, times, prefill, from: from / 1000, openUntil: Math.min(to / 1000, last - SETTLE_SECS) };
+  pathCache.set(key, out);
+  return out;
+}
+
+function runLp(dir: string, job: LpJob): LpResult {
+  const t0 = Date.now();
+  const path_ = lpPath(dir, job.asset, job.period);
+  const r = replayRegime({
+    symbol: job.asset,
+    prices: path_.prices,
+    times: path_.times,
+    t0: path_.times[0],
+    stepSecs: 15,
+    seed: job.seed,
+    pick: job.flow,
+    rules: job.rules,
+    prefill: path_.prefill,
+    openFrom: path_.from,
+    openUntil: path_.openUntil,
+  });
+  const book = runBook(r.settled);
+  let lossBeyondSeed = 0;
+  let worstPoolLoss = 0;
+  let premiums = 0;
+  for (const p of r.settled) {
+    const loss = p.owe - p.inc;
+    if (loss > p.seed + 1e-6) lossBeyondSeed++;
+    worstPoolLoss = Math.max(worstPoolLoss, loss / p.seed);
+    premiums += p.inc;
+  }
+  return {
+    ...job,
+    days: Math.round(((path_.openUntil - path_.from) / 86_400) * 10) / 10,
+    sales: r.sales.length,
+    underfunded: r.violations.length,
+    lossBeyondSeed,
+    worstPoolLoss,
+    bookMin: book.bookMin,
+    bookEnd: book.bookEnd,
+    boostMin: book.boostMin,
+    safeMin: book.safeMin,
+    premiums,
+    arbBuys: r.stats.arb.buys,
+    arbPaid: r.stats.arb.paidRaw / 1e6,
+    arbPayout: r.stats.arb.payoutRaw / 1e6,
+    unsettled: r.unsettled,
+    pulls: r.stats.pulls.crisis + r.stats.pulls["halt-zone"],
+    ms: Date.now() - t0,
+  };
+}
+
+/** Run the grid on `workers` threads, longest jobs first. */
+function lpGrid(dir: string, jobs: LpJob[], workers: number): Promise<LpResult[]> {
+  const order = [...jobs].sort((a, b) => (a.period === "last12" ? 0 : 1) - (b.period === "last12" ? 0 : 1));
+  return new Promise((resolve, reject) => {
+    const results: LpResult[] = [];
+    let next = 0;
+    let live = 0;
+    const started = Date.now();
+    for (let w = 0; w < Math.min(workers, order.length); w++) {
+      // The script runs under tsx; each thread registers tsx's require hook and loads this file.
+      const wk = new Worker(`require("tsx/cjs/api").register(); require(${JSON.stringify(__filename)});`, { eval: true, workerData: { dir } });
+      live++;
+      const feed = () => {
+        if (next < order.length) wk.postMessage(order[next++]);
+        else void wk.terminate();
+      };
+      wk.on("message", (m: LpResult) => {
+        results.push(m);
+        if (results.length % 10 === 0 || results.length === order.length) {
+          console.error(`  LP ${results.length}/${order.length} (${((Date.now() - started) / 60_000).toFixed(1)} min)`);
+        }
+        feed();
+      });
+      wk.on("error", reject);
+      wk.on("exit", () => {
+        live--;
+        if (live === 0) resolve(results);
+      });
+      feed();
+    }
+  });
+}
+
+const pct1 = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
+
+function lpTable(rs: LpResult[]): string {
+  let out =
+    "| Period | Asset | Rules | Runs | Underfunded / loss > seed | Worst pool loss / seed | Book worst: honest | adversarial (nearest · informed · arb) | foresight (stress) | Book end, honest (median) | Premiums, honest (median) | Arb buys (median) |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n";
+  for (const period of LP_PERIODS) {
+    for (const asset of ASSETS) {
+      for (const rules of ["today", "v2"] as RuleSet[]) {
+        const x = rs.filter((r) => r.period === period && r.asset === asset && r.rules === rules);
+        if (!x.length) continue;
+        const worst = (flows: BuyerFlow[]) => {
+          const y = x.filter((r) => flows.includes(r.flow));
+          return y.length ? Math.min(...y.map((r) => r.bookMin)) : NaN;
+        };
+        const honest = x.filter((r) => r.flow === "random");
+        const adv = ADVERSARIAL.map((f) => (Number.isFinite(worst([f])) ? pct1(worst([f])) : "–")).join(" · ");
+        out += `| ${period} | ${asset} | ${rules} | ${x.length} | ${x.reduce((a, r) => a + r.underfunded, 0)} / ${x.reduce((a, r) => a + r.lossBeyondSeed, 0)} | ${Math.max(...x.map((r) => r.worstPoolLoss)).toFixed(2)} | ${pct1(worst(HONEST))} | ${adv} | ${Number.isFinite(worst(STRESS)) ? pct1(worst(STRESS)) : "–"} | ${honest.length ? pct1(median(honest.map((r) => r.bookEnd))) : "–"} | ${honest.length ? `$${Math.round(median(honest.map((r) => r.premiums))).toLocaleString("en-US")}` : "–"} | ${median(x.filter((r) => r.flow === "arb").map((r) => r.arbBuys)) ?? "–"} |\n`;
+      }
+    }
+  }
+  return out;
+}
+
+/** The gate's LP half over the v2 runs: failures, and the totals line. */
+function lpGate(rs: LpResult[]): { failures: string[]; totals: Record<RuleSet, { runs: number; underfunded: number; lossBeyondSeed: number; honestWorst: number; anyWorst: number; stressWorst: number }> } {
+  const failures: string[] = [];
+  const totals = {} as Record<RuleSet, { runs: number; underfunded: number; lossBeyondSeed: number; honestWorst: number; anyWorst: number; stressWorst: number }>;
+  for (const rules of ["today", "v2"] as RuleSet[]) {
+    const x = rs.filter((r) => r.rules === rules);
+    if (!x.length) continue;
+    const min = (flows: BuyerFlow[]) => Math.min(...x.filter((r) => flows.includes(r.flow)).map((r) => r.bookMin));
+    totals[rules] = {
+      runs: x.length,
+      underfunded: x.reduce((a, r) => a + r.underfunded, 0),
+      lossBeyondSeed: x.reduce((a, r) => a + r.lossBeyondSeed, 0),
+      honestWorst: min(HONEST),
+      anyWorst: min([...HONEST, ...ADVERSARIAL]),
+      stressWorst: min(STRESS),
+    };
+  }
+  const v = totals.v2;
+  if (v) {
+    if (v.underfunded > 0) failures.push(`${v.underfunded} underfunded pool-steps`);
+    if (v.lossBeyondSeed > 0) failures.push(`${v.lossBeyondSeed} pools lost more than their seed`);
+    if (v.honestWorst < GATE.honestWorstMin) failures.push(`honest-flow worst ${pct1(v.honestWorst)} < ${pct1(GATE.honestWorstMin)}`);
+    if (v.anyWorst < GATE.anyWorstMin) failures.push(`any-flow worst ${pct1(v.anyWorst)} < ${pct1(GATE.anyWorstMin)}`);
+  }
+  return { failures, totals };
+}
 
 async function main(): Promise<void> {
   const dir = arg("data");
@@ -157,16 +356,37 @@ async function main(): Promise<void> {
     fs.writeFileSync(path.join(out, "pauses.json"), JSON.stringify(rows, null, 1));
     fs.writeFileSync(path.join(out, "pauses.md"), table);
   }
-  console.log(failures.length ? `\nGATE FAILED:\n  ${failures.join("\n  ")}` : "\nGATE (pauses): PASS");
+  console.log(failures.length ? `\nGATE (pauses): FAIL` : "\nGATE (pauses): PASS");
+
+  if (!process.argv.includes("--skip-lp")) {
+    const seeds = Number(arg("seeds") ?? 4);
+    const lpPeriods = (arg("lp-periods") ?? LP_PERIODS.join(",")).split(",").filter((p) => LP_PERIODS.includes(p));
+    const flows = (arg("flows") ?? FLOWS.join(",")).split(",").filter((f): f is BuyerFlow => (FLOWS as string[]).includes(f));
+    const jobs: LpJob[] = [];
+    for (const period of lpPeriods) for (const asset of assets) for (const rules of ["today", "v2"] as RuleSet[]) for (const flow of flows) for (let seed = 1; seed <= seeds; seed++) jobs.push({ period, asset, rules, flow, seed });
+    const workers = Number(arg("workers") ?? Math.max(1, Math.min(12, os.cpus().length - 2)));
+    const t1 = Date.now();
+    console.error(`LP grid: ${jobs.length} runs on ${workers} threads`);
+    const rs = await lpGrid(dir, jobs, workers);
+    const lt = lpTable(rs);
+    const gate = lpGate(rs);
+    console.log(`\n## LP solvency (REGIME_BACKTEST replay engine + Safe/Boost waterfall; ${seeds} seeds; ${((Date.now() - t1) / 60_000).toFixed(1)} min)\n`);
+    console.log(lt);
+    console.log("| Rules | Runs | Underfunded | Loss beyond seed | Worst honest | Worst any gated flow | Worst foresight (stress) |\n|---|---|---|---|---|---|---|");
+    for (const [rules, t] of Object.entries(gate.totals)) console.log(`| ${rules} | ${t.runs} | ${t.underfunded} | ${t.lossBeyondSeed} | ${pct1(t.honestWorst)} | ${pct1(t.anyWorst)} | ${pct1(t.stressWorst)} |`);
+    failures.push(...gate.failures);
+    if (out) {
+      fs.writeFileSync(path.join(out, "lp.json"), JSON.stringify(rs));
+      fs.writeFileSync(path.join(out, "lp.md"), lt);
+    }
+  }
+  console.log(failures.length ? `\nGATE FAILED:\n  ${failures.join("\n  ")}` : "\nGATE: PASS");
   if (failures.length) process.exitCode = 1;
 }
 
 if (isMainThread) {
   void main();
 } else {
-  void workerData;
-  void parentPort;
-  void Worker;
-  void os;
-  void fileURLToPath;
+  const { dir } = workerData as { dir: string };
+  parentPort!.on("message", (job: LpJob) => parentPort!.postMessage(runLp(dir, job)));
 }

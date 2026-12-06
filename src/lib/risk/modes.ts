@@ -13,7 +13,7 @@
  * Demo (`:D`) pools are exempt, as from every REGIME_BACKTEST §5 rule. With the flag off no mode is
  * published and none of this applies: every rule is exactly today's.
  */
-import { DURATION_LABEL } from "../engine/strikes";
+import { DURATION_LABEL, MOVE_OPTIONS, type MovePct } from "../engine/strikes";
 import type { DurationPreset, Regime, RiskMode } from "../types";
 import { RISK, RISK_MODES } from "./config";
 
@@ -50,19 +50,19 @@ export const modeSizeFrac = (mode: RiskMode | null | undefined, demo = false): n
 /** The windows SURGE sells (the 1-hour one). */
 export const surgeProducts = (): readonly DurationPreset[] => RISK_MODES.SURGE_PRODUCTS;
 
-/**
- * A strike's distance from the live price as a fraction, the smaller of the two measures (of spot and
- * of the strike), so a short-side strike above spot is never counted as further than it is.
- */
-export function strikeDistance(spot: number, strike: number): number | null {
+/** A strike's distance from the live price, as a fraction of the price (the spec's "strike ≥ 4% from spot"). */
+export function spotDistance(spot: number, strike: number): number | null {
   if (!(spot > 0) || !(strike > 0)) return null;
-  return Math.abs(spot - strike) / Math.max(spot, strike);
+  return Math.abs(spot - strike) / spot;
 }
 
 /** SURGE's nearest strike, fraction of the price: 4%, and at least twice the window's normal minimum. */
 export function surgeMinStrike(normalMin: number): number {
   return Math.max(RISK_MODES.SURGE_MIN_STRIKE_PCT / 100, 2 * (Number.isFinite(normalMin) ? normalMin : 0));
 }
+
+/** The price-move presets SURGE still sells (5% and 8%: the presets at least SURGE_MIN_STRIKE_PCT away). */
+export const SURGE_MOVE_OPTIONS: readonly MovePct[] = MOVE_OPTIONS.filter((m) => m >= RISK_MODES.SURGE_MIN_STRIKE_PCT);
 
 /** The words that open every SURGE refusal and the SURGE card (spec §4.5 item 2). */
 export const SURGE_CARD_COPY =
@@ -84,7 +84,7 @@ export function surgeSaleBlocker(
   if (!RISK_MODES.SURGE_PRODUCTS.includes(a.duration as (typeof RISK_MODES.SURGE_PRODUCTS)[number])) {
     return `${symbol} is on surge terms, so only 1-hour cover sells right now, not ${DURATION_LABEL[a.duration]}. ${SURGE_CARD_COPY}`;
   }
-  const dist = a.spot != null && a.strike != null ? strikeDistance(a.spot, a.strike) : null;
+  const dist = a.spot != null && a.strike != null ? spotDistance(a.spot, a.strike) : null;
   const min = surgeMinStrike(a.normalMinStrike ?? RISK.HALT_ZONE_PCT / 100);
   if (dist == null || dist < min - 1e-9) {
     return `${symbol} is on surge terms, so a trigger must sit at least ${Math.round(min * 1000) / 10}% from the live price${dist != null ? ` (this one is ${(dist * 100).toFixed(1)}%)` : ""}. ${SURGE_CARD_COPY}`;

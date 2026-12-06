@@ -26,16 +26,14 @@
  *     the model floor and the regime lines all move with it, as they would in the keeper.
  */
 import { DEFAULT_VOL } from "../src/lib/engine/barrier";
-import { EPOCH_SECS } from "../src/lib/yield/params";
-import { DEFAULT_PARAMS, epochClose, initialBook, type BookState, type SettledPool } from "../src/lib/yield/waterfall";
 import type { Sym } from "../src/lib/types";
 import { readAllBars, type Bar } from "./lib/binance";
-import { REPLAY_CAPITAL_USDC, replayRegime, type SettledReplayPool } from "./lib/regime-replay";
+import { replayRegime } from "./lib/regime-replay";
+import { runBook } from "./lib/replay-book";
 
 const STEP_SECS = 15;
 const WARMUP_SECS = 2 * 3600;
 const SETTLE_SECS = 25 * 3600;
-const HOUSE_PARAMS = { ...DEFAULT_PARAMS, minDepositUsdc: 0 };
 
 /** A bar as four 15-second prices. */
 function expand(bars: Bar[]): { t0: number; prices: number[] } {
@@ -45,38 +43,6 @@ function expand(bars: Bar[]): { t0: number; prices: number[] } {
     prices.push(b.o, up ? b.low : b.high, up ? b.high : b.low, b.close);
   }
   return { t0: Math.floor(bars[0].open / 1000), prices };
-}
-
-/** Settle each day's pools through the waterfall; the Boost and Safe NAV after every close. */
-function runBook(settled: SettledReplayPool[]): { boostMin: number; boostEnd: number; safeMin: number; bookMin: number; bookEnd: number; closes: number } {
-  const safe0 = (REPLAY_CAPITAL_USDC * 2) / 3;
-  const boost0 = REPLAY_CAPITAL_USDC - safe0;
-  let state: BookState = initialBook({ safeUsdc: safe0, boostUsdc: boost0, owner: "house" });
-  const byClose = new Map<number, SettledPool[]>();
-  for (const p of settled) {
-    const close = Math.ceil(p.endTs / EPOCH_SECS) * EPOCH_SECS;
-    const list = byClose.get(close) ?? [];
-    list.push({ pool: p.pda, inc: p.inc, pnl: p.inc - p.owe, proj: 0, sigs: [] });
-    byClose.set(close, list);
-  }
-  const book = (s: BookState) => s.safe.nav + s.boost.nav + s.reserve;
-  let boostMin = boost0;
-  let safeMin = safe0;
-  let bookMin = REPLAY_CAPITAL_USDC;
-  for (const close of [...byClose.keys()].sort((a, b) => a - b)) {
-    state = epochClose(state, byClose.get(close)!, [], HOUSE_PARAMS, close).state;
-    boostMin = Math.min(boostMin, state.boost.nav);
-    safeMin = Math.min(safeMin, state.safe.nav);
-    bookMin = Math.min(bookMin, book(state));
-  }
-  return {
-    boostMin: boostMin / boost0 - 1,
-    boostEnd: state.boost.nav / boost0 - 1,
-    safeMin: safeMin / safe0 - 1,
-    bookMin: bookMin / REPLAY_CAPITAL_USDC - 1,
-    bookEnd: book(state) / REPLAY_CAPITAL_USDC - 1,
-    closes: byClose.size,
-  };
 }
 
 function arg(name: string): string | undefined {
