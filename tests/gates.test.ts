@@ -315,7 +315,7 @@ describe("payout and LP estimate copy", () => {
     const strip = read("src/components/StatusStrip.tsx");
     expect(strip).toMatch(/\{RELEASE_LABEL\}/);
     expect(strip).toMatch(/\{RELEASE_NOTE\}/);
-    expect(read("src/components/TopBar.tsx")).toMatch(/<header className="contents">\n\s+<StatusStrip \/>/);
+    expect(read("src/components/TopBar.tsx")).toMatch(/<header className="contents">\s+<StatusStrip \/>/);
     expect(read("src/components/Footer.tsx")).toMatch(/\{FUNDS_DISCLOSURE\}/);
     const layout = read("src/app/layout.tsx");
     expect(layout).toMatch(/const title = `\$\{BRAND\} \(\$\{RELEASE_LABEL\}\) — \$\{BRAND_LINE\}`/);

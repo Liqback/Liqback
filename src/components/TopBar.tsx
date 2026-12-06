@@ -47,8 +47,9 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
       <StatusStrip />
       <div className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone sm:static sm:z-auto sm:border-b-0 sm:bg-transparent" data-part="top-bar">
-        {/* On a phone the two rows sit 10px apart, so each key's 44px place to tap (`.hit`) is its own. */}
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-2.5 px-4 py-2.5 sm:flex-nowrap sm:px-6 sm:py-3">
+        {/* On a phone the two rows' middles are 44px apart (36px keys, a 12px gap, 32px links), so each key's
+            44px place to tap (`.hit`) is its own, and the bar stays 100px tall. */}
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-3 px-4 py-2.5 sm:flex-nowrap sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0">
               <AirbagLockup size={36} />
