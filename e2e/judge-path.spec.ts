@@ -126,7 +126,8 @@ test.describe("judge path", () => {
     const instrument = page.locator("#instrument");
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 60_000 });
     await expect(instrument.getByText("Simulated trigger", { exact: true })).toBeVisible();
-    await expect(instrument.getByText(/simulated wick/i)).toBeVisible();
+    // The badge (the status line under it also starts "Simulated wick").
+    await expect(instrument.getByText("Simulated wick", { exact: true })).toBeVisible();
     const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
     await expect(counter).toBeVisible({ timeout: 20_000 });
     await expect(counter).toHaveCSS("color", GREEN);
@@ -208,7 +209,8 @@ test.describe("judge path", () => {
     await expect(page.getByRole("link", { name: /^keeper resolution / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
     await claim.click();
     await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible({ timeout: 120_000 });
-    const claimTx = page.getByRole("link", { name: /^claim tx / });
+    // The policy's claim link (the proof strip has a "claim tx" link too, with no signature in its name).
+    const claimTx = page.getByRole("link", { name: /^claim tx [1-9A-HJ-NP-Za-km-z]{6}…/ });
     await expect(claimTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
     info.annotations.push({ type: "claim tx", description: (await claimTx.getAttribute("href")) as string });
 

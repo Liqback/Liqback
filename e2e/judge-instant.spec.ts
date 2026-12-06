@@ -256,7 +256,8 @@ test.describe("instant judge path", () => {
         timing.sigs.resolution = (await resolution.getAttribute("href")) as string;
         await claim.click();
         await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible({ timeout: 120_000 });
-        const claimTx = page.getByRole("link", { name: /^claim tx / });
+        // The policy's claim link (the proof strip has a "claim tx" link too, with no signature in its name).
+        const claimTx = page.getByRole("link", { name: /^claim tx [1-9A-HJ-NP-Za-km-z]{6}…/ });
         await expect(claimTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
         timing.sigs.claim = (await claimTx.getAttribute("href")) as string;
         const proof = page.getByRole("link", { name: /^proof receipt / });

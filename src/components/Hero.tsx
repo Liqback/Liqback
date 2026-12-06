@@ -65,7 +65,7 @@ function ArmWickPaid() {
 
 export function Hero() {
   return (
-    <section className="pb-8 pt-7 sm:pt-14">
+    <section className="pb-6 pt-7 sm:pt-10">
       <AirbagLockup size={44} />
       <h1 className="font-display mt-5 max-w-[15ch] text-[44px] font-bold leading-[0.98] tracking-[-0.03em] text-ink sm:mt-7 sm:text-[68px]">
         {TAGLINE}
@@ -82,7 +82,7 @@ export function Hero() {
           How it works
         </button>
       </div>
-      <SponsorStrip className="mt-8" />
+      <SponsorStrip className="mt-6" />
     </section>
   );
 }
