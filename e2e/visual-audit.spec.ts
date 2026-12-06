@@ -20,11 +20,18 @@ import {
   shot,
   trackPageErrors,
 } from "./helpers";
+import { calmState, editKeeperState } from "./fixtures";
 
 const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
 const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 
 test.describe("Option D visual audit", () => {
+  // The calm page's look, whatever the market does meanwhile: the page is told every asset is NORMAL
+  // (./fixtures). The circuit-breaker banner's own look is checked in crisis.spec.ts.
+  test.beforeEach(async ({ page }) => {
+    await editKeeperState(page, calmState);
+  });
+
   test("hero: locked copy, logo C, palette, type, no overflow", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const failed: string[] = [];

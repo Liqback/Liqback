@@ -12,6 +12,7 @@ import {
   trackPageErrors,
   walletBalance,
 } from "./helpers";
+import { calmState, editKeeperState } from "./fixtures";
 
 const money = (s: string | null) => Number((s ?? "").replace(/[^0-9.]/g, ""));
 const MONEY = String.raw`\$\d[\d,]*\.\d{2}`;
@@ -28,6 +29,10 @@ test.describe("Guardian: automatic cover", () => {
   test("on, one of two tabs arms a new simulated position once and logs it; after Stop nothing is bought @desktop-only", async ({ page, context }, info) => {
     test.setTimeout(6 * 60_000);
     const errors = trackPageErrors(page);
+    // Guardian buys only while new cover is on sale (it holds during a circuit breaker): the pages are told
+    // every asset is NORMAL (./fixtures), so this runs whatever the market does. Its buy still goes to the
+    // live devnet keeper and lands on chain.
+    await editKeeperState(page, calmState);
     await openDemoInstrument(page);
     const g = guardian(page);
     await g.scrollIntoViewIfNeeded();
@@ -49,6 +54,7 @@ test.describe("Guardian: automatic cover", () => {
     // A second tab of the same browser: it shares Guardian's state (localStorage). Both are visible.
     const page2 = await context.newPage();
     const errors2 = trackPageErrors(page2);
+    await editKeeperState(page2, calmState);
     await openDemoInstrument(page2);
     const g2 = guardian(page2);
     await expect(g2.getByRole("switch", { name: "Guardian" })).toHaveAttribute("aria-checked", "false");

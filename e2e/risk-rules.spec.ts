@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { CTA, ORANGE, shot, trackPageErrors } from "./helpers";
 
 /**
- * P0-3 (DEV_POLISH_ROUND): the "Risk rules" panel, the CRISIS banner and the parametric line on
- * Get Covered. Nothing here buys cover, so no wallet is funded: the gas top-up and the devnet
+ * P0-3 (DEV_POLISH_ROUND): the "Risk rules" panel, the circuit-breaker banner (FINAL_SWEEP J2) and the
+ * parametric line on Get Covered. Nothing here buys cover, so no wallet is funded: the gas top-up and the devnet
  * faucet are blocked at the browser's edge for the whole spec.
  *
  * The panel is checked against what the keeper itself answers: a field the keeper reports shows its
@@ -11,7 +11,8 @@ import { CTA, ORANGE, shot, trackPageErrors } from "./helpers";
  */
 
 const PARAMETRIC_LINE = "Airbag pays on a price touch (parametric), not on your account's liquidation event.";
-const BANNER_TITLE = "COVER PAUSED — MARKET VOLATILITY";
+const BANNER_TITLE = "Circuit breaker on — Airbag's safety system is working";
+const RED = ["rgb(220, 38, 38)", "rgb(248, 113, 113)"];
 const CRISIS_REASON = "A SOL price feed moved 3.1% within 5 minutes.";
 const SYMS = ["SOL", "BTC", "ETH"] as const;
 
@@ -66,7 +67,11 @@ test.describe("risk rules (P0-3)", () => {
     if (reported.length === 0) await expect(row(page, "regime")).toHaveText("unavailable");
     else {
       // One chip per asset; a regime the keeper did not measure says so.
-      for (const sym of SYMS) await expect(panel(page).locator(`[data-regime='${sym}']`)).toHaveText(new RegExp(`^${sym} (NORMAL|ELEVATED|CRISIS|not measured|unavailable)$`));
+      for (const sym of SYMS) {
+        await expect(panel(page).locator(`[data-regime='${sym}']`)).toHaveText(
+          new RegExp(`^${sym} (● Open|◆ Open · 24h cover paused|■ Paused( · .+)?|○ not measured|○ unavailable)$`),
+        );
+      }
     }
     await expect(panel(page)).toContainText("No sale on a price older than 10 s; older than 30 s, the asset is in CRISIS and sells nothing until the price is fresh.");
     await expect(panel(page)).toContainText("in the last minute before it ends");
@@ -86,7 +91,7 @@ test.describe("risk rules (P0-3)", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("CRISIS on an asset: the orange banner, the paused chip, and no sale on that asset", async ({ page }, info) => {
+  test("CRISIS on an asset: the calm circuit-breaker banner, the paused chip, and no sale on that asset", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const haltReason = `New SOL cover is paused (market volatility): ${CRISIS_REASON} Covers already bought keep tracking and settle as usual.`;
     await keeperState(page, (body) => {
@@ -96,7 +101,15 @@ test.describe("risk rules (P0-3)", () => {
       const calm = Object.fromEntries(
         SYMS.filter((s) => s !== "SOL").map((s) => [s, { ...((risk[s] as Json | undefined) ?? {}), regime: "NORMAL", regimeReason: null, crisis: null }]),
       );
-      return { ...body, regime: "CRISIS", haltReason, risk: { ...risk, ...calm, SOL: { ...sol, regime: "CRISIS", regimeReason: CRISIS_REASON, feedAgeSecs: 1 } } };
+      // An older keeper's shape: no crisis record (the banner shows its reason) and no sandbox during a circuit breaker.
+      return {
+        ...body,
+        regime: "CRISIS",
+        haltReason,
+        demoInCrisis: false,
+        crisis: { SOL: null, BTC: null, ETH: null },
+        risk: { ...risk, ...calm, SOL: { ...sol, regime: "CRISIS", regimeReason: CRISIS_REASON, feedAgeSecs: 1 } },
+      };
     });
     await page.goto("/");
 
@@ -104,14 +117,30 @@ test.describe("risk rules (P0-3)", () => {
     await expect(banner).toBeVisible({ timeout: 30_000 });
     await expect(banner).toHaveAttribute("role", "status");
     await expect(banner).toContainText(BANNER_TITLE);
-    await expect(banner).toContainText(`SOL: ${CRISIS_REASON}`);
-    await expect(banner).toContainText("New cover on SOL is paused. Covers already bought keep tracking and settle as usual.");
-    // Option D: orange border over the hatch.
+    // A phone opens it as two lines and a Details button.
+    const details = banner.getByRole("button", { name: "Details" });
+    if (await details.isVisible()) {
+      await expect(banner.locator("[data-part='crisis-summary']")).toHaveText("New cover on SOL is paused. Details");
+      await details.click();
+    }
+    const body = banner.locator("[data-part='crisis-body']");
+    await expect(body).toHaveText(
+      `SOL: ${CRISIS_REASON} The keeper paused new cover on SOL, so nobody can buy cover at a stale price. Covers already bought keep tracking and settle as usual. New cover on BTC and ETH is on sale as usual. New cover resumes after 20 calm minutes.`,
+    );
+    await expect(banner.locator("[data-regime='SOL']")).toHaveText("SOL ■ Paused");
+    await expect(banner.locator("[data-regime='BTC']")).toHaveText("BTC ● Open");
+    // No sandbox button: this keeper's sandbox pauses with live cover.
+    await expect(banner.locator("[data-part='crisis-sandbox']")).toHaveCount(0);
+    await expect(banner.getByRole("link", { name: "See what happened →" })).toHaveAttribute("href", "/safety#crisis-log");
+    // Calm: an orange rule, and nothing in it red.
     expect(await banner.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(ORANGE);
-    expect(await banner.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("repeating-linear-gradient");
+    const colors = await banner.evaluate((el) => [el, ...el.querySelectorAll("*")].map((n) => getComputedStyle(n).color));
+    for (const c of colors) expect(RED, "nothing in the banner is red").not.toContain(c);
 
-    await expect(panel(page).locator("[data-regime='SOL']")).toHaveText("SOL CRISIS");
-    await expect(row(page, "pause")).toHaveText(haltReason);
+    await expect(panel(page).locator("[data-regime='SOL']")).toHaveText("SOL ■ Paused");
+    await expect(row(page, "pause")).toHaveText(
+      "Circuit breaker on SOL: new cover there is paused while the market moves too fast. Covers already bought keep tracking and settle as usual.",
+    );
 
     // The SOL instrument's quote card says why it sells nothing.
     await page.getByRole("button", { name: CTA }).click();
@@ -119,6 +148,8 @@ test.describe("risk rules (P0-3)", () => {
     await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await expect(page.locator("#cover-quote").getByText(/^New SOL cover is paused \(market volatility\)/)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("You pay")).toHaveCount(0);
+    // J3's fallback: the sandbox pauses with live cover here, so the card plays a recorded devnet cycle instead.
+    await expect(page.locator("#cover-quote [data-part='preview-label']")).toHaveText("Recorded devnet cycle · not a live trade");
     await shot(page, info, "risk-rules-crisis");
     expect(errors, "uncaught page errors").toEqual([]);
   });
