@@ -20,6 +20,13 @@ test.use({ launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"
 const EMPTY_WALLET = "11111111111111111111111111111111";
 const BAD_ADDRESS = "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader.";
 const CANDIDATES = [...REPLAY_EXAMPLES.map((e) => e.wallet), PHOENIX_FIXTURE_AUTHORITY];
+/**
+ * A refusal as a pattern: its words exactly, each figure in cents as any amount. The page reads the live
+ * position again, so its margin may have moved a few cents since the test read it ("$2.07" then "$2.23").
+ * Whole-dollar figures, such as the $10 minimum, stay exact.
+ */
+const withLiveFigures = (s: string) =>
+  new RegExp(s.split(/\$\d[\d,]*\.\d\d/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\$\\d[\\d,]*\\.\\d\\d"));
 
 /** The site under test, as the runner resolves relative URLs. */
 const siteOrigin = async (page: Page) => new URL((await page.request.get("/embed?wallet=not-a-wallet")).url()).origin;
@@ -65,7 +72,7 @@ async function walletWithPosition(page: Page): Promise<{ wallet: string; symbol:
     const p = positions.find((x) => x.liqPrice != null) ?? positions[0];
     if (p && !fallback) {
       const c = check(p);
-      fallback = { wallet, symbol: p.symbol, refusal: !c.ok ? c.error : new RegExp(`^New ${p.symbol} cover is paused \\(market volatility\\)`) };
+      fallback = { wallet, symbol: p.symbol, refusal: !c.ok ? withLiveFigures(c.error) : new RegExp(`^New ${p.symbol} cover is paused \\(market volatility\\)`) };
     }
   }
   return fallback;
