@@ -24,17 +24,23 @@ const CANDIDATES = [...REPLAY_EXAMPLES.map((e) => e.wallet), PHOENIX_FIXTURE_AUT
 /** The site under test, as the runner resolves relative URLs. */
 const siteOrigin = async (page: Page) => new URL((await page.request.get("/embed?wallet=not-a-wallet")).url()).origin;
 const stateOf = (html: string) => /data-state="([a-z-]+)"/.exec(html)?.[1] ?? "none";
+/** The asset of the position the card describes ("LONG BTC" → BTC); SOL when it names none. */
+const symbolOf = (html: string) => /data-part="embed-position"><b>(?:LONG|SHORT) (SOL|BTC|ETH)<\/b>/.exec(html)?.[1] ?? "SOL";
 
-/** The first candidate wallet whose card shows a quote, else the first that answered at all. */
-async function cardWallet(page: Page, info: TestInfo): Promise<{ wallet: string; state: string }> {
-  let fallback: { wallet: string; state: string } | null = null;
+/**
+ * The first candidate wallet whose card shows a quote, else the first that answered at all, with the
+ * asset of the position it quotes: the framed card asks for that asset, whichever the wallet holds today.
+ */
+async function cardWallet(page: Page, info: TestInfo): Promise<{ wallet: string; state: string; symbol: string }> {
+  let fallback: { wallet: string; state: string; symbol: string } | null = null;
   for (const wallet of CANDIDATES) {
     const res = await page.request.get(`/embed?wallet=${wallet}`);
-    const state = stateOf(await res.text());
-    if (state === "quote") return { wallet, state };
-    if (!fallback && !["busy", "unavailable", "rate-limited"].includes(state)) fallback = { wallet, state };
+    const html = await res.text();
+    const state = stateOf(html);
+    if (state === "quote") return { wallet, state, symbol: symbolOf(html) };
+    if (!fallback && !["busy", "unavailable", "rate-limited"].includes(state)) fallback = { wallet, state, symbol: symbolOf(html) };
   }
-  const pick = fallback ?? { wallet: CANDIDATES[0], state: "none" };
+  const pick = fallback ?? { wallet: CANDIDATES[0], state: "none", symbol: "SOL" };
   info.annotations.push({ type: "embed", description: `no candidate wallet has a coverable position right now; card shows "${pick.state}"` });
   return pick;
 }
@@ -76,7 +82,7 @@ test.describe("F6 cover link + embed", () => {
   test("a site frames the card at 360×220: no overflow, no script, no storage, button opens Airbag", async ({ page }, info) => {
     test.setTimeout(150_000);
     const origin = await siteOrigin(page);
-    const { wallet, state } = await cardWallet(page, info);
+    const { wallet, state, symbol } = await cardWallet(page, info);
 
     // Every Storage call in every frame of this page is recorded (CDP-injected, so the card's CSP does not stop it).
     await page.addInitScript(() => {
@@ -96,7 +102,7 @@ test.describe("F6 cover link + embed", () => {
     });
 
     const cards = [
-      { id: "card", src: `/embed?wallet=${wallet}&symbol=SOL`, label: `card (${state})` },
+      { id: "card", src: `/embed?wallet=${wallet}&symbol=${symbol}`, label: `card (${state}, ${symbol})` },
       { id: "dark", src: `/embed?wallet=${wallet}&theme=dark`, label: "dark card" },
       { id: "empty", src: `/embed?wallet=${EMPTY_WALLET}&symbol=ETH`, label: "no position" },
       { id: "invalid", src: "/embed?wallet=not-a-wallet", label: "invalid wallet" },
@@ -158,7 +164,7 @@ test.describe("F6 cover link + embed", () => {
       await expect(card.locator("[data-part='embed-quote']")).toHaveText(/^Cover this for \$\d[\d,]*\.\d\d → pays up to \$\d[\d,]*\.\d\d \(1h window\)$/);
       await expect(card.getByText("estimate; final quote on Airbag", { exact: false })).toBeVisible();
       await expect(cta).toHaveText(/Get cover on Airbag/);
-      await expect(cta).toHaveAttribute("href", `/?wallet=${wallet}&symbol=SOL&autostart=1`);
+      await expect(cta).toHaveAttribute("href", `/?wallet=${wallet}&symbol=${symbol}&autostart=1`);
     }
     await shot(page, info, "embed-host");
 

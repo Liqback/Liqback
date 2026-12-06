@@ -82,7 +82,7 @@ export function UnderwriteView() {
   // LP position the wallet owns (one call, whatever the number of pools, however old), and every
   // position the regular read below comes across is remembered. Without it a pool left the screen
   // once eight newer ones existed, with the wallet's money still in it.
-  const { data: scanned } = useSWR(
+  const { data: scanned, mutate: mutateScanned } = useSWR(
     client && owner && keeper?.markets?.length ? ["lp-scan", wallet] : null,
     async () => {
       const ns = client!.program.account as unknown as LpNs;
@@ -97,7 +97,8 @@ export function UnderwriteView() {
         return pdas.filter((_, i) => lps[i]).map((p) => p.toBase58());
       }
     },
-    { revalidateOnFocus: false, revalidateIfStale: false, dedupingInterval: 60_000 },
+    // Each visit to the page scans again (a cached answer from an earlier visit can predate a deposit).
+    { revalidateOnFocus: false, revalidateIfStale: false, revalidateOnMount: true, dedupingInterval: 60_000 },
   );
   const [met, setMet] = useState<{ wallet: string | null; pdas: string[] }>({ wallet: null, pdas: [] });
   const mineSet = useMemo(
@@ -232,7 +233,13 @@ export function UnderwriteView() {
   );
 
   const deposit = (pda: string) =>
-    run(pda, "Deposit confirmed", () => client!.send.depositLiquidity(new PublicKey(pda), amount));
+    run(pda, "Deposit confirmed", async () => {
+      const sig = await client!.send.depositLiquidity(new PublicKey(pda), amount);
+      // The scan learns of the new position at once: once the pool settles and newer ones push it out of
+      // the first eight, it is still read, on this visit and the next.
+      void mutateScanned((prev) => (prev?.includes(pda) ? prev : [...(prev ?? []), pda]), { revalidate: false });
+      return sig;
+    });
 
   const withdraw = (pda: string) =>
     run(pda, WITHDRAWN, async () => {
