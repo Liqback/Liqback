@@ -1,5 +1,7 @@
 import { expect, test, type Frame, type Page, type TestInfo } from "@playwright/test";
 import { REPLAY_EXAMPLES } from "../src/config/replayExamples";
+import { verifyMargin } from "../src/lib/risk/margin";
+import type { PerpPosition } from "../src/lib/types";
 import { expectNoHorizontalOverflow, shot, trackPageErrors } from "./helpers";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 
@@ -38,15 +40,29 @@ async function cardWallet(page: Page, info: TestInfo): Promise<{ wallet: string;
 }
 
 /** A wallet with an open SOL/BTC/ETH perp right now, and that perp's symbol; null when none has one. */
-async function walletWithPosition(page: Page): Promise<{ wallet: string; symbol: string } | null> {
+/**
+ * A candidate wallet with an open perp, preferring one Airbag would sell cover for now: P0-3's margin check
+ * passes (src/lib/risk/margin.ts, the page's own) and its asset is not in CRISIS. Otherwise the first
+ * position found, with the reason the page should give for selling none.
+ */
+async function walletWithPosition(page: Page): Promise<{ wallet: string; symbol: string; refusal: string | RegExp | null } | null> {
+  const state = (await (await page.request.get("/api/keeper/state")).json().catch(() => null)) as { risk?: Record<string, { regime?: string }> } | null;
+  const crisis = (sym: string) => state?.risk?.[sym]?.regime === "CRISIS";
+  let fallback: { wallet: string; symbol: string; refusal: string | RegExp } | null = null;
   for (const wallet of CANDIDATES) {
     const res = await page.request.get(`/api/phoenix/position?authority=${wallet}`);
     if (!res.ok()) continue;
-    const body = (await res.json()) as { positions?: { symbol: string; liqPrice: number | null }[] };
-    const p = body.positions?.find((x) => x.liqPrice != null) ?? body.positions?.[0];
-    if (p) return { wallet, symbol: p.symbol };
+    const positions = ((await res.json()) as { positions?: PerpPosition[] }).positions ?? [];
+    const check = (p: PerpPosition) => verifyMargin({ positions: [p], symbol: p.symbol, side: p.side, payoutUsdc: 1 });
+    const coverable = positions.find((p) => check(p).ok && !crisis(p.symbol));
+    if (coverable) return { wallet, symbol: coverable.symbol, refusal: null };
+    const p = positions.find((x) => x.liqPrice != null) ?? positions[0];
+    if (p && !fallback) {
+      const c = check(p);
+      fallback = { wallet, symbol: p.symbol, refusal: !c.ok ? c.error : new RegExp(`^New ${p.symbol} cover is paused \\(market volatility\\)`) };
+    }
   }
-  return null;
+  return fallback;
 }
 
 async function frameOf(page: Page, selector: string): Promise<Frame> {
@@ -200,10 +216,17 @@ test.describe("F6 cover link + embed", () => {
     if (target) {
       await expect(instrument.getByRole("heading", { level: 2 })).toContainText(symbol, { timeout: 30_000 });
       const key = page.locator("#activate-key");
-      // Focus waits for the quote and the funded test wallet, as a visitor's tab would.
-      await expect(key).toBeFocused({ timeout: 120_000 });
-      await expect(key).toBeInViewport();
-      await expect(key).toHaveText(/Activate Airbag/);
+      if (target.refusal == null) {
+        // Focus waits for the quote and the funded test wallet, as a visitor's tab would.
+        await expect(key).toBeFocused({ timeout: 120_000 });
+        await expect(key).toBeInViewport();
+        await expect(key).toHaveText(/Activate Airbag/);
+      } else {
+        // No candidate position Airbag would cover right now: the card says why, and Activate stays off.
+        info.annotations.push({ type: "cover link", description: `no coverable candidate position: checked the refusal for ${symbol}` });
+        await expect(page.locator("#cover-quote [aria-live='polite']").first()).toContainText(target.refusal, { timeout: 60_000 });
+        await expect(key).toBeDisabled();
+      }
       await expect(page.getByText(/AIRBAG ARMED/)).toHaveCount(0);
     } else {
       await expect(instrument.getByText(/^No open SOL, BTC or ETH perps on /)).toBeVisible();
