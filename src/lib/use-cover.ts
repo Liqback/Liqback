@@ -155,9 +155,11 @@ export function useCover(
   const regime = position ? keeper?.risk?.[position.symbol]?.regime : undefined;
   // FINAL_SWEEP J3: the keeper's sandbox keeps selling during a circuit breaker (devnet only, /state demoInCrisis).
   const sandboxInCrisis = demo && regime === "CRISIS" && keeper?.demoSimEnabled === true && keeper?.demoInCrisis === true;
+  // The circuit breaker's own refusal (CRISIS), apart from the other holds, so the card can tell it apart.
+  const crisisHold = position ? regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) : null;
   const saleHold = position
     ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
-      (sandboxInCrisis ? null : regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null })) ??
+      (sandboxInCrisis ? null : crisisHold) ??
       dayCoverBlocker(position.symbol, duration, demo, regime) ??
       surgeWindowBlocker(position.symbol, assetMode, duration, demo))
     : null;
@@ -288,7 +290,7 @@ export function useCover(
 
   // FINAL_SWEEP J4: a live position on an asset in a circuit breaker. In place of a quote, what the
   // cover would cost once it resumes: the keeper's opening price at today's σ_eff, never on a stale input.
-  const pausedByBreaker = Boolean(position) && !demo && regime === "CRISIS" && saleHold != null && blocker === saleHold;
+  const pausedByBreaker = !demo && crisisHold != null && blocker === crisisHold;
   const reportedSigma = position ? keeper?.risk?.[position.symbol]?.sigmaEff : undefined;
   const indicativePaused =
     pausedByBreaker && position
@@ -308,7 +310,7 @@ export function useCover(
       : null;
   // J3's fallback: the simulated preset cannot run (the sandbox is paused with live cover, or the keeper
   // cannot open a pool): Preview mode plays a cycle the keeper already ran on devnet.
-  const demoPaused = demo && regime === "CRISIS" && !sandboxInCrisis && saleHold != null && blocker === saleHold;
+  const demoPaused = demo && !sandboxInCrisis && crisisHold != null && blocker === crisisHold;
   const previewWhy = demo && blocker != null && (demoPaused || blocker === NO_NEW_POOL) ? blocker : null;
 
   const activate = useCallback(async (): Promise<PolicyReceipt | null> => {
