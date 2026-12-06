@@ -86,6 +86,24 @@ function StatusTag({ p }: { p: LedgerPool }) {
   );
 }
 
+/** Why a pulled pool has no "Premiums in" figure: the pull took them out of the vault, the read did not fail. */
+export const PULLED_PREMIUMS_NOTE = "The keeper withdrew this pool's liquidity; the premiums left the vault with it.";
+
+/**
+ * A pool's premiums in its vault. A pulled pool's left with the pull, so it reads "pulled" (the chain no
+ * longer holds a figure to show); "unavailable" stays for a read that failed or an LP deposit not read.
+ */
+function PremiumsIn({ p }: { p: LedgerPool }) {
+  if (p.pulled) {
+    return (
+      <span className="text-ink-3" title={PULLED_PREMIUMS_NOTE}>
+        pulled
+      </span>
+    );
+  }
+  return <>{money(p.premiumsUsd)}</>;
+}
+
 /** A dust pool's exact gap and its cause (a pool 0.01 mUSDC or more short reads SHORT instead). */
 function DustNote({ p, className = "" }: { p: LedgerPool; className?: string }) {
   if (p.status !== "dust" || p.gapUsd == null) return null;
@@ -178,7 +196,9 @@ function Ledger({ pools, now }: { pools: LedgerPool[]; now: number }) {
                 <Acct addr={p.yesMint} label="YES mint" />
               </td>
               <td className="mono py-2.5 pr-3 text-right text-[12px]">{money(p.seedUsd)}</td>
-              <td className="mono py-2.5 pr-3 text-right text-[12px]">{money(p.premiumsUsd)}</td>
+              <td className="mono py-2.5 pr-3 text-right text-[12px]" data-part="safety-premiums">
+                <PremiumsIn p={p} />
+              </td>
               <td className={`mono py-2.5 pr-3 text-right text-[12px] ${p.lpIfTouchedUsd != null && p.lpIfTouchedUsd < 0 ? "text-red" : ""}`}>
                 {signed(p.lpIfTouchedUsd)}
               </td>
