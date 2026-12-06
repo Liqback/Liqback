@@ -1,0 +1,100 @@
+/**
+ * Retake the guide screenshots in docs/guide-shots/ (GUIDE_AND_TOUR_SPEC §8): light theme, 1280×800 and 390×844,
+ * tour off (`?tour=0`). Reads pages only: it buys, deposits and simulates nothing, and it refuses the faucet and the
+ * keeper's gas grant so no wallet is funded. It uses the e2e suite's test wallet (already funded and left out of the
+ * traction counts), so the wallet pill shows a balance.
+ *
+ *   npx tsx scripts/guide-shots.ts [baseUrl]      (default http://localhost:3100, the e2e server; take the e2e lock)
+ *
+ * Take them only after SOL, BTC and ETH have been NORMAL for about an hour: the script checks /api/keeper/state and
+ * stops if any asset is not NORMAL, so a paused cover card never ends up in the README.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, type Page } from "@playwright/test";
+import { BURNER_STATE } from "../e2e/paths";
+
+const base = process.argv[2] ?? "http://localhost:3100";
+const out = path.resolve(__dirname, "..", "docs", "guide-shots");
+
+const VIEWS = [
+  { suffix: "d", width: 1280, height: 800, mobile: false },
+  { suffix: "m", width: 390, height: 844, mobile: true },
+] as const;
+
+async function block(page: Page) {
+  await page.route(/pm-amm-devnet\.vercel\.app\/api\/faucet/, (r) => r.abort());
+  await page.route("**/api/cover/gas", (r) => r.abort());
+}
+
+async function settle(page: Page) {
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await page.waitForTimeout(1500);
+}
+
+async function main() {
+  const state = (await (await fetch(`${base}/api/keeper/state`)).json()) as { risk?: Record<string, { regime?: string | null }> };
+  const notCalm = Object.entries(state.risk ?? {}).filter(([, r]) => r.regime !== "NORMAL");
+  if (notCalm.length) {
+    console.error(`Not calm: ${notCalm.map(([s, r]) => `${s} ${r.regime}`).join(", ")}. Wait for NORMAL for about an hour.`);
+    process.exit(2);
+  }
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? (process.platform === "win32" ? "msedge" : undefined) });
+  try {
+    for (const v of VIEWS) {
+      const context = await browser.newContext({
+        viewport: { width: v.width, height: v.height },
+        deviceScaleFactor: v.mobile ? 2 : 1,
+        isMobile: v.mobile,
+        hasTouch: v.mobile,
+        storageState: fs.existsSync(BURNER_STATE) ? BURNER_STATE : undefined,
+      });
+      const page = await context.newPage();
+      await block(page);
+      const save = async (name: string, opts: { full?: boolean; locator?: string } = {}) => {
+        const file = path.join(out, `${name}-${v.suffix}.png`);
+        if (opts.locator) await page.locator(opts.locator).first().screenshot({ path: file, animations: "disabled" });
+        else await page.screenshot({ path: file, fullPage: opts.full ?? false, animations: "disabled" });
+        console.log("saved", path.relative(process.cwd(), file));
+      };
+
+      await page.goto(`${base}/?tour=0`);
+      await settle(page);
+      await save("home");
+      await save("home-instrument", { locator: "#instrument" });
+      await save("home-quote", { locator: "#cover-quote" });
+
+      await page.goto(`${base}/guide?tour=0#judges`);
+      await settle(page);
+      await save("guide-judges");
+
+      for (const [p, name] of [
+        ["/earn", "earn"],
+        ["/safety", "safety"],
+        ["/replay", "replay"],
+        ["/stats", "stats"],
+      ] as const) {
+        await page.goto(`${base}${p}?tour=0`);
+        await settle(page);
+        await save(name);
+      }
+
+      // The tour's step 4 (the cover card), as a first visitor sees it.
+      await page.goto(`${base}/?tour=1`);
+      const dlg = page.getByRole("dialog");
+      for (let i = 0; i < 3; i++) await dlg.getByRole("button", { name: "Next" }).click();
+      await dlg.getByText("STEP 4 OF 7").waitFor();
+      await page.waitForTimeout(800);
+      await save("tour-step4");
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
