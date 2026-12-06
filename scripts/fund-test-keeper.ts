@@ -87,7 +87,11 @@ async function main(): Promise<void> {
   console.log(`live SOL      ${after.liveSol === before.liveSol ? "unchanged" : `changed by ${((after.liveSol - before.liveSol) / 1e9).toFixed(9)} (other keeper activity meanwhile)`}`);
 }
 
-main().catch((e) => {
-  console.error(redact((e as Error).message));
-  process.exit(1);
-});
+// Exit when done: the confirmation's websocket would otherwise keep the process open (Dec 6, 11:04).
+main().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(redact((e as Error).message));
+    process.exit(1);
+  },
+);
