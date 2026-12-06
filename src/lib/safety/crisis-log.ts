@@ -59,7 +59,8 @@ export function withdrawnWords(e: Pick<CrisisLogEntry, "withdrawnUsdc" | "pools"
 
 /** How long new cover stayed paused. */
 export function pausedWords(e: Pick<CrisisLogEntry, "at" | "endedAt" | "ongoing">, now: number): string {
-  const mins = (s: number) => plural(Math.max(1, Math.round(s / 60)), "min");
+  // "min" is an abbreviation: "1 min", "24 min".
+  const mins = (s: number) => `${Math.max(1, Math.round(s / 60))} min`;
   if (e.ongoing) return `still paused (${mins(now - e.at)} so far)`;
   if (e.endedAt != null) return `paused ${mins(e.endedAt - e.at)}, resumed ${fmtCstClock(e.endedAt)}`;
   return "end not on record";

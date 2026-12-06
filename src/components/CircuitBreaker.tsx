@@ -4,8 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { DEMO_VIDEO_URL } from "@/lib/config";
-import { andList, BREAKER_LOG, BREAKER_SANDBOX, BREAKER_TITLE, BREAKER_VIDEO, breakerView, CRISIS_LOG_HREF, SANDBOX_HREF } from "@/lib/risk/breaker";
+import { andList, BREAKER_LOG, BREAKER_SANDBOX, BREAKER_TITLE, BREAKER_VIDEO, BREAKER_VIDEO_URL, breakerView, CRISIS_LOG_HREF, SANDBOX_HREF } from "@/lib/risk/breaker";
 import { RegimeChips } from "./RegimeChip";
 
 /**
@@ -60,8 +59,8 @@ export function CircuitBreakerBanner({ className = "" }: { className?: string })
             <Link href={CRISIS_LOG_HREF} className="key key-outline px-3.5 py-2 text-[13px]" data-part="crisis-log-link">
               {BREAKER_LOG} <span aria-hidden>→</span>
             </Link>
-            {DEMO_VIDEO_URL && (
-              <a href={DEMO_VIDEO_URL} target="_blank" rel="noreferrer" className="key key-outline px-3.5 py-2 text-[13px]" data-part="crisis-video">
+            {BREAKER_VIDEO_URL && (
+              <a href={BREAKER_VIDEO_URL} target="_blank" rel="noreferrer" className="key key-outline px-3.5 py-2 text-[13px]" data-part="crisis-video">
                 {BREAKER_VIDEO}
               </a>
             )}

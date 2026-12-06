@@ -21,6 +21,11 @@ export const BREAKER_TITLE = "Circuit breaker on — Airbag's safety system is w
 export const BREAKER_SANDBOX = "Try the full flow in the sandbox";
 export const BREAKER_LOG = "See what happened";
 export const BREAKER_VIDEO = "Watch the 2-min demo";
+/**
+ * The video "Watch the 2-min demo" opens, once it is public. Null until then: the banner shows no video
+ * link rather than a dead one.
+ */
+export const BREAKER_VIDEO_URL: string | null = null;
 /** Where "See what happened" goes: the crisis log on /safety (J5). */
 export const CRISIS_LOG_HREF = "/safety#crisis-log";
 /** Where "Try the full flow in the sandbox" goes: the card on Get Covered, which opens on the simulated position. */
