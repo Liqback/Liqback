@@ -28,8 +28,8 @@
  * under the touch probability at σ_eff (src/lib/engine/model-floor.ts).
  */
 import { DEFAULT_VOL, SECONDS_PER_YEAR } from "../src/lib/engine/barrier";
-import { CRISIS_CLEAR_SECS, RISK } from "../src/lib/risk/config";
-import type { AssetRisk, Dir, Sym } from "../src/lib/types";
+import { CRISIS_CLEAR_SECS, RISK, RISK_MODES } from "../src/lib/risk/config";
+import type { AssetMode, AssetRisk, Dir, RiskMode, Sym } from "../src/lib/types";
 
 /** Default halt distance, % of the strike (env HALT_PCT): REGIME_BACKTEST §5 item 2's 1.0%. */
 export const HALT_PCT_DEFAULT = RISK.HALT_ZONE_PCT;
@@ -302,5 +302,409 @@ export function assetRisk(symbol: Sym, log: PriceSample[], crisis: CrisisMark | 
     sigmaEff: sigmaEffective(symbol, realized),
     realizedSigma: realized,
     crisis: c ? { movePct: Number(c.movePct.toFixed(2)), feed: c.feed, calmAt: crisisCalmAt(c), windowMins: c.windowMins ?? 5 } : null,
+  };
+}
+
+// ---- risk modes (PAUSE_REDUCTION_SPEC §4.2, design P3e; flag RISK_MODES_V2) -----------------------
+//
+// Four modes per asset instead of the one CRISIS line: NORMAL, ELEVATED, SURGE (cover still sells, on
+// surge terms) and HARD (today's CRISIS). The numbers are src/lib/risk/config.ts RISK_MODES; what each
+// mode does to a sale or a pool is src/lib/risk/modes.ts. Pure, like the rest of this file: the keeper
+// (keeper/pull.ts) keeps the state, and scripts/pause-backtest.ts replays real history through the same
+// functions. With the flag off nothing here runs.
+
+/** RISK_MODES_V2: on for "true" or "1", off otherwise (the default). Off, every rule is exactly today's. */
+export function riskModesOn(raw: string | undefined | null = process.env.RISK_MODES_V2): boolean {
+  const v = raw?.trim().toLowerCase();
+  return v === "true" || v === "1";
+}
+
+/** One set of triggers: a 5-minute range, a 60-minute range (fresh only, or any), and σ over base σ. */
+export interface ModeRules {
+  move5Pct: number;
+  move60Pct: number;
+  /** Count a 60-minute range only while its high or low is inside the last RISK_MODES.FRESH_60M_SECS. */
+  fresh60: boolean;
+  volX: number;
+}
+
+export const SURGE_RULES: ModeRules = Object.freeze({
+  move5Pct: RISK_MODES.SURGE_5M_PCT,
+  move60Pct: RISK_MODES.SURGE_60M_PCT,
+  fresh60: true,
+  volX: RISK_MODES.SURGE_VOL_X,
+});
+export const HARD_RULES: ModeRules = Object.freeze({
+  move5Pct: RISK_MODES.HARD_5M_PCT,
+  move60Pct: RISK_MODES.HARD_60M_PCT,
+  fresh60: true,
+  volX: RISK_MODES.HARD_VOL_X,
+});
+/** Under the crash guard, HARD is today's CRISIS: 1.5% / 5 min, 4% / 60 min (fresh or not), 2.0 × base. */
+export const GUARD_HARD_RULES: ModeRules = Object.freeze({
+  move5Pct: RISK.CRISIS_MOVE_5M_PCT,
+  move60Pct: RISK.CRISIS_MOVE_60M_PCT,
+  fresh60: false,
+  volX: RISK.CRISIS_X,
+});
+export const HARD_CLEAR_SECS = RISK_MODES.HARD_CLEAR_MIN * 60;
+/** Under the crash guard HARD clears as today's CRISIS does: 20 calm minutes. */
+export const GUARD_HARD_CLEAR_SECS = CRISIS_CLEAR_SECS;
+export const SURGE_CLEAR_SECS = RISK_MODES.SURGE_CLEAR_MIN * 60;
+
+/** A range and when its winning feed first set its high and its low (ms). */
+export interface MoveAt {
+  feed: string;
+  movePct: number;
+  highAt: number;
+  lowAt: number;
+}
+
+/**
+ * `largestMove`, with the time the winning feed first set its high and its low: what the "fresh
+ * 60-minute range" reads. The first sample at each extreme, so a price that stops and sits at its low
+ * ages out of "fresh" five minutes later (pause-study/modes.cjs takes the first bar too); a new low or
+ * high, however small, makes the range fresh again.
+ */
+export function largestMoveAt(log: PriceSample[], nowMs: number, windowSecs: number = CRISIS_LONG_WINDOW_SECS): MoveAt | null {
+  const from = nowMs - windowSecs * 1000;
+  let best: MoveAt | null = null;
+  for (const feed of ["mark", "oracle", "pyth"] as const) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    let loAt = 0;
+    let hiAt = 0;
+    for (const s of log) {
+      if (s.t < from || s.t > nowMs) continue;
+      const v = s[feed];
+      if (!usable(v)) continue;
+      if (v < lo) {
+        lo = v;
+        loAt = s.t;
+      }
+      if (v > hi) {
+        hi = v;
+        hiAt = s.t;
+      }
+    }
+    if (!(lo > 0) || !(hi >= lo)) continue;
+    const movePct = ((hi - lo) / lo) * 100;
+    if (!best || movePct > best.movePct) best = { feed, movePct, highAt: hiAt, lowAt: loAt };
+  }
+  return best;
+}
+
+/** Is a 60-minute range fresh at `nowMs`: its high or its low set within RISK_MODES.FRESH_60M_SECS? */
+export const isFresh = (m: Pick<MoveAt, "highAt" | "lowAt">, nowMs: number): boolean =>
+  nowMs - Math.max(m.highAt, m.lowAt) <= RISK_MODES.FRESH_60M_SECS * 1000;
+
+// ---- the 24-hour crash guard: one bar a minute, in a ring --------------------------------------
+
+/** Minutes in the crash guard's window. */
+export const DAY_MINS = RISK_MODES.CRASH_GUARD_WINDOW_SECS / 60;
+/**
+ * The crash guard reads the 24-hour range only once the ring holds this many of the window's minutes
+ * (23 h). Until then (a keeper just started and the candle backfill has not landed) it stays on: today's
+ * strict triggers, never looser ones on a day it has not seen.
+ */
+export const DAY_MIN_COVERAGE = DAY_MINS - 60;
+
+/**
+ * 24 hours of 1-minute high/low bars, one slot per minute of the day: the crash guard's memory, so the
+ * keeper never keeps 24 hours of raw ticks. Fed by every tick (`noteDayPrice`) and, after a restart, by
+ * Phoenix's 1-minute candles (`noteDayBar`).
+ */
+export interface DayRing {
+  /** The unix minute each slot holds (NaN: empty). */
+  minute: Float64Array;
+  hi: Float64Array;
+  lo: Float64Array;
+  /** The range over the complete minutes before `cacheMinute`, computed once a minute. */
+  cacheMinute: number;
+  cacheHi: number;
+  cacheLo: number;
+  cacheCount: number;
+}
+
+export function newDayRing(): DayRing {
+  return {
+    minute: new Float64Array(DAY_MINS).fill(NaN),
+    hi: new Float64Array(DAY_MINS),
+    lo: new Float64Array(DAY_MINS),
+    cacheMinute: NaN,
+    cacheHi: -Infinity,
+    cacheLo: Infinity,
+    cacheCount: 0,
+  };
+}
+
+/** Fold a high and a low into the bar of the minute that starts at or before `tMs`. */
+export function noteDayBar(ring: DayRing, tMs: number, hi: number, lo: number): void {
+  if (!usable(hi) || !usable(lo) || !Number.isFinite(tMs)) return;
+  const m = Math.floor(tMs / 60_000);
+  const slot = ((m % DAY_MINS) + DAY_MINS) % DAY_MINS;
+  if (ring.minute[slot] !== m) {
+    // A slot from more than a day ago is overwritten; one from the future (a clock jump) as well.
+    ring.minute[slot] = m;
+    ring.hi[slot] = hi;
+    ring.lo[slot] = lo;
+  } else {
+    if (hi > ring.hi[slot]) ring.hi[slot] = hi;
+    if (lo < ring.lo[slot]) ring.lo[slot] = lo;
+  }
+  if (m < ring.cacheMinute) ring.cacheMinute = NaN;
+}
+
+/** Fold one tick's usable feeds into its minute's bar. */
+export function noteDayPrice(ring: DayRing, s: PriceSample): void {
+  const feeds = [s.mark, s.oracle, s.pyth].filter(usable);
+  if (feeds.length === 0) return;
+  noteDayBar(ring, s.t, Math.max(...feeds), Math.min(...feeds));
+}
+
+/**
+ * The 24-hour high-to-low range (% of the low) over the minutes in (now − 24 h, now], and how many of
+ * those minutes the ring holds. The range is null when it holds none.
+ */
+export function dayRange(ring: DayRing, nowMs: number): { rangePct: number | null; minutes: number } {
+  const now = Math.floor(nowMs / 60_000);
+  if (ring.cacheMinute !== now) {
+    let hi = -Infinity;
+    let lo = Infinity;
+    let count = 0;
+    for (let i = 0; i < DAY_MINS; i++) {
+      const m = ring.minute[i];
+      if (!(m > now - DAY_MINS && m < now)) continue;
+      count++;
+      if (ring.hi[i] > hi) hi = ring.hi[i];
+      if (ring.lo[i] < lo) lo = ring.lo[i];
+    }
+    ring.cacheMinute = now;
+    ring.cacheHi = hi;
+    ring.cacheLo = lo;
+    ring.cacheCount = count;
+  }
+  let hi = ring.cacheHi;
+  let lo = ring.cacheLo;
+  let minutes = ring.cacheCount;
+  const slot = ((now % DAY_MINS) + DAY_MINS) % DAY_MINS;
+  if (ring.minute[slot] === now) {
+    minutes++;
+    if (ring.hi[slot] > hi) hi = ring.hi[slot];
+    if (ring.lo[slot] < lo) lo = ring.lo[slot];
+  }
+  return { rangePct: lo > 0 && hi >= lo ? ((hi - lo) / lo) * 100 : null, minutes };
+}
+
+/** Is the crash guard on: a 24-hour range ≥ CRASH_GUARD_24H_PCT, or less than DAY_MIN_COVERAGE minutes read? */
+export const crashGuardOn = (day: { rangePct: number | null; minutes: number }): boolean =>
+  day.minutes < DAY_MIN_COVERAGE || (day.rangePct != null && day.rangePct >= RISK_MODES.CRASH_GUARD_24H_PCT);
+
+// ---- the mode state machine ------------------------------------------------------------------
+
+/** What set a mode off: a 5- or 60-minute range on a feed, or volatility over base. */
+export interface ModeHit {
+  trigger: "move5" | "move60" | "vol";
+  feed?: string;
+  movePct?: number;
+  windowMins?: number;
+  sigmaRatio?: number;
+}
+
+/** One tick's inputs: the 5- and 60-minute ranges, σ over base σ, and the 24-hour range. */
+export interface ModeInputs {
+  move5: { feed: string; movePct: number } | null;
+  move60: MoveAt | null;
+  /** 15-minute realized σ over the asset's base σ; null until measured. */
+  sigmaRatio: number | null;
+  day: { rangePct: number | null; minutes: number };
+}
+
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/** The first of `rules`' triggers these inputs set off (5-minute range, then 60-minute, then volatility), or null. */
+export function modeHit(rules: ModeRules, x: ModeInputs, nowMs: number): ModeHit | null {
+  if (x.move5 && x.move5.movePct >= rules.move5Pct) return { trigger: "move5", feed: x.move5.feed, movePct: r2(x.move5.movePct), windowMins: 5 };
+  if (x.move60 && x.move60.movePct >= rules.move60Pct && (!rules.fresh60 || isFresh(x.move60, nowMs))) {
+    return { trigger: "move60", feed: x.move60.feed, movePct: r2(x.move60.movePct), windowMins: 60 };
+  }
+  if (x.sigmaRatio != null && Number.isFinite(x.sigmaRatio) && x.sigmaRatio > rules.volX) return { trigger: "vol", sigmaRatio: r2(x.sigmaRatio) };
+  return null;
+}
+
+/** Persisted per asset (keeper/store.ts `modes`), so a restart does not cut a HARD pause's calm minutes short. */
+export interface ModeMark {
+  /** Unix seconds of the latest HARD trigger, what it was, and when the HARD spell began. */
+  hardAt: number | null;
+  hard: ModeHit | null;
+  hardSince: number | null;
+  /** HARD's clear in force: HARD_CLEAR_SECS, or GUARD_HARD_CLEAR_SECS under the crash guard. */
+  hardClearSecs: number;
+  /** The same for SURGE (a HARD trigger counts as a SURGE one too). */
+  surgeAt: number | null;
+  surge: ModeHit | null;
+  surgeSince: number | null;
+  /** The crash guard and the 24-hour range at the last update. */
+  guard: boolean;
+  dayRangePct: number | null;
+  /** The mode at the last update, and since when (unix seconds). */
+  mode: RiskMode;
+  since: number;
+  /** σ over base at the last update (ELEVATED reads it). */
+  sigmaRatio: number | null;
+}
+
+/**
+ * The mode a mark is in at `nowSecs`, with no new tick: HARD until its clear has passed since the last
+ * HARD trigger, then SURGE until SURGE_CLEAR_SECS have passed since the last SURGE trigger, then ELEVATED
+ * while σ is over RISK.ELEVATED_X × base, else NORMAL.
+ */
+export function modeAt(mark: ModeMark, nowSecs: number, sigmaRatio: number | null = mark.sigmaRatio): RiskMode {
+  if (mark.hardAt != null && nowSecs - mark.hardAt < mark.hardClearSecs) return "HARD";
+  if (mark.surgeAt != null && nowSecs - mark.surgeAt < SURGE_CLEAR_SECS) return "SURGE";
+  return sigmaRatio != null && sigmaRatio > RISK.ELEVATED_X ? "ELEVATED" : "NORMAL";
+}
+
+/**
+ * Fold one tick into an asset's mode (PAUSE_REDUCTION_SPEC §4.2; pause-study/modes.cjs at the keeper's
+ * tick). HARD uses HARD_RULES and clears after HARD_CLEAR_SECS, or under the crash guard today's strict
+ * triggers and 20-minute clear; anything that sets HARD off sets SURGE off too; SURGE uses SURGE_RULES
+ * and clears after SURGE_CLEAR_SECS. A stale feed is not folded in here: `modeFor` reads it at the time
+ * of asking, and it ends when the price is fresh again (as today).
+ */
+export function nextModeMark(prev: ModeMark | null | undefined, x: ModeInputs, nowMs: number): ModeMark {
+  const now = Math.floor(nowMs / 1000);
+  const guard = crashGuardOn(x.day);
+  const was = prev ? modeAt(prev, now, x.sigmaRatio) : null;
+  const hardClearSecs = guard ? GUARD_HARD_CLEAR_SECS : HARD_CLEAR_SECS;
+  const h = modeHit(guard ? GUARD_HARD_RULES : HARD_RULES, x, nowMs);
+  const s = h ?? modeHit(SURGE_RULES, x, nowMs);
+  const hardOn = prev?.hardAt != null && now - prev.hardAt < hardClearSecs;
+  const surgeOn = prev?.surgeAt != null && now - prev.surgeAt < SURGE_CLEAR_SECS;
+  const next: ModeMark = {
+    hardAt: h ? now : (prev?.hardAt ?? null),
+    hard: h ?? prev?.hard ?? null,
+    hardSince: h ? (hardOn ? (prev!.hardSince ?? now) : now) : (prev?.hardSince ?? null),
+    hardClearSecs,
+    surgeAt: s ? now : (prev?.surgeAt ?? null),
+    surge: s ?? prev?.surge ?? null,
+    surgeSince: s ? (surgeOn ? (prev!.surgeSince ?? now) : now) : (prev?.surgeSince ?? null),
+    guard,
+    dayRangePct: x.day.rangePct != null ? r2(x.day.rangePct) : null,
+    mode: "NORMAL",
+    since: now,
+    sigmaRatio: x.sigmaRatio != null && Number.isFinite(x.sigmaRatio) ? r2(x.sigmaRatio) : null,
+  };
+  next.mode = modeAt(next, now, x.sigmaRatio);
+  next.since = prev && was === next.mode && prev.mode === next.mode ? prev.since : now;
+  return next;
+}
+
+/** The trigger's words: "a price feed moved 2.6% within 5 minutes" / "volatility is 3.2x its usual level". */
+function hitWords(h: ModeHit | null): string {
+  if (!h) return "the market moved fast";
+  if (h.trigger === "vol") return `volatility is ${h.sigmaRatio != null ? `${h.sigmaRatio.toFixed(1)}x` : "far over"} its usual level`;
+  return `a price feed moved ${(h.movePct ?? 0).toFixed(1)}% within ${h.windowMins ?? 5} minutes`;
+}
+
+/** Inputs for one asset's mode at the time of asking. */
+export interface ModeForInput {
+  /** The asset's mark, null before its first tick. */
+  mark: ModeMark | null | undefined;
+  nowSecs: number;
+  /** Seconds since the keeper last had a fresh price for the asset; null when it never had one. */
+  feedAgeSecs: number | null;
+  /** σ over base now (null: as of the mark's last update). */
+  sigmaRatio?: number | null;
+}
+
+/**
+ * One asset's risk mode now, as `/state` publishes it and the gates read it: NORMAL, ELEVATED, SURGE or
+ * HARD, with the trigger, when it began, when it ends if calm, the crash guard and one sentence. A price
+ * older than RISK.STALE_CRISIS_SECS is HARD ("stale") until it is fresh again. Null when the keeper has
+ * never had a price for the asset.
+ */
+export function modeFor(symbol: Sym, a: ModeForInput): AssetMode | null {
+  const stale = a.feedAgeSecs != null && a.feedAgeSecs > RISK.STALE_CRISIS_SECS;
+  const mark = a.mark ?? null;
+  const guard = mark?.guard ?? true;
+  const dayRangePct = mark?.dayRangePct ?? null;
+  if (stale) {
+    return {
+      mode: "HARD",
+      trigger: "stale",
+      since: a.nowSecs - Math.round(a.feedAgeSecs! - RISK.STALE_CRISIS_SECS),
+      calmAt: null,
+      crashGuard: guard,
+      dayRangePct,
+      reason: `The ${symbol} price is ${Math.round(a.feedAgeSecs!)} s old: Phoenix has stopped answering. Cover resumes when the price is fresh again.`,
+    };
+  }
+  if (a.feedAgeSecs == null && !mark) return null;
+  const ratio = a.sigmaRatio !== undefined ? a.sigmaRatio : (mark?.sigmaRatio ?? null);
+  const mode = mark ? modeAt(mark, a.nowSecs, ratio) : ratio != null && ratio > RISK.ELEVATED_X ? "ELEVATED" : "NORMAL";
+  const since = mark && mark.mode === mode ? mark.since : a.nowSecs;
+  const guardWords = guard
+    ? dayRangePct != null && dayRangePct >= RISK_MODES.CRASH_GUARD_24H_PCT
+      ? ` The crash guard is on (${symbol} ranged ${dayRangePct.toFixed(1)}% in 24 hours), so the strict pause rules apply.`
+      : ""
+    : "";
+  if (mode === "HARD" && mark?.hardAt != null) {
+    const h = mark.hard;
+    const calmAt = mark.hardAt + mark.hardClearSecs;
+    const mins = Math.max(1, Math.ceil((calmAt - a.nowSecs) / 60));
+    return {
+      mode,
+      trigger: h?.trigger ?? null,
+      since: mark.hardSince ?? since,
+      calmAt,
+      crashGuard: guard,
+      dayRangePct,
+      ...detail(h),
+      reason: `Cover on ${symbol} is paused: ${hitWords(h)}. New cover resumes after ${Math.round(mark.hardClearSecs / 60)} calm minutes (about ${mins} min from now).${guardWords}`,
+    };
+  }
+  if (mode === "SURGE" && mark?.surgeAt != null) {
+    const h = mark.surge;
+    return {
+      mode,
+      trigger: h?.trigger ?? null,
+      since,
+      calmAt: mark.surgeAt + SURGE_CLEAR_SECS,
+      crashGuard: guard,
+      dayRangePct,
+      ...detail(h),
+      reason: `${symbol}: surge terms (${hitWords(h)}): 1-hour cover only, strikes at least ${RISK_MODES.SURGE_MIN_STRIKE_PCT}% away, one-third size, and the price includes a fast-market premium.`,
+    };
+  }
+  return {
+    mode,
+    trigger: null,
+    since,
+    calmAt: null,
+    crashGuard: guard,
+    dayRangePct,
+    ...(ratio != null ? { sigmaRatio: r2(ratio) } : {}),
+    reason:
+      mode === "ELEVATED"
+        ? `${symbol} volatility is ${ratio != null ? `${ratio.toFixed(1)}x` : "above"} its usual level: no 24-hour cover, and pools stop selling ${RISK_MODES.ELEVATED_HALT_PCT}% from their trigger.`
+        : null,
+  };
+}
+
+function detail(h: ModeHit | null): Pick<AssetMode, "movePct" | "windowMins" | "sigmaRatio"> {
+  if (!h) return {};
+  if (h.trigger === "vol") return h.sigmaRatio != null ? { sigmaRatio: h.sigmaRatio } : {};
+  return { ...(h.movePct != null ? { movePct: h.movePct } : {}), ...(h.windowMins != null ? { windowMins: h.windowMins } : {}) };
+}
+
+/** One tick's mode inputs from the keeper's price log and day ring: what keeper/pull.ts and the replays feed `nextModeMark`. */
+export function modeInputs(log: PriceSample[], ring: DayRing, nowMs: number, base: number): ModeInputs {
+  const realized = realizedSigma(log, nowMs);
+  return {
+    move5: largestMove(log, nowMs),
+    move60: largestMoveAt(log, nowMs, CRISIS_LONG_WINDOW_SECS),
+    sigmaRatio: realized != null && base > 0 ? realized / base : null,
+    day: dayRange(ring, nowMs),
   };
 }

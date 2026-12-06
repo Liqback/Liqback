@@ -178,6 +178,12 @@ export interface AssetRisk {
   feedAgeSecs?: number | null;
   /** Busy-side pricing per side (REGIME_BACKTEST §5 item 5, src/lib/risk/pricing.ts). Absent on older keepers. */
   busy?: { long: BusySide; short: BusySide };
+  /**
+   * The asset's risk mode (PAUSE_REDUCTION_SPEC §4.2, keeper/halt.ts `modeFor`). Present only while the
+   * keeper runs with RISK_MODES_V2 on; absent with it off and on older keepers, where `regime` and
+   * `crisis` alone describe the asset.
+   */
+  mode?: AssetMode | null;
 }
 
 /** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */
@@ -240,6 +246,36 @@ export interface CrisisLogEntry {
   /** When new cover resumed (unix seconds); null while `ongoing` or when the end was not recorded. */
   endedAt: number | null;
   ongoing: boolean;
+}
+
+/** PAUSE_REDUCTION_SPEC §4.2: the four modes of one asset (src/lib/risk/config.ts RISK_MODES). */
+export type RiskMode = "NORMAL" | "ELEVATED" | "SURGE" | "HARD";
+
+/** What put an asset in SURGE or HARD: a 5- or 60-minute range, volatility, or (HARD only) a stale feed. */
+export type ModeTrigger = "move5" | "move60" | "vol" | "stale";
+
+/** One asset's risk mode as `/state` publishes it (keeper/halt.ts `modeFor`). */
+export interface AssetMode {
+  mode: RiskMode;
+  /** Why it is SURGE or HARD; null in NORMAL and ELEVATED. */
+  trigger: ModeTrigger | null;
+  /** Unix seconds the mode began. */
+  since: number;
+  /**
+   * Unix seconds the mode ends if nothing sets it off again: HARD → SURGE (or calmer), SURGE → NORMAL or
+   * ELEVATED. Null in NORMAL and ELEVATED, and for a stale feed (it ends when the price is fresh again).
+   */
+  calmAt: number | null;
+  /** The 24-hour crash guard: today's strict HARD triggers apply (a 24 h range ≥ 10%, or 24 h of history not read yet). */
+  crashGuard: boolean;
+  /** The asset's 24-hour high-to-low range, %; null until measured. */
+  dayRangePct: number | null;
+  /** The trigger's detail: the move and its window, or realized σ over base σ. */
+  movePct?: number;
+  windowMins?: number;
+  sigmaRatio?: number;
+  /** One sentence for the chip and a refused buyer; null in NORMAL. */
+  reason: string | null;
 }
 
 /** Keeper seed in open pools against the global seed cap (80% of keeper capital). */

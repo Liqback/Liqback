@@ -20,8 +20,9 @@
  * never quoted again; these are the words the page shows for it.
  */
 import { fmtPct, fmtPrice } from "../format";
+import { modePriceMult } from "../risk/modes";
 import { floorMult } from "../risk/pricing";
-import type { Dir, KeeperMarket, KeeperState, Sym } from "../types";
+import type { Dir, KeeperMarket, KeeperState, RiskMode, Sym } from "../types";
 import { DEFAULT_VOL, touchProbability } from "./barrier";
 
 /** σ_eff for an asset: what the keeper reports, never under the base σ. */
@@ -37,9 +38,21 @@ export function busyMultFrom(keeper: Pick<KeeperState, "risk"> | null | undefine
   return typeof m === "number" && Number.isFinite(m) && m >= 1 ? m : 1;
 }
 
-/** The model floor's multiplier on p_model for a pool: 1 for demo, else 0.85 × PRICE_MULT × busy (never under 1). */
+/**
+ * The risk mode the keeper reports for an asset (PAUSE_REDUCTION_SPEC §4.2; only with RISK_MODES_V2 on),
+ * or null: absent with the flag off and on older keepers.
+ */
+export function modeFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, symbol: Sym): RiskMode | null {
+  const m = keeper?.risk?.[symbol]?.mode?.mode;
+  return m === "NORMAL" || m === "ELEVATED" || m === "SURGE" || m === "HARD" ? m : null;
+}
+
+/**
+ * The model floor's multiplier on p_model for a pool: 1 for demo, else 0.85 × PRICE_MULT × busy × the
+ * mode's fast-market premium (1.15 in SURGE, src/lib/risk/modes.ts), never under 1.
+ */
 export function floorMultFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, pool: Pick<KeeperMarket, "symbol" | "dir" | "demo">): number {
-  return floorMult(pool.demo, busyMultFrom(keeper, pool.symbol, pool.dir));
+  return floorMult(pool.demo, busyMultFrom(keeper, pool.symbol, pool.dir), modePriceMult(modeFrom(keeper, pool.symbol), pool.demo));
 }
 
 /** The feed nearest the trigger: the lower of mark and oracle for a DN barrier, the higher for UP. */

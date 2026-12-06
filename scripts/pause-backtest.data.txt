@@ -1,0 +1,48 @@
+The data behind scripts/pause-backtest.ts (PAUSE_REDUCTION_SPEC §5.3, the RISK_MODES_V2 gate) and the
+fixtures in tests/fixtures/risk-modes/ (scripts/make-mode-fixtures.ts). The CSVs are not committed; anyone
+can re-fetch them and check them against the sha256 lists here and in scripts/vol-calibration.data.txt.
+
+SOURCE
+  Binance spot 1-minute klines, BTCUSDT / ETHUSDT / SOLUSDT:
+    https://data.binance.vision/data/spot/monthly/klines/<SYM>/1m/<SYM>-1m-<YYYY-MM>.zip
+  Fetched Dec 6 2026 about 8:05 AM CST with E:/Claude/scratch/airbag-tools/binance-klines-dl.sh (Nathan
+  approved the download), which checks every zip against Binance's own <zip>.CHECKSUM before unzipping:
+      2025-12, 2026-01 ... 2026-08 (this file)
+  The rest of the 12 months, the crash months 2022-11 and 2024-08, Nov 1 - Dec 5 2026 (daily files) and
+  Dec 6 08:00-13:45 UTC are the C1 calibration's files: scripts/vol-calibration.data.txt.
+  Dec 6 00:00-08:00 UTC is in neither (Binance publishes the day's file on Dec 7), so the dec1to6 and
+  dec6am periods run their last hours with the crash guard on (24 h of history not read: today's strict
+  triggers), which can only overstate their pauses.
+
+RUN
+  npx tsx scripts/pause-backtest.ts --data <folder of the unzipped CSVs> --out <results folder>
+  npx tsx scripts/make-mode-fixtures.ts --data <same folder>
+
+SHA256 (zip files as published)
+7b47647352b01356dcd678a1438efb8baac03ed798785ed2179d428aab0cca9b *BTCUSDT-1m-2025-12.zip
+57b653e4ff3558fae8d2e6da616c40e6cfad4002f131584f82ae7a80bd228293 *ETHUSDT-1m-2025-12.zip
+8ff4ac3d9f3411c31a892585e6906a71df701e3febc195e1da685c244125f774 *SOLUSDT-1m-2025-12.zip
+d28b369da32a6ea84ba0af517b1847ab67b2fcc1e0e111c1b24d56ae07240cb9 *BTCUSDT-1m-2026-01.zip
+cee2e913ed07e02834e2387c65ca430fe3576f620588bad8a02229238f385407 *BTCUSDT-1m-2026-02.zip
+a2c1e689d39aa7877e218f436f15162e9a4436778a377d32e9d9b81b081381cd *BTCUSDT-1m-2026-03.zip
+318afd4f5acfbcfbb40fbe727a77eee8e9e7b54d8941589c78a32283d90b4a01 *BTCUSDT-1m-2026-04.zip
+62983d93c35e26ec6c29116c629e443b7ddfe3d301aca83331ff58112199d8d0 *BTCUSDT-1m-2026-05.zip
+c8e1d5e70b766dd2312fc9cd7085785bb25708e27e75c21a5a5aaba61a6d07f5 *BTCUSDT-1m-2026-06.zip
+3ef15c84353da48e1c7c5fd99b9751cb036bf8986ed47f7cd1be63359c0d4f6b *BTCUSDT-1m-2026-07.zip
+acab442e02745177063031d402929703ae983715010064b40cf811c4beb843d4 *BTCUSDT-1m-2026-08.zip
+cadd060ab73bd03fee94708b78738144da76d007fc2170d8ad2cec678de7a654 *ETHUSDT-1m-2026-01.zip
+1ddb64d08739a40b7f66a37bccf5ca5fec58339c7f01e83311086116f41b445f *ETHUSDT-1m-2026-02.zip
+5747c9f1f76be7afbf9513d50ea65ff6e979fa9684c75a775b6974e64c751844 *ETHUSDT-1m-2026-03.zip
+8a2f0a2907764827ca3c52416bd9357c5d6213f3816fadbd0515bf504ea75ffd *ETHUSDT-1m-2026-04.zip
+bc0e625d18c0fa5378cecd0119aa20721b8830c24c3a55094f4c4c966ff8f710 *ETHUSDT-1m-2026-05.zip
+770fdf44aac01dbe136e5b37a10501e57069af4048e76fbb3a3a2de2e9662934 *ETHUSDT-1m-2026-06.zip
+1ad273218d6c33fd62515198276f00c0656ae002c0d1d9ab10cca0f5d0f7adc2 *ETHUSDT-1m-2026-07.zip
+f2f2fe8da85467fb8ec8185e07f16f3af9f4ebcb266633ba494e76ac73c40c0c *ETHUSDT-1m-2026-08.zip
+9d0fbac86d898a8a2b821d2856a5c282dc6b9638d8a83ef47e632edf4541e695 *SOLUSDT-1m-2026-01.zip
+acfd300f0eabe9f1485e121222d67a03da180c539bd9e43b2afacc602f631120 *SOLUSDT-1m-2026-02.zip
+b98d056aafa1b4e188a1863855749548ac4e062f5f1002e9da353795863216bc *SOLUSDT-1m-2026-03.zip
+259fd7109745c47858ee133cb0e97995f8b6b40cbd0727eefd6301304bac848e *SOLUSDT-1m-2026-04.zip
+e5be21fb183cf534a975db77567398f4b1a567c9ed24738bfafa409b7876c6b3 *SOLUSDT-1m-2026-05.zip
+e165365110140912f07d5e250d0e7511b1b37c93db46ce8b7bb1a2ddf06c4b04 *SOLUSDT-1m-2026-06.zip
+7980195ca8f511ca8e11d7903c0031f19cd274c034fae7f54768bf235ef64470 *SOLUSDT-1m-2026-07.zip
+138412edb2c86df6109e0800b7b7399c6f7d2b4483d0e35ddf5921e70c0d08b6 *SOLUSDT-1m-2026-08.zip

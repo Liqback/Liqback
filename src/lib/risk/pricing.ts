@@ -102,19 +102,23 @@ export function busySide(a: { side: Side; sold: { long: number; short: number };
   return { mult: round(busyMultiplier(imbalance, toward)), imbalance: round(imbalance), towardMovePct: toward == null ? null : round(toward) };
 }
 
-/** A new pool's seed price multiplier: 1 for a demo pool, PRICE_MULT × busy for a live one. */
-export function seedMult(demo: boolean, busy = 1): number {
+/**
+ * A new pool's seed price multiplier: 1 for a demo pool, PRICE_MULT × busy for a live one, times the
+ * risk mode's fast-market premium (`modeMult`, src/lib/risk/modes.ts `modePriceMult`: 1.15 in SURGE).
+ */
+export function seedMult(demo: boolean, busy = 1, modeMult = 1): number {
   if (demo) return 1;
-  return RISK.PRICE_MULT * Math.max(1, finite(busy) ? busy : 1);
+  return RISK.PRICE_MULT * Math.max(1, finite(busy) ? busy : 1) * Math.max(1, finite(modeMult) ? modeMult : 1);
 }
 
 /**
  * The model floor multiplier on p_model: 1 for a demo pool (as before), and for a live one
- * MODEL_FLOOR_FRAC × PRICE_MULT × busy, never under 1 (the floor this rule replaces).
+ * MODEL_FLOOR_FRAC × PRICE_MULT × busy × the mode's premium (`modeMult`), never under 1 (the floor this
+ * rule replaces). In SURGE that is 0.85 × the seed's 1.15 × 1.3 × busy (PAUSE_REDUCTION_SPEC §5.4).
  */
-export function floorMult(demo: boolean, busy = 1): number {
+export function floorMult(demo: boolean, busy = 1, modeMult = 1): number {
   if (demo) return 1;
-  return Math.max(1, RISK.MODEL_FLOOR_FRAC * RISK.PRICE_MULT * Math.max(1, finite(busy) ? busy : 1));
+  return Math.max(1, RISK.MODEL_FLOOR_FRAC * RISK.PRICE_MULT * Math.max(1, finite(busy) ? busy : 1) * Math.max(1, finite(modeMult) ? modeMult : 1));
 }
 
 /** "×1.24" for the quote breakdown, or null when there is no surcharge. */

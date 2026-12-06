@@ -96,3 +96,67 @@ export const RISK = Object.freeze({
  * item 3). A stale-price CRISIS is not a market move: it ends when the price is fresh again.
  */
 export const CRISIS_CLEAR_SECS = RISK.VOL_CALM_SECS + RISK.CRISIS_COOLDOWN_MIN * 60;
+
+/**
+ * Risk modes (PAUSE_REDUCTION_SPEC §4.2, design P3e; flag RISK_MODES_V2, keeper/halt.ts `riskModesOn`).
+ * The single CRISIS line becomes four modes per asset:
+ *
+ *   NORMAL    everything sells; the 1% halt zone
+ *   ELEVATED  σ over ELEVATED_X (1.5) × base, as today: no live 24h cover, and a 1.5% halt/pull zone
+ *   SURGE     a 1.5% / 5-minute range, a FRESH 4% / 60-minute range, or σ over 2.0 × base: cover still
+ *             sells, but only 1-hour windows, strikes at least 4% away, ×1.15 price, one-third size, and
+ *             a 2.5% halt/pull zone. Ends after 10 minutes with no SURGE trigger.
+ *   HARD      a 2.5% / 5-minute range, a FRESH 7% / 60-minute range, σ over 3.0 × base, or a stale feed:
+ *             nothing sells and every pool is pulled (today's CRISIS). Ends after 15 calm minutes.
+ *
+ * A 60-minute range is FRESH while its high or its low was set inside the last FRESH_60M_SECS: the move
+ * is still going. That stops a finished 4% hour from pausing cover for another hour.
+ *
+ * The 24-hour crash guard: while the asset's rolling 24-hour high-to-low range is ≥ CRASH_GUARD_24H_PCT,
+ * HARD falls back to today's strict triggers (RISK.CRISIS_MOVE_5M_PCT, RISK.CRISIS_MOVE_60M_PCT without
+ * freshness, RISK.CRISIS_X) and today's 20-minute clear (CRISIS_CLEAR_SECS), so a genuine crash day
+ * stays shut as it is today.
+ *
+ * Measured on Binance 1-minute history, last 12 months (spec §4.3): hard pause SOL 4.27% → 2.07%,
+ * BTC 5.25% → 0.92%, ETH 7.03% → 1.93%, with 0 underfunded pools and 0 losses beyond seed in the LP grid
+ * (scripts/pause-backtest.ts re-runs it through this code). Pull on touch, the 1% halt-zone floor, the
+ * last-minute freeze, the minimum price, the stale-feed CRISIS and the kill switch are unchanged.
+ */
+export const RISK_MODES = Object.freeze({
+  /** SURGE: a high-to-low range of this % within 5 minutes... */
+  SURGE_5M_PCT: 1.5,
+  /** ...or a fresh range of this % within 60 minutes... */
+  SURGE_60M_PCT: 4,
+  /** ...or 15-minute realized σ over this multiple of base σ. */
+  SURGE_VOL_X: 2.0,
+  /** HARD: a range of this % within 5 minutes... */
+  HARD_5M_PCT: 2.5,
+  /** ...or a fresh range of this % within 60 minutes... */
+  HARD_60M_PCT: 7,
+  /** ...or σ over this multiple of base σ (or a stale feed, RISK.STALE_CRISIS_SECS). */
+  HARD_VOL_X: 3.0,
+  /** A 60-minute range counts while its high or low was set within this many seconds. */
+  FRESH_60M_SECS: 300,
+  /** The crash guard: a 24-hour high-to-low range of this % brings back today's strict HARD triggers. */
+  CRASH_GUARD_24H_PCT: 10,
+  /** The crash guard's window, seconds (24 hours of 1-minute bars, keeper/halt.ts `DayRing`). */
+  CRASH_GUARD_WINDOW_SECS: 86_400,
+  /** HARD drops to SURGE after this many minutes with no HARD trigger (CRISIS_CLEAR_SECS under the crash guard). */
+  HARD_CLEAR_MIN: 15,
+  /** SURGE drops to NORMAL or ELEVATED after this many minutes with no SURGE trigger. */
+  SURGE_CLEAR_MIN: 10,
+  /** The halt/pull zone of a live pool while ELEVATED, % of the strike (RISK.HALT_ZONE_PCT otherwise; never less). */
+  ELEVATED_HALT_PCT: 1.5,
+  /** ...and while SURGE. */
+  SURGE_HALT_PCT: 2.5,
+  /** SURGE: a strike sits at least this % from the live price (and at least twice the window's normal minimum). */
+  SURGE_MIN_STRIKE_PCT: 4,
+  /** SURGE: the seed price and the buy page's model floor carry this multiple on top of σ_eff, busy-side and PRICE_MULT. */
+  SURGE_PRICE_MULT: 1.15,
+  /** SURGE: the max payout per cover is this share of the usual cap. */
+  SURGE_SIZE_FRAC: 0.33,
+  /** SURGE: the only windows sold (the spec's "60m": the 1-hour preset). */
+  SURGE_PRODUCTS: Object.freeze(["1h"] as const),
+  /** Standing pools stay closed this long after a HARD pull (STANDING_CRISIS_HOLD_SECS, 2 h, with the flag off). */
+  STANDING_HARD_HOLD_SECS: 2700,
+});
