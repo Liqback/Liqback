@@ -1,10 +1,14 @@
 /**
  * Retake the guide screenshots in docs/guide-shots/ (GUIDE_AND_TOUR_SPEC §8): light theme, 1280×800 and 390×844,
- * tour off (`?tour=0`). Reads pages only: it buys, deposits and simulates nothing, and it refuses the faucet and the
- * keeper's gas grant so no wallet is funded. It uses the e2e suite's test wallet (already funded and left out of the
- * traction counts), so the wallet pill shows a balance.
+ * tour off (`?tour=0`). Reads pages only: it buys, deposits and simulates nothing, and it refuses both faucets, the
+ * keeper's gas grant, pool opens and wicks, so no wallet is funded and no keeper SOL is spent.
  *
- *   npx tsx scripts/guide-shots.ts [baseUrl]      (default http://localhost:3100, the e2e server; take the e2e lock)
+ *   npx tsx scripts/guide-shots.ts https://airbag-seven.vercel.app   (the deployed site: the live keeper's numbers)
+ *   npx tsx scripts/guide-shots.ts [http://localhost:3100]             (a local server; take the e2e lock)
+ *
+ * The README shows the product, so prefer the deployed site: a local e2e build runs the in-process test keeper,
+ * whose pools and risk state are not the live ones. On the deployed site the browser makes a fresh, unfunded
+ * wallet (the e2e test wallet's saved state belongs to localhost), so the wallet pill shows no balance.
  *
  * Take them only after SOL, BTC and ETH have been NORMAL for about an hour: the script checks /api/keeper/state and
  * stops if any asset is not NORMAL, so a paused cover card never ends up in the README.
@@ -22,9 +26,16 @@ const VIEWS = [
   { suffix: "m", width: 390, height: 844, mobile: true },
 ] as const;
 
+/** Nothing here may fund a wallet or spend keeper SOL: Predict's faucet, the gas grant, Airbag's own faucet, buys, wicks. */
 async function block(page: Page) {
   await page.route(/pm-amm-devnet\.vercel\.app\/api\/faucet/, (r) => r.abort());
   await page.route("**/api/cover/gas", (r) => r.abort());
+  await page.route("**/api/cover/faucet", (r) => r.abort());
+  await page.route("**/api/sim/wick**", (r) => r.abort());
+  await page.route("**/api/cover/market", (r) => {
+    const req = r.request();
+    return req.method() === "POST" && !/"findOnly":true/.test(req.postData() ?? "") ? r.abort() : r.fallback();
+  });
 }
 
 async function settle(page: Page) {
