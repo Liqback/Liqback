@@ -1847,3 +1847,44 @@ flows) read drawdown today −13.1% vs v2 −7.2% and Boost worst −22.7% vs �
 until Session B's in-process test keeper is funded; they run before the flag goes on.
 
 **Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, flag off; the live check is in the report.
+
+### 2026-12-06 14:24 CST — Session E: /guide#judges, the branded 404 and M1 (E1), then the 7-step tour and the full /guide (T1, T2)
+
+**E1 (P0), live since 8:30 AM CST** (7b98f2a, deployed alone):
+- `/guide` opens on "Judging Airbag? Sixty seconds, in this order." Six stops: Home (proof strip, Wick Tape line),
+  Replay, Safety, Earn Yield, then the sandbox cover, then Stats. The first four buy nothing and need no wallet or
+  test funds, so they work while cover is paused or Predict's faucet is rate-limiting. The cover stop reads the
+  same keeper state as the Get Covered card: while new SOL cover is paused it says so and what to do instead.
+- Home links it from the hero's button row ("Judges: 60-second tour →"), in the same row so the proof strip stays
+  inside 1440×900 (stats.spec pins that). The footer adds `GUIDE` and `JUDGING? START HERE`.
+- `src/app/not-found.tsx`: unknown addresses get a real 404 with the site's header and footer and links to Get
+  Covered, Earn Yield, Safety, Replay and Guide (handoff D6). `/cover/<bad>` keeps its "Pool not found".
+- M1: "Multi-venue next: Drift, Jupiter Perps, Hyperliquid." once, on /guide under "What Airbag is", in muted mono.
+  Nothing else: no logo, no badge, no token words. Playwright pins the string, its tag and its colour.
+
+**P1:**
+- **T1 tour** (`src/components/tour/`, no new dependency): 7 steps with the spec's copy, a spotlight, the card
+  below/above/beside its target, a bottom sheet under 768 px, Esc/←/→, focus to each heading and back to the key,
+  `airbag.tour.v1` = done or skipped. Auto-starts once on `/` for a first visit, never under webdriver unless
+  `?tour=auto`; `?tour=1` opens it anywhere, `?tour=0` never. The "Take the tour" `?` key sits left of the theme
+  switch, and on a phone at the end of the nav row (so the pinned bar stays two rows). `data-tour` anchors were
+  added as attributes only.
+- **T2 /guide**: sticky table of contents from 1024 px ("On this page" below), #get-covered (12 steps, labels
+  checked against the components), #earn, #safety, #why-paused, 12 FAQs with Expand all, glossary. Every figure
+  comes from `src/lib/risk/config.ts`, `src/lib/engine/strikes.ts` or the Earn backtest file. #why-paused uses
+  "Circuit breaker on — Airbag's safety system is working" (FINAL_SWEEP J2); the SURGE sentence (PAUSE spec §4.5)
+  appears only while the keeper publishes risk modes. Token words are only "Airbag has no token." and "Token
+  boost: not live."
+- Replay: "Replay a trader's liquidations →" under the position-source pills (it was already on Home lower down).
+  Also "/guide#safety" on the policy page and "/guide#earn" under the Earn devnet banner.
+- `scripts/guide-shots.ts` retakes `docs/guide-shots/` with funding refused, and refuses to run unless SOL, BTC and
+  ETH are NORMAL.
+- After Session C's risk modes landed, the guide's SURGE sentence is built from the cover card's own
+  `SURGE_CARD_COPY` (`src/lib/risk/modes.ts`), and C's "Why?" link on the card already points at `/guide#why-paused`.
+
+**Gate:** E1 at 7b98f2a: typecheck 0, lint 0, vitest 77 files / 1230 tests, build OK. P1 at 6b2f093 (rebased on 1a34b7e): typecheck 0, lint 0, vitest 83 files / 1333 tests (keeper-image timed out once at 5 s with the CPU at 99% and passed alone, unchanged), build OK (17/17 pages).
+**Not run:** `npm run test:e2e` and smoke: held until Session B's in-process test keeper is funded (no keeper change here, so no smoke is owed). Instead, a read-only Playwright pass on 6b2f093's build: no setup project (no keeper top-up), and every context refused the faucets, the gas grant, buys, simulated wicks and transactions. `e2e/guide.spec.ts` + brand, visual-audit, stats, wick-tape, safety and replay, desktop + phone: **99/99** (4.9 min, 11:07 CST).
+
+**Deployed:** the site (Vercel) from 6b2f093 at ~12:28 CST; live read-only: /guide 200 with its eight sections, 12 FAQs and the M1 line once, the 404 with its five links, the tour button and every `data-tour` anchor on Home.
+
+**Not done:** `docs/guide-shots/` not retaken yet. After the 10:24 CST volatility crisis (SOL, BTC, ETH) the keeper read NORMAL from 12:30 to 13:49, but the e2e lock was busy the whole hour, and BTC went ELEVATED at 13:51 and CRISIS at 13:53. The retake (`npx tsx scripts/guide-shots.ts`, under the e2e lock) waits for the next hour of calm. Two test-side follow-ups wait on the lock too: the tour e2e waits for each step's scroll to stop and, on a phone, checks every target shows above the sheet; `guide-shots.ts` waits the same way (the first pass's phone shots of step 4 were taken mid-scroll). They land once they have run green.
