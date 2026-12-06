@@ -193,6 +193,9 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
     await expect(value("pools-created")).toHaveText(api.pools.created.toLocaleString("en-US"));
     await expect(value("settled")).toHaveText(api.pools.settled.toLocaleString("en-US"));
     await expect(value("wallets")).toHaveText(api.traction.wallets.toLocaleString("en-US"));
+    // D8: two counts of two different things, named so they never read as a contradiction.
+    await expect(view.locator("[data-stat='wallets'] dt")).toHaveText("Unique cover buyers");
+    await expect(view.locator("[data-stat='underwriters'] dt")).toHaveText("Underwriter wallets");
     await expect(value("covers")).toHaveText(api.traction.policies.toLocaleString("en-US"));
     await expect(value("pm-markets")).toHaveText(api.pmAmm.markets.toLocaleString("en-US"));
     await expect(value("pm-swaps")).toHaveText(api.pmAmm.swaps.toLocaleString("en-US"));

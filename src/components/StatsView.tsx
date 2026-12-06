@@ -176,7 +176,13 @@ export function StatsView() {
           </>
         }
       >
-        <Stat id="wallets" label="Unique wallets (devnet)" value={v(count(t?.wallets))} sub="identity not verified: one person can hold many wallets">
+        {/* D8: two counts of two different things. "Underwriters 1" beside "Unique wallets 0" read as a contradiction. */}
+        <Stat
+          id="wallets"
+          label="Unique cover buyers"
+          value={v(count(t?.wallets))}
+          sub="devnet wallets that bought cover; identity not verified: one person can hold many wallets"
+        >
           {s && <LinkList list={s.lists.wallets} now={now} />}
         </Stat>
         <Stat id="covers" label="Covers bought" value={v(count(t?.policies))}>
@@ -197,7 +203,7 @@ export function StatsView() {
         <Stat id="claimed" label="Payouts claimed" value={v(usd(t?.payoutsClaimedUsd))}>
           {s && <LinkList list={s.lists.claims} now={now} />}
         </Stat>
-        <Stat id="underwriters" label="Underwriters" value={v(count(t?.underwriters))} sub="wallets that funded a live pool" />
+        <Stat id="underwriters" label="Underwriter wallets" value={v(count(t?.underwriters))} sub="wallets that funded a live pool" />
         <div className="min-w-0 min-[420px]:col-span-2 lg:col-span-4" data-part="stats-rule">
           <dt className="label text-[10.5px]">How traction is counted</dt>
           <dd className="mt-1.5 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-2">
