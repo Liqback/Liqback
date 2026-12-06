@@ -28,7 +28,10 @@ import { KAPPA } from "@/lib/yield/params";
 import type { YieldState } from "@/lib/yield/state-types";
 import { Card, Pills, TxLink } from "./ui";
 
-/** YIELD_SPEC §4.3 and §2.3, word for word. The 40% is KAPPA (tests hold the two together). */
+/**
+ * YIELD_SPEC §4.3 and §2.3, word for word. The 40% is KAPPA (tests hold the two together). The token row is
+ * BUILD_REVIEW_02671a5 decision (e): Airbag has no token, so no ticker is named and nothing is promised.
+ */
 export const EARN_COPY = {
   heading: "Earn Yield",
   devnet: `${RELEASE_LABEL}: test mUSDC only. ${RELEASE_NOTE}.`,
@@ -38,16 +41,20 @@ export const EARN_COPY = {
     "Backtest estimate on real SOL prices (2023–2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
   withdrawals:
     "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
-  token: "Token boost: coming with token launch. Paid in $AIRBAG, shown separately, never added to your USDC yield.",
+  token:
+    "Token boost: not live. Airbag has no token today. If one launches, any reward will be shown separately and never added to your USDC yield.",
   split:
     "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
   maxLossSafe: "Up to your whole deposit, but only after Boost is wiped. Never happened in 582 backtest runs.",
   maxLossBoost: "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.",
-  comingWithToken: "Coming with token launch",
+  /** The calculator's Lock and Token boost rows: short on the page; the token row above is their tooltip. */
+  tokenNotLive: "Not live",
 } as const;
 
 const BACKTEST = parseBacktest(raw);
 const KAPPA_PCT = `${Math.round(KAPPA * 100)}%`;
+/** The calculator's opening amount, which the cards' Stress line is also worked on. */
+const STRESS_EXAMPLE_USD = 1000;
 
 const TRANCHES: { value: Tranche; label: string }[] = [
   { value: "safe", label: "Safe" },
@@ -62,7 +69,7 @@ const LOCKS = [
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
   { value: "180", label: "180 days" },
-].map((o) => ({ ...o, title: EARN_COPY.comingWithToken }));
+].map((o) => ({ ...o, title: EARN_COPY.token }));
 
 /**
  * The Earn Yield panel (YIELD_SPEC §4): Safe and Boost, a calculator over the backtest file, how the
@@ -161,6 +168,7 @@ function SheetRow({ label, sub, value, tone }: { label: string; sub?: string; va
 
 function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
   const f = trancheFigures(bt, tranche);
+  const stress = estimateYear(bt, { amount: STRESS_EXAMPLE_USD, tranche, scenario: "stress" });
   const safe = tranche === "safe";
   const worst = f.worstWindow;
   return (
@@ -185,6 +193,11 @@ function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
             {fmtApproxYearly(f.headline)}
           </span>
         </div>
+        {/* The calculator's Stress answer for the worked example, beside the headline rather than a click away. */}
+        <p className="mono mt-2 text-[12px] leading-snug text-ink-2" data-part="tranche-stress">
+          Stress (fast bots): <b className={stress.lowUsd < 0 ? "text-red" : "text-ink"}>{fmtEstimateRange(stress)}</b> in a year on{" "}
+          {fmtUsd(stress.amount, 0)}
+        </p>
 
         <dl className="mt-3">
           <SheetRow label="Range" sub="honest buyers to fast bots" value={fmtYearlyRange(f.range)} />
@@ -209,7 +222,7 @@ function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
 }
 
 function Calculator({ bt }: { bt: Backtest }) {
-  const [amount, setAmount] = useState(1000);
+  const [amount, setAmount] = useState(STRESS_EXAMPLE_USD);
   const [tranche, setTranche] = useState<Tranche>("safe");
   const [scenario, setScenario] = useState<Scenario>("typical");
   const est = useMemo(() => estimateYear(bt, { amount, tranche, scenario, view: DEVNET_VIEW }), [bt, amount, tranche, scenario]);
@@ -273,11 +286,11 @@ function Calculator({ bt }: { bt: Backtest }) {
             <Pills label="Scenario" options={SCENARIOS} value={scenario} onChange={setScenario} className="mt-2" />
           </div>
         </div>
-        <div className="mt-4" title={EARN_COPY.comingWithToken}>
+        <div className="mt-4" title={EARN_COPY.token}>
           <span className="label">Lock</span>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <Pills label="Lock" options={LOCKS} value="none" onChange={() => undefined} disabled />
-            <span className="mono text-[11.5px] text-ink-3">{EARN_COPY.comingWithToken}</span>
+            <span className="mono text-[11.5px] text-ink-3">{EARN_COPY.tokenNotLive}</span>
           </div>
         </div>
         <p className="mt-3 text-[12.5px] leading-snug text-ink-3">
@@ -320,7 +333,9 @@ function Calculator({ bt }: { bt: Backtest }) {
           </div>
           <div className="border-t border-ink/15 pt-3">
             <dt className="label">Token boost</dt>
-            <dd className="mt-1 text-[14px] text-ink-3">{EARN_COPY.comingWithToken}</dd>
+            <dd className="mt-1 text-[14px] text-ink-3" title={EARN_COPY.token}>
+              {EARN_COPY.tokenNotLive}
+            </dd>
           </div>
         </dl>
       </div>
@@ -378,7 +393,8 @@ function RegimeChips({ bt, minDays, maxDays }: { bt: Backtest; minDays: number; 
   const chips = regimeChips(bt, flow);
   const tone = (v: number) => (v < 0 ? "text-red" : "text-ink");
   return (
-    <section className="mt-10" aria-labelledby="regimes-title" data-part="regimes">
+    // `window-returns`: /safety links here from its whole-book backtest line.
+    <section id="window-returns" className="mt-10" aria-labelledby="regimes-title" data-part="regimes">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <span className="label">Backtest by market</span>
@@ -475,7 +491,8 @@ function HouseBookFigures({ s }: { s: YieldState }) {
     {
       label: "Capacity used",
       value: fmtPct(s.capacity.usedFrac * 100, 1),
-      sub: `${fmtUsd(s.capacity.deployedUsdc, 0)} of ${fmtUsd(s.capacity.capacityUsdc, 0)}`,
+      // Which seed figure it is: the open seed (/safety's figure), or a keeper's older at-cost one.
+      sub: `${fmtUsd(s.capacity.deployedUsdc, 0)} ${s.capacity.basis === "open-seed" ? "seed in open pools" : "at cost until settled"}, of ${fmtUsd(s.capacity.capacityUsdc, 0)}`,
       part: "hb-capacity",
     },
   ];

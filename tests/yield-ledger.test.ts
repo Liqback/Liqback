@@ -17,9 +17,11 @@ import type { PolicyEvent } from "../src/lib/types";
 import { BOOST_TARGET, EPOCH_SECS, LP_FEE_SHARE } from "../src/lib/yield/params";
 import { serializeState } from "../src/lib/yield/waterfall";
 import { GLOBAL_SEED_CAP_FRAC, seedCapAllows, seedCapBreach } from "../keeper/limits";
+import type { YieldState } from "../src/lib/yield/state-types";
 import {
   closeAtOrBefore,
   closeEpoch,
+  deployedUsdc,
   dueCloses,
   epochMemo,
   fileTx,
@@ -336,6 +338,34 @@ describe("epoch closes", () => {
     const safe0 = d.book.safe.nav;
     closeEpoch(d, e.record.closeTs + D);
     expect(d.book.safe.nav - safe0).toBeCloseTo(20, 6);
+  });
+
+  it("deployed: the open seed when the keeper's store says which pools it still holds (/api/health's figure), else at cost until settled", () => {
+    // Three pools of $1,000: one open, one the keeper pulled its liquidity from, one resolved (not yet settled).
+    const d = genesis(5000, [
+      { pda: "Open", cost: 1000 },
+      { pda: "Pulled", cost: 1000 },
+      { pda: "Resolved", cost: 1000 },
+    ]);
+    recover(d, "Pulled", 1003.2, T0 + 30);
+    const holds = (pda: string) => pda === "Open";
+    expect(deployedUsdc(d)).toBe(3000);
+    expect(deployedUsdc(d, holds)).toBe(1000);
+    const open = yieldStateOf(d, T0 + 60, holds).capacity;
+    expect(open).toMatchObject({ deployedUsdc: 1000, basis: "open-seed" });
+    expect(open.usedFrac).toBeCloseTo(1000 / open.capacityUsdc, 12);
+    expect(yieldStateOf(d, T0 + 60).capacity).toMatchObject({ deployedUsdc: 3000, basis: "at-cost" });
+    // Only the public figure changes: the book's own accounting (reconciliation) still carries every unsettled pool at cost.
+    expect(reconcile(d, 5000 + 1003.2, T0 + 60).inPoolsUsdc).toBe(3000);
+  });
+
+  it("the keeper's own top-ups waiting for the next close are labelled as such, not as deposits (which are off)", () => {
+    const d = genesis();
+    fileTx(d, facts({ ts: T0 + 5, usdcDelta: 1000 }), {}, NO_SOL);
+    fileTx(d, facts({ ts: T0 + 6, usdcDelta: -24.84 }), {}, NO_SOL);
+    const s = yieldStateOf(d, T0 + 60) as YieldState & Record<string, unknown>;
+    expect(s.pendingTopUpsUsdc).toBe(975.16);
+    expect(s).not.toHaveProperty("pendingDepositsUsdc");
   });
 
   it("the public view is the YieldState contract, with no zeros made up", () => {

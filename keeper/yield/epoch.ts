@@ -432,7 +432,14 @@ export function getYieldState(): YieldRead {
       ? { ok: false, status: 503, error: `The house book is unavailable: ${rt.error}.` }
       : { ok: false, status: 503, error: "The house book has not started yet." };
   }
-  return { ok: true, state: yieldStateOf(d, nowSecs()) };
+  // Deployed = the seed still in open pools, by the store's pull and resolve records: the figure
+  // /api/health and /api/safety show. A pool the store no longer has was pruned once resolved: none.
+  const markets = loadStore().markets;
+  const holds = (pda: string): boolean => {
+    const m = markets[pda];
+    return m != null && keeperLiquidityIn(m);
+  };
+  return { ok: true, state: yieldStateOf(d, nowSecs(), holds) };
 }
 
 /**

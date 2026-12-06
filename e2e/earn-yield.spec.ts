@@ -35,6 +35,9 @@ import {
 
 const BT = parseBacktest(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "public", "yield", "backtest.json"), "utf8"))) as Backtest;
 
+/** BUILD_REVIEW_02671a5 decision (e): the token row, which is also the calculator's lock tooltip. */
+const TOKEN_ROW =
+  "Token boost: not live. Airbag has no token today. If one launches, any reward will be shown separately and never added to your USDC yield.";
 /** §4.3 and §2.3, spelled out here from the spec (not imported from the page) so the page is held to the spec. */
 const SPEC_COPY = [
   "Public Beta · Devnet: test mUSDC only. Mainnet coming soon.",
@@ -42,7 +45,7 @@ const SPEC_COPY = [
   "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
   "Backtest estimate on real SOL prices (2023–2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
   "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
-  "Token boost: coming with token launch. Paid in $AIRBAG, shown separately, never added to your USDC yield.",
+  TOKEN_ROW,
   "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
 ];
 const BANNED = /guarantee|risk[- ]free|stable|\bAPY\b/i;
@@ -76,6 +79,14 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
       await expect(card).toContainText(fmtSignedPct(f.worstWindow.pct));
       await expect(card.getByRole("button", { name: "Deposit (devnet)" })).toBeDisabled();
     }
+    // The Stress answer sits beside each headline (BUILD_REVIEW_02671a5 §2.2.7), computed like the calculator's.
+    for (const t of ["safe", "boost"] as const) {
+      const e = estimateYear(BT, { amount: 1000, tranche: t, scenario: "stress" });
+      await expect(page.locator(`[data-part='tranche-${t}'] [data-part='tranche-stress']`)).toHaveText(
+        `Stress (fast bots): ${fmtEstimateRange(e)} in a year on $1,000`,
+      );
+    }
+    await expect(page.locator("[data-part='tranche-safe'] [data-part='tranche-stress']")).toContainText("$34 – $375");
     await expect(page.locator("[data-part='tranche-safe'] [data-part='tranche-headline']")).toHaveText("~39–40%/yr");
     await expect(page.locator("[data-part='tranche-boost'] [data-part='tranche-headline']")).toHaveText("~54–83%/yr");
     await expect(page.locator("[data-part='tranche-safe']")).toContainText("7–40%/yr");
@@ -129,8 +140,10 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expect(estimate(page)).toHaveText("$3,780 – $3,960");
     // Lock: not yet, and it says why.
     for (const b of await pills(page, "Lock").getByRole("button").all()) await expect(b).toBeDisabled();
-    await expect(calc.locator("[title='Coming with token launch']")).toHaveCount(5);
-    await expect(calc.getByText("Coming with token launch").first()).toBeVisible();
+    // The lock section and its four pills, plus the Token boost row, carry the token row as their tooltip.
+    await expect(calc.locator(`[title="${TOKEN_ROW}"]`)).toHaveCount(6);
+    await expect(calc.getByText("Not live", { exact: true }).first()).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/\$AIRBAG|token launch/i);
 
     // How the split works: the rule and three steps.
     const split = page.locator("[data-part='split']");

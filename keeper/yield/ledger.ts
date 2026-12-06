@@ -594,9 +594,14 @@ const inflow = (p: LedgerPool): number => sum(p.flows.filter((f) => f.kind !== "
 /** Pools whose seed is still out of the book: not yet in a closed epoch. */
 export const unbooked = (d: LedgerData): LedgerPool[] => Object.values(d.pools).filter((p) => p.close == null);
 
-/** Seed at cost in pools that have not settled. */
-export const deployedUsdc = (d: LedgerData): number =>
-  round6(sum(Object.values(d.pools).filter((p) => p.close == null && !p.settled).map((p) => p.cost)));
+/**
+ * Seed at cost in pools that have not settled: the book's own measure, which keeps a pool's seed until it
+ * settles, after the keeper has pulled its liquidity out too. With `holds`, only the pools the keeper
+ * still has its liquidity in (../pull `keeperLiquidityIn`: a pulled or resolved pool holds none of the
+ * book's seed), the definition the seed caps and /api/health use.
+ */
+export const deployedUsdc = (d: LedgerData, holds?: (pda: string) => boolean): number =>
+  round6(sum(Object.values(d.pools).filter((p) => p.close == null && !p.settled && (!holds || holds(p.pda))).map((p) => p.cost)));
 
 export function reconcile(d: LedgerData, walletUsdc: number, ts: number): Reconciliation {
   const open = unbooked(d);
@@ -627,10 +632,14 @@ export function epochView(e: EpochEntry): YieldEpochRecord {
   return { ...toYieldEpochRecord(e.record, e.hash, e.memoSig), ...(e.forced ? { forced: true } : {}) };
 }
 
-/** GET /api/yield/state from the ledger. */
-export function yieldStateOf(d: LedgerData, now: number): YieldState {
+/**
+ * GET /api/yield/state from the ledger. With `holds` (the keeper's own store says which pools it still has
+ * liquidity in) the deployed figure is the open seed, as /api/health and /api/safety count it; without it
+ * (a reader with no store) it is the book's at-cost figure, and `capacity.basis` says which.
+ */
+export function yieldStateOf(d: LedgerData, now: number, holds?: (pda: string) => boolean): YieldState {
   const capacityUsdc = Math.max(0, houseCapacity(d));
-  const deployed = deployedUsdc(d);
+  const deployed = deployedUsdc(d, holds);
   const last = [...d.epochs].reverse().find((e) => e.reconciliation);
   return {
     mode: "house-book",
@@ -639,7 +648,12 @@ export function yieldStateOf(d: LedgerData, now: number): YieldState {
     boost: toYieldTrancheState(d.book.boost),
     reserve: d.book.reserve,
     safeDebt: d.book.safeDebt,
-    capacity: { capacityUsdc, deployedUsdc: deployed, usedFrac: capacityUsdc > 0 ? deployed / capacityUsdc : 0 },
+    capacity: {
+      capacityUsdc,
+      deployedUsdc: deployed,
+      usedFrac: capacityUsdc > 0 ? deployed / capacityUsdc : 0,
+      basis: holds ? "open-seed" : "at-cost",
+    },
     safeDepositsOpen: safeDepositAllowed(d.book, 0, HOUSE_PARAMS),
     params: {
       kappa: HOUSE_PARAMS.kappa,
@@ -653,7 +667,9 @@ export function yieldStateOf(d: LedgerData, now: number): YieldState {
     bookId: d.bookId,
     genesisTs: d.genesis.ts,
     projectHeld: d.projectHeld,
-    pendingDepositsUsdc: round6(sum(d.outside.filter((o) => o.close == null).map((o) => o.usdc))),
+    // Not outside deposits (switched off): the keeper's own wallet changes that no pool caused (faucet
+    // top-ups, test funds coming back, net of any sent out), which join the book at the next close.
+    pendingTopUpsUsdc: round6(sum(d.outside.filter((o) => o.close == null).map((o) => o.usdc))),
     scanCaughtUpTs: d.scan.caughtUpTs,
     reconciliation: last?.reconciliation ?? null,
   };

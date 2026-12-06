@@ -48,6 +48,8 @@ export function parseYieldState(raw: unknown): YieldState | null {
   if (![asOf, reserve, safeDebt, nextCloseTs].every(fin) || typeof safeDepositsOpen !== "boolean") return null;
   const { capacityUsdc, deployedUsdc, usedFrac } = cap;
   if (![capacityUsdc, deployedUsdc, usedFrac].every(fin)) return null;
+  // Which deployed figure it is. An older keeper does not say: its figure is the at-cost one.
+  const basis = cap.basis === "open-seed" ? "open-seed" : "at-cost";
   const { kappa, boostFloor, boostTarget, lpFeeShare, rentPayer } = params;
   if (![kappa, boostFloor, boostTarget, lpFeeShare].every(fin) || (rentPayer !== "project" && rentPayer !== "lp")) return null;
   const epochs: YieldEpochRecord[] = [];
@@ -63,7 +65,7 @@ export function parseYieldState(raw: unknown): YieldState | null {
     boost,
     reserve: reserve as number,
     safeDebt: safeDebt as number,
-    capacity: { capacityUsdc: capacityUsdc as number, deployedUsdc: deployedUsdc as number, usedFrac: usedFrac as number },
+    capacity: { capacityUsdc: capacityUsdc as number, deployedUsdc: deployedUsdc as number, usedFrac: usedFrac as number, basis },
     safeDepositsOpen,
     params: {
       kappa: kappa as number,

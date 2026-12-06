@@ -585,7 +585,9 @@ describe("the /safety page", () => {
     const { box, items } = backtestItems(html({ report: null, failed: true, now: NOW, regimeRulesShipped: true }));
     expect(items).toEqual([
       VAULT_FACT,
-      "With the hardened risk rules, the underwriting pool&#x27;s worst result in any regime was -6.3%, with a worst drawdown of 11%.",
+      // Which figure it is (the whole book under honest buyers, REGIME_BACKTEST §1.2), so Boost's far lower
+      // windows on /earn don't read as a contradiction: it links to them.
+      'With the hardened risk rules, the underwriting pool&#x27;s worst result in any regime was -6.3% (whole book, honest buyers), with a worst drawdown of 11%. Boost, which loses first, can lose far more: <a href="/earn#window-returns" class="underline decoration-orange underline-offset-2" data-part="safety-tranche-link">window returns by tranche</a>.',
       "Cover sales paused automatically for 76% of the FTX collapse window.",
     ]);
     expect(box).toContain(BACKTEST.note);
