@@ -8,6 +8,7 @@
  *   GET  /market     one pool by address (?pda=), including pools too old for /state
  *   POST /market     find-or-create a cover pool
  *   POST /gas        fee sponsorship for a burner out of devnet SOL
+ *   POST /faucet     Airbag's test funds (250 mUSDC + fee SOL) when Predict's faucet rate-limits a new wallet (./faucet)
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
  *   GET  /yield/state the devnet house book, Safe/Boost (./yield); read-only, 503 when unavailable
  *   POST /admin/kill kill switch on/off (KEEPER_ADMIN_TOKEN from an ADMIN_IP_ALLOWLIST address; ./kill)
@@ -17,7 +18,7 @@
  */
 import http from "node:http";
 import { adminKillSchema, coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
-import { findOrCreateMarket, getHealth, getMarket, getState, getStats, requestTick, simulateWick, sponsorGas } from "./core";
+import { findOrCreateMarket, getHealth, getMarket, getState, getStats, requestTick, sendTestFunds, simulateWick, sponsorGas } from "./core";
 import { healthHttpStatus, liveness } from "./health";
 import { loadStore } from "./store";
 import { keeperEnv } from "./env";
@@ -110,6 +111,12 @@ export function startServer(port: number): http.Server {
         const parsed = gasSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
         const r = await sponsorGas(parsed.data.wallet);
+        return send(res, r.ok ? 200 : r.status, r);
+      }
+      if (req.method === "POST" && url.pathname === "/faucet") {
+        const parsed = gasSchema.safeParse(await readJson(req));
+        if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
+        const r = await sendTestFunds(parsed.data.wallet);
         return send(res, r.ok ? 200 : r.status, r);
       }
       if (req.method === "POST" && url.pathname === "/sim/wick") {

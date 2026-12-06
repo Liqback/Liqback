@@ -22,6 +22,7 @@ import { friendlyError } from "@/lib/use-cover";
 import { fetchPool } from "@/lib/use-market";
 import { LP_FEE_SHARE } from "@/lib/yield/params";
 import { EarnYieldPanel } from "./EarnYieldPanel";
+import { FundingNotice } from "./FundingNotice";
 import { PolicyFeed } from "./PolicyFeed";
 import { Card, Pills, TxLink } from "./ui";
 
@@ -68,7 +69,7 @@ interface PoolRow {
 }
 
 export function UnderwriteView() {
-  const { keeper, burner, now, prices, refreshKeeper } = useApp();
+  const { keeper, burner, now, prices, refreshKeeper, funding } = useApp();
   const [chip, setChip] = useState<Chip>(100);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
@@ -370,6 +371,16 @@ export function UnderwriteView() {
                 </div>
                 <span className="mono text-[12px] text-ink-2">wallet {fmtNum(balance, 2)} mUSDC</span>
               </div>
+              {/* Funding is lazy (FINAL_SWEEP P2-3): a deposit needs test mUSDC, so the way to it sits here. */}
+              {burner.status === "unfunded" && (
+                <p className="mb-4 text-[13px] leading-snug text-ink-2" data-part="earn-unfunded">
+                  This devnet wallet has no test mUSDC yet.{" "}
+                  <button type="button" className="font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px]" onClick={funding.request}>
+                    Get free test funds
+                  </button>
+                </p>
+              )}
+              <FundingNotice part="earn-funding" className="mb-4" />
 
               {openRows.length === 0 ? (
                 <Card className="p-6 sm:p-8">

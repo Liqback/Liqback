@@ -1,0 +1,123 @@
+import fs from "node:fs";
+import bs58 from "bs58";
+import { Keypair, PublicKey } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { DEVNET_USDC_MINT } from "../src/lib/config";
+import { pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { BURNER_STATE } from "./paths";
+
+/**
+ * D1 (MASTER_DEV_HANDOFF §2, FINAL_SWEEP B6): Predict's devnet faucet rate-limits a new wallet, and the
+ * visitor gets past it with Airbag's own test funds instead of a dead Activate key.
+ *
+ * Fixtures, at the browser's edge only: Predict's faucet answers 429; the shared test wallet reads as
+ * empty until Airbag's test funds are asked for; and the fallback route answers as the keeper does
+ * when it sends them. No keeper funds move (handoff §0: no e2e on the live keeper wallet). After the
+ * fallback the real balances of the shared test wallet (already excluded from traction) show through,
+ * so the Activate key is the real one, fed by real devnet balances.
+ */
+
+const isRpc = (r: Request) => r.method() === "POST" && (r.postData() ?? "").includes('"jsonrpc"');
+const FAUCET = /pm-amm-devnet\.vercel\.app\/api\/faucet/;
+
+/** The shared test wallet's address and its mUSDC account, from the saved browser state (the key is never printed). */
+function sharedWallet(): { owner: string; ata: string } {
+  const state = JSON.parse(fs.readFileSync(BURNER_STATE, "utf8")) as { origins: { localStorage: { name: string; value: string }[] }[] };
+  const secret = state.origins.flatMap((o) => o.localStorage).find((e) => e.name === "airbag")?.value;
+  if (!secret) throw new Error("the shared test wallet is missing from .data/e2e/burner.json (run the setup project)");
+  const owner = Keypair.fromSecretKey(bs58.decode(secret)).publicKey;
+  return { owner: owner.toBase58(), ata: getAssociatedTokenAddressSync(new PublicKey(DEVNET_USDC_MINT), owner).toBase58() };
+}
+
+/** Predict's faucet: every claim is rate-limited for 40 minutes (CORS preflights pass). */
+async function faucetRateLimited(page: Page): Promise<{ posts: () => number }> {
+  let posts = 0;
+  await page.route(FAUCET, (route) => {
+    if (route.request().method() !== "POST") {
+      return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    }
+    posts += 1;
+    return route.fulfill({ status: 429, headers: { "retry-after": "2400", "access-control-allow-origin": "*", "access-control-expose-headers": "retry-after" }, json: { error: "Rate limit exceeded" } });
+  });
+  return { posts: () => posts };
+}
+
+/** The wallet's own SOL and mUSDC reads answer "empty" while `empty()` is true; everything else is the real RPC. */
+async function walletReadsEmpty(page: Page, w: { owner: string; ata: string }, empty: () => boolean): Promise<void> {
+  await page.route(
+    (url) => !url.pathname.startsWith("/api/") && url.origin !== new URL(page.url() || "http://localhost").origin,
+    async (route: Route) => {
+      const req = route.request();
+      if (!empty() || !isRpc(req)) return route.continue();
+      const body = JSON.parse(req.postData() ?? "{}") as { id?: unknown; method?: string; params?: unknown[] };
+      const first = Array.isArray(body.params) ? body.params[0] : undefined;
+      if (body.method === "getBalance" && first === w.owner) {
+        return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: 0 } } });
+      }
+      if (body.method === "getTokenAccountBalance" && first === w.ata) {
+        return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, error: { code: -32602, message: "Invalid param: could not find account" } } });
+      }
+      return route.continue();
+    },
+  );
+}
+
+test.describe("faucet fallback (D1)", () => {
+  test("Predict's faucet says 429: the page says so, Airbag sends test funds, and Activate is enabled", async ({ page }, info) => {
+    test.setTimeout(4 * 60_000);
+    const errors = trackPageErrors(page);
+    const wallet = sharedWallet();
+    let fallbackAsked: string | null = null;
+    const faucet = await faucetRateLimited(page);
+    await walletReadsEmpty(page, wallet, () => fallbackAsked === null);
+    await page.route("**/api/cover/faucet", async (route) => {
+      fallbackAsked = (JSON.parse(route.request().postData() ?? "{}") as { wallet?: string }).wallet ?? "";
+      // What the keeper answers when it has sent them (keeper/core.ts sendTestFunds).
+      return route.fulfill({ json: { ok: true, sent: true, usdc: 250, sol: 0.012, sig: "fixture-no-keeper-funds-moved" } });
+    });
+    // The fee grant is not part of this path; nothing may reach the keeper for it.
+    await page.route("**/api/cover/gas", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Not part of this spec." } }));
+
+    await page.goto("/");
+    const pill = page.locator("header button[aria-haspopup='dialog']");
+    const dot = pill.locator("span.rounded-full").first();
+    // Lazy (P2-3): the page load reads the wallet (zero shows as zero) but asks nobody for funds.
+    await expect(pill).toContainText("0.00 mUSDC", { timeout: 60_000 });
+    await expect(dot).toHaveClass(/bg-ink-3/);
+    await pill.click();
+    await expect(page.getByRole("dialog", { name: "Burner wallet" }).getByText("No test funds yet")).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(faucet.posts(), "the page load asked Predict's faucet").toBe(0);
+
+    // Step 1 of the tester card: "Try it now" is the tap that asks for test funds.
+    await page.getByRole("button", { name: /Try it now/ }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    const card = page.locator("[data-part='wallet-funding']");
+    await expect(card).toContainText("Test funds are rate-limited by Predict's faucet.", { timeout: 60_000 });
+    expect(faucet.posts()).toBe(1);
+    // Waiting, not broken: an amber dot on the pill, never a red one.
+    await expect(dot).toHaveClass(/bg-orange/);
+    await expect(dot).not.toHaveClass(/bg-red/);
+    await expect(dot).not.toHaveClass(/pulse-dot/);
+    // Activate waits, with the reason and the way past it right under it.
+    const activate = page.getByRole("button", { name: "Activate Airbag" });
+    await expect(activate).toBeDisabled();
+    await expect(card).toContainText("Predict's faucet is asked again at");
+    const getFunds = card.getByRole("button", { name: "Get test funds from Airbag" });
+    await expect(getFunds).toBeEnabled();
+    await shot(page, info, "faucet-fallback-offered");
+
+    await getFunds.click();
+    await expect.poll(() => fallbackAsked, { timeout: 10_000 }).toBe(wallet.owner);
+    // The real balances of the test wallet now show through, and the key is live.
+    await waitForFundedWallet(page, 60, 90_000);
+    await expect(card).toHaveCount(0);
+    await expect(dot).toHaveClass(/bg-green/);
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    await expect(activate).toBeEnabled({ timeout: 60_000 });
+    expect(faucet.posts(), "Predict's faucet is not hammered while it rate-limits").toBe(1);
+    await shot(page, info, "faucet-fallback-activate-enabled");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+});

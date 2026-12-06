@@ -105,6 +105,9 @@ setup("a funded devnet burner wallet exists", async ({ page }) => {
     console.log(`    test wallet fee SOL: ${r.note}${r.sig ? `, sent ${r.sentSol.toFixed(4)} SOL` : ""}`);
   }
   await page.goto("/");
+  // Funding is lazy (FINAL_SWEEP P2-3): a first run's new wallet is funded on the first tap, as a
+  // visitor's is. The saved wallet already holds mUSDC, so for it this tap asks nobody for anything.
+  await page.getByRole("button", { name: /Try it now/ }).click();
   const balance = await waitForFundedWallet(page);
   fs.mkdirSync(path.dirname(BURNER_STATE), { recursive: true });
   await page.context().storageState({ path: BURNER_STATE });

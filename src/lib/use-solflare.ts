@@ -20,8 +20,8 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { errorText } from "./engine/guards";
 import { inFlightCount } from "./in-flight";
-import { DEVNET, ensureFunded, getBalances, type Balances } from "./pmamm-kit/burner";
-import type { BurnerStatus } from "./pmamm-kit/useBurnerWallet";
+import { DEVNET, getBalances, type Balances } from "./pmamm-kit/burner";
+import { topUp, type FaucetAnswer, type WalletStatus } from "./burner-wallet";
 import {
   adoptSigned,
   asAddress,
@@ -62,8 +62,10 @@ export function useSolflare(rpc: string) {
   const [publicKey, setPublicKey] = useState<PublicKey | null>(null);
   const [lastAddress, setLastAddress] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
-  const [status, setStatus] = useState<BurnerStatus>("loading");
+  const [status, setStatus] = useState<WalletStatus>("loading");
   const [error, setError] = useState<string | null>(null);
+  /** Predict's faucet's last answer for the connected wallet (null until it is asked). */
+  const [lastFund, setLastFund] = useState<FaucetAnswer | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const fundRun = useRef(0);
   // Each connection request gets a number; only the newest may report a failure.
@@ -175,29 +177,51 @@ export function useSolflare(rpc: string) {
     };
   }, [publicKey, reset, adopt]);
 
-  // Same funding rule as the burner: top up from Predict's devnet faucet when low.
-  useEffect(() => {
-    if (!publicKey) return;
+  // Same funding rule as the burner: top up from Predict's devnet faucet when low. Connecting is
+  // itself a tap, so a newly connected Solflare wallet is funded at once.
+  const fundOnce = useCallback(async (key: PublicKey): Promise<FaucetAnswer | null> => {
     const run = ++fundRun.current;
     setStatus("funding");
-    ensureFunded(connection, publicKey)
-      .then(({ balances: b, fund }) => {
-        if (run !== fundRun.current) return;
-        setBalances(b);
-        if (fund && !fund.funded && b.usdc === 0) {
-          setError(fund.reason);
-          setStatus("error");
-        } else {
-          setError(null);
-          setStatus("ready");
-        }
-      })
-      .catch((e: unknown) => {
-        if (run !== fundRun.current) return;
+    try {
+      const { balances: b, fund: f } = await topUp(connection, key);
+      if (run !== fundRun.current) return f;
+      setBalances(b);
+      setLastFund(f);
+      if (f && !f.funded && b.usdc === 0) {
+        setError(f.reason);
+        setStatus("error");
+      } else {
+        setError(null);
+        setStatus("ready");
+      }
+      return f;
+    } catch (e: unknown) {
+      if (run === fundRun.current) {
         setError(errorText(e) || "Could not read devnet balances.");
         setStatus("error");
-      });
-  }, [connection, publicKey]);
+      }
+      return null;
+    }
+  }, [connection]);
+
+  // One funding run at a time per wallet (a second claim would be refused and land after the first).
+  const inflight = useRef<{ key: string; p: Promise<FaucetAnswer | null> } | null>(null);
+  const fund = useCallback((): Promise<FaucetAnswer | null> => {
+    if (!publicKey) return Promise.resolve(null);
+    const key = publicKey.toBase58();
+    if (inflight.current?.key === key) return inflight.current.p;
+    const p: Promise<FaucetAnswer | null> = fundOnce(publicKey).finally(() => {
+      if (inflight.current?.p === p) inflight.current = null;
+    });
+    inflight.current = { key, p };
+    return p;
+  }, [publicKey, fundOnce]);
+
+  useEffect(() => {
+    if (!publicKey) return;
+    setLastFund(null);
+    void fund();
+  }, [publicKey, fund]);
 
   const client: PmAmmClient | null = useMemo(() => {
     if (!publicKey) return null;
@@ -264,6 +288,8 @@ export function useSolflare(rpc: string) {
       status,
       error,
       refresh,
+      fund,
+      lastFund,
       exportKey: () => null as string | null,
       importKey: (_secret: string) => undefined,
       reset: () => void disconnect(),

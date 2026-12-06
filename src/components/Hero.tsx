@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useAppMaybe } from "@/lib/app-context";
 import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
 import { AirbagLockup } from "./AirbagLogo";
 import { SponsorStrip } from "./SponsorStrip";
@@ -65,6 +66,7 @@ function ArmWickPaid() {
 }
 
 export function Hero() {
+  const app = useAppMaybe();
   return (
     <section className="pb-6 pt-7 sm:pt-10">
       <AirbagLockup size={44} />
@@ -76,7 +78,15 @@ export function Hero() {
       </p>
       <ArmWickPaid />
       <div className="mt-6 flex flex-wrap gap-3 sm:mt-7">
-        <button type="button" className="key key-primary px-6 py-4 text-[16px]" onClick={() => scrollTo("protect")}>
+        <button
+          type="button"
+          className="key key-primary px-6 py-4 text-[16px]"
+          onClick={() => {
+            // The first "Try it now" funds the wallet (lazily, not on page load: FINAL_SWEEP P2-3).
+            app?.funding.request();
+            scrollTo("protect");
+          }}
+        >
           Try it now — no wallet needed
         </button>
         <button type="button" className="key key-outline px-6 py-4 text-[16px]" onClick={() => scrollTo("how-it-works")}>

@@ -10,7 +10,7 @@ import {
   SystemProgram,
   Transaction,
 } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { seedPriceBps } from "../src/lib/engine/barrier";
 import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, sandboxReusable, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
@@ -41,6 +41,7 @@ import { keeperEnv } from "./env";
 import { sandboxRunsInCrisis } from "./profile";
 import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
+import { cleanFaucetLog, FAUCET_FUNDED_USDC, FAUCET_GRANT_SOL, FAUCET_USDC, faucetRefusal, faucetSolCost } from "./faucet";
 import { haltCheck, haltPctFromEnv, openDistancePct, riskModesOn } from "./halt";
 import {
   capShrink,
@@ -1459,5 +1460,101 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
     else delete store.gasLifetime[key];
     markDirty();
     return { ok: false, status: 502, error: `Fee grant failed: ${redactError((e as Error).message).slice(0, 140)}` };
+  }
+}
+
+// ---- test-fund fallback (FINAL_SWEEP B6) --------------------------------------
+
+export type TestFundsResponse =
+  | { ok: true; sent: boolean; usdc: number; sol: number; sig?: string }
+  | { ok: false; status: number; error: string; retryAfter?: number };
+
+/**
+ * Airbag's own test funds, for a visitor whose wallet Predict's devnet faucet would not fund (it
+ * rate-limits): FAUCET_USDC test mUSDC from the keeper plus the usual fee grant, in one transaction.
+ * Devnet burners only (the mainnet-beta profile turns burners off); once per wallet, capped per hour
+ * and by a daily keeper-SOL budget (./faucet); never below the keeper's SOL floor or one pool's seed
+ * of mUSDC. A wallet that already holds mUSDC gets nothing.
+ */
+export async function sendTestFunds(wallet: string): Promise<TestFundsResponse> {
+  const env = keeperEnv();
+  if (!env.burnersEnabled) return { ok: false, status: 403, error: "Airbag's test funds are for devnet wallets, which are off on this deployment." };
+  if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
+  let to: PublicKey;
+  try {
+    to = new PublicKey(wallet);
+  } catch {
+    return { ok: false, status: 400, error: "Not a Solana address." };
+  }
+  if (!PublicKey.isOnCurve(to.toBytes())) return { ok: false, status: 400, error: "Not a wallet address." };
+  if (to.equals(env.keypair.publicKey)) return { ok: false, status: 400, error: "That is the keeper's own wallet." };
+
+  const { connection } = chain();
+  const mint = new PublicKey(env.usdcMint);
+  const ata = getAssociatedTokenAddressSync(mint, to);
+  let lamports: number;
+  let usdc: number;
+  let hasTokenAccount: boolean;
+  try {
+    const [l, info] = await Promise.all([connection.getBalance(to), connection.getAccountInfo(ata)]);
+    lamports = l;
+    hasTokenAccount = info != null;
+    usdc = hasTokenAccount ? Number((await connection.getTokenAccountBalance(ata)).value.uiAmount ?? 0) : 0;
+  } catch {
+    // A failed read must not look like an empty wallet.
+    return { ok: false, status: 503, error: "Devnet RPC is rate-limiting; try again in a few seconds.", retryAfter: 10 };
+  }
+  const sol = lamports / LAMPORTS_PER_SOL;
+  if (usdc >= FAUCET_FUNDED_USDC) {
+    return { ok: false, status: 409, error: "This wallet already holds test mUSDC." };
+  }
+  const needsSol = sol < GAS_LOW_SOL;
+  const costSol = faucetSolCost({ needsSol, hasTokenAccount });
+
+  const store = loadStore();
+  const now = nowSecs();
+  const key = to.toBase58();
+  const log = cleanFaucetLog(store.faucet, now);
+  store.faucet = log;
+  const refusal = faucetRefusal(log, key, now, { costSol });
+  if (refusal) {
+    return { ok: false, status: 429, error: refusal.error, ...(refusal.retryAfter != null ? { retryAfter: refusal.retryAfter } : {}) };
+  }
+  let kb: { sol: number; usdc: number };
+  try {
+    kb = await keeperBalances();
+  } catch {
+    return { ok: false, status: 503, error: "Devnet RPC is rate-limiting; try again in a few seconds.", retryAfter: 10 };
+  }
+  if (kb.sol - costSol < KEEPER_MIN_SOL) {
+    return { ok: false, status: 503, error: "The keeper is low on devnet SOL, so it cannot send test funds right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
+  }
+  // Never below one pool's seed: test funds must not stop the keeper opening cover pools.
+  if (kb.usdc - FAUCET_USDC < env.seedUsdc) {
+    return { ok: false, status: 503, error: "The keeper is keeping its test mUSDC for cover pools right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
+  }
+
+  // Reserve the wallet's one grant before sending, so parallel requests cannot double-send.
+  log[key] = { ts: now, sol: costSol };
+  markDirty();
+  try {
+    const from = env.keypair.publicKey;
+    const tx = new Transaction().add(
+      createAssociatedTokenAccountIdempotentInstruction(from, ata, to, mint),
+      createTransferInstruction(getAssociatedTokenAddressSync(mint, from), ata, from, BigInt(Math.round(FAUCET_USDC * 1_000_000))),
+    );
+    if (needsSol) {
+      tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Math.round(FAUCET_GRANT_SOL * LAMPORTS_PER_SOL) }));
+    }
+    const sig = await sendAndConfirmTransaction(connection, tx, [env.keypair], { commitment: "confirmed" });
+    rt.balances = null;
+    flushStore(true);
+    console.log(`[keeper] test funds: ${FAUCET_USDC} mUSDC${needsSol ? ` + ${FAUCET_GRANT_SOL} SOL` : ""} to ${key.slice(0, 4)}…${key.slice(-4)} (${costSol.toFixed(5)} SOL spent)`);
+    return { ok: true, sent: true, usdc: usdc + FAUCET_USDC, sol: sol + (needsSol ? FAUCET_GRANT_SOL : 0), sig };
+  } catch (e) {
+    // Nothing landed: hand the wallet's grant back.
+    delete log[key];
+    markDirty();
+    return { ok: false, status: 502, error: `Sending test funds failed: ${redactError((e as Error).message).slice(0, 140)}` };
   }
 }

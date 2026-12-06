@@ -22,6 +22,7 @@ import { bringIntoView } from "@/lib/viewport";
 import { AirbagLogo } from "./AirbagLogo";
 import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
+import { FundingNotice } from "./FundingNotice";
 import { PreviewCycle } from "./PreviewCycle";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { Card, Pills, TxLink } from "./ui";
@@ -103,14 +104,25 @@ export function CoverCard(p: Props) {
 }
 
 function QuotePanel(p: Props) {
-  const { position, cover, duration, onDuration, coverPct, onCoverPct, onActivate, trigger, onTrigger } = p;
+  const { position, cover, duration, coverPct, trigger } = p;
   const surge = p.mode === "SURGE";
   const surgeWhy = `Surge terms: the trigger must sit at least ${RISK_MODES.SURGE_MIN_STRIKE_PCT}% from the price right now.`;
   // SURGE sells live positions the 1-hour window only (spec §4.5): the others are shown, not offered.
   const durationOpts = DURATION_OPTS.map((o) =>
     surge && modeDuration(o.value, p.mode) !== o.value ? { ...o, disabled: true, title: "Surge terms: 1-hour cover only right now." } : o,
   );
-  const { burner, keeper, now, retryFunding } = useApp();
+  const { burner, keeper, now, retryFunding, funding: fund } = useApp();
+  // Funding is lazy: the first pick or tap here asks for test funds, not the page load (FINAL_SWEEP P2-3).
+  const wantTo =
+    <T,>(f: (v: T) => void) =>
+    (v: T) => {
+      fund.request();
+      f(v);
+    };
+  const onDuration = wantTo(p.onDuration);
+  const onCoverPct = wantTo(p.onCoverPct);
+  const onTrigger = wantTo(p.onTrigger);
+  const onRenew = wantTo(p.onRenew);
   const q = cover.quote;
   // How old the on-chain pool read behind this quote is. The price itself re-computes every second.
   const readAge = cover.poolReadAt != null ? Math.max(0, now - cover.poolReadAt) : null;
@@ -144,8 +156,13 @@ function QuotePanel(p: Props) {
   ];
   const busy = cover.stage !== "idle";
   const funding = burner.status === "loading" || burner.status === "funding";
+  // No test funds yet and nobody has asked: Activate stays live and its tap asks for them.
+  const needsFunds = burner.status === "unfunded";
+  // The faucet refused (or funding failed): Activate waits, with the reason and Airbag's own test funds right under it.
+  const noFunds = burner.status === "waiting" || burner.status === "error";
   const keeperDown = keeper != null && !keeper.configured;
-  const blocked = busy || funding || !cover.insurable || !q || keeperDown || burner.status === "error";
+  const blocked = busy || funding || !cover.insurable || !q || keeperDown || noFunds;
+  const onActivate = needsFunds ? fund.request : p.onActivate;
   const quickBar = useQuickBar();
   const endsAt = cover.pool
     ? cover.pool.endTs
@@ -194,7 +211,7 @@ function QuotePanel(p: Props) {
                 : [...RENEW_OPTS, { value: p.renewLeft, label: `${p.renewLeft} left` }]
             }
             value={p.renewLeft}
-            onChange={p.onRenew}
+            onChange={onRenew}
             disabled={busy}
           />
           {p.renewLeft > 0 && (
@@ -373,16 +390,25 @@ function QuotePanel(p: Props) {
             The keeper wallet is not configured on this deployment, so cover pools cannot be opened yet.
           </p>
         )}
-        {burner.status === "error" && !keeperDown && (
-          <CalmNotice
-            title={`The wallet is not ready: ${(burner.error ?? "funding did not complete").replace(/\.$/, "")}.`}
-            onRetry={retryFunding}
-            retryLabel="Retry funding"
-            part="wallet-not-ready"
-            className="mt-3"
-          >
-            Open the wallet pill to retry.
-          </CalmNotice>
+        {fund.notice ? (
+          <FundingNotice part="wallet-funding" className="mt-3" />
+        ) : burner.status === "funding" ? (
+          <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="wallet-funding-progress">
+            Getting free test funds for this devnet wallet…
+          </p>
+        ) : (
+          burner.status === "error" &&
+          !keeperDown && (
+            <CalmNotice
+              title={`The wallet is not ready: ${(burner.error ?? "funding did not complete").replace(/\.$/, "")}.`}
+              onRetry={retryFunding}
+              retryLabel="Retry funding"
+              part="wallet-not-ready"
+              className="mt-3"
+            >
+              Open the wallet pill to retry.
+            </CalmNotice>
+          )
         )}
         <p className="mt-4 text-[12px] leading-snug text-ink-3">
           {coverPaysLine(cover.coverBaseKind)}
@@ -403,15 +429,22 @@ function QuotePanel(p: Props) {
                 if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]}
               </div>
             </div>
-            <button
-              type="button"
-              className="key key-primary shrink-0 px-4 py-3 text-[14px]"
-              onClick={onActivate}
-              disabled={blocked}
-              aria-label={`Arm cover now for ${fmtUsd(q.premiumUsdc)}`}
-            >
-              {funding ? "Funding…" : busy ? STAGE_LABEL[cover.stage] : cover.requote ? `Accept ${fmtUsd(q.premiumUsdc)}` : "Arm now"}
-            </button>
+            {noFunds && fund.notice?.offerFallback ? (
+              // The faucet refused: the one tap here is Airbag's own test funds, not a dead key.
+              <button type="button" className="key key-primary shrink-0 px-4 py-3 text-[14px]" onClick={fund.getTestFunds}>
+                Get test funds
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="key key-primary shrink-0 px-4 py-3 text-[14px]"
+                onClick={onActivate}
+                disabled={blocked}
+                aria-label={`Arm cover now for ${fmtUsd(q.premiumUsdc)}`}
+              >
+                {funding ? "Funding…" : busy ? STAGE_LABEL[cover.stage] : cover.requote ? `Accept ${fmtUsd(q.premiumUsdc)}` : "Arm now"}
+              </button>
+            )}
           </div>
         </div>
       )}

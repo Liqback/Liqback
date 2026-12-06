@@ -57,7 +57,8 @@ const readJson = <T,>(key: string): T | null => {
 };
 
 export function ProtectView() {
-  const { prices, policies, setHistorySymbol, now, burner, keeper } = useApp();
+  const { prices, policies, setHistorySymbol, now, burner, keeper, funding } = useApp();
+  const requestFunds = funding.request;
   const [mode, setMode] = useState<PositionMode>("demo");
   /** Side of the simulated position. Long is the default and the demo video's path. */
   const [demoSide, setDemoSide] = useState<Side>("long");
@@ -343,6 +344,8 @@ export function ProtectView() {
   const realAsk = useRef(0);
   const tryRealTrader = useCallback(async () => {
     if (!leavePolicy()) return;
+    requestFunds(); // a tap to trade: the wallet gets its test funds now, not on page load
+
     const ask = ++realAsk.current;
     setRealNote(null);
     setRealBusy(true);
@@ -366,7 +369,7 @@ export function ProtectView() {
     if (ask !== realAsk.current) return;
     setRealNote(note);
     setMode("demo");
-  }, [leavePolicy]);
+  }, [leavePolicy, requestFunds]);
 
   const onMode = useCallback(
     (m: PositionMode) => {

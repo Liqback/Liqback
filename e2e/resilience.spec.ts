@@ -298,7 +298,7 @@ test.describe("resilience", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("faucet rate limit: a funded wallet keeps working; an unfunded one gets calm copy and a retry @desktop-only", async ({ page, browser, baseURL }, info) => {
+  test("faucet rate limit: a funded wallet keeps working; a new one is funded lazily and gets calm copy, Airbag's test funds and a retry @desktop-only", async ({ page, browser, baseURL }, info) => {
     const refuse = (p: Page) =>
       p.route(/\/api\/faucet/, (route) =>
         route.request().method() === "POST"
@@ -311,30 +311,43 @@ test.describe("resilience", () => {
     await openQuote(page);
     await expect(page.getByRole("button", { name: "Activate Airbag" })).toBeEnabled();
 
-    // Brand-new wallet in a clean browser: the faucet refuses, the app says why and how to carry on.
+    // Brand-new wallet in a clean browser. Funding is lazy (FINAL_SWEEP P2-3): the page load asks the faucet nothing.
     const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, storageState: { cookies: [], origins: [] } });
     const fresh = await context.newPage();
     const errors = trackPageErrors(fresh);
     await refuse(fresh);
+    let faucetPosts = 0;
+    fresh.on("request", (r) => {
+      if (/\/api\/faucet/.test(r.url()) && r.method() === "POST") faucetPosts += 1;
+    });
+    // Airbag's own test funds are e2e/faucet-fallback.spec.ts; this fresh wallet must never be funded by a keeper.
+    await fresh.route("**/api/cover/faucet", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Not part of this spec." } }));
     await fresh.goto("/");
-    await expect(
-      fresh.getByText("The wallet is not ready: Predict's devnet faucet is rate-limiting this wallet (one claim per wallet per hour); it works again later, and a wallet that already holds mUSDC keeps working. Open the wallet pill to retry."),
-    ).toBeVisible({ timeout: 90_000 });
-    // The retry is on the card too, and it really asks the faucet again (refused here, as it would be for an hour).
-    const retryFunding = fresh.locator("[data-part='wallet-not-ready']").getByRole("button", { name: "Retry funding" });
-    await expect(retryFunding).toBeEnabled();
-    const askedAgain = fresh.waitForRequest((r) => /\/api\/faucet/.test(r.url()) && r.method() === "POST", { timeout: 30_000 });
-    await retryFunding.click();
-    await askedAgain;
-    await expect(fresh.locator("[data-part='wallet-not-ready']")).toBeVisible({ timeout: 30_000 });
+    await expect(fresh.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    expect(faucetPosts, "a page load asked Predict's faucet").toBe(0);
+
+    // The first tap asks; the faucet refuses; the card says why, with the way past it beside the key.
+    await fresh.getByRole("button", { name: /Try it now/ }).click();
+    const notice = fresh.locator("[data-part='wallet-funding']");
+    await expect(notice).toContainText("Test funds are rate-limited by Predict's faucet.", { timeout: 90_000 });
+    await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
+    expect(faucetPosts).toBe(1);
     await expect(fresh.getByRole("button", { name: "Activate Airbag" })).toBeDisabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
-    await expect(fresh.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    await expect(fresh.getByText("You pay")).toBeVisible();
+
+    // The wallet menu: waiting (not "Not funded"), Airbag's test funds, and a retry that really asks the faucet again.
     await fresh.locator("header button[aria-haspopup='dialog']").click();
     const wallet = fresh.getByRole("dialog", { name: "Burner wallet" });
-    await expect(wallet.getByText("Not funded")).toBeVisible();
-    await expect(wallet.getByRole("button", { name: "Retry funding" })).toBeVisible();
+    await expect(wallet.getByText("Waiting for faucet")).toBeVisible();
+    await expect(wallet.getByRole("button", { name: "Get test funds from Airbag" })).toBeVisible();
+    const askedAgain = fresh.waitForRequest((r) => /\/api\/faucet/.test(r.url()) && r.method() === "POST", { timeout: 30_000 });
+    await wallet.getByRole("button", { name: "Retry funding" }).click();
+    await askedAgain;
+    // Refused again, as it would be for an hour: still calm, still offering the way past it.
+    await expect(notice).toContainText("Test funds are rate-limited by Predict's faucet.", { timeout: 30_000 });
+    await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
     await shot(fresh, info, "resilience-faucet-limited");
     expect(errors, "uncaught page errors").toEqual([]);
     await context.close();

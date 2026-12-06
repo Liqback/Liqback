@@ -5,7 +5,7 @@
  * demo pools a little shallower.
  */
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { createCloseAccountInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 
 export interface ReturnResult {
   sentUsdc: number;
@@ -80,4 +80,44 @@ export async function topUpTestSol(opts: {
     }
   }
   throw new Error(`could not top up the test wallet's fee SOL: ${lastError.slice(0, 200)}`);
+}
+
+/**
+ * Hand a test wallet's whole balance back to the keeper in one transaction: all its mUSDC, the rent of
+ * its mUSDC account (the account is closed, rent to the keeper) and its SOL less the fee. Used after
+ * the smoke proves Airbag's test-fund fallback (keeper/faucet.ts), so the proof costs only fees.
+ */
+export async function returnAllTestFunds(opts: {
+  connection: Connection;
+  from: Keypair;
+  to: PublicKey;
+  mint: PublicKey;
+}): Promise<{ sentUsdc: number; sentSol: number; sig: string }> {
+  const { connection, from, to, mint } = opts;
+  if (from.publicKey.equals(to)) throw new Error("the test wallet is the keeper");
+  const source = getAssociatedTokenAddressSync(mint, from.publicKey);
+  const dest = getAssociatedTokenAddressSync(mint, to);
+  const FEE_LAMPORTS = 5000;
+  let lastError = "";
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt > 0) await sleep(1500 * attempt);
+    try {
+      const [bal, lamports] = await Promise.all([
+        connection.getTokenAccountBalance(source, "confirmed").catch(() => null),
+        connection.getBalance(from.publicKey, "confirmed"),
+      ]);
+      const tx = new Transaction();
+      const raw = bal ? BigInt(bal.value.amount) : BigInt(0);
+      if (raw > BigInt(0)) tx.add(createTransferInstruction(source, dest, from.publicKey, raw));
+      if (bal) tx.add(createCloseAccountInstruction(source, to, from.publicKey));
+      const sol = lamports - FEE_LAMPORTS;
+      if (sol > 0) tx.add(SystemProgram.transfer({ fromPubkey: from.publicKey, toPubkey: to, lamports: sol }));
+      if (tx.instructions.length === 0) return { sentUsdc: 0, sentSol: 0, sig: "" };
+      const sig = await sendAndConfirmTransaction(connection, tx, [from], { commitment: "confirmed" });
+      return { sentUsdc: Number(raw) / 1_000_000, sentSol: Math.max(0, sol) / LAMPORTS_PER_SOL, sig };
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  throw new Error(`could not return the test wallet's funds to the keeper: ${lastError.slice(0, 200)}`);
 }

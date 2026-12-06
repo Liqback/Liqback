@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Copy, KeyRound, LogOut, PlugZap, RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronDown, Coins, Copy, KeyRound, LogOut, PlugZap, RefreshCw, RotateCcw } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { solscanAccount } from "@/lib/config";
 import { fmtNum, shortAddr } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
+import { FundingNotice } from "./FundingNotice";
 
 /**
- * The active wallet. Default: an auto-funded devnet burner (truncated address,
- * mUSDC, SOL, export / reset). One tap switches to Solflare and back.
+ * The active wallet. Default: a devnet burner, funded on the first tap to trade (truncated address,
+ * mUSDC, SOL, export / reset). One tap switches to Solflare and back. A wallet waiting for Predict's
+ * faucet shows an amber dot, never red, and the way to Airbag's own test funds.
  */
 export function WalletPill() {
-  const { burner, walletKind, solflare } = useApp();
+  const { burner, walletKind, solflare, funding, retryFunding } = useApp();
   const isSolflare = walletKind === "solflare";
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -36,9 +38,31 @@ export function WalletPill() {
 
   const addr = burner.publicKey?.toBase58() ?? null;
   const dot =
-    burner.status === "ready" ? "bg-green" : burner.status === "error" ? "bg-red" : "bg-orange pulse-dot";
+    burner.status === "ready"
+      ? "bg-green"
+      : burner.status === "error"
+        ? "bg-red"
+        : burner.status === "waiting"
+          ? "bg-orange"
+          : burner.status === "unfunded"
+            ? "bg-ink-3"
+            : "bg-orange pulse-dot";
   const label =
-    burner.status === "loading" ? "Creating wallet…" : burner.status === "funding" ? "Funding…" : burner.status === "error" ? ((burner.balances?.usdc ?? 0) > 0 ? "Needs fee SOL" : "Not funded") : isSolflare ? "Solflare" : "Burner";
+    burner.status === "loading"
+      ? "Creating wallet…"
+      : burner.status === "funding"
+        ? "Funding…"
+        : burner.status === "unfunded"
+          ? "No test funds yet"
+          : burner.status === "waiting"
+            ? "Waiting for faucet"
+            : burner.status === "error"
+              ? (burner.balances?.usdc ?? 0) > 0
+                ? "Needs fee SOL"
+                : "Not funded"
+              : isSolflare
+                ? "Solflare"
+                : "Burner";
 
   const copy = async (text: string, what: string) => {
     try {
@@ -48,12 +72,6 @@ export function WalletPill() {
       setNote("Copy failed");
     }
     setTimeout(() => setNote(null), 2200);
-  };
-
-  const retryFunding = () => {
-    if (isSolflare) return solflare.refund();
-    const k = burner.exportKey();
-    if (k) burner.importKey(k); // re-runs the faucet check for the same wallet
   };
 
   return (
@@ -95,7 +113,11 @@ export function WalletPill() {
               <dd className="mt-0.5 font-medium">{burner.balances ? fmtNum(burner.balances.sol, 4) : "—"}</dd>
             </div>
           </dl>
-          {burner.error && <p className="mt-3 text-[12px] leading-snug text-red">{burner.error}</p>}
+          {funding.notice ? (
+            <FundingNotice part="wallet-pill-funding" className="mt-3" />
+          ) : (
+            burner.status === "error" && burner.error && <p className="mt-3 text-[12px] leading-snug text-red">{burner.error}</p>
+          )}
 
           <div className="mt-3 flex flex-col gap-1.5 text-[12.5px]">
             {addr && (
@@ -106,7 +128,12 @@ export function WalletPill() {
             <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={() => void burner.refresh()}>
               <RefreshCw size={14} aria-hidden /> Refresh balances
             </button>
-            {burner.status === "error" && (
+            {burner.status === "unfunded" && (
+              <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone" onClick={funding.request}>
+                <Coins size={14} aria-hidden /> Get free test funds
+              </button>
+            )}
+            {(burner.status === "error" || burner.status === "waiting") && (
               <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={retryFunding}>
                 <RefreshCw size={14} aria-hidden /> Retry funding
               </button>
@@ -171,8 +198,8 @@ export function WalletPill() {
           </div>
           <p className="mt-3 text-[11px] leading-snug text-ink-3">
             {isSolflare
-              ? "Airbag only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet. Switch Solflare's network to Devnet to see the balances there."
-              : "Created in this browser and funded by Predict's devnet faucet. Test funds only — never send real assets here."}
+              ? "Airbag only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet (or Airbag's keeper when the faucet is busy). Switch Solflare's network to Devnet to see the balances there."
+              : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Airbag's keeper when the faucet is busy). Test funds only — never send real assets here."}
           </p>
           {note && <p className="mono mt-2 text-[11px] text-green">{note}</p>}
         </div>

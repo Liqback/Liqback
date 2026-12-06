@@ -73,6 +73,12 @@ export function fmtCstClock(tsSecs: number): string {
   });
 }
 
+/** "4:37 PM CST, Dec 6": a time with its zone and date, for a reader who may be elsewhere or later. */
+export function fmtCstDateTime(tsSecs: number): string {
+  const day = new Date(tsSecs * 1000).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" });
+  return `${fmtCstClock(tsSecs)}, ${day}`;
+}
+
 export function fmtAgo(tsSecs: number, nowSecs = Date.now() / 1000): string {
   const d = Math.max(0, Math.floor(nowSecs - tsSecs));
   if (d < 10) return "Just now";

@@ -25,8 +25,11 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 
 No wallet, no extension, no sign-up. Open https://airbag-seven.vercel.app in a fresh private window.
 
-1. A burner wallet is made in your browser and funded with test mUSDC from Predict's faucet. Wait for the green dot
-   and an mUSDC balance in the wallet pill (top right). Then tap `Try it now — no wallet needed`.
+1. Tap `Try it now — no wallet needed`. A burner wallet made in your browser is funded with test mUSDC from
+   Predict's faucet on that first tap (a page you only read asks the faucet nothing). Wait for the green dot and an
+   mUSDC balance in the wallet pill (top right). If the faucet is rate-limiting (judges in one office share an IP),
+   the card says "Test funds are rate-limited by Predict's faucet." Tap **Get test funds from Airbag** and the keeper
+   sends 250 test mUSDC and fee SOL instead.
 2. The card shows a simulated **25x Long SOL** position ($500 collateral, opened at the live Phoenix price, so its
    liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h) and a cover level (50% / 80% / 100%).
    The premium is a live pm-AMM quote: about 4% of margin for full cover on a 5-minute window when the pool has its
@@ -228,6 +231,11 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   only to wallets that already hold faucet mUSDC and are out of SOL: once per wallet per hour and at most 5 times per
   wallet ever, at most 60 grants an hour in total, within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and
   never below the keeper's own 1 SOL reserve.
+- **Test funds when Predict's faucet rate-limits.** "Get test funds from Airbag" (`POST /api/cover/faucet`, keeper
+  `POST /faucet`) sends a wallet with no mUSDC 250 test mUSDC plus the 0.012 SOL fee grant in one transaction: once
+  per wallet ever, at most 20 an hour in total, within 0.1 keeper SOL a day counted as spent (fee grant plus the new
+  token account's rent, so 7 full grants a day), never below the 1 SOL reserve or one pool's seed of mUSDC. Wallets it
+  funds are visitors like any other. Predict's faucet is asked again after its `retry-after`.
 
 **Survives crashes and pumps.** We replayed Airbag's pool math against real Binance SOL 1-minute prices from nine
 market regimes: the FTX collapse (−62% in 9 days), the Aug 5 2024 flash crash, the Jan 2025 run to $295, an +80% bull

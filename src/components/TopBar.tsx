@@ -38,7 +38,7 @@ export const NAV: { href: string; label: string }[] = [
  * hero, so its first screen stays the hero and its buttons.
  */
 export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: string; banner?: boolean } = {}) {
-  const { keeper, keeperUnreachable, walletKind, solflare } = useApp();
+  const { keeper, keeperUnreachable, walletKind, solflare, funding } = useApp();
   const pathname = usePathname();
   // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
   const status = keeperStatus(keeper, keeperUnreachable);
@@ -80,6 +80,8 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
                   href={x.href}
                   aria-current={active ? "page" : undefined}
                   data-part="nav-link"
+                  // "Get Covered" is a tap to trade: the wallet gets its test funds now (FINAL_SWEEP P2-3).
+                  onClick={x.href === "/" ? funding.request : undefined}
                   className={`font-display relative -top-[2px] py-1 text-[16px] font-semibold tracking-[-0.01em] underline-offset-[7px] ${
                     active
                       ? "text-ink underline decoration-orange decoration-[2.5px]"

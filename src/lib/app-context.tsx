@@ -12,8 +12,10 @@ import {
 } from "react";
 import useSWR from "swr";
 import { config } from "./config";
-import { useBurnerWallet } from "./pmamm-kit/useBurnerWallet";
-import { asKeeperState, faucetErrorCopy, feedHealth, settleQuietly, type FeedHealth } from "./engine/guards";
+import { useLazyBurner, type LazyWallet } from "./burner-wallet";
+import { asKeeperState, feedHealth, settleQuietly, type FeedHealth } from "./engine/guards";
+import type { FundingNotice, FundingStatus } from "./funding";
+import { useFunding } from "./use-funding";
 import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
 import { useSolflare } from "./use-solflare";
 
@@ -34,9 +36,20 @@ interface PriceResponse {
 
 export type WalletKind = "burner" | "solflare";
 
+/** The active wallet as the page sees it: its funding status includes "waiting" (see ./funding). */
+export type ActiveWallet = Omit<LazyWallet, "status" | "refresh"> & { status: FundingStatus; refresh: () => Promise<void> };
+
 interface AppCtx {
-  /** The ACTIVE wallet: the auto-funded burner, or Solflare once connected. */
-  burner: ReturnType<typeof useBurnerWallet>;
+  /** The ACTIVE wallet: the burner (funded on the first tap), or Solflare once connected. */
+  burner: ActiveWallet;
+  /** Funding: lazy on the first tap, with Airbag's own test funds when Predict's faucet refuses (./use-funding). */
+  funding: {
+    notice: FundingNotice | null;
+    /** The visitor wants to trade: fund the wallet now if it needs it. */
+    request: () => void;
+    /** Airbag's own test funds (POST /api/cover/faucet). */
+    getTestFunds: () => void;
+  };
   walletKind: WalletKind;
   solflare: {
     available: boolean;
@@ -58,7 +71,7 @@ interface AppCtx {
   feed: Record<Sym, FeedHealth>;
   /** Ask for the prices now, instead of at the next 2-second poll. */
   refreshPrices: () => void;
-  /** Run the faucet check for the active wallet again (the wallet menu's "Retry funding"). */
+  /** Ask Predict's faucet again for the active wallet (the "Retry funding" buttons). */
   retryFunding: () => void;
   keeper: KeeperState | undefined;
   /** The last keeper read failed: `keeper` is the last good state, not the current one. */
@@ -91,10 +104,6 @@ const keeperFetcher = async (url: string): Promise<KeeperState> => {
 
 const POLICY_KEY = "airbag.policies.v1";
 const HISTORY_MAX = 600;
-/** Below this a burner cannot reliably pay for a first trade (new token account + fee). */
-const GAS_LOW_SOL = 0.003;
-const GAS_MAX_TRIES = 8;
-const GAS_RETRY_MS = 12_000;
 
 function loadPolicies(): PolicyReceipt[] {
   try {
@@ -106,10 +115,10 @@ function loadPolicies(): PolicyReceipt[] {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const burnerWallet = useBurnerWallet({ storageKey: "airbag", rpc: config.rpcUrl });
+  const burnerWallet = useLazyBurner({ storageKey: "airbag", rpc: config.rpcUrl });
   const sf = useSolflare(config.rpcUrl);
   const walletKind: WalletKind = sf.connected ? "solflare" : "burner";
-  const rawBurner: ReturnType<typeof useBurnerWallet> = sf.connected ? sf.wallet : burnerWallet;
+  const rawBurner: LazyWallet = sf.connected ? sf.wallet : burnerWallet;
   const [historySymbol, setHistorySymbol] = useState<Sym>("SOL");
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [policies, setPolicies] = useState<PolicyReceipt[]>([]);
@@ -192,82 +201,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const refreshKeeper = useCallback(() => void mutate(), [mutate]);
 
-  // ---- burner readiness ---------------------------------------------------
-  // The kit hook only knows about Predict's faucet. Two gaps are closed here
-  // without touching it: (1) it reports "error" whenever the faucet refuses,
-  // even if a parallel request already funded the wallet, and (2) the faucet's
-  // devnet-SOL drip can be off, leaving a burner with mUSDC it cannot spend.
-  // In that case the keeper sponsors the fee SOL (POST /api/cover/gas).
-  const { status: rawStatus, balances: rawBalances, refresh: rawRefresh, client: rawClient, publicKey: burnerKey } = rawBurner;
-  const settled = rawStatus === "ready" || rawStatus === "error";
-  const hasUsdc = Boolean(rawBalances && rawBalances.usdc > 0);
-  const needsGas = Boolean(rawBalances && rawBalances.sol < GAS_LOW_SOL);
-  const funded = hasUsdc && !needsGas;
-  const keeperReady = Boolean(keeper?.configured);
-  const gasWallet = useRef<unknown>(null);
-  const gasTries = useRef(0);
-  const [gasRetryAt, setGasRetryAt] = useState(0);
-  const [gasError, setGasError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!settled || !burnerKey || !rawClient || !hasUsdc || !needsGas || !keeperReady) return;
-    if (gasWallet.current !== rawClient) {
-      gasWallet.current = rawClient; // a new wallet load ("Retry funding" reloads it) starts over
-      gasTries.current = 0;
-    } else if (gasRetryAt === 0 || gasTries.current >= GAS_MAX_TRIES) {
-      return; // already asked for this wallet and no retry is due
-    }
-    gasTries.current += 1;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const retryLater = (msg: string) => {
-      // Public devnet RPC rate-limits hard; a refusal is usually transient.
-      if (gasTries.current < GAS_MAX_TRIES) timer = setTimeout(() => setGasRetryAt(Date.now()), GAS_RETRY_MS);
-      else setGasError(msg);
-    };
-    fetch("/api/cover/gas", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ wallet: burnerKey.toBase58() }),
-    })
-      .then((r) => r.json() as Promise<{ ok: boolean; error?: string }>)
-      .then((r) => {
-        if (r.ok) setGasError(null);
-        else retryLater(r.error ?? "The keeper could not sponsor fees.");
-        return rawRefresh();
-      })
-      .catch(() => retryLater("Fee sponsorship is unreachable."));
-    // The timer is deliberately not cleared on re-render: it only bumps state.
-    void timer;
-  }, [settled, burnerKey, rawClient, hasUsdc, needsGas, keeperReady, rawRefresh, gasRetryAt]);
-
-  useEffect(() => {
-    if (!settled || funded) return;
-    const id = setInterval(() => void rawRefresh().catch(() => undefined), 5000);
-    return () => clearInterval(id);
-  }, [settled, funded, rawRefresh]);
-
-  // The faucet's raw refusal ("faucet 429") becomes a sentence a person can act on.
-  let burner: typeof rawBurner = rawBurner.status === "error" ? { ...rawBurner, error: faucetErrorCopy(rawBurner.error) } : rawBurner;
-  if (settled && funded) {
-    burner = { ...rawBurner, status: "ready", error: null };
-  } else if (settled && hasUsdc && needsGas) {
-    const stuck = gasError ?? (keeper && !keeperReady ? "It holds mUSDC but no devnet SOL for fees, and the keeper that sponsors fees is offline" : null);
-    burner = { ...rawBurner, status: stuck ? "error" : "funding", error: stuck };
-  }
-
+  // ---- wallet funding ------------------------------------------------------
+  // Lazy (the first tap to trade asks Predict's faucet, not the page load), with Airbag's own test
+  // funds when the faucet refuses, and the keeper's fee grant for mUSDC without SOL. Connecting
+  // Solflare is itself a tap, so it funds at once.
+  const fundingState = useFunding(rawBurner, {
+    keeperConfigured: keeper ? Boolean(keeper.configured) : null,
+    alwaysWanted: sf.connected,
+  });
   // Every caller fires the balance refresh without awaiting it (after a buy, a claim, a deposit, from the
   // wallet menu). The raw one rejects when the RPC rate-limits, which surfaced as an uncaught page error.
+  const rawRefresh = rawBurner.refresh;
   const refresh = useCallback(() => settleQuietly(rawRefresh), [rawRefresh]);
-  burner = { ...burner, refresh };
-
-  const { exportKey, importKey } = burnerWallet;
-  const sfRefund = sf.refund;
-  const sfConnected = sf.connected;
-  const retryFunding = useCallback(() => {
-    if (sfConnected) return sfRefund();
-    const k = exportKey();
-    if (k) importKey(k); // re-runs the faucet check for the same wallet
-  }, [sfConnected, sfRefund, exportKey, importKey]);
+  const burner: ActiveWallet = { ...rawBurner, status: fundingState.status, error: fundingState.error, refresh };
+  const { retryFunding, requestFunds, getTestFunds } = fundingState;
 
   const persist = useCallback((next: PolicyReceipt[]) => {
     try {
@@ -299,6 +246,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppCtx = {
     burner,
+    funding: { notice: fundingState.notice, request: requestFunds, getTestFunds },
     walletKind,
     solflare: {
       available: sf.available,
