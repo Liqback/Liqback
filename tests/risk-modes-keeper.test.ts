@@ -123,6 +123,8 @@ const { findOrCreateMarket, getMarket, getState } = await import("../keeper/core
 const { loadStore, upsertMarket } = await import("../keeper/store");
 const { guardOpenPools, regimeFor, sigmaEffFor } = await import("../keeper/pull");
 const { crisisHoldUntil, STANDING_CRISIS_HOLD_SECS } = await import("../keeper/standing");
+const { crisisStateOfMode, noteCrisisHistory } = await import("../keeper/crisis");
+const { healthOf } = await import("../keeper/health");
 const { quoteClaims, signQuote } = await import("../src/lib/server/quote-token");
 const { seedPriceBps } = await import("../src/lib/engine/barrier");
 const { seedMult } = await import("../src/lib/risk/pricing");
@@ -417,6 +419,78 @@ describe("RISK_MODES_V2 standing pools", () => {
     process.env.RISK_MODES_V2 = "false";
     try {
       expect(crisisHoldUntil("SOL", pulled, now + 16 * 60)).toBe(now - 30 * 60 + STANDING_CRISIS_HOLD_SECS);
+    } finally {
+      process.env.RISK_MODES_V2 = "true";
+    }
+  });
+});
+
+describe("RISK_MODES_V2 and the crisis record (FINAL_SWEEP J2 / J5)", () => {
+  it("HARD on a move: /state's crisis names the move, since the HARD spell began, and resumes at the mode's calmAt", async () => {
+    const mark = setMode("HARD", "move5");
+    const s = await getState();
+    expect(s.crisis?.SOL).toMatchObject({
+      since: mark.hardSince,
+      trigger: { kind: "move", movePct: 2.6, windowMins: 5 },
+      earliestResumeTs: mark.hardAt! + RISK_MODES.HARD_CLEAR_MIN * 60,
+    });
+    expect(s.crisis?.SOL?.earliestResumeTs).toBe(s.risk?.SOL?.mode?.calmAt);
+    expect(s.crisis?.BTC ?? null).toBeNull();
+  });
+
+  it("HARD on volatility names the σ ratio; SURGE and ELEVATED are no crisis (cover still sells)", async () => {
+    setMode("HARD", "vol");
+    expect((await getState()).crisis?.SOL?.trigger).toEqual({ kind: "volatility", sigmaRatio: 3.2 });
+    for (const m of ["SURGE", "ELEVATED", "NORMAL"] as const) {
+      setMode(m);
+      expect((await getState()).crisis?.SOL ?? null).toBeNull();
+    }
+  });
+
+  it("the keeper's crisis history opens a record on a HARD move or HARD volatility and closes it when HARD is over", () => {
+    const now = nowSecs();
+    const hardMove = { mode: "HARD", trigger: "move60", since: now - 120, calmAt: now + 780, crashGuard: false, dayRangePct: 8, movePct: 7.2, windowMins: 60, reason: "x" } as const;
+    const history: Parameters<typeof noteCrisisHistory>[0] = [];
+    expect(noteCrisisHistory(history, "SOL", crisisStateOfMode(hardMove, null, "oracle"), now)).toBe(true);
+    expect(history).toEqual([{ symbol: "SOL", kind: "move", since: now - 120, endedAt: null, movePct: 7.2, windowMins: 60, feed: "oracle" }]);
+    // SURGE after HARD: the pause is over, the record closes.
+    expect(noteCrisisHistory(history, "SOL", crisisStateOfMode({ ...hardMove, mode: "SURGE" }, null), now + 900)).toBe(true);
+    expect(history[0].endedAt).toBe(now + 900);
+    const vol = crisisStateOfMode({ ...hardMove, trigger: "vol", sigmaRatio: 3.4, movePct: undefined, windowMins: undefined }, null);
+    expect(vol).toEqual({ move: null, volCrisis: true, sigmaRatio: 3.4 });
+    // A stale price is not a crisis record (as without the flag); a Block C mark from before the flag still is.
+    expect(crisisStateOfMode({ ...hardMove, trigger: "stale" }, null)).toMatchObject({ move: null, volCrisis: false });
+    const legacy = { since: now - 300, lastBreach: now - 60, movePct: 1.8, feed: "mark", windowMins: 5 };
+    expect(crisisStateOfMode(null, legacy).move).toBe(legacy);
+  });
+
+  it("/health: each asset's mode, and the standing cool-down in words is the one in force (45 minutes with the flag)", () => {
+    const now = nowSecs();
+    const hard = { mode: "HARD", trigger: "move5", since: now - 60, calmAt: now + 840, crashGuard: false, dayRangePct: 3, movePct: 2.6, windowMins: 5, reason: "x" } as const;
+    const input: Parameters<typeof healthOf>[0] = {
+      configured: true,
+      keeperPubkey: "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
+      lastTickTs: now - 2,
+      now,
+      sol: 13.79,
+      usdc: 75_000,
+      seedUsdc: 5000,
+      openPools: 3,
+      standingEnabled: true,
+      standing: { wanted: 6, filled: 0, dropped: 0, next: null, heldEmpty: 6, heldUntil: null, heldAssets: ["SOL"], heldBy: ["crisis"] },
+      regimes: { SOL: { regime: "CRISIS", reason: "A price feed moved 2.6% within 5 minutes.", since: now - 60, feedAgeSecs: 2, sigmaRatio: 1 } },
+      modes: { SOL: hard, BTC: null },
+    };
+    const h = healthOf(input);
+    expect(h).toMatchObject({ status: "amber", mode: "safety-pause" });
+    expect(h.modeByAsset).toEqual({ SOL: { mode: "HARD", trigger: "move5", calmAt: now + 840 }, BTC: null });
+    expect(h.haltReason).toContain("their 45-minute cool-down has passed.");
+    // With the flag off the keeper sends no modes, and the hold is today's 2 hours.
+    process.env.RISK_MODES_V2 = "false";
+    try {
+      const off = healthOf({ ...input, modes: undefined });
+      expect(off.modeByAsset).toBeUndefined();
+      expect(off.haltReason).toContain("their 2-hour cool-down has passed.");
     } finally {
       process.env.RISK_MODES_V2 = "true";
     }

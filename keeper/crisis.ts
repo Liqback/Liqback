@@ -17,6 +17,7 @@ import type { RegimeView, VolMark } from "../src/lib/risk/regime";
 import {
   SYMBOLS,
   type AssetCrisis,
+  type AssetMode,
   type CrisisLogEntry,
   type CrisisLogPool,
   type CrisisTrigger,
@@ -111,6 +112,27 @@ export function noteCrisisHistory(
   return changed;
 }
 
+/**
+ * RISK_MODES_V2: what noteCrisisHistory reads, from the asset's mode (HARD on a move, or on volatility)
+ * and any Block C mark from before the flag that has not run out. A stale price is not a crisis record,
+ * as without the flag. `feed`: the feed that moved, from the mode mark (absent: not recorded).
+ */
+export function crisisStateOfMode(
+  mode: AssetMode | null,
+  legacyMove: CrisisMark | null,
+  feed?: string,
+): { move: CrisisMark | null; volCrisis: boolean; sigmaRatio: number | null } {
+  const hard = mode?.mode === "HARD" ? mode : null;
+  const onMove = hard && (hard.trigger === "move5" || hard.trigger === "move60") ? hard : null;
+  const move: CrisisMark | null =
+    legacyMove ??
+    (onMove
+      ? { since: onMove.since, lastBreach: onMove.since, movePct: onMove.movePct ?? 0, feed: feed ?? "", windowMins: onMove.windowMins ?? (onMove.trigger === "move60" ? 60 : 5) }
+      : null);
+  const ratio = finite(mode?.sigmaRatio) ? mode!.sigmaRatio! : null;
+  return { move, volCrisis: hard?.trigger === "vol", sigmaRatio: ratio };
+}
+
 /** What assetCrisisOf and crisisLog read from a pool. */
 export type CrisisPool = Pick<KeeperMarket, "pda" | "name" | "symbol" | "demo" | "standing" | "pull">;
 
@@ -124,6 +146,10 @@ const crisisPullsSince = (pools: Iterable<CrisisPool>, symbol: Sym, since: numbe
  * volatility mark. New cover resumes when the last of them clears if the market stays calm: a move 20
  * calm minutes after its last breach, volatility 20 minutes after σ fell back under the ELEVATED line.
  * A trigger with no end yet (a stale price, σ still high) makes that time null.
+ *
+ * With RISK_MODES_V2 the pause is the asset's HARD mode (`mode`, keeper/modes.ts): its trigger, when the
+ * HARD spell began and when it ends if calm (15 calm minutes, 20 under the crash guard). A Block C mark
+ * from before the flag still counts until it runs out.
  */
 export function assetCrisisOf(a: {
   symbol: Sym;
@@ -132,12 +158,26 @@ export function assetCrisisOf(a: {
   vol: VolMark | null;
   pools: Iterable<CrisisPool>;
   now: number;
+  mode?: AssetMode | null;
 }): AssetCrisis | null {
   if (a.regime.regime !== "CRISIS") return null;
   const parts: { since: number; trigger: CrisisTrigger; resume: number | null }[] = [];
   const age = a.regime.feedAgeSecs;
   if (age != null && age > RISK.STALE_CRISIS_SECS) {
     parts.push({ since: a.now - Math.round(age), trigger: { kind: "stale-feed", feedAgeSecs: Math.round(age) }, resume: null });
+  }
+  const hard = a.mode?.mode === "HARD" ? a.mode : null;
+  if (hard && hard.trigger !== "stale") {
+    parts.push({
+      since: hard.since,
+      trigger:
+        hard.trigger === "vol"
+          ? { kind: "volatility", sigmaRatio: finite(hard.sigmaRatio) ? round2(hard.sigmaRatio) : a.regime.sigmaRatio }
+          : { kind: "move", movePct: round2(hard.movePct ?? 0), windowMins: hard.windowMins ?? (hard.trigger === "move60" ? 60 : 5) },
+      resume: hard.calmAt,
+    });
+  } else if (hard && !parts.some((p) => p.trigger.kind === "stale-feed")) {
+    parts.push({ since: hard.since, trigger: { kind: "stale-feed", feedAgeSecs: age != null ? Math.round(age) : null }, resume: null });
   }
   if (a.move) {
     parts.push({

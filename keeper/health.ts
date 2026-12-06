@@ -25,11 +25,11 @@
  */
 import pkg from "../package.json";
 import { regimeRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
-import type { KeeperMarket, PolicyEvent, Regime, Utilization } from "../src/lib/types";
+import type { AssetMode, KeeperMarket, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
 import { fmtCstClock } from "../src/lib/format";
 import { KEEPER_MIN_SOL } from "./limits";
 import type { ProgramCheck } from "./program-watch";
-import { HOLD_REASONS, STANDING_CRISIS_HOLD_SECS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, type HoldReason, type StandingStatus } from "./standing";
+import { HOLD_REASONS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, standingCrisisHoldSecs, type HoldReason, type StandingStatus } from "./standing";
 import type { TapeHealth } from "../src/lib/tape/tape";
 
 /** P0-2: red once the last pass is older than this. */
@@ -111,6 +111,11 @@ export interface KeeperHealth {
   regime: Regime | null;
   /** Each asset's regime; null when the keeper did not report regimes. */
   regimeByAsset: Record<string, Regime | null> | null;
+  /**
+   * RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4.2): each asset's mode, what set it off and when it ends if calm
+   * (null: no mode yet, e.g. no price since the keeper started). Absent with the flag off.
+   */
+  modeByAsset?: Record<string, { mode: RiskMode; trigger: ModeTrigger | null; calmAt: number | null } | null>;
   /** Seed deployed against the global seed cap; null when the keeper's balance is not known. */
   utilization: Utilization | null;
   /** Why the status is red; when it is not red, why new cover is paused (an asset in CRISIS). */
@@ -152,6 +157,8 @@ export interface HealthInput {
   feedDivergence?: Partial<Record<string, number>>;
   /** Each asset's volatility regime (src/lib/risk/regime.ts); absent where the keeper does not report them. */
   regimes?: Partial<Record<string, RegimeView>>;
+  /** RISK_MODES_V2: each asset's mode (keeper/modes.ts); absent with the flag off. */
+  modes?: Partial<Record<string, AssetMode | null>>;
 }
 
 /** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
@@ -251,7 +258,9 @@ export function safetyPauseWords(a: { crisisAssets: readonly string[]; standing:
     out.push("Safety pause: new cover is on sale; some standing pools stay closed for now.");
   }
   if (held) {
-    const hours = STANDING_CRISIS_HOLD_SECS / 3600;
+    // The hold in force: 2 hours, or 45 minutes after a HARD pull with RISK_MODES_V2 (./standing).
+    const holdSecs = standingCrisisHoldSecs();
+    const hold = holdSecs % 3600 === 0 ? `${holdSecs / 3600}-hour` : `${Math.round(holdSecs / 60)}-minute`;
     const on = (assets: readonly string[]) => (assets.length > 0 ? ` on ${listWords(assets)}` : "");
     let groups = holdGroups(held);
     if (groups.length === 0) {
@@ -270,8 +279,8 @@ export function safetyPauseWords(a: { crisisAssets: readonly string[]; standing:
       } else {
         out.push(
           g.until != null
-            ? `Standing pools${on(g.assets)} reopen at ~${fmtCstClock(g.until)} if the market stays calm (a ${hours}-hour cool-down follows each crisis pull).`
-            : `Standing pools${on(g.assets)} reopen once the market has calmed and their ${hours}-hour cool-down has passed.`,
+            ? `Standing pools${on(g.assets)} reopen at ~${fmtCstClock(g.until)} if the market stays calm (a ${hold} cool-down follows each crisis pull).`
+            : `Standing pools${on(g.assets)} reopen once the market has calmed and their ${hold} cool-down has passed.`,
         );
       }
     }
@@ -388,6 +397,9 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     verifier: i.verifier ?? null,
     regime: regimeByAsset ? worstRegime(Object.values(regimeByAsset)) : null,
     regimeByAsset,
+    ...(i.modes
+      ? { modeByAsset: Object.fromEntries(Object.entries(i.modes).map(([s, m]) => [s, m ? { mode: m.mode, trigger: m.trigger, calmAt: m.calmAt } : null])) }
+      : {}),
     utilization: utilizationOf(i.deployed),
     ...(status === "red" ? { haltReason: red.map((a) => a.detail).join(" ") } : paused ? { haltReason: paused } : {}),
     alerts,

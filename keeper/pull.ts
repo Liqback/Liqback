@@ -34,7 +34,7 @@ import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/prici
 import { nextVolMark, regimeOf, regimeRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
 import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
-import { assetCrisisOf, noteCrisisHistory } from "./crisis";
+import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory } from "./crisis";
 import { keeperEnv } from "./env";
 import {
   assetRisk,
@@ -474,6 +474,10 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
       noteModePrice(sym, sample);
       updateMode(sym, logFor(sym), nowMs);
       delete volMarks[sym];
+      // FINAL_SWEEP J5: the crisis record (./crisis) from the HARD mode, and any Block C mark still running.
+      const legacy = d.crisis?.[sym] ?? null;
+      const state = crisisStateOfMode(assetModeNow(sym, nowMs), legacy && inCrisis(legacy, now) ? legacy : null, d.modes?.[sym]?.hard?.feed);
+      if (noteCrisisHistory((d.crisisHistory ??= []), sym, state, now)) markDirty();
       continue;
     }
     const prev = d.crisis?.[sym] ?? null;
@@ -683,6 +687,8 @@ export function crisisNow(symbol: Sym, nowMs: number = Date.now()): AssetCrisis 
     vol: volMarks[symbol] ?? null,
     pools: Object.values(d.markets),
     now,
+    // RISK_MODES_V2: the HARD mode is the pause (null with the flag off).
+    mode: assetModeNow(symbol, nowMs),
   });
 }
 

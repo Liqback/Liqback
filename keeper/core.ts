@@ -27,7 +27,7 @@ import type {
   Sym,
   TouchProof,
 } from "../src/lib/types";
-import { dirForSide } from "../src/lib/types";
+import { dirForSide, SYMBOLS } from "../src/lib/types";
 import {
   chain,
   cuIx,
@@ -40,7 +40,7 @@ import {
 import { keeperEnv } from "./env";
 import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
-import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
+import { haltCheck, haltPctFromEnv, openDistancePct, riskModesOn } from "./halt";
 import {
   capShrink,
   demoOpenRefusal,
@@ -586,6 +586,8 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     killSwitch: killActive(),
     verifier: rt.verifier,
     regimes: regimesNow(),
+    // RISK_MODES_V2: each asset's mode on /health (PAUSE_REDUCTION_SPEC §6 P3).
+    ...(riskModesOn() ? { modes: Object.fromEntries(SYMBOLS.map((s) => [s, assetModeNow(s)])) } : {}),
   };
 }
 
