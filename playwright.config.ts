@@ -86,7 +86,9 @@ export default defineConfig({
         // The test keeper's key and store, and no hosted keeper URL: the build's routes run it in-process.
         env: { ...(process.env as Record<string, string>), ...keeperEnv },
         url: baseURL,
-        timeout: 420_000,
+        // The build runs inside this wait. With other sessions' builds and tests on the machine it took
+        // over 7 minutes (Dec 6, 09:48 CST, CPU at 100%), so the run never started.
+        timeout: 900_000,
         reuseExistingServer: !process.env.CI,
         stdout: "ignore",
         stderr: "pipe",
