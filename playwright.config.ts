@@ -1,20 +1,29 @@
 import fs from "node:fs";
 import { chromium, defineConfig } from "@playwright/test";
 import { BURNER_STATE } from "./e2e/paths";
+import { testKeeper, testKeeperEnv } from "./scripts/lib/test-keeper";
 
 /**
  * End-to-end suite: a production build (`next build` + `next start`) driven by a
- * real browser against real devnet. Nothing is mocked. The keeper is whichever
- * one the build points at (NEXT_PUBLIC_KEEPER_URL, or in-process when empty).
+ * real browser against real devnet. Nothing is mocked.
  *
  *   npm run test:e2e
  *
+ * The keeper is the TEST keeper (scripts/lib/test-keeper.ts), run in-process by the
+ * build: its own devnet key and store under `.data/e2e/`, never the live keeper's
+ * wallet (MASTER_DEV_HANDOFF §0). The setup project refuses to start if the build
+ * answers with any other keeper, or if the test keeper is short of devnet SOL.
+ *
  * Do not run it next to `next dev`: both write `.next`.
- * E2E_BASE_URL=https://… runs the same suite against a deployed site instead.
+ * E2E_BASE_URL=https://… runs the same suite against a deployed site instead: that
+ * spends the live keeper's SOL, so it is for the one final pre-submission check only.
  */
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const external = process.env.E2E_BASE_URL;
 const baseURL = external ?? `http://localhost:${PORT}`;
+// The local build runs as the test keeper; its key is made on the first run (never printed).
+const keeperEnv = external ? {} : testKeeperEnv(testKeeper({ create: true })!);
+if (!external) process.env.E2E_TEST_KEEPER = keeperEnv.E2E_TEST_KEEPER;
 
 // Playwright's own Chromium when it is installed; otherwise the system browser (no download needed).
 const bundled = (() => {
@@ -74,6 +83,8 @@ export default defineConfig({
     ? undefined
     : {
         command: `npm run build && npx next start -p ${PORT}`,
+        // The test keeper's key and store, and no hosted keeper URL: the build's routes run it in-process.
+        env: { ...(process.env as Record<string, string>), ...keeperEnv },
         url: baseURL,
         timeout: 420_000,
         reuseExistingServer: !process.env.CI,

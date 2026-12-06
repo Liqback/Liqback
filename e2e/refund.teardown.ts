@@ -3,6 +3,7 @@ import bs58 from "bs58";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { expect, test as teardown } from "@playwright/test";
 import { returnTestFunds } from "../scripts/lib/return-funds";
+import { LIVE_KEEPER } from "../scripts/lib/test-keeper";
 import { BURNER_STATE } from "./paths";
 
 // Devnet constants (the same defaults the app uses with no env set).
@@ -14,7 +15,8 @@ const KEEP_USDC = 1000;
 /**
  * Runs after every other project. The judge path wins ~$240 of test mUSDC from
  * the keeper's demo pool on each run; this sends everything above the burner's
- * original 1,000 back, so running the suite does not thin the public demo pools.
+ * original 1,000 back to the keeper that paid it: the test keeper, whose pools
+ * the local build opened (scripts/lib/test-keeper.ts).
  */
 teardown("test winnings go back to the keeper", async ({ request }) => {
   teardown.setTimeout(120_000);
@@ -28,6 +30,11 @@ teardown("test winnings go back to the keeper", async ({ request }) => {
   expect(res.status()).toBe(200);
   const keeper = ((await res.json()) as { keeper?: string | null }).keeper;
   expect(Boolean(keeper), "keeper address").toBe(true);
+  // A local run's keeper is the test keeper; only a run against a deployed site (E2E_BASE_URL) has the live one.
+  if (!process.env.E2E_BASE_URL) {
+    expect(keeper, "the local build's keeper is the test keeper").toBe(process.env.E2E_TEST_KEEPER);
+    expect(keeper).not.toBe(LIVE_KEEPER);
+  }
 
   const r = await returnTestFunds({
     connection: new Connection(RPC, "confirmed"),

@@ -17,6 +17,7 @@
     "keeper:keygen": "tsx scripts/fund-keeper.ts",
     "seed": "tsx scripts/seed-markets.ts",
     "smoke": "tsx scripts/smoke-devnet.ts",
+    "smoke:final": "tsx scripts/smoke-devnet.ts --live-keeper",
     "stress": "tsx scripts/stress-sim.ts"
   },
   "dependencies": {

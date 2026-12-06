@@ -27,6 +27,10 @@
  *
  * Takes ~6 minutes (the on-chain minimum market duration is 300 s).
  * Pass --no-wick to let the pool expire untouched (resolves NO).
+ *
+ * It signs as the TEST keeper (scripts/lib/test-keeper.ts), never the live keeper's wallet
+ * (MASTER_DEV_HANDOFF §0). `npm run smoke:final` (--live-keeper) signs with the production key from
+ * `.env.local`: that is the one final pre-submission smoke, and nothing else.
  */
 import "../keeper/load-env";
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
@@ -37,6 +41,7 @@ import { exclusions } from "../keeper/stats";
 import { OPERATOR } from "../keeper/limits";
 import { returnTestFunds } from "./lib/return-funds";
 import { freshTestWallet } from "./lib/test-wallet";
+import { LIVE_KEEPER, TEST_KEEPER_MIN_SOL, TEST_KEEPER_STORE, testKeeper, testKeeperEnv } from "./lib/test-keeper";
 import { keeperEnv } from "../keeper/env";
 import { cuIx, keeperBalances, memoIx, referenceIx } from "../keeper/chain";
 import { encodeTouchMemo } from "../src/lib/engine/proof";
@@ -96,8 +101,19 @@ async function main() {
   // - no adoption from chain;
   // - every pull, receipt, resolution, recycle and sweep on another store's pool is refused.
   // The hosted keeper's pools are never touched, and their number no longer decides whether this runs.
+  //
+  // MASTER_DEV_HANDOFF §0: no test run spends the live keeper's wallet, except one final pre-submission
+  // smoke. By default this run signs as the test keeper, from its key under .data/e2e/; only
+  // `npm run smoke:final` (--live-keeper) keeps the production key `.env.local` holds.
+  const liveKeeper = process.argv.includes("--live-keeper");
+  let testKey: string | null = null;
+  if (!liveKeeper) {
+    const kp = testKeeper({ create: true })!;
+    process.env.KEEPER_SECRET_KEY = testKeeperEnv(kp).KEEPER_SECRET_KEY;
+    testKey = kp.publicKey.toBase58();
+  }
   const runId = `smoke-${Date.now()}`;
-  const dataDir = path.dirname(process.env.KEEPER_STORE_PATH || ".data/keeper-store.json");
+  const dataDir = liveKeeper ? path.dirname(process.env.KEEPER_STORE_PATH || ".data/keeper-store.json") : path.dirname(TEST_KEEPER_STORE);
   process.env.KEEPER_STORE_PATH = path.join(dataDir, `${runId}.keeper-store.json`);
   keepToOwnPools();
   const env = keeperEnv();
@@ -105,6 +121,12 @@ async function main() {
     throw new Error("the keeper's environment was read before this run chose its own store; refusing to tick another store");
   }
   if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set. Run `npm run keeper:keygen`.");
+  if (liveKeeper) {
+    console.log("");
+    console.log("*** FINAL PRE-SUBMISSION SMOKE: this run signs with the LIVE keeper's wallet (MASTER_DEV_HANDOFF §0 allows one). ***");
+  } else if (env.keypair.publicKey.toBase58() !== testKey || testKey === LIVE_KEEPER) {
+    throw new Error("this run would not sign as the test keeper; refusing (the live keeper's wallet is for `npm run smoke:final` only)");
+  }
   const connection = new Connection(env.rpcUrl, "confirmed");
   // The house book (YIELD_SPEC §2.6) on a ledger of this run's own: a fresh genesis, and a forced test
   // close that never touches the book a keeper keeps next to its store.
@@ -116,7 +138,12 @@ async function main() {
   check(ownPoolsOnly() && !mayWrite({ createSig: undefined }), "this run's keeper writes only to pools it opens (no adoption, no other store's pool)");
   const kb = await keeperBalances();
   const lamports0 = await connection.getBalance(env.keypair.publicKey, "confirmed");
-  console.log(`    ${env.keypair.publicKey.toBase58()}  ${kb.sol.toFixed(4)} SOL · ${kb.usdc.toFixed(2)} mUSDC`);
+  console.log(`    ${env.keypair.publicKey.toBase58()}  ${kb.sol.toFixed(4)} SOL · ${kb.usdc.toFixed(2)} mUSDC${liveKeeper ? "  (LIVE keeper)" : "  (test keeper)"}`);
+  if (!liveKeeper && kb.sol < TEST_KEEPER_MIN_SOL) {
+    throw new Error(
+      `the test keeper ${testKey} holds ${kb.sol.toFixed(4)} devnet SOL; a run needs ${TEST_KEEPER_MIN_SOL}. Fund it from a devnet faucet (faucet.solana.com), never from the live keeper.`,
+    );
+  }
 
   step("1y", "House book: genesis on this run's own ledger, before the pool exists (YIELD_SPEC §2.6)");
   for (let i = 0; i < 40 && !loadLedger(); i++) {
@@ -617,7 +644,7 @@ async function main() {
   console.log(`    epoch memo    ${memoSig}  (forced test close ${rec.closeTs}, fee ${memoFee ?? "?"} lamports)`);
   console.log(`    T-I3 diff     ${recon!.diff.toFixed(6)} USDC`);
   console.log(
-    `    keeper SOL    ${(lamports0 / 1e9).toFixed(6)} → ${(lamports1 / 1e9).toFixed(6)}  (${((lamports1 - lamports0) / 1e9).toFixed(6)}; the hosted keeper signs with the same key)`,
+    `    keeper SOL    ${(lamports0 / 1e9).toFixed(6)} → ${(lamports1 / 1e9).toFixed(6)}  (${((lamports1 - lamports0) / 1e9).toFixed(6)}; ${liveKeeper ? "LIVE keeper: the hosted keeper signs with the same key" : "the test keeper's wallet"})`,
   );
   console.log(`    wick tape     ${tapeLine}`);
   for (const l of backingLines) console.log(`    backing       ${l}`);
