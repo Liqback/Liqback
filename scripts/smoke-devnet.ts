@@ -178,6 +178,16 @@ async function main() {
   const tapeLine = `${tape.total.fills} liquidation fills · ${tape.total.txs} txs · $${tape.total.notionalUsd.toFixed(2)} · ${tape.requests} requests`;
 
   step(3, "Find-or-create the 5m demo cover pool (keeper signs)");
+  // The tape pass's ~30 requests can leave Phoenix rate-limiting this machine for a few seconds, and the
+  // price read then falls back to the step-2 sample. A sale is refused on a price older than 10 s
+  // (R-DATA-1), so wait for a fresh one, as the hosted keeper does at its next tick; the rule is unchanged.
+  const priceBy = Date.now() + 60_000;
+  for (;;) {
+    const fresh = await getTick("SOL");
+    if (fresh && Date.now() - fresh.ts < 5_000) break;
+    if (Date.now() > priceBy) throw new Error("no fresh SOL price from Phoenix within 60 s of the tape pass");
+    await sleep(2_000);
+  }
   const found = await findOrCreateMarket({ symbol: "SOL", side: "long", liqPrice: liq, duration: "5m", demo: true }, OPERATOR);
   if (!found.ok) throw new Error(found.error);
   const m = found.market;
