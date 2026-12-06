@@ -20,7 +20,10 @@ import { deploySlotOf, judgeProgram, PM_AMM_PIN } from "../keeper/program-watch"
 import { STATE_MIN_MARKETS, STATE_RECENT_SECS, stateMarkets } from "../keeper/public";
 import {
   affordableSlots,
+  crisisHoldUntil,
   dailyStandingSol,
+  STANDING_CRISIS_HOLD_SECS,
+  type PulledPool,
   POOL_SOL_COST,
   slotPool,
   STANDING_MIN_LEFT_SECS,
@@ -88,6 +91,40 @@ describe("standing pools: sized to the SOL budget", () => {
     const poor = standingStatus(4, [], SPOTS, NOW);
     expect(poor.dropped).toBe(6 - poor.wanted);
     expect(standingStatus(2, [], SPOTS, NOW)).toMatchObject({ wanted: 0, filled: 0, next: null });
+  });
+
+  it("never picks a slot on a blocked asset (CRISIS, crisis pause, hold) next, and moves on to the next asset's", () => {
+    const blockSol = (s: string) => s === "SOL";
+    const st = standingStatus(8.56, [], SPOTS, NOW, blockSol);
+    expect(st).toMatchObject({ wanted: 6, filled: 0, dropped: 0 });
+    expect(st.next).toMatchObject({ symbol: "BTC", side: "long" });
+    // Blocked slots still count as empty: health reads filled/wanted as before.
+    expect(standingStatus(8.56, [], SPOTS, NOW, () => true)).toMatchObject({ wanted: 6, filled: 0, next: null });
+    // No block: the first empty slot, as before.
+    expect(standingStatus(8.56, [], SPOTS, NOW).next).toMatchObject({ symbol: "SOL", side: "long" });
+  });
+
+  it("holds an asset's standing slots for 2 h after a standing pool there is pulled in a crisis", () => {
+    const pulled = (symbol: string, at: number | null, over: Partial<PulledPool> = {}): PulledPool => ({
+      symbol,
+      standing: true,
+      pull: { reason: "crisis", requestedAt: at, landedAt: at == null ? null : at + 1 },
+      ...over,
+    });
+    expect(STANDING_CRISIS_HOLD_SECS).toBe(2 * 3600);
+    // A crisis pull ten minutes ago holds the asset until two hours after the pull, not after the CRISIS ends.
+    const at = NOW - 600;
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at)], NOW)).toBe(at + STANDING_CRISIS_HOLD_SECS);
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at)], at + STANDING_CRISIS_HOLD_SECS)).toBeNull();
+    // The latest crisis pull counts; the landed time stands in when the request time is missing.
+    expect(crisisHoldUntil("BTC", [pulled("BTC", NOW - 7000), pulled("BTC", NOW - 60)], NOW)).toBe(NOW - 60 + STANDING_CRISIS_HOLD_SECS);
+    expect(crisisHoldUntil("BTC", [{ symbol: "BTC", standing: true, pull: { reason: "crisis", requestedAt: null, landedAt: NOW - 60 } }], NOW)).toBe(NOW - 60 + STANDING_CRISIS_HOLD_SECS);
+    // Only a crisis pull of a standing pool on that asset holds it.
+    expect(crisisHoldUntil("SOL", [pulled("BTC", at)], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at, { standing: false })], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at, { pull: { reason: "halt-zone", requestedAt: at, landedAt: at } })], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", at, { pull: { reason: "touch", requestedAt: at, landedAt: at } })], NOW)).toBeNull();
+    expect(crisisHoldUntil("BTC", [pulled("BTC", null), { symbol: "BTC", standing: true, pull: null }, { symbol: "BTC" }], NOW)).toBeNull();
   });
 
   it("opens each slot at a 5% price-move strike on the grid and inside the band", () => {

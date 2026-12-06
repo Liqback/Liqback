@@ -102,6 +102,7 @@ import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
 import { solBurn } from "../src/lib/safety/runway";
 import { tapeHealth } from "../src/lib/tape/tape";
 import {
+  crisisHoldUntil,
   STANDING_EVERY_MS,
   STANDING_OPEN_ROOM,
   STANDING_SEED_USDC,
@@ -438,12 +439,16 @@ async function maintainStanding(now: number): Promise<void> {
   rt.lastStandingCheckMs = Date.now();
   const b = await balances();
   const spots = await freshSpots();
-  const status = standingStatus(b.sol, candidates(), spots, now);
+  const stored = Object.values(loadStore().markets);
+  // Never on an asset in a crisis pause or the CRISIS regime (a new pool would be pulled at once), nor
+  // within STANDING_CRISIS_HOLD_SECS of a standing pool there being pulled in a crisis (./standing).
+  const held = (sym: Sym): boolean => crisisBlock(sym) != null || regimeBlock(sym) != null || crisisHoldUntil(sym, stored, now) != null;
+  const status = standingStatus(b.sol, candidates(), spots, now, held);
   rt.standing = status;
   const slot = status.next;
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
   const spot = spots[slot.symbol];
-  if (spot == null || crisisBlock(slot.symbol) || regimeBlock(slot.symbol)) return; // paused: a new pool would be pulled at once
+  if (spot == null || held(slot.symbol)) return;
   // REGIME_BACKTEST §5 item 4: no live 24h pool while ELEVATED, nor past the 24h share of capital.
   if (dayPoolBlock(slot.symbol, slot.duration, false, STANDING_SEED_USDC, b.usdc)) return;
   const openCount = Object.values(loadStore().markets).filter((m) => !m.resolved).length;

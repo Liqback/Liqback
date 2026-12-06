@@ -52,6 +52,13 @@ export const STANDING_MIN_LEFT_SECS = 30 * 60;
 export const STANDING_EVERY_MS = 20_000;
 /** Room left under MAX_OPEN_MARKETS for visitors' pools: the standing job never takes the last of it. */
 export const STANDING_OPEN_ROOM = 4;
+/**
+ * After a standing pool is pulled in a crisis, no standing pool reopens on that asset for this long.
+ * Reopening as soon as the CRISIS clears (20 calm minutes) paid a pool's rent each time volatility
+ * crossed the line again: BTC's pair opened at 16:38, 20:49 and 22:02 CST on Dec 5 and was pulled at
+ * 19:11, 21:10 and 22:55, six pools for about 3 h of cover. Visitors' pools are not held by this.
+ */
+export const STANDING_CRISIS_HOLD_SECS = 2 * 3600;
 
 /** How many of STANDING_SLOTS the keeper's SOL can keep open until STANDING_UNTIL_TS. */
 export function affordableSlots(sol: number, now: number): number {
@@ -93,16 +100,44 @@ export interface StandingStatus {
   next: StandingSlot | null;
 }
 
+/**
+ * `next` is the first empty wanted slot whose asset is not `blocked` (a CRISIS, a crisis pause, a
+ * hold after a crisis pull): a pause on one asset never keeps the other assets' slots empty.
+ */
 export function standingStatus(
   sol: number,
   pools: PoolCandidate[],
   spots: Partial<Record<Sym, number>>,
   now: number,
+  blocked: (symbol: Sym) => boolean = () => false,
 ): StandingStatus {
   const wanted = affordableSlots(sol, now);
   const slots = STANDING_SLOTS.slice(0, wanted);
   const empty = slots.filter((s) => !slotPool(s, pools, spots[s.symbol] ?? null, now));
-  return { wanted, filled: wanted - empty.length, dropped: STANDING_SLOTS.length - wanted, next: empty[0] ?? null };
+  return { wanted, filled: wanted - empty.length, dropped: STANDING_SLOTS.length - wanted, next: empty.find((s) => !blocked(s.symbol)) ?? null };
+}
+
+/** What the crisis hold reads from a stored pool. */
+export interface PulledPool {
+  symbol: string;
+  standing?: boolean;
+  pull?: { reason: string | null; requestedAt: number | null; landedAt: number | null } | null;
+}
+
+/**
+ * Until when `symbol`'s standing slots stay closed (unix seconds), or null when they may reopen: for
+ * STANDING_CRISIS_HOLD_SECS after the latest crisis pull of a standing pool on that asset.
+ */
+export function crisisHoldUntil(symbol: Sym, markets: readonly PulledPool[], now: number): number | null {
+  let last: number | null = null;
+  for (const m of markets) {
+    if (m.symbol !== symbol || !m.standing || m.pull?.reason !== "crisis") continue;
+    const at = m.pull.requestedAt ?? m.pull.landedAt;
+    if (at != null && Number.isFinite(at) && (last == null || at > last)) last = at;
+  }
+  if (last == null) return null;
+  const until = last + STANDING_CRISIS_HOLD_SECS;
+  return until > now ? until : null;
 }
 
 /**
