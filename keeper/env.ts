@@ -37,6 +37,8 @@ export interface KeeperEnv {
   /** Fee sponsorship budget across all wallets, devnet SOL per day. */
   gasDailyBudgetSol: number;
   demoSimEnabled: boolean;
+  /** FINAL_SWEEP J3: sandbox pools sell during a circuit breaker (devnet only; ./profile sandboxRunsInCrisis). */
+  demoInCrisis: boolean;
   pollMs: number;
   maxPayoutUsdc: number;
   seedUsdc: number;
@@ -105,6 +107,7 @@ export function keeperEnv(): KeeperEnv {
     tickSecret: process.env.KEEPER_TICK_SECRET || "",
     gasDailyBudgetSol: Math.max(0, num(process.env.GAS_DAILY_BUDGET_SOL, GAS_DAILY_BUDGET_SOL)),
     demoSimEnabled: profile.demoSimEnabled,
+    demoInCrisis: profile.demoInCrisis,
     pollMs: Math.max(1000, num(process.env.KEEPER_POLL_MS, 2000)),
     maxPayoutUsdc: profile.caps.maxPayoutPerPolicyUsdc,
     seedUsdc: profile.caps.seedPerPoolUsdc,

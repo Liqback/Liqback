@@ -36,6 +36,7 @@ import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPul
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
 import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory } from "./crisis";
 import { keeperEnv } from "./env";
+import { sandboxRunsInCrisis } from "./profile";
 import {
   assetRisk,
   CRISIS_CALM_SECS,
@@ -527,6 +528,9 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
   // RISK_MODES_V2: each asset's mode, read once for the pass (null with the flag off).
   const modes: Partial<Record<Sym, AssetMode | null>> = {};
   if (riskModesOn()) for (const s of SYMBOLS) modes[s] = assetModeNow(s, now * 1000);
+  // FINAL_SWEEP J3: with the sandbox running during a circuit breaker (devnet only), demo pools are not
+  // pulled by the crisis rule. Their halt zone, touch pull and wick guard still apply below.
+  const sandboxInCrisis = sandboxRunsInCrisis(keeperEnv());
   const jobs: { m: StoredMarket; reason: PullReason; detail?: PullDetail }[] = [];
   const fresh: string[] = [];
   for (const m of markets) {
@@ -551,7 +555,7 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
       continue;
     }
     const c = crisis[m.symbol];
-    if (c && inCrisis(c, now)) {
+    if (c && inCrisis(c, now) && !(m.demo && sandboxInCrisis)) {
       jobs.push({ m, reason: "crisis", detail: { movePct: round2(c.movePct), windowMins: c.windowMins ?? 5 } });
       fresh.push(m.name);
       continue;
@@ -560,7 +564,8 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
     // RISK_MODES_V2 HARD (PAUSE_REDUCTION_SPEC §4.2, today's CRISIS): a move pulls every pool on the
     // asset, demo ones too; volatility pulls the live ones (demo pools are exempt, as from every §5
     // rule). A stale price pulls nothing, as today: with no price there is no touch to race.
-    if (mode?.mode === "HARD" && mode.trigger !== "stale" && (mode.trigger !== "vol" || !m.demo)) {
+    // FINAL_SWEEP J3: while the sandbox runs during a circuit breaker, no crisis pull takes a demo pool.
+    if (mode?.mode === "HARD" && mode.trigger !== "stale" && (mode.trigger !== "vol" || !m.demo) && !(m.demo && sandboxInCrisis)) {
       const detail: PullDetail =
         mode.trigger === "vol"
           ? mode.sigmaRatio != null

@@ -14,6 +14,10 @@ primary_region = "iad"
   KEEPER_STORE_PATH = "/data/keeper-store.json"
   NEXT_PUBLIC_SOLANA_CLUSTER = "devnet"
   DEMO_SIM_ENABLED = "true"
+  # FINAL_SWEEP J3: the sandbox (demo pools, test mUSDC, a simulated wick) keeps selling while an asset is
+  # in a circuit breaker, so a judge can run the whole flow during a crisis. Live cover stays paused.
+  # Devnet only: PROFILE=mainnet-beta refuses to start with it on (keeper/profile.ts).
+  DEMO_IN_CRISIS = "true"
   # Standing pools (keeper/standing.ts): one 24 h pool per asset and side at a 5% move, sized to the
   # keeper's SOL budget until the end of judging. Off until the halt zone shipped (Block C, Dec 5).
   KEEPER_STANDING_POOLS = "true"

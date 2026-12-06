@@ -106,6 +106,8 @@ process.env.KEEPER_STORE_PATH = path.join(storeDir, "keeper-store.json");
 process.env.KEEPER_AUTO_FAUCET = "false";
 process.env.KEEPER_PROXY_SECRET = SECRET;
 process.env.COVER_MAX_PAYOUT_USDC = "500";
+// FINAL_SWEEP J3, as fly.toml sets it on devnet: the sandbox keeps running during a circuit breaker.
+process.env.DEMO_IN_CRISIS = "true";
 delete process.env.HALT_PCT;
 delete (globalThis as { __airbagStore?: unknown }).__airbagStore;
 
@@ -263,6 +265,21 @@ describe("P0-3 at POST /market", () => {
     expect(s.regime).toBe("CRISIS");
     expect(s.risk?.SOL?.regime).toBe("CRISIS");
     expect(s.haltReason).toMatch(/^New SOL cover is paused/);
+  });
+
+  it("FINAL_SWEEP J3: in the CRISIS regime the sandbox still prices (devnet, DEMO_IN_CRISIS); live cover stays paused", async () => {
+    g.__airbagVolMarks ??= {};
+    g.__airbagVolMarks.SOL = { level: "CRISIS", since: nowSecs() - 60, calmSince: null };
+    const live = await findOrCreateMarket(sale(), caller);
+    expect(live).toMatchObject({ ok: false, code: "uninsurable" });
+    if (!live.ok) expect(live.error).toMatch(/^New SOL cover is paused \(market volatility\)/);
+    // A sandbox lookup is not refused as paused: it gets the price a new demo pool would open at.
+    const demo = await findOrCreateMarket({ symbol: "SOL", side: "long", duration: "15m", demo: true, findOnly: true, liqPrice: 97.5 }, caller);
+    expect(demo).toMatchObject({ ok: false, code: "not-found" });
+    if (!demo.ok) expect(demo.seedBps).toBeGreaterThan(0);
+    const s = await getState();
+    expect(s.demoInCrisis).toBe(true);
+    expect(s.risk?.SOL?.regime).toBe("CRISIS");
   });
 
   it("R-HALT-2: an existing pool whose spot is inside its halt zone sells no more cover", async () => {

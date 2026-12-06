@@ -7,6 +7,9 @@
  *                               below is REQUIRED (no defaults), the demo simulator, burner fee grants
  *                               and the devnet faucet are off and may not be switched on.
  *
+ * DEMO_IN_CRISIS (devnet only, default off; FINAL_SWEEP J3): the sandbox keeps selling while an asset is
+ * in a circuit breaker. Demo pools only; every live rule stays. mainnet-beta refuses it.
+ *
  * The profile is a set of caps, never a cluster switch. `assertDevnet` and the mainnet-RPC refusal in
  * ./env still run first under every profile, so today `PROFILE=mainnet-beta` can only rehearse those
  * caps on devnet. Real mainnet stays refused until a later release deliberately lifts that guard.
@@ -49,6 +52,12 @@ export interface Profile {
   name: ProfileName;
   caps: Caps;
   demoSimEnabled: boolean;
+  /**
+   * FINAL_SWEEP J3: sandbox (demo) pools keep selling while their asset is in a circuit breaker: a judge
+   * can run the whole flow on test mUSDC and a simulated wick during a crisis. Live pools stay paused.
+   * Devnet only.
+   */
+  demoInCrisis: boolean;
   /** Fee grants to in-browser burner wallets (POST /gas). */
   burnersEnabled: boolean;
   autoFaucet: boolean;
@@ -160,6 +169,7 @@ export function readProfile(vars: Vars): Profile {
         dailyLossStopFrac: dailyLossStopFrac ?? null,
       },
       demoSimEnabled: bool(vars.DEMO_SIM_ENABLED, true),
+      demoInCrisis: bool(vars.DEMO_IN_CRISIS, false),
       burnersEnabled: bool(vars.BURNERS_ENABLED, true),
       autoFaucet: bool(vars.KEEPER_AUTO_FAUCET, true),
     };
@@ -171,6 +181,7 @@ export function readProfile(vars: Vars): Profile {
   const maxPayoutPerPolicy = r.money("MAX_PAYOUT_PER_POLICY");
   const maxOpenPools = r.count("MAX_OPEN_POOLS", OPEN_POOLS_CEILING);
   if (truthy(vars.DEMO_SIM_ENABLED)) problems.push("DEMO_SIM_ENABLED must not be on (the simulated wick is devnet-only)");
+  if (truthy(vars.DEMO_IN_CRISIS)) problems.push("DEMO_IN_CRISIS must not be on (the sandbox runs during a circuit breaker on devnet only)");
   if (truthy(vars.BURNERS_ENABLED)) problems.push("BURNERS_ENABLED must not be on (real money needs a real wallet)");
   if (truthy(vars.KEEPER_AUTO_FAUCET)) problems.push("KEEPER_AUTO_FAUCET must not be on (the faucet is devnet-only)");
   if (maxPayoutPerPolicy != null && maxOpenPayoutPerWallet != null && maxPayoutPerPolicy > maxOpenPayoutPerWallet) {
@@ -194,7 +205,17 @@ export function readProfile(vars: Vars): Profile {
       dailyLossStopFrac: dailyLossStopFrac!,
     },
     demoSimEnabled: false,
+    demoInCrisis: false,
     burnersEnabled: false,
     autoFaucet: false,
   };
+}
+
+/**
+ * Whether sandbox (demo) pools keep selling during a circuit breaker (FINAL_SWEEP J3): devnet profile,
+ * the simulator on, and DEMO_IN_CRISIS on. Only the crisis and CRISIS-regime refusals are lifted, and
+ * only for demo pools: the halt zone, the last-minute rule, the wick guard and the sandbox caps stay.
+ */
+export function sandboxRunsInCrisis(env: { profile: string; demoSimEnabled: boolean; demoInCrisis: boolean }): boolean {
+  return env.profile === "devnet" && env.demoSimEnabled && env.demoInCrisis;
 }

@@ -5,7 +5,7 @@
  * (assertDevnet, the mainnet-RPC refusal) is exactly as strong under either profile.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CAP_CEILINGS, MAINNET_BETA_REQUIRED, ProfileError, readProfile } from "../keeper/profile";
+import { CAP_CEILINGS, MAINNET_BETA_REQUIRED, ProfileError, readProfile, sandboxRunsInCrisis } from "../keeper/profile";
 
 /** Stage 2 of the plan: a capped beta. */
 const STAGE2: Record<string, string> = {
@@ -99,6 +99,13 @@ describe("mainnet-beta profile: every cap required, devnet tools off (U15)", () 
     expect(problemsOf({ ...STAGE2, DEMO_SIM_ENABLED: "1" })).toHaveLength(1);
   });
 
+  it("FINAL_SWEEP J3: refuses to start with the sandbox running during a circuit breaker", () => {
+    expect(() => readProfile({ ...STAGE2, DEMO_IN_CRISIS: "true" })).toThrow(ProfileError);
+    expect(problemsOf({ ...STAGE2, DEMO_IN_CRISIS: "true" })).toEqual(["DEMO_IN_CRISIS must not be on (the sandbox runs during a circuit breaker on devnet only)"]);
+    expect(problemsOf({ ...STAGE2, DEMO_IN_CRISIS: "1" })).toHaveLength(1);
+    expect(readProfile(STAGE2).demoInCrisis).toBe(false);
+  });
+
   it("U15: refuses to start with burners on, or the devnet faucet on", () => {
     expect(problemsOf({ ...STAGE2, BURNERS_ENABLED: "true" })).toEqual(["BURNERS_ENABLED must not be on (real money needs a real wallet)"]);
     expect(problemsOf({ ...STAGE2, KEEPER_AUTO_FAUCET: "true" })).toHaveLength(1);
@@ -186,5 +193,22 @@ describe("keeperEnv(): the profile never weakens the cluster guard", { timeout: 
     const env = await load();
     expect(env.profile).toBe("devnet");
     expect([env.seedUsdc, env.maxPayoutUsdc, env.maxOpenMarkets, env.demoSimEnabled, env.autoFaucet, env.burnersEnabled, env.adminKill]).toEqual([5000, 500, 16, true, true, true, false]);
+  });
+});
+
+describe("the sandbox during a circuit breaker (FINAL_SWEEP J3)", () => {
+  it("is off on devnet unless DEMO_IN_CRISIS is set, and reads it the way the other switches read", () => {
+    expect(readProfile({}).demoInCrisis).toBe(false);
+    expect(readProfile({ DEMO_IN_CRISIS: "true" }).demoInCrisis).toBe(true);
+    expect(readProfile({ DEMO_IN_CRISIS: "1" }).demoInCrisis).toBe(true);
+    expect(readProfile({ DEMO_IN_CRISIS: "false" }).demoInCrisis).toBe(false);
+  });
+
+  it("runs only on the devnet profile with the simulator on", () => {
+    expect(sandboxRunsInCrisis({ profile: "devnet", demoSimEnabled: true, demoInCrisis: true })).toBe(true);
+    expect(sandboxRunsInCrisis({ profile: "devnet", demoSimEnabled: false, demoInCrisis: true })).toBe(false);
+    expect(sandboxRunsInCrisis({ profile: "devnet", demoSimEnabled: true, demoInCrisis: false })).toBe(false);
+    // Even if both fields were somehow on, mainnet-beta never runs it.
+    expect(sandboxRunsInCrisis({ profile: "mainnet-beta", demoSimEnabled: true, demoInCrisis: true })).toBe(false);
   });
 });

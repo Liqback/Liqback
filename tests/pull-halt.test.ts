@@ -255,6 +255,8 @@ const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), "airbag-u8-"));
 process.env.KEEPER_SECRET_KEY = JSON.stringify(Array.from(Keypair.generate().secretKey));
 process.env.KEEPER_STORE_PATH = path.join(storeDir, "keeper-store.json");
 process.env.KEEPER_AUTO_FAUCET = "false";
+// FINAL_SWEEP J3, as fly.toml sets it on devnet: sandbox pools keep selling through a circuit breaker.
+process.env.DEMO_IN_CRISIS = "true";
 delete (globalThis as { __airbagStore?: unknown }).__airbagStore;
 
 const { tick } = await import("../keeper/core");
@@ -546,6 +548,8 @@ describe("crisis", () => {
     try {
       fake.solPx = 101.5;
       const far = openPool(6, { strike: 90, openDistPct: 10 });
+      // A sandbox pool on the same asset (FINAL_SWEEP J3): the sandbox runs during the circuit breaker.
+      const sandbox = openPool(17, { strike: 90, openDistPct: 10, demo: true });
       await tick();
       vi.setSystemTime(t0 + 1_000);
       fake.solPx = 100.1; // 1.4% from 101.5: under the 1.5% line
@@ -560,6 +564,8 @@ describe("crisis", () => {
       expect(far.pull).toMatchObject({ state: "landed", reason: "crisis", windowMins: 5 });
       expect(far.pull!.movePct).toBeCloseTo(4.21, 1);
       expect(kinds(far.pda)).toEqual(["withdraw", "redeem"]);
+      expect(sandbox.pull).toBeUndefined();
+      expect(kinds(sandbox.pda)).toEqual([]);
       expect(poolClosedText(toPublic(far))).toMatch(/^Pool closed to new cover: SOL moved 4\.2% within 5 minutes/);
       // 20 calm minutes: the 5-minute hysteresis plus the 15-minute cooldown (§5 item 3; was 15).
       expect(crisisBlock("SOL")).toMatch(/^Cover on SOL is paused: a price feed moved 4\.2% within 5 minutes\. New pools open after 20 calm minutes \(about 20 min from now\)\.$/);

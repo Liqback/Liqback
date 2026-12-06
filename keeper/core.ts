@@ -38,6 +38,7 @@ import {
   sleep,
 } from "./chain";
 import { keeperEnv } from "./env";
+import { sandboxRunsInCrisis } from "./profile";
 import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct, riskModesOn } from "./halt";
@@ -773,6 +774,7 @@ export async function getState(): Promise<KeeperState> {
     now,
     lastTickTs: d.lastTickTs,
     demoSimEnabled: env.demoSimEnabled,
+    demoInCrisis: sandboxRunsInCrisis(env),
     pythEnabled: pythEnabled(),
     markets,
     events,
@@ -985,9 +987,10 @@ async function createPool(
   spot: number,
   opts: { seedUsdc?: number; standing?: boolean } = {},
 ): Promise<StoredMarket> {
-  // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job).
+  // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job), except a
+  // sandbox pool while the sandbox runs during a circuit breaker (FINAL_SWEEP J3, devnet only).
   const paused = crisisBlock(symbol) ?? regimeBlock(symbol);
-  if (paused) throw new Error(paused);
+  if (paused && !(demo && sandboxRunsInCrisis(keeperEnv()))) throw new Error(paused);
   // RISK_MODES_V2 SURGE: a live pool opens only for 1-hour cover, its strike at least 4% from spot, at
   // the fast-market premium (PAUSE_REDUCTION_SPEC §4.2). Null with the flag off.
   const mode = assetModeNow(symbol)?.mode ?? null;
@@ -1168,11 +1171,14 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // This price is the keeper's newest: the stale-feed CRISIS below is judged against it.
   notePrice(tick);
   // Crisis on this asset: every pool on it has been pulled, and none opens until it is calm.
+  // FINAL_SWEEP J3: the sandbox (demo pools, test mUSDC, a simulated wick) keeps running during a
+  // circuit breaker when the keeper allows it (devnet only). Live cover stays paused.
+  const sandbox = demo && sandboxRunsInCrisis(env);
   const paused = crisisBlock(req.symbol, now);
-  if (paused) return { ok: false, code: "uninsurable", error: paused, spot };
+  if (paused && !sandbox) return { ok: false, code: "uninsurable", error: paused, spot };
   // The CRISIS regime (P0-3: a stale price, or volatility far over its usual level) sells nothing either.
   const volatile = regimeBlock(req.symbol);
-  if (volatile) return { ok: false, code: "uninsurable", error: volatile, spot };
+  if (volatile && !sandbox) return { ok: false, code: "uninsurable", error: volatile, spot };
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   const dayPaused = dayCoverBlocker(req.symbol, req.duration, demo, regimeFor(req.symbol).regime);
   if (dayPaused) return { ok: false, code: "uninsurable", error: dayPaused, spot };
