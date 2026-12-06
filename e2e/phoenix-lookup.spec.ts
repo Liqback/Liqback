@@ -107,7 +107,8 @@ test.describe("live Phoenix wallet lookup", () => {
         if (first.liqPrice == null) {
           // No liquidation price at all: the server cannot verify the position, so it sells no cover (P0-3, R-GAME-1).
           await expect(rows.first()).toContainText("no liq price · no cover");
-          await expect(page.locator("[aria-live='polite']").first()).toContainText(
+          // The quote card's live line (the proof strip's Wick Tape stat is a live region too).
+          await expect(page.locator("#cover-quote [aria-live='polite']").first()).toContainText(
             "Phoenix reports no liquidation price for this position, so Airbag cannot verify it and sells no cover for it.",
             { timeout: 60_000 },
           );

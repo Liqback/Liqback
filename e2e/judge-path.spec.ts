@@ -120,7 +120,8 @@ test.describe("judge path", () => {
     expect(liqAtPurchase).toMatch(/^\$\d+\.\d{2}$/);
 
     // Demo tool: clearly badged, sandbox pools only.
-    await expect(page.getByText("Demo tool", { exact: true })).toBeVisible();
+    // The quote card's badge (Guardian has its own demo tool lower on the page).
+    await expect(page.locator("#cover-quote").getByText("Demo tool", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /Simulate -4% Scam Wick/ }).click();
     const instrument = page.locator("#instrument");
     await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 60_000 });

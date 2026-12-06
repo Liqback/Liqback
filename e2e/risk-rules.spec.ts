@@ -68,7 +68,7 @@ test.describe("risk rules (P0-3)", () => {
       // One chip per asset; a regime the keeper did not measure says so.
       for (const sym of SYMS) await expect(panel(page).locator(`[data-regime='${sym}']`)).toHaveText(new RegExp(`^${sym} (NORMAL|ELEVATED|CRISIS|not measured|unavailable)$`));
     }
-    await expect(panel(page)).toContainText("No sale on a price older than 10 s; older than 30 s, the asset is in CRISIS.");
+    await expect(panel(page)).toContainText("No sale on a price older than 10 s; older than 30 s, the asset is in CRISIS and sells nothing until the price is fresh.");
     await expect(panel(page)).toContainText("in the last minute before it ends");
     await shot(page, info, "risk-rules-panel");
     expect(errors, "uncaught page errors").toEqual([]);
@@ -109,11 +109,11 @@ test.describe("risk rules (P0-3)", () => {
     await expect(panel(page).locator("[data-regime='SOL']")).toHaveText("SOL CRISIS");
     await expect(row(page, "pause")).toHaveText(haltReason);
 
-    // The SOL instrument says why it sells nothing.
+    // The SOL instrument's quote card says why it sells nothing.
     await page.getByRole("button", { name: CTA }).click();
     const instrument = page.locator("#instrument");
     await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
-    await expect(instrument.getByText(/^New SOL cover is paused \(market volatility\)/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("#cover-quote").getByText(/^New SOL cover is paused \(market volatility\)/)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("You pay")).toHaveCount(0);
     await shot(page, info, "risk-rules-crisis");
     expect(errors, "uncaught page errors").toEqual([]);

@@ -630,15 +630,19 @@ test.describe("resilience", () => {
     );
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const unavailable = page.locator("header [data-part='traction-unavailable']");
     const policies = page.locator("header").getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
-    // Nothing is known yet, and nothing is invented: a dash, not a zero.
-    await expect(policies).toHaveText("—");
+    // Nothing is known yet, and nothing is invented: the bar says unavailable, never a zero.
+    await expect(unavailable).toHaveText("unavailable", { timeout: 30_000 });
+    await expect(policies).toHaveCount(0);
     await page.waitForTimeout(4000);
     await expect(page.getByText(/Application error/)).toHaveCount(0);
-    await expect(policies).toHaveText("—");
+    await expect(unavailable).toHaveText("unavailable");
+    await expect(policies).toHaveCount(0);
 
     down = false;
     await expect(policies).toHaveText(/^\d+$/, { timeout: 30_000 });
+    await expect(unavailable).toHaveCount(0);
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

@@ -79,7 +79,7 @@ test.describe("Airbag Replay", () => {
       await expect(page.locator("[data-part='replay-total-loss']")).toHaveText(/^−\$[\d,]+\.\d{2}$/);
       await expect(page.locator("[data-part='replay-total-payout']")).toHaveText(/^\$[\d,]+\.\d{2}$/);
       await expect(page.locator("[data-part='replay-totals']").getByText("PHOENIX MAINNET DATA")).toBeVisible();
-      await expect(page.locator("[data-part='replay-totals']").getByText("MODELLED")).toBeVisible();
+      await expect(page.locator("[data-part='replay-totals']").getByText("MODELLED", { exact: true })).toBeVisible();
       await expect(page.locator("[data-part='replay-cta']")).toHaveAttribute("href", `/?wallet=${x.wallet}`);
       await expect(rows.first().locator("[data-part='replay-row-payout']")).toContainText("pays up to");
       await expect(rows.first().locator("[data-part='replay-row-cost']")).toContainText(/rolling 1h ≈ \$[\d,]+\.\d{2}.*single 24h ≈ \$[\d,]+\.\d{2}/);

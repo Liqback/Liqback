@@ -153,12 +153,27 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
   const [otherTab, setOtherTab] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const sync$ = useRef({ burner, refreshKeeper });
+  sync$.current = { burner, refreshKeeper };
 
   // Storage is the source of truth: read it once, and again whenever another tab writes.
   useEffect(() => {
-    setState(load());
+    const newestArmed = (s: GuardianState) => s.log.find((a) => a.kind === "armed")?.id ?? null;
+    const first = load();
+    let armed = newestArmed(first);
+    setState(first);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === KEY || e.key === null) setState(load());
+      if (e.key !== KEY && e.key !== null) return;
+      const next = load();
+      setState(next);
+      // The tab running Guardian just bought cover with this same wallet: this tab's balance and
+      // keeper view are stale too, so it reads them again.
+      const n = newestArmed(next);
+      if (n && n !== armed) {
+        void sync$.current.burner.refresh();
+        sync$.current.refreshKeeper();
+      }
+      armed = n;
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);

@@ -190,7 +190,8 @@ test.describe("instant judge path", () => {
       // The wick goes up, through the strike.
       const sim = page.getByRole("button", { name: "Simulate +4% Scam Wick" });
       await expect(sim).toBeVisible();
-      await expect(page.getByText("Demo tool", { exact: true })).toBeVisible();
+      // The quote card's badge (Guardian has its own demo tool lower on the page).
+      await expect(page.locator("#cover-quote").getByText("Demo tool", { exact: true })).toBeVisible();
       const keeperAnswer = page.waitForResponse((r) => r.url().endsWith("/api/sim/wick") && r.request().method() === "POST", { timeout: 90_000 });
       await sim.click();
       const answer = await keeperAnswer;
