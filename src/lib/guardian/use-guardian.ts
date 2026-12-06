@@ -8,17 +8,18 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import { GUARDIAN } from "@/config/guardian";
+import { GUARDIAN, guardianMaxPremiumUsdDay } from "@/config/guardian";
 import { alertsOn, announce } from "@/lib/alerts";
 import { useApp } from "@/lib/app-context";
 import { demoPosition } from "@/lib/engine/liq";
 import type { LiveRead } from "@/lib/engine/live-read";
 import { fmtUsd } from "@/lib/format";
 import { singleFlight } from "@/lib/in-flight";
-import type { PerpPosition, PolicyReceipt } from "@/lib/types";
+import type { PerpPosition } from "@/lib/types";
 import { guardianBuy } from "./buy";
 import {
   candidates,
+  coveredByPolicy,
   emptyState,
   guardianRisk,
   holdReason,
@@ -113,18 +114,6 @@ const ALERT_MS = 30_000;
 
 export const positionLabel = (p: PerpPosition) => `${Math.round(p.leverage)}x ${p.side === "long" ? "Long" : "Short"} ${p.symbol}`;
 
-/** Does an open policy this browser holds already cover this position? */
-function coveredByPolicy(p: PerpPosition, policies: PolicyReceipt[], nowSecs: number): boolean {
-  return policies.some(
-    (r) =>
-      !r.exitSig &&
-      r.endTs > nowSecs &&
-      r.symbol === p.symbol &&
-      r.side === p.side &&
-      (p.source === "phoenix-live" ? r.positionId === p.id : r.positionSource === "simulated" && r.entryPrice === p.entryPrice),
-  );
-}
-
 export interface GuardianView {
   on: boolean;
   enabledUntil: number | null;
@@ -139,6 +128,8 @@ export interface GuardianView {
   /** The newest action, for ALERT_MS after it happened (in every open tab). */
   latest: GuardianAction | null;
   uncovered: number;
+  /** Most premium a day, for the profile the keeper reports (src/config/guardian.ts). */
+  maxPremiumUsdDay: number;
   canSimulate: boolean;
   turnOn: () => void;
   turnOff: () => void;
@@ -199,11 +190,13 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
   const wallet = burner.publicKey?.toBase58() ?? null;
   const balanceUsd = burner.balances?.usdc ?? null;
   const risk = guardianRisk(keeper);
-  const hold = on ? holdReason({ wallet, balanceUsd, risk, spent: spend(state, wallet ?? "", nowMs) }) : null;
+  // The daily premium cap of the profile the keeper reports (decision a): devnet's, or the stricter one.
+  const maxPremiumUsdDay = guardianMaxPremiumUsdDay(keeper?.profile);
+  const hold = on ? holdReason({ wallet, balanceUsd, risk, spent: spend(state, wallet ?? "", nowMs), maxPremiumUsdDay }) : null;
 
   // The interval reads these, not a stale closure.
-  const live$ = useRef({ positions, coveredKeys, wallet, balanceUsd, risk, burner, keeper, prices, maxPayoutUsdc: keeper?.maxPayoutUsdc ?? 500 });
-  live$.current = { positions, coveredKeys, wallet, balanceUsd, risk, burner, keeper, prices, maxPayoutUsdc: keeper?.maxPayoutUsdc ?? 500 };
+  const live$ = useRef({ positions, coveredKeys, wallet, balanceUsd, risk, burner, keeper, prices, maxPayoutUsdc: keeper?.maxPayoutUsdc ?? 500, maxPremiumUsdDay });
+  live$.current = { positions, coveredKeys, wallet, balanceUsd, risk, burner, keeper, prices, maxPayoutUsdc: keeper?.maxPayoutUsdc ?? 500, maxPremiumUsdDay };
 
   // ---- one pass ----------------------------------------------------------------
   const run = useCallback(
@@ -236,7 +229,8 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
           const at = Date.now();
           if (!isOn(s, at)) break;
           const spent = spend(s, c.wallet, at);
-          if (holdReason({ wallet: c.wallet, balanceUsd: live$.current.balanceUsd, risk: live$.current.risk, spent })) break;
+          const maxPremiumUsdDay = live$.current.maxPremiumUsdDay;
+          if (holdReason({ wallet: c.wallet, balanceUsd: live$.current.balanceUsd, risk: live$.current.risk, spent, maxPremiumUsdDay })) break;
           if (watch([t.position], s, at, live$.current.coveredKeys)[0]?.covered) continue;
           const label = positionLabel(t.position);
           const base = { id: `${at.toString(36)}-${t.key}`, wallet: c.wallet, positionKey: t.key, label, simulated: t.simulated };
@@ -256,7 +250,7 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
               maxPayoutUsdc: c.maxPayoutUsdc,
               keeper: live$.current.keeper,
               prices: live$.current.prices,
-              premiumCheck: (premiumUsd) => premiumAllowed(premiumUsd, { key: t.key, s, spent }),
+              premiumCheck: (premiumUsd) => premiumAllowed(premiumUsd, { key: t.key, s, spent, maxPremiumUsdDay }),
             }),
           );
           const action: GuardianAction = r.ok
@@ -338,6 +332,7 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
     busy,
     latest: state.log[0] && nowMs - state.log[0].ts < ALERT_MS ? state.log[0] : null,
     uncovered: watched.filter((w) => !w.covered && w.position.liqPrice != null).length,
+    maxPremiumUsdDay,
     canSimulate: mode === "demo" && Boolean(sol),
     turnOn,
     turnOff,

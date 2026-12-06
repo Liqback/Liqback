@@ -155,7 +155,10 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       endTs: market.endTs,
       demo: market.demo,
       positionSource: position.source,
-      ...(position.source === "phoenix-live" ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase } : {}),
+      // A Phoenix position's wallet, id and size; a simulation's own id, so its cover never reads as another's.
+      ...(position.source === "phoenix-live"
+        ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }
+        : { positionId: position.id }),
       ...(position.marginShared != null && position.marginShared > 1 ? { marginShared: position.marginShared } : {}),
       leverage: position.leverage,
       collateralUsd: position.collateralUsd,

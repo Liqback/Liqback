@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { guardianMaxPremiumUsdDay } from "../src/config/guardian";
 import { SCREENSHOT_DIR } from "./paths";
 import {
   SOLSCAN_DEVNET_TX,
@@ -37,9 +38,11 @@ test.describe("Guardian: automatic cover", () => {
     await expect(sw).toHaveText("Off");
     await expect(g.getByRole("heading", { name: "Automatic cover for every position" })).toBeVisible();
     await expect(g).toContainText("It works only while this tab stays open.");
+    // The daily premium cap is the devnet profile's (decision a), read from the keeper's own PROFILE.
     await expect(g.locator("[data-part='guardian-caps']")).toHaveText(
-      "Caps: ≤ 3 covers an hour · ≤ 5 a day · ≤ $25 of premium a day · ≤ 1.5× a position's first premium · holds under $5 mUSDC or while new cover is paused. On for 24 hours at most.",
+      `Caps: ≤ 3 covers an hour · ≤ 5 a day · ≤ $${guardianMaxPremiumUsdDay("devnet")} of premium a day · ≤ 1.5× a position's first premium · holds under $5 mUSDC or while new cover is paused. On for 24 hours at most.`,
     );
+    await expect(g.locator("[data-part='guardian-caps']")).toContainText("≤ $60 of premium a day");
     await expect(g).not.toContainText(/guarantee|risk-free|profit/i);
     await expect(g.locator("[data-part='guardian-strip']")).toHaveCount(0);
 
