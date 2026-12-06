@@ -798,6 +798,7 @@ export async function getState(): Promise<KeeperState> {
     crisis: crisesNow(),
     crisisLog: crisisLogNow(),
     seedUsdc: env.seedUsdc,
+    standingSeedUsdc: STANDING_SEED_USDC,
     profile: env.profile,
     killSwitch: killState(),
     // RISK_MODES_V2: today's and the last 30 days' share per mode per asset (/safety); null with the flag off.

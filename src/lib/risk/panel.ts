@@ -57,11 +57,18 @@ export function riskRulesView(keeper: KeeperState | null | undefined, unreachabl
     value: read && Number.isFinite(read.maxPayoutUsdc) ? `${fmtUsd(read.maxPayoutUsdc, 0)} per cover` : UNAVAILABLE,
     tone: read ? "ok" : "down",
   };
+  // MASTER_DEV_HANDOFF D5: a visitor's pool and a standing 24h pool are seeded differently; both from the keeper.
+  const known = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
+  const visitorSeed = read && known(read.seedUsdc) ? read.seedUsdc : null;
+  const standingSeed = read && known(read.standingSeedUsdc) ? read.standingSeedUsdc : null;
   const seed: RiskRow = {
     key: "seed",
     label: "Seed per pool",
-    value: read && typeof read.seedUsdc === "number" && Number.isFinite(read.seedUsdc) ? `${fmtUsd(read.seedUsdc, 0)} mUSDC` : UNAVAILABLE,
-    tone: read && typeof read.seedUsdc === "number" ? "ok" : "down",
+    value:
+      visitorSeed == null
+        ? UNAVAILABLE
+        : `${fmtUsd(visitorSeed, 0)} per visitor pool · ${standingSeed == null ? "standing pool unavailable" : `${fmtUsd(standingSeed, 0)} per standing pool`}`,
+    tone: visitorSeed == null ? "down" : "ok",
   };
 
   let utilization: RiskRow;

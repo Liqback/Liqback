@@ -20,6 +20,7 @@ const state = (over: Partial<KeeperState> = {}): KeeperState => ({
   traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 },
   maxPayoutUsdc: 500,
   seedUsdc: 5000,
+  standingSeedUsdc: 1000,
   utilization: { deployedUsdc: 0, capUsdc: 40_000, pct: 0 },
   haltReason: null,
   regime: "NORMAL",
@@ -37,7 +38,8 @@ describe("Risk rules panel", () => {
   it("shows the keeper's live numbers; zero utilization reads 0.0%", () => {
     const v = riskRulesView(state(), false);
     expect(row(v, "max-payout").value).toBe("$500 per cover");
-    expect(row(v, "seed").value).toBe("$5,000 mUSDC");
+    // MASTER_DEV_HANDOFF D5: both seeds, as the keeper reports them.
+    expect(row(v, "seed").value).toBe("$5,000 per visitor pool · $1,000 per standing pool");
     expect(row(v, "utilization").value).toBe("0.0% of the seed cap ($0 of $40,000)");
     expect(row(v, "regime").value).toBe("NORMAL");
     expect(row(v, "pause").value).toBe("None: cover is on sale");
@@ -59,12 +61,24 @@ describe("Risk rules panel", () => {
     delete old.utilization;
     delete old.haltReason;
     delete old.seedUsdc;
+    delete old.standingSeedUsdc;
     old.risk = { SOL: { sigmaEff: 0.85, realizedSigma: null, crisis: null } };
     const v = riskRulesView(old, false);
     expect(row(v, "utilization").value).toBe(UNAVAILABLE);
     expect(row(v, "pause").value).toBe(UNAVAILABLE);
     expect(row(v, "seed").value).toBe(UNAVAILABLE);
     expect(row(v, "regime").value).toBe(UNAVAILABLE);
+  });
+
+  it("a keeper that reports one seed but not the other says which one it does not know; zero is $0", () => {
+    const old = state();
+    delete old.standingSeedUsdc;
+    expect(row(riskRulesView(old, false), "seed").value).toBe("$5,000 per visitor pool · standing pool unavailable");
+    expect(row(riskRulesView(old, false), "seed").tone).toBe("ok");
+    const noVisitor = state();
+    delete noVisitor.seedUsdc;
+    expect(row(riskRulesView(noVisitor, false), "seed").value).toBe(UNAVAILABLE);
+    expect(row(riskRulesView(state({ standingSeedUsdc: 0 }), false), "seed").value).toBe("$5,000 per visitor pool · $0 per standing pool");
   });
 
   it("not measured: utilization null and no regime measured", () => {

@@ -382,6 +382,8 @@ export interface KeeperState {
   crisisLog?: CrisisLogEntry[];
   /** The seed a new pool gets (COVER_SEED_USDC). */
   seedUsdc?: number;
+  /** The seed a standing 24h pool gets (keeper/standing.ts STANDING_SEED_USDC). */
+  standingSeedUsdc?: number;
   /** PROFILE the keeper runs under ("devnet" or "mainnet-beta"). */
   profile?: string;
   /** Kill switch (keeper/kill.ts): on ⇒ no new pool and no sale; resolves and claims keep running. */

@@ -55,7 +55,9 @@ test.describe("risk rules (P0-3)", () => {
     const s = last()!;
 
     await expect(row(page, "max-payout")).toHaveText(`${usd(Number(s.maxPayoutUsdc))} per cover`);
-    await expect(row(page, "seed")).toHaveText(typeof s.seedUsdc === "number" ? `${usd(s.seedUsdc)} mUSDC` : "unavailable");
+    // D5: both seeds, from the keeper's own config.
+    const standing = typeof s.standingSeedUsdc === "number" ? `${usd(s.standingSeedUsdc)} per standing pool` : "standing pool unavailable";
+    await expect(row(page, "seed")).toHaveText(typeof s.seedUsdc === "number" ? `${usd(s.seedUsdc)} per visitor pool · ${standing}` : "unavailable");
     if (!("utilization" in s)) await expect(row(page, "utilization")).toHaveText("unavailable");
     else if (s.utilization == null) await expect(row(page, "utilization")).toHaveText("not measured");
     else await expect(row(page, "utilization")).toHaveText(/^\d+\.\d% of the seed cap \(\$[\d,]+ of \$[\d,]+\)$/);
