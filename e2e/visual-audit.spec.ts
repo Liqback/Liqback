@@ -237,6 +237,40 @@ test.describe("Option D visual audit", () => {
     await expectOptionD(page);
   });
 
+  test("D9: on a phone the home page's pinned bar carries Jump to: Cover · Replay · Safety · Earn", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/");
+    const jumps = page.getByRole("navigation", { name: "Jump to" });
+    if (info.project.name !== "mobile") {
+      // A wide screen shows the whole page at once: its header stays as it was.
+      await expect(jumps).toBeHidden();
+      return;
+    }
+    const links = jumps.getByRole("link");
+    await expect(links).toHaveText(["Cover", "Replay", "Safety", "Earn"]);
+    expect(await links.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual(["#protect", "/replay", "/safety", "/earn"]);
+    // Far down the page the row is still there, inside the pinned bar.
+    await page.evaluate(() => window.scrollTo({ top: 3000, behavior: "instant" }));
+    await expect(jumps).toBeInViewport();
+    const bar = page.locator("[data-part='top-bar']");
+    const barBox = (await bar.boundingBox())!;
+    const rowBox = (await jumps.boundingBox())!;
+    expect(rowBox.y + rowBox.height, "the row is part of the pinned bar").toBeLessThanOrEqual(barBox.y + barBox.height + 0.5);
+    // Cover lands the cover card clear of the bar.
+    await jumps.getByRole("link", { name: "Cover" }).click();
+    await expect.poll(async () => Math.round((await page.locator("#protect").boundingBox())!.y), { timeout: 10_000 }).toBeGreaterThanOrEqual(
+      Math.floor(barBox.y + barBox.height),
+    );
+    await expect(page.locator("#instrument")).toBeInViewport();
+    await shot(page, info, "jump-chips", { viewport: true });
+    // The other jumps are pages, and the row is the home page's alone.
+    await jumps.getByRole("link", { name: "Safety" }).click();
+    await expect(page).toHaveURL(/\/safety$/);
+    await expect(page.getByRole("navigation", { name: "Jump to" })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
   test("header nav: Get Covered and Earn Yield are links, the current page underlined in orange, no tabs", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const wide = info.project.name !== "mobile";
