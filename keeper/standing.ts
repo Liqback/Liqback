@@ -66,6 +66,24 @@ export function standingHasRoom(a: { open: number; standingOpen: number; maxOpen
   if (a.open >= a.maxOpen - STANDING_OPEN_ROOM) return false;
   return a.standingOpen < Math.floor(a.maxOpen * STANDING_MAX_OPEN_SHARE);
 }
+
+/**
+ * When the standing job has room again (unix seconds), as the open pools end in order; null when it
+ * has room now, or never would (a cap under STANDING_OPEN_ROOM). After a big crisis pull the pulled
+ * standing pools fill the standing share until they end, so their slots stay closed until then: the
+ * cap at work, which health reads as held by design (`room`), not as a fault.
+ */
+export function standingRoomFreesAt(open: readonly { endTs: number; standing?: boolean }[], maxOpen: number): number | null {
+  let all = open.length;
+  let standing = open.filter((m) => m.standing).length;
+  if (standingHasRoom({ open: all, standingOpen: standing, maxOpen })) return null;
+  for (const m of [...open].sort((a, b) => a.endTs - b.endTs)) {
+    all -= 1;
+    if (m.standing) standing -= 1;
+    if (standingHasRoom({ open: all, standingOpen: standing, maxOpen })) return m.endTs;
+  }
+  return null;
+}
 /**
  * After a standing pool is pulled in a crisis, no standing pool reopens on that asset for this long.
  * Reopening as soon as the CRISIS clears (20 calm minutes) paid a pool's rent each time volatility
@@ -106,9 +124,13 @@ export function slotPool(slot: StandingSlot, pools: PoolCandidate[], spot: numbe
 /**
  * Why a standing slot is held closed by design (FINAL_SWEEP B1): `crisis` is a crisis pause, the
  * CRISIS regime or the STANDING_CRISIS_HOLD_SECS hold after a crisis pull; `elevated` is REGIME_BACKTEST
- * §5 item 4's "no live 24h pool while ELEVATED".
+ * §5 item 4's "no live 24h pool while ELEVATED"; `room` is the standing share (standingHasRoom) filled
+ * by pools that sell nothing more (pulled in a crisis or at their halt zone) until they end.
  */
-export type HoldReason = "crisis" | "elevated";
+export type HoldReason = "crisis" | "elevated" | "room";
+
+/** The order hold reasons are told in. */
+export const HOLD_REASONS: readonly HoldReason[] = ["crisis", "elevated", "room"];
 
 /**
  * After the last hold on the standing set ends, the keeper has this long to open a pool again before
@@ -135,6 +157,10 @@ export interface StandingStatus {
   /** The assets those held slots are on, and the rules holding them. */
   heldAssets?: Sym[];
   heldBy?: HoldReason[];
+  /** The rule holding each of those assets' slots. */
+  heldOn?: Partial<Record<Sym, HoldReason>>;
+  /** `heldUntil` per rule: the latest end of that rule's holds, null while one has no end yet. */
+  heldUntilBy?: Partial<Record<HoldReason, number | null>>;
   /**
    * When the last hold on the set ended (unix seconds), while the set has not been refilled since: the
    * keeper gets STANDING_REOPEN_GRACE_SECS from then before an empty set pages. Set by the caller,
@@ -166,16 +192,22 @@ export function standingStatus(
   };
   const held = empty.filter((s) => reasonOf(s.symbol) != null);
   const heldAssets = [...new Set(held.map((s) => s.symbol))];
-  const heldBy = [...new Set(heldAssets.map((sym) => reasonOf(sym)!))];
-  let heldUntil: number | null = null;
-  for (const sym of heldAssets) {
-    const until = heldUntilOf(sym);
-    if (until == null) {
-      heldUntil = null;
-      break;
+  const heldOn: Partial<Record<Sym, HoldReason>> = {};
+  for (const sym of heldAssets) heldOn[sym] = reasonOf(sym)!;
+  const heldBy = HOLD_REASONS.filter((r) => heldAssets.some((sym) => heldOn[sym] === r));
+  // The latest end among `syms`' holds, or null as soon as one has no end yet.
+  const latest = (syms: Sym[]): number | null => {
+    let out: number | null = null;
+    for (const sym of syms) {
+      const until = heldUntilOf(sym);
+      if (until == null) return null;
+      out = Math.max(out ?? 0, until);
     }
-    heldUntil = Math.max(heldUntil ?? 0, until);
-  }
+    return out;
+  };
+  const heldUntil = latest(heldAssets);
+  const heldUntilBy: Partial<Record<HoldReason, number | null>> = {};
+  for (const r of heldBy) heldUntilBy[r] = latest(heldAssets.filter((sym) => heldOn[sym] === r));
   return {
     wanted,
     filled: wanted - empty.length,
@@ -185,6 +217,8 @@ export function standingStatus(
     heldUntil: held.length > 0 ? heldUntil : null,
     heldAssets,
     heldBy,
+    heldOn,
+    heldUntilBy,
   };
 }
 

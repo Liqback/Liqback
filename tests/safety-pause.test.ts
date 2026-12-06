@@ -8,6 +8,7 @@ import {
   heldEndedAtOf,
   STANDING_REOPEN_GRACE_SECS,
   STANDING_SLOTS,
+  standingRoomFreesAt,
   standingStatus,
   type StandingStatus,
 } from "../keeper/standing";
@@ -194,5 +195,75 @@ describe("health in a crisis: amber safety-pause, not red (FINAL_SWEEP B1/J1)", 
     expect(safetyPauseWords({ crisisAssets: [], standing: heldAll({ heldBy: ["elevated"], heldAssets: ["SOL"] }) })).toMatch(
       /Standing 24-hour pools on SOL stay closed while volatility is elevated\.$/,
     );
+  });
+});
+
+describe("the pool cap after a big crisis pull: slots wait for the pulled pools to end, by design", () => {
+  // Dec 6 after SOL's 2-hour hold: 12 standing pools open, all pulled (8 on Dec 5, 4 at 6:31 AM), so the
+  // standing share (8 of 16) is full until five of them end. BTC and ETH are still in CRISIS.
+  const ends = Array.from({ length: 12 }, (_, i) => NOW + (i + 1) * 1800);
+  const pulled = ends.map((endTs) => ({ endTs, standing: true }));
+  const ROOM_AT = ends[4];
+  const sol = { ...ALL_CRISIS.SOL, regime: "NORMAL" as const, reason: null };
+  const roomStatus = (over: Partial<StandingStatus> = {}): StandingStatus => ({
+    ...standingStatus(13.79, [], SPOTS, NOW, (s) => (s === "SOL" ? "room" : "crisis"), (s) => (s === "SOL" ? ROOM_AT : null)),
+    ...over,
+  });
+
+  it("standingRoomFreesAt: when enough pools have ended for the standing job to have room", () => {
+    expect(standingRoomFreesAt(pulled, 16)).toBe(ROOM_AT);
+    expect(standingRoomFreesAt([...pulled].reverse(), 16)).toBe(ROOM_AT);
+    expect(standingRoomFreesAt(pulled.slice(0, 7), 16)).toBeNull();
+    // Visitors' pools fill the whole cap: room as soon as the first pool ends.
+    expect(standingRoomFreesAt(ends.map((endTs) => ({ endTs, standing: false })), 16)).toBe(ends[0]);
+    expect(standingRoomFreesAt(pulled, 4)).toBeNull();
+  });
+
+  it("standingStatus keeps each asset's rule and each rule's end", () => {
+    const st = roomStatus();
+    expect(st).toMatchObject({
+      filled: 0,
+      next: null,
+      heldEmpty: 6,
+      heldAssets: ["SOL", "BTC", "ETH"],
+      heldBy: ["crisis", "room"],
+      heldOn: { SOL: "room", BTC: "crisis", ETH: "crisis" },
+      heldUntilBy: { crisis: null, room: ROOM_AT },
+      heldUntil: null,
+    });
+  });
+
+  it("SOL calm but held by the cap, BTC and ETH in CRISIS: amber safety-pause, HTTP 200, with both rules in words", () => {
+    const h = healthOf(input({ standing: roomStatus(), regimes: { ...ALL_CRISIS, SOL: sol } }));
+    expect(h).toMatchObject({ status: "amber", mode: "safety-pause" });
+    expect(healthHttpStatus(h)).toBe(200);
+    expect(h.alerts.every((a) => a.level === "warn" && a.byDesign)).toBe(true);
+    expect(h.alerts.find((a) => a.signal === "standing")!.detail).toMatch(
+      /^Standing pools are closed on BTC and ETH by the crisis rule until the market calms and on SOL by the pool cap \(open pools, pulled ones included, keep their place until they end\) until ~\d{1,2}:\d{2} [AP]M CST \(by design\)\.$/,
+    );
+    expect(h.haltReason).toMatch(/^Safety pause: new cover is paused on BTC and ETH because the market moved too fast\./);
+    expect(h.haltReason).toMatch(/Standing pools on BTC and ETH reopen once the market has calmed and their 2-hour cool-down has passed\./);
+    expect(h.haltReason).toMatch(/Standing pools on SOL reopen at ~\d{1,2}:\d{2} [AP]M CST, when enough open pools have ended \(pulled pools keep their place under the pool cap until they end\)\.$/);
+  });
+
+  it("the cap alone (every asset calm): still a safety pause while the pulled pools end", () => {
+    const st = standingStatus(13.79, [], SPOTS, NOW, () => "room", () => ROOM_AT);
+    const h = healthOf(input({ standing: st, regimes: {} }));
+    expect(h).toMatchObject({ status: "amber", mode: "safety-pause" });
+    expect(h.alerts.find((a) => a.signal === "standing")!.detail).toMatch(/^Standing pools are closed on SOL, BTC and ETH by the pool cap .* until ~\d{1,2}:\d{2} [AP]M CST \(by design\)\.$/);
+    expect(h.haltReason).toMatch(/^Safety pause: new cover is on sale; some standing pools stay closed for now\. Standing pools on SOL, BTC and ETH reopen at ~/);
+  });
+
+  it("still empty past the cap's end (and the reopen grace) pages", () => {
+    const late = NOW - STANDING_REOPEN_GRACE_SECS - 1;
+    const st = standingStatus(13.79, [], SPOTS, NOW, () => "room", () => late);
+    const h = healthOf(input({ standing: st, regimes: {} }));
+    expect(h.status).toBe("red");
+    expect(healthHttpStatus(h)).toBe(503);
+    expect(h.haltReason).toMatch(/^Standing pools were due to reopen at ~\d{1,2}:\d{2} [AP]M CST and none is open\./);
+  });
+
+  it("low SOL with the slots held by the cap is still red", () => {
+    expect(healthOf(input({ sol: 0.9, standing: roomStatus(), regimes: { ...ALL_CRISIS, SOL: sol } })).status).toBe("red");
   });
 });

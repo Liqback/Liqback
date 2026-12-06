@@ -113,6 +113,7 @@ import {
   STANDING_EVERY_MS,
   STANDING_SEED_USDC,
   standingHasRoom,
+  standingRoomFreesAt,
   standingStatus,
   standingStrike,
   type HoldReason,
@@ -481,20 +482,35 @@ async function maintainStanding(now: number): Promise<void> {
   // within STANDING_CRISIS_HOLD_SECS of a standing pool there being pulled in a crisis (./standing), nor
   // (24h slots) while the asset is ELEVATED (REGIME_BACKTEST §5 item 4). Health reads these empty slots
   // as held by design, not as a fault (FINAL_SWEEP B1).
+  // Nor while the standing share is full (standingHasRoom): after a big crisis pull, pulled standing
+  // pools keep their place until they end, and every slot waits for them (`room`, by design too).
+  const unresolvedNow = stored.filter((m) => !m.resolved);
+  const roomNow = standingHasRoom({
+    open: unresolvedNow.length,
+    standingOpen: unresolvedNow.filter((m) => m.standing).length,
+    maxOpen: env.maxOpenMarkets,
+  });
+  const roomAt = roomNow ? null : standingRoomFreesAt(unresolvedNow, env.maxOpenMarkets);
   const live = (sym: Sym): boolean => crisisBlock(sym) != null || regimeBlock(sym) != null;
   const held = (sym: Sym): HoldReason | null => {
     if (live(sym) || crisisHoldUntil(sym, stored, now) != null) return "crisis";
-    return dayCoverBlocker(sym, "24h", false, regimeFor(sym).regime) ? "elevated" : null;
+    if (dayCoverBlocker(sym, "24h", false, regimeFor(sym).regime)) return "elevated";
+    return roomNow ? null : "room";
   };
   // When the hold ends if the market stays calm: the later of the crisis's earliest resume and the
-  // standing hold; null while the crisis has no end yet, or for ELEVATED (no set end).
+  // standing hold, and of when the standing share has room; null while the crisis has no end yet, or
+  // for ELEVATED (no set end).
   const heldUntil = (sym: Sym): number | null => {
+    const reason = held(sym);
+    if (reason === "room") return roomAt;
+    if (reason !== "crisis") return null;
     const hold = crisisHoldUntil(sym, stored, now);
+    let until: number | null = hold;
     if (live(sym)) {
       const resume = crisisNow(sym)?.earliestResumeTs ?? null;
-      return resume == null ? null : Math.max(resume, hold ?? 0);
+      until = resume == null ? null : Math.max(resume, hold ?? 0);
     }
-    return hold;
+    return until == null ? null : roomNow ? until : roomAt == null ? null : Math.max(until, roomAt);
   };
   const status = standingStatus(b.sol, candidates(), spots, now, held, heldUntil);
   status.heldEndedAt = heldEndedAtOf(rt.standing, status, now);

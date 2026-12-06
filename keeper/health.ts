@@ -29,7 +29,7 @@ import type { KeeperMarket, PolicyEvent, Regime, Utilization } from "../src/lib/
 import { fmtCstClock } from "../src/lib/format";
 import { KEEPER_MIN_SOL } from "./limits";
 import type { ProgramCheck } from "./program-watch";
-import { STANDING_CRISIS_HOLD_SECS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, type StandingStatus } from "./standing";
+import { HOLD_REASONS, STANDING_CRISIS_HOLD_SECS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, type HoldReason, type StandingStatus } from "./standing";
 import type { TapeHealth } from "../src/lib/tape/tape";
 
 /** P0-2: red once the last pass is older than this. */
@@ -189,22 +189,50 @@ export function pauseReason(a: { regimes?: Partial<Record<string, Pick<RegimeVie
 /** "SOL, BTC and ETH" */
 const listWords = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
+const RULE_WORDS: Record<HoldReason, string> = {
+  crisis: "the crisis rule",
+  elevated: "the no-24h-cover-while-volatile rule",
+  room: "the pool cap (open pools, pulled ones included, keep their place until they end)",
+};
+
 /** The rules holding standing slots closed, in words. */
 function holdRuleWords(by: readonly string[] | undefined): string {
-  const crisis = !by || by.length === 0 || by.includes("crisis");
-  const elevated = by?.includes("elevated") ?? false;
-  if (crisis && elevated) return "the crisis rule and the no-24h-cover-while-volatile rule";
-  return elevated ? "the no-24h-cover-while-volatile rule" : "the crisis rule";
+  const rules = HOLD_REASONS.filter((r) => by?.includes(r));
+  return rules.length === 0 ? RULE_WORDS.crisis : listWords(rules.map((r) => RULE_WORDS[r]));
 }
+
+type HeldShape = Pick<StandingStatus, "heldAssets" | "heldBy" | "heldUntil" | "heldEmpty" | "heldOn" | "heldUntilBy">;
+
+/** The held slots grouped by the rule holding them, each with its assets and when its hold ends. */
+function holdGroups(s: HeldShape): { reason: HoldReason; assets: string[]; until: number | null }[] {
+  const assets = s.heldAssets ?? [];
+  const on = s.heldOn;
+  if (!on) return [];
+  return HOLD_REASONS.map((reason) => ({
+    reason,
+    assets: assets.filter((a) => on[a] === reason),
+    until: s.heldUntilBy?.[reason] ?? null,
+  })).filter((g) => g.assets.length > 0);
+}
+
+const untilWords = (until: number | null, reason: HoldReason | null): string =>
+  until != null ? ` until ~${fmtCstClock(until)}` : reason === "room" ? " until enough open pools have ended" : " until the market calms";
 
 /**
  * The calm warn for standing slots held closed on purpose (FINAL_SWEEP B1): "Standing pools are closed
- * on SOL, BTC and ETH by the crisis rule until ~7:52 AM CST (by design)."
+ * on SOL, BTC and ETH by the crisis rule until ~7:52 AM CST (by design)." Several rules read one after
+ * another: "… closed on BTC and ETH by the crisis rule until the market calms and on SOL by the
+ * pool cap (…) until ~10:02 PM CST (by design)."
  */
-export function standingHeldWords(s: Pick<StandingStatus, "heldAssets" | "heldBy" | "heldUntil" | "heldEmpty">): string {
+export function standingHeldWords(s: HeldShape): string {
+  const groups = holdGroups(s);
+  if (groups.length > 0) {
+    const parts = groups.map((g) => ` on ${listWords(g.assets)} by ${RULE_WORDS[g.reason]}${untilWords(g.until, g.reason)}`);
+    return `Standing pools are closed${parts.join(" and")} (by design).`;
+  }
   const assets = s.heldAssets && s.heldAssets.length > 0 ? ` on ${listWords(s.heldAssets)}` : "";
-  const until = s.heldUntil != null ? ` until ~${fmtCstClock(s.heldUntil)}` : " until the market calms";
-  return `Standing pools are closed${assets} by ${holdRuleWords(s.heldBy)}${until} (by design).`;
+  const only = s.heldBy?.length === 1 ? s.heldBy[0] : null;
+  return `Standing pools are closed${assets} by ${holdRuleWords(s.heldBy)}${untilWords(s.heldUntil ?? null, only)} (by design).`;
 }
 
 /**
@@ -224,15 +252,28 @@ export function safetyPauseWords(a: { crisisAssets: readonly string[]; standing:
   }
   if (held) {
     const hours = STANDING_CRISIS_HOLD_SECS / 3600;
-    const assets = held.heldAssets && held.heldAssets.length > 0 ? ` on ${listWords(held.heldAssets)}` : "";
-    if (held.heldBy && held.heldBy.length > 0 && !held.heldBy.includes("crisis")) {
-      out.push(`Standing 24-hour pools${assets} stay closed while volatility is elevated.`);
-    } else {
-      out.push(
-        held.heldUntil != null
-          ? `Standing pools${assets} reopen at ~${fmtCstClock(held.heldUntil)} if the market stays calm (a ${hours}-hour cool-down follows each crisis pull).`
-          : `Standing pools${assets} reopen once the market has calmed and their ${hours}-hour cool-down has passed.`,
-      );
+    const on = (assets: readonly string[]) => (assets.length > 0 ? ` on ${listWords(assets)}` : "");
+    let groups = holdGroups(held);
+    if (groups.length === 0) {
+      // A status from before `heldOn`: one rule for every held asset.
+      const reason: HoldReason = held.heldBy && held.heldBy.length > 0 && !held.heldBy.includes("crisis") ? held.heldBy[0] : "crisis";
+      groups = [{ reason, assets: held.heldAssets ?? [], until: held.heldUntil ?? null }];
+    }
+    for (const g of groups) {
+      if (g.reason === "elevated") out.push(`Standing 24-hour pools${on(g.assets)} stay closed while volatility is elevated.`);
+      else if (g.reason === "room") {
+        out.push(
+          g.until != null
+            ? `Standing pools${on(g.assets)} reopen at ~${fmtCstClock(g.until)}, when enough open pools have ended (pulled pools keep their place under the pool cap until they end).`
+            : `Standing pools${on(g.assets)} reopen as open pools end (pulled pools keep their place under the pool cap until they end).`,
+        );
+      } else {
+        out.push(
+          g.until != null
+            ? `Standing pools${on(g.assets)} reopen at ~${fmtCstClock(g.until)} if the market stays calm (a ${hours}-hour cool-down follows each crisis pull).`
+            : `Standing pools${on(g.assets)} reopen once the market has calmed and their ${hours}-hour cool-down has passed.`,
+        );
+      }
     }
   }
   return out.join(" ");
