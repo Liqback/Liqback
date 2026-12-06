@@ -40,6 +40,13 @@ export const LIVE_KEEPER = "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn";
  */
 export const TEST_KEEPER_MIN_SOL = 1.5;
 
+/**
+ * The house-book capacity the suite needs from the test keeper: every cap is taken of the book's
+ * capital, and a pool's seed and the max payout run full only from seed / per-side share = 5,000 / 0.4
+ * (keeper/limits.ts capShrink). Under it the suite's quotes come out smaller or not at all.
+ */
+export const TEST_KEEPER_MIN_BOOK_USDC = 12_500;
+
 /** The test keeper's key: read from TEST_KEEPER_FILE, or made and saved there the first time. */
 export function testKeeper(opts: { create?: boolean } = {}): Keypair | null {
   if (fs.existsSync(TEST_KEEPER_FILE)) {

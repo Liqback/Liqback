@@ -4,7 +4,7 @@ import bs58 from "bs58";
 import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { expect, test as setup } from "@playwright/test";
 import { topUpTestSol } from "../scripts/lib/return-funds";
-import { LIVE_KEEPER, TEST_KEEPER_MIN_SOL, testKeeper } from "../scripts/lib/test-keeper";
+import { LIVE_KEEPER, TEST_KEEPER_MIN_BOOK_USDC, TEST_KEEPER_MIN_SOL, testKeeper } from "../scripts/lib/test-keeper";
 import { BURNER_STATE } from "./paths";
 import { waitForFundedWallet } from "./helpers";
 
@@ -31,7 +31,8 @@ function savedBurner(): Keypair | null {
  *
  * The keeper is the test keeper (scripts/lib/test-keeper.ts), never the live one:
  * the run stops here, before a pool or a fee grant, if the build answers with any
- * other keeper, or if the test keeper is short of devnet SOL.
+ * other keeper, if the test keeper is short of devnet SOL, or if its house book has too little capacity
+ * for the suite's caps.
  *
  * The reused wallet opens a token account for every pool it trades, which eats
  * its fee SOL over many runs; it is topped up from the test keeper before the run.
@@ -47,10 +48,14 @@ setup("the build runs the test keeper, never the live one, and it can pay for th
   const want = keeper!.publicKey.toBase58();
   expect(want).not.toBe(LIVE_KEEPER);
   let answered: string | null = null;
+  let state: { keeper?: string | null; maxPayoutUsdc?: number } | null = null;
   // The first state read ticks the in-process keeper, which reads chain: give it a few tries.
   for (let i = 0; i < 10 && !answered; i++) {
     const res = await request.get("/api/keeper/state", { timeout: 60_000 });
-    if (res.ok()) answered = ((await res.json()) as { keeper?: string | null }).keeper ?? null;
+    if (res.ok()) {
+      state = (await res.json()) as { keeper?: string | null; maxPayoutUsdc?: number };
+      answered = state.keeper ?? null;
+    }
     if (!answered) await new Promise((r) => setTimeout(r, 3000));
   }
   expect(answered, "the build's keeper (GET /api/keeper/state)").toBe(want);
@@ -62,6 +67,26 @@ setup("the build runs the test keeper, never the live one, and it can pay for th
     `the test keeper ${want} holds ${sol.toFixed(4)} devnet SOL; a run needs ${TEST_KEEPER_MIN_SOL} (its 1 SOL reserve plus the pools and fee grants a run opens). ` +
       "Fund it from a devnet faucet (faucet.solana.com); never from the live keeper.",
   ).toBeGreaterThanOrEqual(TEST_KEEPER_MIN_SOL);
+
+  // Every cap is taken of the house book's capacity (keeper/yield). A book that started before the test
+  // keeper had mUSDC holds none until its next close, and then no quote prices (Dec 6, 14:12 CST run:
+  // every buy test timed out on "Pricing on pm-AMM…").
+  const book = await request.get("/api/yield/state", { timeout: 60_000 });
+  const y = book.ok() ? ((await book.json()) as { capacity?: { capacityUsdc?: number }; pendingTopUpsUsdc?: number; nextCloseTs?: number }) : null;
+  const capacity = y?.capacity?.capacityUsdc ?? null;
+  const payout = state?.maxPayoutUsdc ?? 0;
+  const bookLine = capacity == null ? `unavailable (HTTP ${book.status()})` : `${capacity} mUSDC capacity, ${y?.pendingTopUpsUsdc ?? 0} mUSDC of top-ups pending`;
+  console.log(`    test keeper house book: ${bookLine} · max payout $${payout} per cover`);
+  if (capacity != null) {
+    const next = y?.nextCloseTs ? new Date(y.nextCloseTs * 1000).toISOString() : "the next 00:00 UTC";
+    expect(
+      capacity,
+      `the test keeper's house book has ${capacity} mUSDC of capacity; the suite needs ${TEST_KEEPER_MIN_BOOK_USDC} (full caps). ` +
+        `Its pending top-ups (${y?.pendingTopUpsUsdc ?? 0} mUSDC) join it at the next close, ${next}. To book them now, stop this run ` +
+        "and run `npm run test-keeper:close`, then start the suite again. Fund it with mUSDC from Predict's faucet, never from the live keeper without Nathan's yes.",
+    ).toBeGreaterThanOrEqual(TEST_KEEPER_MIN_BOOK_USDC);
+  }
+  expect(payout, `the test keeper pays at most $${payout} per cover, so no quote can price (house book: ${bookLine})`).toBeGreaterThan(0);
 });
 
 setup("a funded devnet burner wallet exists", async ({ page }) => {

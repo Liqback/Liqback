@@ -18,6 +18,7 @@
     "seed": "tsx scripts/seed-markets.ts",
     "smoke": "tsx scripts/smoke-devnet.ts",
     "smoke:final": "tsx scripts/smoke-devnet.ts --live-keeper",
+    "test-keeper:close": "tsx scripts/test-keeper-close.ts",
     "stress": "tsx scripts/stress-sim.ts"
   },
   "dependencies": {
