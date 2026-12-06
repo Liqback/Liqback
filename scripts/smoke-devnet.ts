@@ -34,6 +34,7 @@ import { encodeTouchMemo } from "../src/lib/engine/proof";
 import { resolveFromLogs } from "../keeper/resolve-log";
 import { liveRecycleChain } from "../keeper/recycle-chain";
 import { WICK_SHARED_POOL } from "../keeper/wick-guard";
+import { installStrayRejectionHandler, strayRejections } from "../keeper/stray";
 import { loadStore } from "../keeper/store";
 import { judgeWindow, windowMinutes } from "../keeper/coverage";
 import { fetchCandles } from "../keeper/watcher";
@@ -55,6 +56,10 @@ function check(ok: boolean, what: string): asserts ok {
   if (!ok) throw new Error(`check failed: ${what}`);
   console.log(`    ok  ${what}`);
 }
+
+// web3.js's confirm leaves a status read unhandled; a 429 on it ended the 5 Dec 17:59 run. Such a
+// rejection is logged and the run goes on: the checks decide the verdict (as in sniper-check).
+installStrayRejectionHandler((line) => console.log(`    NOTE  ${line}`));
 
 /** Drop the in-memory store so the next loadStore() reads the file, as a restarted keeper would. */
 function simulateRestart() {
@@ -358,6 +363,7 @@ async function main() {
   console.log(`    claim sig     ${claimSig ?? "(nothing to claim)"}`);
   console.log(`    recycled      ${final.residualsClaimed ? "yes: the keeper holds no LP, YES or NO in the pool" : "no"}`);
   console.log(`    returned      ${returned}`);
+  console.log(`    stray RPC     ${strayRejections().count} unhandled rejection(s) logged and run past`);
   console.log(`\n${ok ? "SMOKE GREEN" : "SMOKE MISMATCH"}: expected net ${expected.toFixed(2)}, got ${delta.toFixed(2)}`);
   process.exit(ok ? 0 : 1);
 }

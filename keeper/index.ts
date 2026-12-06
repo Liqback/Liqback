@@ -11,6 +11,10 @@ import { keeperEnv } from "./env";
 import { leaseFile, leaseSelf, releaseLease } from "./lease";
 import { flushStore } from "./store";
 import { startServer } from "./server";
+import { installStrayRejectionHandler } from "./stray";
+
+// A stray RPC rejection (web3.js's confirm leaves one unhandled on a 429) must not exit the keeper mid-pass.
+installStrayRejectionHandler();
 
 async function main() {
   const env = keeperEnv();
