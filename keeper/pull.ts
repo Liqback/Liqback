@@ -86,9 +86,16 @@ export const pullSettled = (p: PoolPull | null | undefined): boolean => p != nul
 /** The touch receipt (memo and `/state`) may go out: no pull is in flight on this pool. */
 export const touchReleased = (m: Pick<StoredMarket, "pull">): boolean => !m.pull || m.pull.state !== "pending";
 
-/** The keeper's seed is still in this pool (it is open and the keeper has not taken its liquidity out). */
-export const keeperLiquidityIn = (m: Pick<StoredMarket, "resolved" | "pull">): boolean =>
-  !m.resolved && !(m.pull && (m.pull.state === "landed" || m.pull.state === "none"));
+/**
+ * The keeper's seed is still in this pool: it is open, the keeper has not taken its liquidity out,
+ * and, for a pool adopted from chain with no seed on record, the read at adoption did not find the
+ * keeper without shares in it (./adopt). A pool this store opened (its seed on record) is judged by
+ * its own pull alone.
+ */
+export const keeperLiquidityIn = (m: Pick<StoredMarket, "resolved" | "pull" | "seedUsdc" | "keeperLp">): boolean =>
+  !m.resolved &&
+  !(m.pull && (m.pull.state === "landed" || m.pull.state === "none")) &&
+  !(m.seedUsdc == null && m.keeperLp?.held === false);
 
 // ---- the pull itself ------------------------------------------------------------------------
 

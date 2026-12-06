@@ -47,6 +47,14 @@ export interface StoredMarket extends KeeperMarket {
   openDistPct?: number;
   /** The keeper's liquidity pull, with its retry bookkeeping (see ./pull). */
   pull?: StoredPull;
+  /**
+   * A pool whose seed this store never recorded (adopted from chain by ./core `discover`): whether the
+   * keeper held LP shares in it when ./adopt read them (unix seconds). `held: false`: the keeper that
+   * opened it had already pulled its liquidity, so none of the keeper's seed is in it (./pull
+   * `keeperLiquidityIn`). Store-only: `/state` never shows it, and it is not a pull. Absent while
+   * unread: the pool then counts at the configured seed.
+   */
+  keeperLp?: { held: boolean; readAt: number };
   /** A cross through K that has not yet held long enough to be a touch (see `stepTouch`). */
   cross?: CrossState;
   /** Seed recycling and the daily sweeper (./recycle). */

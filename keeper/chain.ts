@@ -119,6 +119,55 @@ export async function fetchMarketsBatch(pdas: string[]): Promise<(MarketAccount 
   return withRpc(({ client }) => marketNs(client).fetchMultiple(pdas.map((p) => new PublicKey(p))));
 }
 
+/** The keeper's LP shares in one pool, read together with the pool's market account (see `fetchKeeperLp`). */
+export interface KeeperLpRead {
+  /** The pool's market account came back in the same read. False: this node does not show the pool, and the read says nothing. */
+  seen: boolean;
+  /** The keeper's LP shares (raw). Null: it has no LP position account in the pool. */
+  shares: bigint | null;
+}
+
+/** Pools per getMultipleAccounts call: two accounts each, inside the RPC's 100-account limit. */
+const LP_READ_POOLS = 50;
+
+/**
+ * The keeper's LP shares in each of `pdas`, in order. Each pool's market account and the keeper's LP
+ * position come back from the same getMultipleAccounts call, so from one slot: a node that does not
+ * show a pool yet cannot pass for a pool the keeper holds nothing in. One call per 50 pools. Throws
+ * when the RPC cannot answer; a position that is not the keeper's in that pool reads as unseen.
+ */
+export async function fetchKeeperLp(pdas: string[]): Promise<KeeperLpRead[]> {
+  const pk = keeperPubkey();
+  if (!pk || pdas.length === 0) return pdas.map(() => ({ seen: false, shares: null }));
+  const out: KeeperLpRead[] = [];
+  for (let i = 0; i < pdas.length; i += LP_READ_POOLS) {
+    const pools = pdas.slice(i, i + LP_READ_POOLS).map((p) => new PublicKey(p));
+    const reads = await withRpc(async ({ client, connection }) => {
+      const keys = pools.flatMap((m) => [m, client.lpPosition(m, pk)]);
+      const infos = await connection.getMultipleAccountsInfo(keys, "confirmed");
+      const program = client.program.programId;
+      // The account's name as the client's own IDL spells it ("lpPosition" in the SDK's).
+      const lpName = (client.program.idl.accounts ?? []).find((a) => a.name.toLowerCase() === "lpposition")?.name ?? "lpPosition";
+      return pools.map((market, j): KeeperLpRead => {
+        const m = infos[2 * j];
+        const lp = infos[2 * j + 1];
+        if (!m || !m.owner.equals(program)) return { seen: false, shares: null };
+        if (!lp) return { seen: true, shares: null };
+        try {
+          if (!lp.owner.equals(program)) return { seen: false, shares: null };
+          const pos = client.program.coder.accounts.decode(lpName, lp.data) as { owner: PublicKey; market: PublicKey; shares: { toString(): string } };
+          if (!pos.owner.equals(pk) || !pos.market.equals(market)) return { seen: false, shares: null };
+          return { seen: true, shares: BigInt(pos.shares.toString()) };
+        } catch {
+          return { seen: false, shares: null };
+        }
+      });
+    });
+    out.push(...reads);
+  }
+  return out;
+}
+
 export function memoIx(text: string, signer: PublicKey): TransactionInstruction {
   return new TransactionInstruction({
     programId: MEMO_PROGRAM_ID,

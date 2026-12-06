@@ -36,6 +36,7 @@ import {
   sleep,
 } from "./chain";
 import { keeperEnv } from "./env";
+import { noteKeeperLp } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { haltCheck, haltPctFromEnv, openDistancePct } from "./halt";
 import {
@@ -246,6 +247,13 @@ async function discover(): Promise<void> {
       known.resolved = { side: account.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs };
       markDirty();
     }
+  }
+  // An adopted pool has no seed or pull on record: its seed counts only while the keeper still holds
+  // LP shares in it (./adopt). Until a read settles that, it counts at the configured seed.
+  try {
+    if ((await noteKeeperLp(Object.values(d.markets), nowSecs())) > 0) markDirty();
+  } catch (e) {
+    console.warn(`[keeper] LP read of adopted pools failed (they count at the configured seed): ${redactError((e as Error).message ?? String(e))}`);
   }
 }
 
@@ -811,8 +819,9 @@ function livePayoutCap(b: { at: number; usdc: number } | null): number {
 }
 
 /**
- * mUSDC the keeper still has in open pools, per pool (pools from before the seed was recorded count
- * at the configured seed). A pool the keeper has pulled its liquidity from no longer counts.
+ * mUSDC the keeper still has in open pools, per pool (a pool with no seed on record, adopted from chain
+ * or from before the seed was recorded, counts at the configured seed). A pool the keeper has pulled
+ * its liquidity from no longer counts, nor an adopted one it was read to hold no LP shares in (./adopt).
  */
 function deployedSeeds(): { symbol: Sym; seedUsdc: number }[] {
   const fallback = keeperEnv().seedUsdc;

@@ -53,6 +53,7 @@ vi.mock("../keeper/chain", async (importOriginal) => {
     withRpc: (fn: (c: unknown) => Promise<unknown>) => fn(handle()),
     keeperBalances: () => sim.w.balances(),
     fetchKeeperMarkets: () => sim.w.keeperMarkets(),
+    fetchKeeperLp: (pdas: string[]) => sim.w.keeperLp(pdas),
   };
 });
 vi.mock("../keeper/recycle-chain", async (importOriginal) => ({
@@ -477,6 +478,15 @@ class World {
         winningSide: p.winningSide,
       },
     }));
+  }
+
+  /** The adoption read (keeper/adopt.ts): each pool's market and the keeper's LP shares, from one slot. */
+  async keeperLp(pdas: string[]) {
+    this.point();
+    return pdas.map((pda) => {
+      const p = this.pools.get(pda);
+      return p ? { seen: true, shares: p.lp ? p.lp.shares : null } : { seen: false, shares: null };
+    });
   }
 
   // -- prices
