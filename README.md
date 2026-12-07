@@ -27,9 +27,10 @@ No wallet, no extension, no sign-up. Open https://airbag-seven.vercel.app in a f
 
 1. Tap `Try it now — no wallet needed`. A burner wallet made in your browser is funded with test mUSDC from
    Predict's faucet on that first tap (a page you only read asks the faucet nothing). Wait for the green dot and an
-   mUSDC balance in the wallet pill (top right). If Predict's faucet is busy (it has a daily cap), the card says
-   "Predict's test-money faucet is busy." Tap **Get test funds from Airbag** (or Activate) and Airbag's own
-   test-funds wallet sends 100 test mUSDC and 0.02 SOL for fees instead.
+   mUSDC balance in the wallet pill (top right). If Predict's faucet refuses (it has a daily cap shared by everyone
+   and answers 429 once that is hit, so asking it again does not help), the card says "Predict's test-money faucet
+   is busy." Tap **Get test funds from Airbag** (or Activate) and Airbag's own test-funds wallet sends 100 test
+   mUSDC and 0.02 SOL for fees instead.
 2. The card shows a simulated **25x Long SOL** position ($500 collateral, opened at the live Phoenix price, so its
    liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h) and a cover level (50% / 80% / 100%).
    The premium is a live pm-AMM quote: about 4% of margin for full cover on a 5-minute window when the pool has its

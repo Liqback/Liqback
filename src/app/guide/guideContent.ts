@@ -163,7 +163,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
     },
     {
       title: "Test funds.",
-      body: "If the balance is 0, open the wallet pill. Predict's devnet faucet can rate-limit a wallet for a while; the menu says so and lets you retry funding.",
+      body: "If the balance is still 0 after your first tap, Predict's test-money faucet is busy: it has a daily cap shared by everyone, so asking it again does not help. Tap Get test funds from Airbag on the cover card or in the wallet pill's menu.",
     },
     {
       title: "Pick a position.",

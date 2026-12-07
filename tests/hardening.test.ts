@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asKeeperMarket, asKeeperState, asPoolLookup, faucetErrorCopy, feedBlocker, feedHealth, neverSent, PRICE_STALE_MS, recoverLandedSwap, transportErrorCopy } from "@/lib/engine/guards";
 import traderFixture from "./fixtures/phoenix-trader-position.json";
 import { inFlightCount, isInFlight, singleFlight, subscribeInFlight } from "@/lib/in-flight";
+import { FALLBACK_LABEL } from "@/lib/funding";
+import { getCoveredSteps } from "@/app/guide/guideContent";
+import { guideNumbers } from "@/app/guide/guideNumbers";
+import { readFileSync } from "node:fs";
 
 const deferred = <T,>() => {
   let resolve!: (v: T) => void;
@@ -483,10 +487,26 @@ describe("several prices for one upstream request", () => {
 });
 
 describe("faucet refusals read like a person wrote them", () => {
-  it("rate limits and already-claimed answers explain the one-claim-per-hour rule", () => {
-    for (const raw of ["faucet 429", "Rate limit exceeded", "Too many requests", "Wallet already claimed. Try again in 43 minutes."]) {
-      expect(faucetErrorCopy(raw)).toContain("rate-limiting this wallet (one claim per wallet per hour)");
+  it("a 429 or a rate-limit answer names the faucet's shared daily cap and points to Airbag's own test funds, never a per-wallet hour", () => {
+    for (const raw of ["faucet 429", "Rate limit exceeded", "Too many requests", "Wallet already claimed. Try again in 43 minutes.", "faucet hit its daily cap — try again in 3 h"]) {
+      const copy = faucetErrorCopy(raw);
+      expect(copy, raw).toBe(
+        "Predict's test-money faucet is busy: it has a daily cap shared by every wallet and answers 429 once that is hit, so asking it again does not help. Use Get test funds from Airbag instead",
+      );
+      // The button it points to is the one on the page (src/lib/funding.ts, FundingNotice).
+      expect(copy).toContain(FALLBACK_LABEL);
+      expect(copy).not.toMatch(/per wallet|per hour|an hour|works again later/i);
     }
+  });
+  it("no site source says Predict's faucet gives one claim per wallet per hour (it has a global daily cap)", () => {
+    const wrong = /(one|1)\s+claim\s+per\s+wallet\s+per\s+hour|rate-limiting\s+this\s+wallet|wait\s+an\s+hour/i;
+    for (const file of ["src/lib/engine/guards.ts", "src/lib/pmamm-kit/burner.ts", "src/lib/funding.ts", "src/app/guide/guideContent.ts", "src/components/FundingNotice.tsx"]) {
+      expect(readFileSync(file, "utf8"), file).not.toMatch(wrong);
+    }
+    // The guide's "Test funds" step sends a visitor with no balance to the same button.
+    const step = getCoveredSteps(guideNumbers()).find((s) => s.title === "Test funds.");
+    expect(step?.body).toContain(FALLBACK_LABEL);
+    expect(step?.body).toContain("daily cap shared by everyone");
   });
   it("network failures and 5xx are named for what they are", () => {
     expect(faucetErrorCopy("faucet unreachable (Failed to fetch)")).toBe("Predict's devnet faucet is unreachable right now");

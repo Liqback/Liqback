@@ -94,7 +94,7 @@ export type FundResult =
 
 /**
  * Ask the faucet for mUSDC (+ devnet SOL for fees) as a "player" wallet.
- * Never throws: a refusal (e.g. 1 claim per wallet per hour) comes back as
+ * Never throws: a refusal (e.g. HTTP 429 once the faucet's global daily cap is hit) comes back as
  * `{ funded: false, reason }` so the UI can show it.
  */
 export async function fundBurner(connection: Connection, owner: PublicKey): Promise<FundResult> {

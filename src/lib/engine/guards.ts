@@ -143,7 +143,8 @@ export async function recoverLandedSwap(opts: {
 export function faucetErrorCopy(reason: string | null | undefined): string {
   const r = (reason ?? "").trim();
   if (/429|rate.?limit|too many|already (claimed|funded)|once per|per hour|cooldown|try again/i.test(r)) {
-    return "Predict's devnet faucet is rate-limiting this wallet (one claim per wallet per hour); it works again later, and a wallet that already holds mUSDC keeps working";
+    // Predict's faucet has one daily cap for everybody and answers 429 once it is hit: not a per-wallet wait.
+    return "Predict's test-money faucet is busy: it has a daily cap shared by every wallet and answers 429 once that is hit, so asking it again does not help. Use Get test funds from Airbag instead";
   }
   if (/unreachable|failed to fetch|network|load failed|timeout|timed out/i.test(r)) {
     return "Predict's devnet faucet is unreachable right now";
