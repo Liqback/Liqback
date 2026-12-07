@@ -1,0 +1,85 @@
+/*
+ * Airbag launch kit v2: the shared look of the cards and the clip.
+ *
+ * The colours are NOT written here. render.mjs reads the site's own tokens out of src/styles/globals.css
+ * (:root = the light "bone" theme, [data-theme="dark"] = the control room) and common.js sets them as CSS
+ * variables, so a card is drawn in exactly the palette the site ships. The fonts are the three files the
+ * repo serves (src/assets/webfonts), at the weights src/lib/fonts.ts declares. Component shapes (.card,
+ * .badge, .key, .label, .mono) are copied from globals.css.
+ */
+@font-face { font-family: "Space Grotesk"; src: url("../../../src/assets/webfonts/space-grotesk-latin.woff2") format("woff2"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "Space Grotesk"; src: url("../../../src/assets/webfonts/space-grotesk-latin.woff2") format("woff2"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "Inter"; src: url("../../../src/assets/webfonts/inter-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "Inter"; src: url("../../../src/assets/webfonts/inter-latin.woff2") format("woff2"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "Inter"; src: url("../../../src/assets/webfonts/inter-latin.woff2") format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../src/assets/webfonts/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../src/assets/webfonts/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 700; font-style: normal; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { width: 100%; height: 100%; overflow: hidden; }
+
+body {
+  background-color: var(--bone);
+  /* The site's graph paper: 1px lines at 24px. */
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font-family: "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+
+.display { font-family: "Space Grotesk", sans-serif; font-weight: 700; }
+.mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "zero" 0; }
+.orange { color: var(--orange); }
+.green { color: var(--green); }
+.red { color: var(--red); }
+.ink2 { color: var(--ink-2); }
+.ink3 { color: var(--ink-3); }
+
+/* ---- the frame every card shares: header (lockup, release badge), body, footer ---- */
+.frame { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 38px 48px 30px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex: none; }
+.lockup { display: inline-flex; align-items: center; gap: 13px; }
+.lockup svg { display: block; }
+.lockup .word { font-family: "Space Grotesk", sans-serif; font-weight: 700; letter-spacing: 0.08em; font-size: 23px; color: var(--ink); }
+.head .badges { display: flex; align-items: center; gap: 8px; }
+.body { flex: 1; min-height: 0; display: flex; }
+.foot { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
+.foot .who { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.foot .who b { color: var(--ink); font-weight: 700; }
+.foot .note { text-align: right; max-width: 660px; font-size: 12.5px; text-wrap: balance; }
+
+/* ---- site components (src/styles/globals.css) ---- */
+.card { position: relative; background: var(--card); border: var(--card-edge-w) solid var(--card-edge); border-radius: var(--card-radius); }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: "JetBrains Mono", monospace; font-weight: 500; font-size: 12.5px; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 5px 10px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--card); color: var(--ink); white-space: nowrap;
+}
+.badge-strong { font-weight: 700; }
+.badge-muted { border-color: var(--ink-3); color: var(--ink-3); border-width: 1px; }
+.badge-orange { background: var(--orange); color: var(--on-orange); border-color: var(--orange); font-weight: 700; }
+.label { font-family: "Inter", sans-serif; font-size: 12.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.key {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: "Inter", sans-serif; font-weight: 600; border-radius: var(--key-radius, 12px); border: var(--card-edge-w) solid var(--edge); padding: 14px 22px;
+}
+.key-primary { background: var(--orange); border-color: var(--orange); color: var(--on-orange); }
+.eyebrow { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); }
+
+/* The hero headline, as src/components/Hero.tsx sets it. */
+.h1 { font-family: "Space Grotesk", sans-serif; font-weight: 700; line-height: 0.96; letter-spacing: -0.035em; color: var(--ink); }
+.sub { font-weight: 500; line-height: 1.4; color: var(--ink-2); }
+
+/* A quote row, as the cover card draws it: a name on the left, a mono figure on the right. */
+.rows { display: flex; flex-direction: column; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 11px 0; }
+.row:first-child { border-top: 0; }
+.row .k { font-size: 15px; color: var(--ink-2); }
+.row .v { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 19px; font-variant-numeric: tabular-nums; }
+
+svg text { font-family: "JetBrains Mono", monospace; font-weight: 700; letter-spacing: 0.06em; }

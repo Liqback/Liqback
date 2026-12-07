@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airbag launch card 06: the promise, square</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .frame { padding: 48px 56px 40px; }
+  .body { flex-direction: column; padding: 34px 0 22px; }
+  .h1 { font-size: 104px; margin-top: 20px; }
+  .sub { font-size: 25px; margin-top: 24px; max-width: 30em; }
+  .show { flex: 1; min-height: 0; margin-top: 30px; padding: 20px 28px 20px; display: flex; flex-direction: column; }
+  .show .top { display: flex; justify-content: space-between; align-items: center; }
+  .show .plot { flex: 1; min-height: 0; margin-top: 6px; }
+  .ticket { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--edge); margin-top: 8px; }
+  .ticket > div { padding: 15px 0 0; }
+  .ticket > div + div { border-left: 1px solid var(--line); padding-left: 26px; }
+  .ticket .k { font-size: 17px; color: var(--ink-2); }
+  .ticket .v { font-size: 40px; font-weight: 700; line-height: 1.1; margin-top: 3px; }
+  .eyebrow { font-size: 15px; }
+  .badge { font-size: 14px; padding: 6px 12px; }
+  .label { font-size: 14px; }
+  .foot { font-size: 14.5px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="head" data-head="48"></div>
+  <div class="body">
+    <div class="eyebrow">For Phoenix perp traders</div>
+    <h1 class="h1">Liquidated<br>by a wick?<br><span class="orange">Airbag pays you.</span></h1>
+    <p class="sub">Cover at your own liquidation price. Pay a small premium; if price touches your line, the payout locks.</p>
+    <div class="card show">
+      <div class="top"><span class="label">One wick, on a long</span><span class="badge badge-muted" data-bind="repo.story.exampleLabel"></span></div>
+      <div class="plot" id="plot"></div>
+      <div class="ticket">
+        <div><div class="k">You pay <span class="ink3">· example</span></div><div class="v mono" data-bind="repo.example.premiumUsd" data-fmt="usd"></div></div>
+        <div><div class="k"><span data-bind="repo.face.youGet"></span> <span class="ink3">· example</span></div><div class="v mono green" data-bind="repo.example.payoutUsd" data-fmt="usd"></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot" data-foot>Example, not a quote: a <span data-bind="repo.example.window" data-fmt="hyphen"></span> cover on a SOL long, at base volatility. Devnet, test mUSDC. Claimable when the window ends.</div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  AB.fill();
+  document.getElementById("plot").innerHTML = AB.chart({
+    crop: [0, 48, 794, 208], grid: [110, 165], stroke: 1.7, font: 13, ringR: 13,
+    liqLabel: "YOUR LIQUIDATION PRICE · COVER ARMED", touch: true, touchLabel: "WICK · PAYOUT LOCKED", touchSide: "right",
+  });
+</script>
+</body>
+</html>

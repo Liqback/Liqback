@@ -1,0 +1,113 @@
+# Airbag launch kit v2 (Public Beta · Devnet)
+
+Six cards and one silent clip, drawn in the look of the site as it is now: the dark "control room" home page, one price / one payout / one key, `#FF4D00` as the only accent. Built Mon Dec 7, 2026. Nothing has been posted. The first kit (`launch-assets/*.png`, the light "bone" look) is untouched.
+
+Every card and every frame of the clip carries **Public Beta · Devnet** and **Test money**.
+
+## The assets
+
+Each PNG also exists at `@2x` (same name + `@2x`). A light ("bone") set with the same names is in `light/`, for a light page or a printed sheet; the site's default is dark, so post the dark set.
+
+| File | Size | Use it for | Headline on the card | Alt text | Suggested post line |
+|---|---|---|---|---|---|
+| `01-promise-1200x675.png` | 1200×675 | Thread post 1: the promise | Liquidated by a wick? Airbag pays you. | Headline "Liquidated by a wick? Airbag pays you." beside an illustrated candle chart: a wick touches a dashed liquidation line marked "payout locked". Example: pay $14.56, get $400.00 if touched. Public Beta, Devnet, test money. | Liquidated by a wick, then price bounces without you? Airbag is cover at your own liquidation price on Phoenix perps. Public beta on devnet, test money only. |
+| `02-same-wick-1200x675.png` | 1200×675 | Post 2: why a trader wants it | Same wick. Different ending. | Two panels with the same candle chart. Without Airbag: margin lost −$400.00, you end up −$400.00. With Airbag: margin lost −$400.00, Airbag payout +$400.00, cover cost −$14.56, you end up −$14.56. Labelled illustration and example. | Same wick, two endings. An example with our own pricing code: a $400 margin, a 1-hour cover, $14.56. Not a quote; devnet test money. |
+| `03-how-it-works-1200x675.png` | 1200×675 | Post 3: how it works | How a payout happens | A candle chart with three markers (01 Activate, 02 Wick · payout locked, 03 Claim · window ends) over three steps: one tap arms cover at your liquidation price; price touches your line and the payout locks, recorded on-chain; when the window ends, claim your payout. | Three steps: one tap arms cover at your liquidation price. A wick touches the line and the payout locks. When the window ends, you claim it. |
+| `04-try-it-1200x675.png` | 1200×675 | Tester call to action | Try it in a minute. Free test money. | "Try it in a minute. Free test money." with the site address and four steps: open the site and tap Try it now; tap Activate Airbag; run the simulated wick; claim when the window ends. | Try it in a minute, no wallet to install: airbag-seven.vercel.app. Free test mUSDC on devnet; the wick in the sandbox is simulated and labelled so. |
+| `05-proof-1200x675.png` | 1200×675 | Judges: proof by numbers | Check it yourself. | Two blocks kept apart. Live, read from Solana devnet with the read time: pm-AMM markets created, settled on-chain, average settle lag, outside wallets and policies (0 · 0), Phoenix liquidation fills in 24 hours. Simulated: 0 underfunded pools and 0 losses beyond seed in 840 runs per rule set, marked "not a test of the rules live today". Where to verify: /proof, /stats, /safety. | For judges: live numbers and simulated numbers, kept apart, each with where to check it. airbag-seven.vercel.app/proof |
+| `06-promise-square-1080x1080.png` | 1080×1080 | Square placements (the strongest card, 01) | Liquidated by a wick? Airbag pays you. | Same as card 01, square. | Same as card 01. |
+| `airbag-clip-1920x1080.webm` | 1920×1080, 26 s, 30 fps, VP9 WebM, no audio | Thread post 2 or the pinned post (convert to MP4 first, below) | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at airbag-seven.vercel.app |
+| `airbag-clip-1080x1080.webm` | 1080×1080, 26 s, 30 fps, VP9 WebM, no audio | Square placements | Same captions | Same as above, square. | Same as above. |
+
+The X handle and display name are in one place: `src/config.json` (`handle`, `displayName`, `siteUrl`). Change it and render again; every card and the clip pick it up.
+
+## Where every number comes from
+
+No number is typed into a card. Each is one of three kinds, and a card never mixes two kinds in one figure.
+
+| Number | Kind | Source | Read |
+|---|---|---|---|
+| 373 pm-AMM markets created · 365 settled on-chain · 22.7 s average settle lag (card 05) | **Live** | `https://airbag-seven.vercel.app/api/stats`: `pools.created`, `pools.settled`, `pools.avgSettleLagSecs` | 11:44 AM CST, Mon Dec 7, 2026 (the response's own `now`, printed on the card) |
+| 318 of those pools are sandbox pools (card 05, fine print) | **Live** | `/api/stats`: `pools.demo` | Same read |
+| 0 outside wallets · 0 policies (card 05) | **Live** | `/api/stats`: `traction.wallets`, `traction.policies` (the site's own traction count, which leaves out the team's and the tests' wallets) | Same read |
+| 176 liquidation fills · $322.9K on Phoenix mainnet in the last 24 h (card 05) | **Live** | `https://airbag-seven.vercel.app/api/health`: `tape.fills`, `tape.notionalUsd` ($322,944.76, shortened on the card); used only when the tape is `fresh` and `complete` | Same read; the tape itself is as of 11:40 AM CST |
+| 0 underfunded pools · 0 losses beyond seed · 840 runs per rule set · 2 rule sets (card 05) | **Simulated** | `src/config/proof.ts` (`SIM_RULE_SETS`, which `tests/proof.test.ts` checks against `docs/pause-study/results-final-lp.txt`). The card says "Not a test of the rules live today", as `/proof` does (`simScopeNote`), and names both rule sets. | At render, from the repo |
+| $400.00 payout, $14.56 cost, 1-hour window, liquidation 5% below price, $400 margin (cards 01, 02, 06, the clip) | **Example** | Computed by `src/repo-data.ts` with the repo's pricing functions, the same chain the cover card uses for its indicative quote: `chooseStrike` → `seedPriceBps` (SOL base volatility 0.85 × `PRICE_MULT` 1.3, floored at 3%) → `syntheticMarket` (5,000 seed, the devnet default) → `quoteCover` (2% fee and price impact included). A made-up SOL long at a made-up $60 price. Labelled "example" beside each figure and "not a quote" in the footer. | At render, from the repo |
+| "Windows start at 5 min", "The demo window is 5 min" (cards 03, 04) | Product constant | `src/lib/cover-face.ts` (`ADJUST_DEFAULTS.duration`, `WINDOW_WORDS`) | At render, from the repo |
+
+The colours are read from `src/styles/globals.css` at render time, the fonts are the three files in `src/assets/webfonts`, the logo is `src/lib/logo.ts`, and the candle chart is the home page's own illustration (`src/lib/home/story.ts`), stretched vertically on some cards.
+
+## Refresh the live numbers on launch morning
+
+Only card 05 carries live numbers. From the repo root:
+
+```powershell
+node launch-assets/v2/src/render.mjs
+```
+
+That reads `/api/stats` and `/api/health` from the live site, writes `src/data/live.json` and `src/data/data.js`, and renders every card at 1x and @2x with the new read time printed on card 05. Then look at `05-proof-1200x675.png` before posting. Other forms:
+
+```powershell
+node launch-assets/v2/src/render.mjs proof
+```
+
+```powershell
+node launch-assets/v2/src/render.mjs --theme=light
+```
+
+```powershell
+node launch-assets/v2/src/render.mjs --offline
+```
+
+`proof` renders only card 05; `--theme=light` writes the light set into `light/`; `--offline` reuses the last read (the card keeps that read's time). The run fails if a card's content leaves its frame, if a font does not load, or if the simulated rule sets stop agreeing with what the card says. If the keeper's tape is not fresh and complete, the Phoenix row is left off the card. The run needs the repo's `node_modules` (it uses the repo's own Playwright and tsx); in a worktree without one, Node finds the main checkout's. If Playwright's browser build is not installed, the newest headless Chromium already on the machine is used; nothing is downloaded.
+
+If outside wallets and policies are no longer 0 by then, the card shows the new counts by itself.
+
+## The clip
+
+`src/clip.html` is the clip as a page: every frame is drawn from a time, so `src/record.mjs` steps the clock one frame at a time, screenshots each frame and pipes them to the ffmpeg that Playwright ships (it only writes WebM: VP9 in the build on this machine). Open `src/clip.html` in a browser to watch it loop in real time.
+
+```powershell
+node launch-assets/v2/src/record.mjs
+```
+
+It is an illustration with the worked example, labelled "Illustration · example values" on screen for the whole animation; it shows no live data and no real product footage.
+
+**MP4 for X** (this machine has no full ffmpeg; once one is installed, from `launch-assets/v2/`):
+
+```powershell
+ffmpeg -i airbag-clip-1920x1080.webm -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -r 30 -movflags +faststart -an airbag-clip-1920x1080.mp4
+```
+
+```powershell
+ffmpeg -i airbag-clip-1080x1080.webm -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -r 30 -movflags +faststart -an airbag-clip-1080x1080.mp4
+```
+
+## What the kit does not claim
+
+- No users, volume or traction: the live site counts 0 outside wallets and 0 policies, and card 05 prints both zeros. The 373 markets are the system's own activity (sandbox pools and our tests), and the card says so.
+- The simulated result is not presented as a test of today's rules; the card says it is not.
+- The example price is not a quote and is not the price a trader will see: a live quote reads the live price, today's volatility and the real pool.
+- "Airbag pays you" means the payout locks when price touches your line and is claimable when the window ends. The cards say "locks" and "claim when the window ends", and card 03's footer says Airbag pays on a price touch.
+- "Try it in a minute" covers arming cover and seeing the payout lock in the sandbox; the claim opens when the 5-minute window ends, and card 04's step 4 says so.
+- Words not used anywhere: token, airdrop, reward, "money is safe", instant, guaranteed, risk-free, insurance. No personal names.
+- No real product footage. Footage of an activation and a simulated wick needs the local test server; none was started.
+
+## Files
+
+```
+launch-assets/v2/
+  01..06 *.png, *@2x.png        the dark set (post these)
+  light/                         the same six on the light theme
+  airbag-clip-1920x1080.webm, airbag-clip-1080x1080.webm
+  src/
+    config.json                  the X handle, display name, site address
+    render.mjs                   the one render command (cards)
+    record.mjs                   the clip recorder
+    lib.mjs                      builds data/data.js: config + site colours + repo data + live read
+    repo-data.ts                 words, logo, candles, simulated result and the worked example, from the repo's code
+    base.css, common.js          the shared look and the chart
+    01..06 *.html, clip.html     the sources
+    data/live.json               the last live read (what card 05 shows)
+    data/data.js                 everything the pages read; written by lib.mjs
+```

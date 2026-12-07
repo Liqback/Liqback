@@ -1,0 +1,35 @@
+{
+  "readAt": 1796665486,
+  "stats": {
+    "source": "https://airbag-seven.vercel.app/api/stats",
+    "now": 1796665476,
+    "scope": "all-time",
+    "pools": {
+      "created": 373,
+      "demo": 318,
+      "open": 8,
+      "settled": 365,
+      "settledYes": 213,
+      "settledNo": 152,
+      "avgSettleLagSecs": 22.7,
+      "lagSamples": 365
+    },
+    "traction": {
+      "wallets": 0,
+      "policies": 0
+    },
+    "allSwaps": 596
+  },
+  "health": {
+    "source": "https://airbag-seven.vercel.app/api/health",
+    "httpStatus": 200,
+    "now": 1796665486,
+    "status": "amber",
+    "mode": "safety-pause",
+    "tape": {
+      "asOf": 1796665206,
+      "fills": 176,
+      "notionalUsd": 322944.76
+    }
+  }
+}

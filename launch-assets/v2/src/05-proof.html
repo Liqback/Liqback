@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airbag launch card 05: proof by numbers, live and simulated kept apart</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .body { flex-direction: column; padding: 16px 0 12px; }
+  .title { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; }
+  .h1 { font-size: 46px; line-height: 1; }
+  .title .lede { font-size: 16px; font-weight: 500; color: var(--ink-2); }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.52fr 1fr; gap: 18px; margin-top: 16px; }
+  .block { padding: 16px 22px 12px; display: flex; flex-direction: column; min-height: 0; }
+  .verify { margin-top: 14px; padding: 12px 22px; display: flex; align-items: center; gap: 26px; }
+  .verify .label { flex: none; }
+  .verify .where { display: flex; flex: 1; justify-content: space-between; gap: 18px; font-size: 13.5px; color: var(--ink-2); }
+  .verify .where b { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .block .top { display: flex; align-items: center; gap: 12px; }
+  .block .top .when { font-size: 12.5px; color: var(--ink-2); }
+  .figs { display: grid; grid-template-columns: 1.3fr 1fr 1.25fr; gap: 16px; margin-top: 18px; }
+  .fig .v { white-space: nowrap; font-size: 50px; font-weight: 700; line-height: 1; color: var(--ink); letter-spacing: -0.02em; }
+  .fig .k { font-size: 14.5px; font-weight: 500; line-height: 1.3; color: var(--ink-2); margin-top: 6px; }
+  .fine { font-size: 12px; line-height: 1.45; color: var(--ink-3); margin-top: 10px; margin-bottom: 12px; }
+  .lines { margin-top: auto; }
+  .line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 8px 0; }
+  .line .k { font-size: 14.5px; color: var(--ink-2); }
+  .line .v { font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .src { font-size: 11.5px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 8px; }
+  .sim .figs { grid-template-columns: 1fr 1fr; }
+  .sim .runs { font-size: 15px; font-weight: 500; color: var(--ink); margin-top: 12px; }
+  .sim .scope { font-size: 14px; line-height: 1.42; color: var(--ink-2); margin-top: 10px; margin-bottom: 12px; }
+  .sim .scope b { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .sim .line .k { font-size: 13.5px; }
+  .sim .line .v { font-size: 14px; }
+  .sim .line:last-child { border-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="head" data-head="40"></div>
+  <div class="body">
+    <div class="title"><h1 class="h1">Check it yourself.</h1><span class="lede">Two kinds of numbers, kept apart.</span></div>
+    <div class="cols">
+      <div class="card block">
+        <div class="top"><span class="badge badge-strong">Live</span><span class="when mono">Solana devnet · read <span data-bind="live.stats.now" data-fmt="cst"></span></span></div>
+        <div class="figs">
+          <div class="fig"><div class="v mono" data-bind="live.stats.pools.created" data-fmt="num"></div><div class="k">pm-AMM markets created</div></div>
+          <div class="fig"><div class="v mono" data-bind="live.stats.pools.settled" data-fmt="num"></div><div class="k">settled on-chain</div></div>
+          <div class="fig"><div class="v mono" data-bind="live.stats.pools.avgSettleLagSecs" data-fmt="lag"></div><div class="k">average settle lag</div></div>
+        </div>
+        <p class="fine mono">The system's own activity: <span data-bind="live.stats.pools.demo" data-fmt="num"></span> of these pools are sandbox pools, and our own tests are counted.</p>
+        <div class="lines">
+          <div class="line"><span class="k">Outside wallets so far · their policies</span><span class="v mono"><span data-bind="live.stats.traction.wallets" data-fmt="num"></span> · <span data-bind="live.stats.traction.policies" data-fmt="num"></span></span></div>
+          <div class="line" id="tape"><span class="k">Phoenix mainnet, last 24 h: liquidation fills</span><span class="v mono"><span data-bind="live.health.tape.fills" data-fmt="num"></span> · <span data-bind="live.health.tape.notionalUsd" data-fmt="usdShort"></span></span></div>
+          <div class="src mono">Source: <span data-bind="config.siteUrl"></span>/api/stats · /api/health</div>
+        </div>
+      </div>
+      <div class="card block sim">
+        <div class="top"><span class="badge badge-muted">Simulated</span><span class="when mono">backtest on recorded prices</span></div>
+        <div class="figs">
+          <div class="fig"><div class="v mono" id="sim-under"></div><div class="k">underfunded pools</div></div>
+          <div class="fig"><div class="v mono" id="sim-loss"></div><div class="k">losses beyond seed</div></div>
+        </div>
+        <p class="runs mono">in <span id="sim-runs"></span> runs per rule set, <span id="sim-sets"></span> rule sets</p>
+        <p class="scope"><b>Not a test of the rules live today.</b> The keeper's current rules are not among the rule sets below.</p>
+        <div class="lines" id="sim-lines"></div>
+        <div class="src mono">Source: <span data-bind="repo.sim.data"></span></div>
+      </div>
+    </div>
+    <div class="card verify">
+      <span class="label">Verify it</span>
+      <div class="where mono"><span><b>/proof</b> both kinds, each with its source</span><span><b>/stats</b> every pool and transaction</span><span><b>/safety</b> the solvency ledger</span></div>
+    </div>
+  </div>
+  <div class="foot" data-foot>A zero is a real 0. Live figures change: this card carries the time it was read. Cover runs on Solana devnet with test mUSDC.</div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  // No fresh, complete tape in the keeper's answer: the row is left out, never guessed.
+  if (!AB.D.live.health.tape) document.getElementById("tape").remove();
+  AB.fill();
+  const sets = AB.D.repo.sim.sets;
+  // One figure for all rule sets only when they agree; otherwise the card must be redrawn, not averaged.
+  const same = (k) => sets.every((s) => s[k] === sets[0][k]);
+  if (!same("underfunded") || !same("lossBeyondSeed") || !same("runs")) throw new Error("the simulated rule sets no longer agree: redraw this card");
+  if (!AB.D.repo.sim.scope.startsWith("Not a test of the rules live today")) throw new Error("the simulated scope note changed: rewrite the card's scope sentence from src/config/proof.ts");
+  document.getElementById("sim-under").textContent = AB.num(sets[0].underfunded);
+  document.getElementById("sim-loss").textContent = AB.num(sets[0].lossBeyondSeed);
+  document.getElementById("sim-runs").textContent = AB.num(sets[0].runs);
+  document.getElementById("sim-sets").textContent = AB.num(sets.length);
+  // One row per rule set, named as /proof names it, with whether the keeper ever ran it.
+  document.getElementById("sim-lines").innerHTML = sets
+    .map((s) => `<div class="line"><span class="k">${s.label}${s.shipped ? "" : ", not shipped"}</span><span class="v mono">${AB.num(s.underfunded)} · ${AB.num(s.lossBeyondSeed)} of ${AB.num(s.runs)}</span></div>`)
+    .join("");
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airbag launch clip: one wick, armed, locked, claimed (illustration)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /*
+   * The silent launch clip, as a page. Every frame is a function of time (draw(t) below): record.mjs
+   * steps the clock and captures frames, and opening the file in a browser plays it in real time.
+   * Sizes are in "u" (1/100 of the shorter screen side), so one page draws 1920x1080 and 1080x1080.
+   * An ILLUSTRATION with example values, labelled so on screen from the first frame to the end card.
+   */
+  :root { --u: 1vmin; }
+  body { background-size: calc(2.4 * var(--u)) calc(2.4 * var(--u)); }
+  .frame { padding: calc(3.6 * var(--u)) calc(4.6 * var(--u)) calc(3.2 * var(--u)); }
+  .lockup { gap: calc(1.3 * var(--u)); }
+  .badge { font-size: calc(1.5 * var(--u)); padding: calc(0.6 * var(--u)) calc(1.2 * var(--u)); }
+  .head .badges { gap: calc(0.9 * var(--u)); }
+  .label { font-size: calc(1.45 * var(--u)); }
+
+  .body { gap: calc(2.6 * var(--u)); padding: calc(2.6 * var(--u)) 0 0; }
+  .stage { flex: 1; min-width: 0; min-height: 0; padding: calc(1.8 * var(--u)) calc(2.4 * var(--u)) calc(1.4 * var(--u)); display: flex; flex-direction: column; }
+  .stage .top { display: flex; justify-content: space-between; align-items: center; flex: none; }
+  .plot { flex: 1; min-height: 0; }
+  .ticket { flex: none; width: calc(50 * var(--u)); padding: calc(2.6 * var(--u)) calc(2.8 * var(--u)); display: flex; flex-direction: column; }
+  .ticket .top { display: flex; align-items: center; justify-content: space-between; gap: calc(1.2 * var(--u)); }
+  .ticket .right { flex: 1; display: flex; flex-direction: column; }
+  .ticket h2 { font-size: calc(3.3 * var(--u)); line-height: 1; letter-spacing: -0.01em; }
+  .state { margin-top: calc(1.6 * var(--u)); min-height: calc(3.4 * var(--u)); }
+  .big { font-size: calc(7.2 * var(--u)); font-weight: 700; line-height: 1; min-height: 1em; margin-top: calc(1.2 * var(--u)); }
+  .rows { margin-top: auto; }
+  .row { padding: calc(1.25 * var(--u)) 0; }
+  .row .k { font-size: calc(2 * var(--u)); }
+  .row .v { font-size: calc(2.5 * var(--u)); }
+  .row.pay { border-top-color: var(--edge); }
+  .row.pay .k { color: var(--ink); font-weight: 600; }
+  .row.pay .v { font-size: calc(3.8 * var(--u)); line-height: 1; }
+  .key { width: 100%; margin-top: calc(1.8 * var(--u)); font-size: calc(2.3 * var(--u)); padding: calc(1.7 * var(--u)) calc(2 * var(--u)); border-radius: calc(1.3 * var(--u)); transform-origin: center; }
+  .under { font-size: calc(1.6 * var(--u)); line-height: 1.4; color: var(--ink-2); margin-top: calc(1.3 * var(--u)); min-height: calc(4.6 * var(--u)); }
+  .tap { position: absolute; width: calc(7 * var(--u)); height: calc(7 * var(--u)); border-radius: 999px; border: calc(0.35 * var(--u)) solid var(--ink); pointer-events: none; opacity: 0; }
+
+  .cap { flex: none; display: flex; align-items: center; justify-content: space-between; gap: calc(3 * var(--u)); margin-top: calc(2.4 * var(--u)); min-height: calc(11 * var(--u)); }
+  .cap .words { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: calc(5.6 * var(--u)); line-height: 1.02; letter-spacing: -0.03em; }
+  .steps { flex: none; display: flex; gap: calc(0.8 * var(--u)); }
+  .steps span { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: calc(1.55 * var(--u)); letter-spacing: 0.04em; padding: calc(1.05 * var(--u)) calc(1.7 * var(--u)); border-radius: 999px; border: 1px solid var(--edge); color: var(--ink); white-space: nowrap; }
+  .steps span.on { background: var(--orange); border-color: var(--orange); color: var(--on-orange); }
+  .foot { font-size: calc(1.45 * var(--u)); margin-top: calc(1.6 * var(--u)); }
+  .foot .note { font-size: calc(1.4 * var(--u)); max-width: none; }
+
+  /* The end card covers the stage and the ticket; the header (release label) and footer stay. */
+  .end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; opacity: 0; background-color: var(--bone);
+    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px); background-size: calc(2.4 * var(--u)) calc(2.4 * var(--u)); }
+  .end .h1 { font-size: calc(11.5 * var(--u)); max-width: 11em; margin-top: calc(2.2 * var(--u)); }
+  .end .sub { font-size: calc(3 * var(--u)); margin-top: calc(3 * var(--u)); }
+  .end .key { width: auto; font-size: calc(3.2 * var(--u)); padding: calc(2 * var(--u)) calc(3.2 * var(--u)); margin-top: calc(3.6 * var(--u)); }
+  .end .eyebrow { font-size: calc(1.7 * var(--u)); }
+  .wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* Square: the chart on top, the ticket under it, the caption on two lines. */
+  @media (max-aspect-ratio: 5/4) {
+    .body { flex-direction: column; gap: calc(1.8 * var(--u)); padding-top: calc(2.2 * var(--u)); }
+    .ticket { width: auto; padding: calc(1.8 * var(--u)) calc(2.6 * var(--u)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(3.4 * var(--u)); align-items: center; }
+    .ticket .left { min-width: 0; }
+    .big { font-size: calc(5.6 * var(--u)); margin-top: calc(0.8 * var(--u)); }
+    .state { margin-top: calc(1 * var(--u)); }
+    .rows { margin-top: 0; }
+    .ticket .right { display: block; }
+    .key { margin-top: calc(1.2 * var(--u)); padding: calc(1.5 * var(--u)) calc(1 * var(--u)); font-size: calc(2 * var(--u)); white-space: nowrap; }
+    .under { display: none; }
+    .cap { flex-direction: column; align-items: flex-start; gap: calc(1.4 * var(--u)); min-height: calc(17 * var(--u)); justify-content: flex-start; }
+    .cap .words { font-size: calc(5.4 * var(--u)); min-height: calc(11.2 * var(--u)); }
+    .end .h1 { font-size: calc(10.4 * var(--u)); }
+    .end .h1 .orange { display: block; }
+    .end .key { white-space: nowrap; font-size: calc(3.2 * var(--u)); padding: calc(2 * var(--u)) calc(3.2 * var(--u)); }
+    .foot .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="frame" id="frame">
+  <div class="head" id="head"></div>
+  <div class="wrap">
+    <div class="body">
+      <div class="card stage" id="stage">
+        <div class="top"><span class="label" id="stage-label">SOL long · Phoenix perps</span><span class="badge badge-muted" data-bind="repo.story.exampleLabel"></span></div>
+        <div class="plot" id="plot"></div>
+      </div>
+      <div class="card ticket" id="ticket">
+        <div class="left">
+          <div class="top"><h2 class="display">Crash cover</h2><span class="badge badge-muted">Example</span></div>
+          <div class="state" id="state"></div>
+          <div class="big mono" id="big"></div>
+        </div>
+        <div class="right">
+          <div class="rows">
+            <div class="row"><span class="k" data-bind="repo.face.youGet"></span><span class="v green" data-bind="repo.example.payoutUsd" data-fmt="usd"></span></div>
+            <div class="row pay"><span class="k">You pay</span><span class="v" data-bind="repo.example.premiumUsd" data-fmt="usd"></span></div>
+          </div>
+          <div class="key key-primary" id="key">Activate Airbag</div>
+          <p class="under" id="under"></p>
+        </div>
+        <div class="tap" id="tap"></div>
+      </div>
+    </div>
+    <div class="cap">
+      <div class="words" id="words"></div>
+      <div class="steps"><span id="s1">01 ACTIVATE</span><span id="s2">02 WICK</span><span id="s3">03 CLAIM</span></div>
+    </div>
+    <div class="end" id="end">
+      <div class="eyebrow">Airbag for Phoenix perp traders</div>
+      <h1 class="h1" id="end-line"></h1>
+      <p class="sub">Try it with free test money. No wallet needed.</p>
+      <div class="key key-primary" data-bind="config.siteUrl"></div>
+    </div>
+  </div>
+  <div class="foot" data-foot>Illustration with example values, not live data. Cover runs on Solana devnet with test mUSDC.</div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  const D = AB.D;
+  const ex = D.repo.example;
+  const $ = (id) => document.getElementById(id);
+  const u = () => Math.min(innerWidth, innerHeight) / 100;
+  // The header is the cards' own, sized to the screen.
+  $("head").innerHTML = AB.head(Math.round(4.6 * u()));
+  AB.fill();
+  // The site's tagline, with the words the site says in orange (src/components/Hero.tsx TAGLINE_ACCENT).
+  const ACCENT = "pays you.";
+  const tag = D.repo.brand.tagline;
+  $("end-line").innerHTML = tag.endsWith(ACCENT) ? `${tag.slice(0, -ACCENT.length)}<span class="orange">${ACCENT}</span>` : tag;
+
+  // ---- the timeline (seconds) ----------------------------------------------------------------------
+  const T = {
+    total: 26,
+    lead: [-0.7, 3.0], // the first ten candles: price drifts down toward the line (two are drawn on the first frame)
+    line: 0, // the liquidation line is there from the first frame: it is the clip's thumbnail
+    tap1: 4.5, // the tap on Activate Airbag
+    armed: 4.9,
+    drift: [7.7, 10.9], // seven more candles
+    wick: [10.9, 11.5], // the wick candle falls through the line
+    touch: 11.5,
+    recover: [16.6, 20.2], // price recovers; the window runs out
+    ends: 19.4, // the window ends: the claim opens
+    tap2: 20.4,
+    claimed: 20.8,
+    end: 22.2, // the end card
+  };
+  const CAPTIONS = [
+    [0, "You’re long. <span class='ink3'>That line is your liquidation price.</span>"],
+    [3.6, "One tap arms cover <span class='orange'>at that line.</span>"],
+    [7.6, "Then a wick hits it."],
+    [11.5, "The payout <span class='orange'>locks at the touch.</span>"],
+    [16.6, "When the window ends, <span class='orange'>you claim it.</span>"],
+  ];
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const prog = (t, a, b) => clamp((t - a) / (b - a));
+  const ease = (x) => 1 - Math.pow(1 - x, 3);
+  const n1 = D.repo.story.candles[1].length;
+  const n2 = D.repo.story.candles[2].length;
+  const n3 = D.repo.story.candles[3].length;
+
+  function candles(t) {
+    if (t < T.drift[0]) return n1 * prog(t, ...T.lead);
+    if (t < T.wick[0]) return n1 + (n2 - 1) * prog(t, ...T.drift);
+    if (t < T.recover[0]) return n1 + n2 - 1 + Math.pow(prog(t, ...T.wick), 2); // the wick accelerates
+    return n1 + n2 + n3 * prog(t, ...T.recover);
+  }
+
+  /** The chart's crop and stretch for the box it is drawn in: the liquidation line sits low, the candles fill the rest. */
+  function plotGeometry() {
+    const r = $("plot").getBoundingClientRect();
+    const w = 794;
+    const h = (w * r.height) / r.width;
+    const bottom = 290;
+    const top = bottom - h;
+    return { crop: [0, top, w, h], yScale: Math.max(1, (220 - (top + 22)) / 149), grid: [top + h * 0.3, top + h * 0.55] };
+  }
+
+  let geo = null;
+  function draw(t) {
+    geo = geo || plotGeometry();
+    const armed = t >= T.armed;
+    const touched = t >= T.touch;
+    const open = t >= T.ends;
+    const claimed = t >= T.claimed;
+
+    // The chart.
+    const fontPx = 1.75 * u();
+    const unit = $("plot").getBoundingClientRect().width / 794; // px per chart unit
+    $("plot").innerHTML = AB.chart({
+      ...geo, upTo: candles(t), stroke: 2.2, font: fontPx / unit, ringR: 17, par: "xMidYMid meet",
+      liq: t >= T.line, liqLabel: armed ? "COVER ARMED AT YOUR LIQUIDATION PRICE" : "YOUR LIQUIDATION PRICE",
+      touch: touched, touchLabel: "PAYOUT LOCKED", touchColor: "var(--green)", touchSide: "right",
+      ping: touched && t < T.recover[0] ? ((t - T.touch) % 1.5) / 1.5 : 0,
+    });
+    // The wick shakes the stage (the site's own "shake", src/styles/globals.css).
+    const sh = prog(t, T.touch, T.touch + 0.42);
+    const amp = sh > 0 && sh < 1 ? Math.sin(sh * Math.PI * 5) * (1 - sh) * 0.5 * u() : 0;
+    $("stage").style.transform = `translate(${amp.toFixed(2)}px, ${(amp * -0.3).toFixed(2)}px)`;
+    $("stage").style.borderColor = touched && t < T.touch + 1.2 ? "var(--orange)" : "";
+
+    // The ticket.
+    const state = claimed
+      ? `<span class="badge badge-green" style="background:var(--green-tint);color:var(--green);border-color:var(--green)">Paid</span>`
+      : touched
+        ? `<span class="badge badge-orange">Payout locked</span>`
+        : armed
+          ? `<span class="badge badge-strong">Airbag armed</span>`
+          : `<span class="badge badge-muted">Not armed</span>`;
+    $("state").innerHTML = state;
+    $("big").textContent = touched ? AB.usd(ex.payoutUsd) : "";
+    $("big").className = `big mono ${touched ? "green" : ""}`;
+    $("big").style.opacity = ease(prog(t, T.touch, T.touch + 0.4));
+    $("big").style.transform = `translateY(${((1 - ease(prog(t, T.touch, T.touch + 0.4))) * 1.2 * u()).toFixed(2)}px)`;
+    const key = $("key");
+    if (claimed) {
+      key.textContent = `Claimed ${AB.usd(ex.payoutUsd)}`;
+      key.className = "key";
+      key.style.cssText = "color:var(--green);border-color:var(--green);background:var(--green-tint)";
+    } else if (open) {
+      key.textContent = `Claim ${AB.usd(ex.payoutUsd)}`;
+      key.className = "key key-primary";
+      key.style.cssText = "";
+    } else if (armed) {
+      key.textContent = touched ? "Claim opens when the window ends" : "Watching Phoenix mark and oracle";
+      key.className = "key";
+      key.style.cssText = "color:var(--ink-2);background:transparent";
+    } else {
+      key.textContent = "Activate Airbag";
+      key.className = "key key-primary";
+      key.style.cssText = "";
+    }
+    // A tap: the key dips, and a ring closes on it.
+    let dip = 0;
+    let ring = 0;
+    let ringAt = 0;
+    for (const at of [T.tap1, T.tap2]) {
+      const p = prog(t, at - 0.9, at);
+      if (p > 0 && t < at + 0.35) { ring = p; ringAt = at; }
+      const d = prog(t, at - 0.08, at + 0.3);
+      if (d > 0 && d < 1) dip = Math.sin(d * Math.PI);
+    }
+    key.style.transform = `scale(${(1 - 0.04 * dip).toFixed(3)})`;
+    const tap = $("tap");
+    if (ring > 0) {
+      const k = key.getBoundingClientRect();
+      const tk = $("ticket").getBoundingClientRect();
+      const size = (7 - 3 * ease(ring)) * u();
+      tap.style.width = tap.style.height = `${size}px`;
+      tap.style.left = `${k.left - tk.left + k.width * 0.86 - size / 2}px`;
+      tap.style.top = `${k.top - tk.top + k.height / 2 - size / 2}px`;
+      tap.style.opacity = t > ringAt ? (1 - prog(t, ringAt, ringAt + 0.35)).toFixed(2) : (0.25 + 0.75 * ring).toFixed(2);
+    } else tap.style.opacity = 0;
+    $("under").textContent = claimed ? "Test mUSDC, on Solana devnet." : touched ? "The touch is recorded on-chain. The claim opens when the window ends." : D.repo.face.underKey;
+
+    // The caption: the newest line that has started, rising in.
+    let cap = CAPTIONS[0];
+    for (const c of CAPTIONS) if (t >= c[0]) cap = c;
+    const words = $("words");
+    if (words.dataset.at !== String(cap[0])) { words.innerHTML = cap[1]; words.dataset.at = String(cap[0]); }
+    const rise = cap[0] === 0 ? 1 : ease(prog(t, cap[0], cap[0] + 0.45)); // the first caption is on the first frame
+    words.style.opacity = rise;
+    words.style.transform = `translateY(${((1 - rise) * 1.4 * u()).toFixed(2)}px)`;
+    $("s1").className = armed ? "on" : "";
+    $("s2").className = touched ? "on" : "";
+    $("s3").className = claimed ? "on" : "";
+
+    // The end card.
+    const e = ease(prog(t, T.end, T.end + 0.6));
+    $("end").style.opacity = e;
+    $("end").style.transform = `translateY(${((1 - e) * 2 * u()).toFixed(2)}px)`;
+    $("end").style.visibility = e > 0 ? "visible" : "hidden";
+  }
+
+  window.__clip = { total: T.total, draw, ready: document.fonts.ready.then(() => { geo = null; draw(0); }) };
+  // Opened by hand (not by record.mjs, which adds ?frames): play in real time, looping.
+  if (!new URLSearchParams(location.search).has("frames")) {
+    window.__clip.ready.then(() => {
+      const t0 = performance.now();
+      const tick = (now) => { draw(((now - t0) / 1000) % (T.total + 1.5)); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+  }
+</script>
+</body>
+</html>

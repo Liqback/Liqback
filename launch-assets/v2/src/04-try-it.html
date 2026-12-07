@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airbag launch card 04: try it with free test money</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .body { gap: 44px; align-items: center; padding: 6px 0 0; }
+  .say { flex: none; width: 490px; }
+  .h1 { font-size: 60px; margin-top: 18px; }
+  .sub { font-size: 20px; margin-top: 20px; max-width: 22em; }
+  .key { margin-top: 26px; font-size: 21px; padding: 16px 24px; }
+  .list { flex: 1; min-width: 0; padding: 8px 26px; }
+  .item { display: flex; gap: 18px; align-items: flex-start; padding: 17px 0; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item .n { flex: none; width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: var(--ink); }
+  .item .t { font-size: 20px; font-weight: 600; line-height: 1.25; color: var(--ink); }
+  .item .d { font-size: 15px; line-height: 1.4; color: var(--ink-2); margin-top: 3px; }
+  .q { white-space: nowrap; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="head" data-head="40"></div>
+  <div class="body">
+    <div class="say">
+      <div class="eyebrow">Try it yourself</div>
+      <h1 class="h1">Try it<br>in a minute.<br><span class="orange">Free test money.</span></h1>
+      <p class="sub">No wallet to install and nothing real at stake: cover runs on Solana devnet.</p>
+      <div class="key key-primary" data-bind="config.siteUrl"></div>
+    </div>
+    <div class="card list">
+      <div class="item"><div class="n mono">1</div><div><div class="t">Open the site, tap <span class="q">Try it now</span></div><div class="d">A throwaway test wallet is made for you, with free test mUSDC.</div></div></div>
+      <div class="item"><div class="n mono">2</div><div><div class="t">Tap <span class="q">Activate Airbag</span></div><div class="d">One price, one payout, one key, on a demo SOL long.</div></div></div>
+      <div class="item"><div class="n mono">3</div><div><div class="t">Run the simulated wick</div><div class="d">Price touches the line and the payout locks. Labelled simulated.</div></div></div>
+      <div class="item"><div class="n mono">4</div><div><div class="t">Claim when the window ends</div><div class="d">The demo window is <span data-bind="repo.face.defaultWindow"></span>. Then the claim opens.</div></div></div>
+    </div>
+  </div>
+  <div class="foot" data-foot>Sandbox: the purchase and the settlement are real devnet transactions; the wick is simulated. New cover pauses in wild markets, by design. Test mUSDC has no value.</div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>AB.fill();</script>
+</body>
+</html>

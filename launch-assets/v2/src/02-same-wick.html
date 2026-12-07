@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airbag launch card 02: the same wick, without and with Airbag</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .body { flex-direction: column; padding: 16px 0 12px; }
+  .h1 { font-size: 50px; line-height: 1; }
+  .pair { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
+  .panel { padding: 16px 22px 12px; display: flex; flex-direction: column; min-height: 0; }
+  .panel .top { display: flex; align-items: center; justify-content: space-between; }
+  .panel .plot { flex: 1; min-height: 0; margin: 4px 0 2px; }
+  .row { padding: 7px 0; }
+  .row .k { font-size: 14.5px; }
+  .row .v { font-size: 16.5px; }
+  .row.net { border-top: 1px solid var(--edge); padding-top: 10px; }
+  .row.net .k { font-size: 16px; font-weight: 600; color: var(--ink); }
+  .row.net .v { font-size: 30px; line-height: 1; }
+  .with { border-color: var(--orange); }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="head" data-head="40"></div>
+  <div class="body">
+    <h1 class="h1">Same wick. <span class="orange">Different ending.</span></h1>
+    <div class="pair">
+      <div class="card panel">
+        <div class="top"><span class="badge badge-muted">Without Airbag</span><span class="label">Liquidated. Price recovers without you.</span></div>
+        <div class="plot" id="without"></div>
+        <div class="rows">
+          <div class="row"><span class="k">Margin lost</span><span class="v red" id="lost-a"></span></div>
+          <div class="row"><span class="k">Airbag payout</span><span class="v ink3">$0.00</span></div>
+          <div class="row"><span class="k">Cover cost</span><span class="v ink3">$0.00</span></div>
+          <div class="row net"><span class="k">You end up</span><span class="v red" id="net-a"></span></div>
+        </div>
+      </div>
+      <div class="card panel with">
+        <div class="top"><span class="badge badge-orange">With Airbag</span><span class="label">Liquidated. Payout locked at the touch.</span></div>
+        <div class="plot" id="with"></div>
+        <div class="rows">
+          <div class="row"><span class="k">Margin lost</span><span class="v red" id="lost-b"></span></div>
+          <div class="row"><span class="k">Airbag payout</span><span class="v green" id="paid-b"></span></div>
+          <div class="row"><span class="k">Cover cost</span><span class="v" id="cost-b"></span></div>
+          <div class="row net"><span class="k">You end up</span><span class="v" id="net-b"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot" data-foot>Illustration and example, not a quote: SOL long, <span data-bind="repo.example.marginUsd" data-fmt="usd0"></span> margin, liquidation <span data-bind="repo.example.inputs.liqPctBelow"></span>% below price, <span data-bind="repo.example.window" data-fmt="hyphen"></span> cover; cost from Airbag's own pricing code at base volatility. Claimable when the window ends.</div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  AB.fill();
+  const ex = AB.D.repo.example;
+  const set = (id, text) => (document.getElementById(id).textContent = text);
+  const signed = (v) => (v > 0 ? "+" : "") + AB.usd(v);
+  set("lost-a", signed(-ex.marginUsd));
+  set("net-a", signed(-ex.marginUsd));
+  set("lost-b", signed(-ex.marginUsd));
+  set("paid-b", signed(ex.payoutUsd));
+  set("cost-b", signed(-ex.premiumUsd));
+  // Net of the three rows above it: the margin is lost either way; the payout comes back; the cover was paid for.
+  set("net-b", signed(Math.round((-ex.marginUsd + ex.payoutUsd - ex.premiumUsd) * 100) / 100));
+  const base = { crop: [0, 18, 794, 262], yScale: 1.3, grid: [70, 145], stroke: 2.4, font: 19, ringR: 16, touchSide: "right" };
+  document.getElementById("without").innerHTML = AB.chart({ ...base, liqLabel: "YOUR LIQUIDATION PRICE", fadeAfter: true, touch: true, touchLabel: "LIQUIDATED", touchColor: "var(--red)" });
+  document.getElementById("with").innerHTML = AB.chart({ ...base, liqLabel: "COVER ARMED AT YOUR LIQUIDATION PRICE", fadeAfter: true, touch: true, touchLabel: "PAYOUT LOCKED", touchColor: "var(--green)" });
+</script>
+</body>
+</html>
