@@ -38,7 +38,7 @@ function Badge({ kind }: { kind: "data" | "model" }) {
       PHOENIX MAINNET DATA
     </span>
   ) : (
-    <span className="badge badge-orange" data-badge="modelled">
+    <span className="badge badge-strong" data-badge="modelled">
       MODELLED
     </span>
   );

@@ -551,7 +551,7 @@ function CrashPanel({ r, shock, onShock, now }: { r: SafetyReport; shock: Shock 
     <Card className="mt-5 p-5" crosshairs={false}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="label">Crash test</div>
-        <span className="badge badge-orange" data-part="safety-crash-label">
+        <span className="badge badge-strong" data-part="safety-crash-label">
           {CRASH_LABEL}
         </span>
       </div>

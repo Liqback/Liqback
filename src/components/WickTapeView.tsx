@@ -15,6 +15,7 @@ import { TAPE_LIST_ROWS } from "@/config/tape";
 import { fmtAgo, fmtPrice, fmtUsd } from "@/lib/format";
 import { fmtCompactUsd, isTapeSnapshot, solscanMainnetTx, tapeStatus, type TapeRow, type TapeSnapshot } from "@/lib/tape/tape";
 import { SYMBOLS } from "@/lib/types";
+import { WARN_TEXT } from "./ui";
 
 export const TAPE_LABEL = "PHOENIX MAINNET DATA · liquidation fills";
 
@@ -105,7 +106,7 @@ export function WickTapeView({
       {status === "unavailable" && <span className="mono font-medium">unavailable</span>}
       {status === "stale" && t && (
         <>
-          <span className="mono font-medium text-orange">stale</span>
+          <span className={`mono font-bold ${WARN_TEXT}`}>stale</span>
           <span className="mono text-[12px] text-ink-3"> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})</span>
         </>
       )}
@@ -146,7 +147,7 @@ export function WickTapeView({
           <span className="mono text-[10.5px] text-ink-3">
             {status === "stale" ? (
               <>
-                <span className="text-orange">stale</span> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})
+                <span className={`font-bold ${WARN_TEXT}`}>stale</span> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})
               </>
             ) : (
               <>as of {fmtCst(t.asOf)}</>

@@ -34,6 +34,12 @@ export function Card({
 }
 
 /** Hardware-style pill toggle group. */
+/**
+ * A warning said in small text (DECLUTTER_SPEC §6): ink words, the accent as an underline. Orange text is
+ * for 18px bold and larger only (on paper #FF4D00 on #F4F1EA is 2.95:1).
+ */
+export const WARN_TEXT = "text-ink underline decoration-orange decoration-2 underline-offset-[3px]";
+
 export function Pills<T extends string | number>({
   options,
   value,

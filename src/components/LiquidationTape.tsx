@@ -15,6 +15,7 @@ import { fmtAgo } from "@/lib/format";
 import { tapeChips, tapeRead } from "@/lib/home/strip";
 import { isTapeSnapshot, solscanMainnetTx, type TapeSnapshot } from "@/lib/tape/tape";
 import { fmtCst } from "./WickTapeView";
+import { WARN_TEXT } from "./ui";
 
 /** Where the full list lives on the home page. */
 export const WICK_TAPE_ID = "wick-tape";
@@ -57,7 +58,7 @@ export function LiquidationTapeView({
       )}
       {state === "stale" && t && (
         <span className="shrink-0" data-part="liq-tape-state">
-          <span className="font-bold text-orange">stale</span> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})
+          <span className={`font-bold ${WARN_TEXT}`}>stale</span> · last read {fmtCst(t.asOf)} ({fmtAgo(t.asOf, now)})
         </span>
       )}
       {t && state !== "loading" && chips.length === 0 && (

@@ -4,10 +4,11 @@ import { useApp } from "@/lib/app-context";
 import { regimeChips } from "@/lib/risk/breaker";
 import { riskRulesView, UNAVAILABLE } from "@/lib/risk/panel";
 import { RegimeChips } from "./RegimeChip";
+import { WARN_TEXT } from "./ui";
 
 const TONE: Record<string, string> = {
   ok: "text-ink",
-  warn: "text-orange",
+  warn: WARN_TEXT,
   down: "text-ink-3",
   quiet: "text-ink-3",
 };

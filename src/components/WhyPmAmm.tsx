@@ -45,7 +45,7 @@ export function HowItWorks() {
       <ol className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
         {BULLETS.map((b) => (
           <li key={b.n} className="card p-5">
-            <span className="mono text-[12px] font-bold text-orange">{b.n}</span>
+            <span className="mono text-[12px] font-bold text-ink-2">{b.n}</span>
             <h3 className="font-display mt-2 text-[18px] font-bold leading-snug">{b.title}</h3>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{b.body}</p>
           </li>
@@ -71,7 +71,7 @@ export function HowItWorks() {
                 aria-hidden
                 size={18}
                 strokeWidth={2.5}
-                className="mt-px shrink-0 text-orange transition-transform group-open:rotate-90"
+                className="mt-px shrink-0 text-ink-2 transition-transform group-open:rotate-90"
               />
               <span className="underline decoration-orange decoration-[1.5px] underline-offset-[4px]">
                 For nerds: pm-AMM vs a stop-loss, an order book and a CPMM
@@ -85,7 +85,7 @@ export function HowItWorks() {
             <dl className="mt-4 border-t-[1.5px] border-ink sm:mt-0 sm:border-t-0">
               {ROWS.map((r) => (
                 <div key={r.alt} className="border-b border-ink/15 py-3 last:border-0 sm:grid sm:grid-cols-[190px_1fr]">
-                  <dt className={`font-display text-[15px] font-bold sm:pr-4 ${r.win ? "text-orange" : "text-ink"}`}>{r.alt}</dt>
+                  <dt className={`font-display text-[15px] font-bold sm:pr-4 ${r.win ? "underline decoration-orange decoration-2 underline-offset-[4px]" : ""} text-ink`}>{r.alt}</dt>
                   <dd className={`mt-1 text-[13.5px] leading-relaxed sm:mt-0 ${r.win ? "text-ink" : "text-ink-2"}`}>{r.why}</dd>
                 </div>
               ))}

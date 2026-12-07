@@ -120,7 +120,7 @@ export function StatsView() {
           </Link>
         </p>
         {s?.scope === "recent" && (
-          <p className="mono mt-2 max-w-[80ch] text-[11.5px] text-orange" data-part="stats-scope">
+          <p className="mono mt-2 max-w-[80ch] text-[11.5px] font-medium text-ink" data-part="stats-scope">
             This keeper build only shares its recent window: settlement and traction below are over its last {fmtNum(s.pools.counted, 0)} pools
             and newest trades, not all time. Pools created is all time.
           </p>

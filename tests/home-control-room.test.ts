@@ -384,7 +384,8 @@ describe("the tape of the latest Phoenix liquidations", () => {
 
     const old = view(snapshot({ asOf: NOW - TAPE_STALE_SECS - 60 }));
     expect(old).toContain(`data-state="stale"`);
-    expect(old).toMatch(/data-part="liq-tape-state"><span class="font-bold text-orange">stale<\/span> · last read /);
+    // DECLUTTER_SPEC §6: a small warning is ink with the accent under it, not orange text.
+    expect(old).toMatch(/data-part="liq-tape-state"><span class="font-bold text-ink underline decoration-orange decoration-2 underline-offset-\[3px\]">stale<\/span> · last read /);
 
     const empty = view(snapshot({ latest: [] }));
     expect(empty).toContain(`data-state="fresh"`);

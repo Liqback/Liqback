@@ -333,7 +333,7 @@ function QuotePanel(p: Props) {
             </div>
             <p className="mt-4 text-[13.5px] leading-snug text-ink">
               Pays if <span className="mono font-medium">{position.symbol}</span> touches{" "}
-              <span className="mono font-medium text-orange">{fmtPrice(position.symbol, cover.strike)}</span>
+              <span className="mono font-bold text-ink">{fmtPrice(position.symbol, cover.strike)}</span>
               {cover.strike != null && position.markPrice > 0 && (
                 <span className="mono text-ink-2">
                   {" "}
@@ -354,7 +354,7 @@ function QuotePanel(p: Props) {
             </p>
             {cover.sandboxInCrisis && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] leading-snug text-ink-2">
-                <span className="badge badge-orange" style={{ whiteSpace: "normal" }} data-part="sandbox-crisis">
+                <span className="badge badge-strong" style={{ whiteSpace: "normal" }} data-part="sandbox-crisis">
                   {SANDBOX_CRISIS_BADGE}
                 </span>
                 <span className="mono" data-part="sandbox-price">
@@ -669,7 +669,7 @@ function PolicyPanel({
         </div>
         <div>
           <dt className="label">Strike</dt>
-          <dd className="mono mt-1 text-[15px] font-medium text-orange">{fmtPrice(policy.symbol, policy.strike)}</dd>
+          <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>
         </div>
         <div>
           <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>

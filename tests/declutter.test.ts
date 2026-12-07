@@ -2,7 +2,7 @@
  * DECLUTTER_SPEC N1 (Session 3, Dec 6): the copy and the pure rules of the declutter pass. The page itself is
  * checked in a browser by e2e/declutter.spec.ts.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { breakerShownFor, breakerView, compactChip, regimeChips } from "@/lib/risk/breaker";
@@ -166,5 +166,59 @@ describe("§2.1: the header is the status strip and one bar, no third row", () =
     expect(traction).toContain('<dd className="font-bold text-ink" data-part="traction-unavailable"> unavailable </dd>');
     expect(traction).toContain('{t ? fmtNum(t.wallets, 0) : <Skeleton w="1.2em" />}');
     expect(traction).not.toMatch(/hidden[^"]*" data-part="traction-excludes"/);
+  });
+});
+
+describe("§6: #FF4D00 is the only accent, and it means what to do or where you are", () => {
+  const css = readFileSync(join(ROOT, "src/styles/globals.css"), "utf8");
+
+  it("one hover in both themes: the dark theme's yellower orange is retired", () => {
+    expect(css).not.toMatch(/#FF6A26/i);
+    expect(css.match(/--orange-hover: #E04300;/g)).toHaveLength(2);
+    expect(css.match(/--orange: #FF4D00;/g)).toHaveLength(1);
+  });
+
+  it("the release label, a paused or surge chip and the modelled labels are outlines, not orange fills", () => {
+    expect(read("src/components/StatusStrip.tsx")).toContain('<span className="badge" style={{ padding: "2px 8px", lineHeight: 1 }} data-part="release-badge" data-tour="beta">');
+    const chip = read("src/components/RegimeChip.tsx");
+    expect(chip).toContain('surge: "badge badge-strong",');
+    expect(chip).toContain('paused: "badge badge-strong",');
+    expect(css).toMatch(/\.badge-strong \{ font-weight: 700; \}/);
+    for (const file of [
+      "src/components/StatusStrip.tsx",
+      "src/components/RegimeChip.tsx",
+      "src/components/ReplayView.tsx",
+      "src/components/tour/Tour.tsx",
+      "src/app/safety/SafetyView.tsx",
+      "src/app/guide/page.tsx",
+      "src/app/guide/JudgeCoverTodo.tsx",
+    ]) {
+      expect(read(file), file).not.toContain("badge-orange");
+    }
+  });
+
+  it("orange text is 18px bold or larger: the two headlines, and nothing else", () => {
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(join(ROOT, dir))) {
+        const rel = `${dir}/${name}`;
+        if (statSync(join(ROOT, rel)).isDirectory()) walk(rel);
+        else if (rel.endsWith(".tsx")) files.push(rel);
+      }
+    };
+    walk("src");
+    const orangeText = files.filter((f) => /(?<![:\w-])text-orange/.test(read(f)));
+    // The hero's "pays you." (36px and up) and the policy page's strike in its 30px headline; `Stat` keeps
+    // an "orange" tone nobody passes.
+    expect(orangeText.sort()).toEqual(["src/app/cover/[market]/policy-page.tsx", "src/components/Hero.tsx", "src/components/ui.tsx"]);
+    // A small warning is ink with the accent under it.
+    expect(read("src/components/ui.tsx")).toContain('export const WARN_TEXT = "text-ink underline decoration-orange decoration-2 underline-offset-[3px]";');
+    for (const file of ["src/components/StatusStrip.tsx", "src/components/RiskRules.tsx"]) expect(read(file), file).toContain("warn: WARN_TEXT,");
+  });
+
+  it("the strike is ink in the cover card and on the armed policy: the chart carries the orange", () => {
+    const card = read("src/components/CoverCard.tsx");
+    expect(card).toContain('<dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>');
+    expect(card).not.toMatch(/(?<![:\w-])text-orange/);
   });
 });

@@ -45,7 +45,7 @@ function Heading({ id, eyebrow, children }: { id: string; eyebrow: string; child
         <a
           href={`#${id}`}
           aria-label={`Link to this section (${eyebrow})`}
-          className="ml-2 text-orange no-underline opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100"
+          className="ml-2 text-ink-3 no-underline opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100"
         >
           #
         </a>
@@ -106,7 +106,7 @@ export default function GuidePage() {
           <div className="min-w-0">
             <header data-part="guide-header">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="badge badge-orange px-2 py-[3px] text-[10px] leading-none" data-part="guide-beta">
+                <span className="badge px-2 py-[3px] text-[10px] leading-none" data-part="guide-beta">
                   {RELEASE_LABEL}
                 </span>
                 <span className="label">Guide</span>
@@ -151,7 +151,7 @@ export default function GuidePage() {
                       data-stop={s.id}
                       className="grid grid-cols-[54px_1fr] gap-x-3 gap-y-1 border-b border-ink/15 py-3.5 sm:grid-cols-[64px_150px_1fr] sm:gap-x-4"
                     >
-                      <span className="mono row-span-3 pt-[3px] text-[12px] font-bold text-orange sm:row-span-2">{s.at}</span>
+                      <span className="mono row-span-3 pt-[3px] text-[12px] font-bold text-ink-2 sm:row-span-2">{s.at}</span>
                       <span className="sm:row-span-2">
                         <span className="mono mr-1.5 text-[11px] text-ink-3">{i + 1}.</span>
                         <Link href={s.href} className={`${LINK} text-[15px]`} data-part="judge-stop-link">
@@ -197,7 +197,7 @@ export default function GuidePage() {
               <ol aria-label="Arm → Wick → Paid" className="mt-5 grid grid-cols-1 border-y-[1.5px] border-ink sm:grid-cols-3">
                 {WHAT_BEATS.map((b, i) => (
                   <li key={b.word} className={`py-2.5 sm:px-4 sm:first:pl-0 ${i > 0 ? "border-t border-ink/15 sm:border-l sm:border-t-0" : ""}`}>
-                    <span className="mono mr-2 text-[12px] font-bold text-orange">{b.n}</span>
+                    <span className="mono mr-2 text-[12px] font-bold text-ink-2">{b.n}</span>
                     <span className="font-display text-[16px] font-bold uppercase tracking-[0.02em] text-ink">{b.word}</span>
                     <span className="mt-0.5 block text-[14px] leading-snug text-ink">{b.line}</span>
                   </li>
@@ -216,7 +216,7 @@ export default function GuidePage() {
               <ol className="mt-4 list-none space-y-3">
                 {getCoveredSteps(n).map((s, i) => (
                   <li key={s.title} className="grid grid-cols-[34px_1fr] gap-x-2 border-b border-ink/12 pb-3">
-                    <span className="mono pt-[2px] text-[12px] font-bold text-orange">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="mono pt-[2px] text-[12px] font-bold text-ink-2">{String(i + 1).padStart(2, "0")}</span>
                     <div className={PROSE}>
                       <p>
                         <b className="font-semibold text-ink">{s.title}</b> {s.body}
@@ -323,7 +323,7 @@ export default function GuidePage() {
                     <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3 py-3 text-[15.5px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
                       {f.q}
                       {/* Drawn by CSS, so the question's text is the question alone. */}
-                      <span aria-hidden className="mono shrink-0 text-[14px] text-orange after:content-['+'] group-open:rotate-45" />
+                      <span aria-hidden className="mono shrink-0 text-[14px] text-ink-2 after:content-['+'] group-open:rotate-45" />
                     </summary>
                     <p className={`pb-3.5 ${PROSE}`}>{f.a}</p>
                   </details>

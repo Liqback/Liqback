@@ -15,7 +15,7 @@ export function JudgeCoverTodo({ todo }: { todo: string }) {
   if (!judgeCoverPaused(keeper, keeperUnreachable)) return <span data-part="judge-cover-todo">{todo}</span>;
   return (
     <span data-part="judge-cover-paused" className="text-ink">
-      <span className="badge badge-orange mr-1.5 px-1.5 py-[2px] align-[1px] text-[9.5px]">Paused now</span>
+      <span className="badge badge-strong mr-1.5 px-1.5 py-[2px] align-[1px] text-[9.5px]">Paused now</span>
       {JUDGE_COVER_PAUSED}
     </span>
   );

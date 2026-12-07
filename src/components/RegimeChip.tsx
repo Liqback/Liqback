@@ -9,8 +9,9 @@ import { compactChip, type ChipTier, type RegimeChipView } from "@/lib/risk/brea
 const TIER_CLASS: Record<ChipTier, string> = {
   open: "badge",
   elevated: "badge",
-  surge: "badge badge-orange",
-  paused: "badge badge-orange",
+  // DECLUTTER_SPEC §6: an outline and bolder words, not the accent's fill. The glyph and the words say it.
+  surge: "badge badge-strong",
+  paused: "badge badge-strong",
   unmeasured: "badge badge-muted",
   unavailable: "badge badge-muted",
 };

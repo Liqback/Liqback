@@ -64,7 +64,7 @@ export function PreviewCycle({ why }: { why: string }) {
               const on = i <= at;
               return (
                 <li key={s.key} className={`flex flex-wrap items-baseline gap-x-2 text-[12.5px] leading-snug ${on ? "text-ink" : "text-ink-3"}`} data-part="preview-step" data-step={s.key} data-on={on}>
-                  <span className="mono w-[1.6em] text-orange">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="mono w-[1.6em] text-ink-3">{String(i + 1).padStart(2, "0")}</span>
                   <span className="font-semibold">{s.word}</span>
                   <span className="min-w-0 flex-1">{s.line(proof)}</span>
                   {sig ? (

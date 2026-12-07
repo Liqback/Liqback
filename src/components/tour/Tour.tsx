@@ -302,10 +302,10 @@ export function Tour() {
       >
         <div className="min-h-0 overflow-y-auto px-5 pb-3 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mono text-[10.5px] font-bold tracking-[0.1em] text-orange" data-part="tour-eyebrow">
+            <span className="mono text-[10.5px] font-bold tracking-[0.1em] text-ink-2" data-part="tour-eyebrow">
               STEP {n} OF {total}
             </span>
-            {current.chip && <span className="badge badge-orange px-1.5 py-[2px] text-[9.5px] leading-none">{current.chip}</span>}
+            {current.chip && <span className="badge px-1.5 py-[2px] text-[9.5px] leading-none">{current.chip}</span>}
           </div>
           <span className="sr-only" aria-live="polite">
             Step {n} of {total}

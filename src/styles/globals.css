@@ -46,7 +46,8 @@
   --ink: #F4F1EA;
   --ink-2: #C8C2B6;
   --ink-3: #A8A196;
-  --orange-hover: #FF6A26;
+  /* The same hover as on paper (DECLUTTER_SPEC §6): the dark theme's own yellower hover read as a second accent. */
+  --orange-hover: #E04300;
   --green: #34D399;
   --green-tint: #0F2A21;
   --red: #F87171;
@@ -267,6 +268,8 @@ body {
 }
 .badge-muted { border-color: var(--ink-3); color: var(--ink-3); border-width: 1px; }
 .badge-orange { background: var(--orange); color: var(--ink); }
+/* A state that matters, said without the accent (DECLUTTER_SPEC §6): the ink outline, bolder words. */
+.badge-strong { font-weight: 700; }
 .badge-green { background: var(--green-tint); color: var(--green); border-color: var(--green); }
 .badge-red { color: var(--red); border-color: var(--red); }
 

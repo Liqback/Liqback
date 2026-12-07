@@ -6,6 +6,7 @@ import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { assetStripStatus, tape24h, type StripTone } from "@/lib/home/strip";
 import { SYMBOLS } from "@/lib/types";
 import { Skeleton } from "./Skeleton";
+import { WARN_TEXT } from "./ui";
 
 const DOT: Record<KeeperTone, string> = {
   live: "bg-green pulse-dot",
@@ -16,7 +17,7 @@ const DOT: Record<KeeperTone, string> = {
 
 const TONE: Record<StripTone, string> = {
   ok: "text-ink",
-  warn: "text-orange",
+  warn: WARN_TEXT,
   quiet: "text-ink-2",
 };
 
@@ -44,7 +45,7 @@ export function StatusStrip() {
       <div className="scroll-x mono mx-auto flex max-w-[1240px] items-center gap-x-6 px-4 py-1 text-[11px] font-medium uppercase leading-[16px] tracking-[0.06em] text-ink-2 sm:gap-x-7 sm:px-6">
         {/* The release label: what this is and what is next, with no date. */}
         <span className="flex shrink-0 items-center gap-2 sm:sticky sm:right-0 sm:order-last sm:ml-auto sm:bg-bone sm:pl-3" data-part="release">
-          <span className="badge badge-orange" style={{ padding: "2px 8px", lineHeight: 1 }} data-tour="beta">
+          <span className="badge" style={{ padding: "2px 8px", lineHeight: 1 }} data-part="release-badge" data-tour="beta">
             {RELEASE_LABEL}
           </span>
           <span className="text-[9.5px] normal-case leading-none tracking-normal text-ink-3">{RELEASE_NOTE}</span>
