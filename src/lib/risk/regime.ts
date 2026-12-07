@@ -157,6 +157,17 @@ export function unmeasuredRefusal(
   return `Measuring ${symbol} volatility${when}: ${MEASURING_RULE} The sandbox runs as usual.`;
 }
 
+/**
+ * The keeper's own guard, which fails closed: the words for a refused live sale or live pool whenever the
+ * asset's regime is not measured, with the time it should be when there is one, else null. Not only after
+ * a restart: a price stamped ahead of the keeper's clock is fresh but not yet in the σ window, so there is
+ * no time to give. The site reads `unmeasuredRefusal`, which holds only with a time (older keepers give none).
+ */
+export function unmeasuredLiveRefusal(symbol: string, view: { regime?: Regime | null; measuringUntil?: number | null }, now: number): string | null {
+  if (view.regime != null) return null;
+  return unmeasuredRefusal(symbol, view, now) ?? `${symbol} volatility is not measured yet: no live cover is sold until it is. The sandbox runs as usual.`;
+}
+
 /** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */
 export function regimeRefusal(symbol: string, view: Pick<RegimeView, "regime" | "reason"> | null | undefined): string | null {
   if (view?.regime !== "CRISIS") return null;

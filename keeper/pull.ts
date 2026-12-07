@@ -31,7 +31,7 @@ import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { RISK } from "../src/lib/risk/config";
 import { modeHaltPct, regimeOfMode } from "../src/lib/risk/modes";
 import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
-import { nextVolMark, regimeOf, regimeRefusal, unmeasuredRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
+import { nextVolMark, regimeOf, regimeRefusal, unmeasuredLiveRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
 import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
 import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory, openVolatilityMark } from "./crisis";
@@ -734,12 +734,12 @@ export function regimesNow(nowMs: number = Date.now()): Partial<Record<Sym, Regi
 export const regimeBlock = (symbol: Sym, nowMs: number = Date.now()): string | null => regimeRefusal(symbol, regimeFor(symbol, nowMs));
 
 /**
- * The words for a refused live sale or live pool while the asset's volatility is still being measured
- * (after a restart `regimeFor` says "not measured", never NORMAL), or null. The sandbox is not held:
- * callers skip it for demo pools.
+ * The words for a refused live sale or live pool while the asset's regime is not measured (after a restart
+ * `regimeFor` says "not measured", never NORMAL), or null. Fails closed: any regime null refuses, with or
+ * without a time to give. The sandbox is not held: callers skip it for demo pools.
  */
 export const measuringBlock = (symbol: Sym, nowMs: number = Date.now()): string | null =>
-  unmeasuredRefusal(symbol, regimeFor(symbol, nowMs), Math.floor(nowMs / 1000));
+  unmeasuredLiveRefusal(symbol, regimeFor(symbol, nowMs), Math.floor(nowMs / 1000));
 
 /**
  * The mark at the start of the busy-side window (BUSY_MOVE_WINDOW_SECS, an hour) and now, from the

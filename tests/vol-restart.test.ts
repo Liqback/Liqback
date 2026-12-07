@@ -19,7 +19,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerTick } from "../src/lib/adapters/price";
 import type { PerpPosition, Sym } from "../src/lib/types";
 
-const fake = vi.hoisted(() => ({ sends: 0, positions: [] as unknown[] }));
+const fake = vi.hoisted(() => ({ sends: 0, positions: [] as unknown[], skewMs: 0 }));
 
 vi.mock("@pm-amm/sdk", () => ({ PmAmmClient: class {}, mapAnchorError: () => null }));
 
@@ -67,7 +67,8 @@ const PX: Record<Sym, number> = { SOL: 100, BTC: 90_000, ETH: 3_000 };
 
 vi.mock("../src/lib/adapters/price", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/lib/adapters/price")>();
-  const tickFor = (s: Sym): ServerTick => ({ symbol: s, mark: PX[s], oracle: PX[s], ts: Date.now() });
+  // `skewMs`: the price's timestamp ahead of the keeper's clock (Phoenix's clock a little fast).
+  const tickFor = (s: Sym): ServerTick => ({ symbol: s, mark: PX[s], oracle: PX[s], ts: Date.now() + fake.skewMs });
   const many = async (syms: Sym[]) => Object.fromEntries(syms.map((s) => [s, tickFor(s)]));
   return { ...real, getTicksTogether: many, getTicks: many, getTick: async (s: Sym) => tickFor(s) };
 });
@@ -207,6 +208,7 @@ const sandboxLookup: Req = { symbol: "SOL", side: "long", duration: "15m", demo:
 
 beforeEach(() => {
   fake.sends = 0;
+  fake.skewMs = 0;
   fake.positions = [position];
   const d = loadStore();
   d.volMarks = {};
@@ -317,6 +319,22 @@ describe("(2) until σ is measured again: 'not measured', no live cover, the san
     expect(regimeFor("SOL").measuringUntil ?? null).toBeNull();
     const r = await findOrCreateMarket(sale(), caller);
     expect(r).toMatchObject({ ok: true, created: false, market: { pda: pool.pda } });
+  });
+
+  it("the keeper fails closed: not measured with no time to give still refuses live cover, and the sandbox still prices", async () => {
+    // Prices stamped 5 s ahead of the keeper's clock are fresh, but none is in the σ window yet: regime null
+    // and no measuringUntil. The refusal must not hang on that time.
+    fake.skewMs = 5000;
+    restart();
+    await observePrices();
+    expect(regimeFor("SOL")).toMatchObject({ regime: null, measuringUntil: null });
+    const live = await findOrCreateMarket(sale(), caller);
+    expect(live).toMatchObject({ ok: false, code: "uninsurable" });
+    if (!live.ok) expect(live.error).toBe("SOL volatility is not measured yet: no live cover is sold until it is. The sandbox runs as usual.");
+    expect(fake.sends).toBe(0);
+    const demo = await findOrCreateMarket(sandboxLookup, caller);
+    expect(demo).toMatchObject({ ok: false, code: "not-found" });
+    if (!demo.ok) expect(demo.seedBps).toBeGreaterThan(0);
   });
 });
 
