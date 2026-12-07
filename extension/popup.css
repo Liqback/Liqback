@@ -1,0 +1,371 @@
+/*
+ * Airbag for Phoenix: the popup and the in-page panel (one page, popup.html).
+ * Colours, faces and the key's shape are the Airbag site's dark palette (src/styles/globals.css,
+ * src/lib/embed/card.ts). Rescue orange #FF4D00 is the only accent.
+ */
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(fonts/space-grotesk-latin.woff2) format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url(fonts/inter-latin.woff2) format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url(fonts/jetbrains-mono-latin.woff2) format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+}
+
+:root {
+  --bone: #1c1b19;
+  --card: #252420;
+  --ink: #f4f1ea;
+  --ink-2: #c8c2b6;
+  --ink-3: #a8a196;
+  --line: #3a3733;
+  --edge-soft: #6b665e;
+  --orange: #ff4d00;
+  --orange-hover: #e04300;
+  --on-orange: #111111;
+  --display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--bone);
+}
+
+body {
+  width: 392px;
+  background: var(--bone);
+  color: var(--ink);
+  font: 400 13px/1.4 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* In the panel on Phoenix the frame gives the width. */
+html.is-panel body {
+  width: 100%;
+  min-width: 392px;
+}
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---- header ---- */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  font: 700 16px/1 var(--display);
+  letter-spacing: -0.01em;
+}
+.brand svg {
+  display: block;
+  flex: none;
+}
+/* Always on screen: what network this is and what money it uses. */
+.beta {
+  flex: none;
+  font: 700 10px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--orange);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+h1 {
+  font: 700 17px/1.2 var(--display);
+  letter-spacing: -0.01em;
+}
+
+/* ---- the three facts ---- */
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.facts div {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.facts dt {
+  font: 700 10px/1.7 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--orange);
+}
+.facts dd {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+/* ---- address and market ---- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.form-head > label {
+  font: 700 10.5px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.seg {
+  display: flex;
+  border: 1px solid var(--edge-soft);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+.seg input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg span {
+  display: block;
+  padding: 5px 9px;
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+.seg label + label span {
+  border-left: 1px solid var(--edge-soft);
+}
+.seg input:checked + span {
+  background: var(--ink);
+  color: var(--bone);
+}
+.seg input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+
+#wallet {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: 500 11.5px/1 var(--mono);
+  letter-spacing: -0.01em;
+}
+#wallet::placeholder {
+  color: var(--ink-3);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+#wallet:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+[data-wallet="invalid"] #wallet {
+  border-color: var(--orange);
+}
+.hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 15px;
+  font: 500 10.5px/1.4 var(--mono);
+  color: var(--ink-3);
+}
+.quiet {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.quiet:hover {
+  color: var(--ink);
+}
+
+/* ---- the card and its key ---- */
+/*
+ * One bordered box. Its top is the site's own card, framed at its real size (360x220) and shown down
+ * to just above the card's own button and footnote, which sit at fixed places at its foot; the dock
+ * under it says the footnote's words and holds the one key. The box's edge is drawn over the card's,
+ * so the two read as one card.
+ */
+.cover {
+  width: 360px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+}
+.view {
+  position: relative;
+  height: 146px;
+  overflow: hidden;
+}
+.view iframe {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 360px;
+  height: 220px;
+  border: 0;
+  background: var(--card);
+}
+.note {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 14px;
+}
+.note .lead {
+  font: 700 15px/1.25 var(--display);
+}
+.note .sub {
+  font: 500 11px/1.4 var(--mono);
+  color: var(--ink-3);
+}
+[data-wallet="empty"] #note-empty,
+[data-wallet="invalid"] #note-invalid,
+[data-wallet="ok"][data-card="offline"] #note-offline,
+[data-wallet="ok"][data-card="loading"] #note-loading,
+[data-wallet="ok"][data-card="on-airbag"] #note-on-airbag {
+  display: flex;
+}
+/* Words for a popup that frames the card, and for one that does not (popup.js sets the class once). */
+html:not(.no-card) .no-card,
+html.no-card .with-card {
+  display: none;
+}
+/* Until the card has loaded, the note under it stays on screen. */
+[data-card="loading"] .view iframe {
+  visibility: hidden;
+}
+
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 12px 10px;
+}
+.est {
+  font: 500 10.5px/1.4 var(--mono);
+  color: var(--ink-3);
+}
+.key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  border: 1px solid var(--orange);
+  border-radius: 12px;
+  background: var(--orange);
+  color: var(--on-orange);
+  font: 700 15px/1 var(--display);
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+.key:hover {
+  background: var(--orange-hover);
+  border-color: var(--orange-hover);
+}
+.key:active {
+  transform: translateY(1px);
+}
+.key[aria-disabled="true"] {
+  background: transparent;
+  border-color: var(--edge-soft);
+  color: var(--ink-3);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ---- the quiet way in, and the small print ---- */
+.alt {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.alt a {
+  color: var(--ink-2);
+  text-underline-offset: 2px;
+}
+.alt a:hover {
+  color: var(--ink);
+}
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font: 500 10px/1.45 var(--mono);
+  color: var(--ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key:active {
+    transform: none;
+  }
+}

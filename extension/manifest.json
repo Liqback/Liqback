@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Airbag for Phoenix",
+  "short_name": "Airbag",
+  "version": "0.1.0",
+  "description": "Preview for Phoenix traders: see what liquidation cover costs for your perp position and open it in Airbag. Devnet, test money.",
+  "author": "Airbag contributors",
+  "homepage_url": "https://airbag-seven.vercel.app/",
+  "minimum_chrome_version": "102",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Airbag for Phoenix · Public Beta · Devnet · test money",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.phoenix.trade/*"],
+      "exclude_matches": ["https://www.phoenix.trade/terms-of-service*", "https://www.phoenix.trade/privacy-policy*"],
+      "js": ["content/pill.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["popup.html"],
+      "matches": ["https://www.phoenix.trade/*"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src https://airbag-seven.vercel.app; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

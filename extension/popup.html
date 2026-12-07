@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Airbag for Phoenix</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="wrap" id="app" data-wallet="empty" data-card="idle">
+      <header class="top">
+        <a class="brand" id="brand" href="https://airbag-seven.vercel.app/" target="_blank" rel="noopener noreferrer">
+          <svg width="22" height="22" viewBox="0 0 128 128" aria-hidden="true">
+            <rect width="128" height="128" rx="22" fill="#FF4D00" />
+            <rect x="56" y="16" width="16" height="40" rx="3" fill="#FFFFFF" />
+            <path d="M20 108A44 44 0 0 1 108 108Z" fill="#FFFFFF" />
+          </svg>
+          <span>Airbag</span>
+        </a>
+        <p class="beta" id="beta">Public Beta · Devnet · test money</p>
+      </header>
+
+      <h1>Cover for your Phoenix position</h1>
+
+      <dl class="facts">
+        <div>
+          <dt>Wick</dt>
+          <dd>If price touches the line just before your liquidation price, the payout locks. One touch is enough.</dd>
+        </div>
+        <div>
+          <dt>Cost</dt>
+          <dd>One premium, paid up front on Airbag.</dd>
+        </div>
+        <div>
+          <dt>Pays</dt>
+          <dd>The card's payout, claimable when the window ends.</dd>
+        </div>
+      </dl>
+
+      <section class="form" aria-label="Your position">
+        <div class="form-head">
+          <label for="wallet">Phoenix wallet address</label>
+          <div class="seg" role="radiogroup" aria-label="Market" id="symbols">
+            <label><input type="radio" name="symbol" value="SOL" checked /><span>SOL</span></label>
+            <label><input type="radio" name="symbol" value="BTC" /><span>BTC</span></label>
+            <label><input type="radio" name="symbol" value="ETH" /><span>ETH</span></label>
+          </div>
+        </div>
+        <input
+          id="wallet"
+          name="wallet"
+          type="text"
+          maxlength="64"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          placeholder="Paste the address you trade with on Phoenix"
+          aria-describedby="hint"
+        />
+        <p class="hint" id="hint" aria-live="polite">
+          <span id="hint-text">Read-only. Kept on this device, sent only to Airbag.</span>
+          <button type="button" class="quiet" id="clear" hidden>Forget</button>
+        </p>
+      </section>
+
+      <section class="cover" aria-label="Cover card">
+        <div class="view" id="view">
+          <div class="note" id="note-empty">
+            <p class="lead with-card">Your cover card shows here.</p>
+            <p class="sub with-card">Side, leverage, distance to liquidation, and an estimated price for a 1h window.</p>
+            <p class="lead no-card">Paste your Phoenix wallet address.</p>
+            <p class="sub no-card">The key below then opens that wallet's position on Airbag, read-only, with the price on screen.</p>
+          </div>
+          <div class="note" id="note-invalid">
+            <p class="lead">That is not a Solana wallet address.</p>
+            <p class="sub">A Phoenix wallet is a 32 to 44 character public key. Paste it whole.</p>
+          </div>
+          <div class="note" id="note-offline">
+            <p class="lead">You are offline.</p>
+            <p class="sub">The card is read from Airbag. It comes back when the connection does.</p>
+          </div>
+          <div class="note" id="note-loading">
+            <p class="lead">Reading your Phoenix position…</p>
+            <p class="sub">Phoenix mainnet, read-only.</p>
+          </div>
+          <div class="note" id="note-on-airbag">
+            <p class="lead">Your quote is on Airbag.</p>
+            <p class="sub">The key below opens this wallet's Phoenix position there, with the price for its cover on screen.</p>
+          </div>
+          <!-- The card's iframe is added here by popup.js once the address is valid. -->
+        </div>
+        <div class="dock">
+          <p class="est with-card" id="est">Prices here are estimates; final quote on Airbag.</p>
+          <p class="est no-card">Read-only link. Nothing is bought by it.</p>
+          <a class="key" id="open" role="button" aria-disabled="true" target="_blank" rel="noopener noreferrer">
+            <span id="open-label">Open in Airbag</span><span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </section>
+
+      <p class="alt">
+        No open position?
+        <a id="sandbox" href="https://airbag-seven.vercel.app/#protect" target="_blank" rel="noopener noreferrer">Try the sandbox demo on Airbag ↗</a>
+      </p>
+
+      <footer class="foot">
+        <p>For Phoenix traders; not affiliated with Phoenix. Cover is bought on Airbag, on Solana devnet, with test money. This preview reads one address and never connects to a wallet.</p>
+      </footer>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
