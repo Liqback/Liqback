@@ -20,9 +20,11 @@ export function TestFundsOffer({ variant, part, className = "" }: { variant: "ca
   return (
     <div data-part={part} className={className}>
       {variant === "card" ? (
+        // An outline key: Activate Airbag stays the card's one filled key (DECLUTTER_SPEC §1.1), and its own tap
+        // asks for test funds too.
         <button
           type="button"
-          className="key key-primary w-full px-3 py-2.5 text-[13.5px]"
+          className="key key-outline w-full px-3 py-2.5 text-[13.5px]"
           onClick={funding.getTestFunds}
           disabled={sending || spent}
           aria-busy={sending}

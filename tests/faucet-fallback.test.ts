@@ -565,6 +565,12 @@ describe("where the button and the numbers live (source pins)", () => {
     expect(readme).not.toMatch(/250 test mUSDC/);
   });
 
+  it("the card's test-funds button is an outline key, so Activate Airbag stays the card's one filled key (§1.1)", () => {
+    const offer = read("src/components/TestFundsOffer.tsx");
+    expect(offer).toContain('className="key key-outline w-full px-3 py-2.5 text-[13.5px]"');
+    expect(offer).not.toContain("key-primary");
+  });
+
   it("the guide's Test funds step, the README's try-it and the guide spec name the same claim: 100 mUSDC + 0.02 SOL, one per wallet per 24 hours", () => {
     const claim = `${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees, one claim per wallet per 24 hours`;
     const step = getCoveredSteps(guideNumbers()).find((s) => s.title === "Test funds.");
