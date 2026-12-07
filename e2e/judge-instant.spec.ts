@@ -14,6 +14,8 @@ import {
   openAdjust,
   pickCheapestCover,
   pills,
+  policyPayout,
+  policyStrike,
   positionStat,
   trackPageErrors,
   waitForFundedWallet,
@@ -182,13 +184,13 @@ test.describe("instant judge path", () => {
       await expect(page.getByRole("link", { name: /^cover tx / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
 
       // An up barrier: strike above the price, at or under 0.995 x the liquidation price.
-      const strike = dollars(await page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]").textContent());
+      const strike = dollars(await policyStrike(page).textContent());
       const markNow = dollars(await positionStat(page, "Mark").textContent());
       expect(strike, `strike ${strike} vs liq ${liq}`).toBeLessThanOrEqual(0.995 * liq + 0.005);
       expect(strike, `strike ${strike} vs mark ${markNow}`).toBeGreaterThan(markNow);
       info.annotations.push({ type: "short strike", description: `K $${strike} · liq $${liq} (K/liq ${(strike / liq).toFixed(4)}) · entry $${entry}` });
       // In the cover card: the home page's story panel shows the same label on its example ticket.
-      const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+      const held = policyPayout(page);
       await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       const heldText = ((await held.textContent()) ?? "").trim();
       expect(dollars(heldText)).toBeGreaterThanOrEqual(payout * 0.97);

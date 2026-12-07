@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { guardianMaxPremiumUsdDay } from "../src/config/guardian";
+import { GUARDIAN_DEMO_KEY } from "../src/lib/policy-face";
 import { SCREENSHOT_DIR } from "./paths";
 import {
   SOLSCAN_DEVNET_TX,
@@ -80,7 +81,7 @@ test.describe("Guardian: automatic cover", () => {
 
     // DEMO TOOL: a new simulated 25x SOL long, 4% from liquidation, in both tabs.
     const opened = Date.now();
-    await g.getByRole("button", { name: "Simulate: open a 25x SOL long" }).click();
+    await g.getByRole("button", { name: GUARDIAN_DEMO_KEY, exact: true }).click();
     for (const x of [g, g2]) {
       const rows = x.getByRole("list", { name: "Watched positions" }).getByRole("listitem");
       await expect(rows).toHaveCount(1);
@@ -154,7 +155,7 @@ test.describe("Guardian: automatic cover", () => {
 
     // Off, a new simulated position is watched and never bought, through a full poll in both tabs.
     const spent = (await walletBalance(page)) ?? 0;
-    await g.getByRole("button", { name: "Simulate: open a 25x SOL long" }).click();
+    await g.getByRole("button", { name: GUARDIAN_DEMO_KEY, exact: true }).click();
     const rows = g.getByRole("list", { name: "Watched positions" }).getByRole("listitem");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(1).getByText("not covered", { exact: true })).toBeVisible();

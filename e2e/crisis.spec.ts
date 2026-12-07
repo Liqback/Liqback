@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, expectNoHorizontalOverflow, openFold, ORANGE, pickCheapestCover, pills, positionStat, shot, SOLSCAN_DEVNET_TX, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { activate, expectNoHorizontalOverflow, openFold, ORANGE, pickCheapestCover, pills, policyPayout, positionStat, shot, SOLSCAN_DEVNET_TX, trackPageErrors, waitForFundedWallet } from "./helpers";
 import { blockFunding, crisisState, editKeeperState, SYMS } from "./fixtures";
 
 /**
@@ -90,7 +90,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
       const coverTx = await activate(page);
       info.annotations.push({ type: "cover tx", description: coverTx });
       // In the cover card: the home page's story panel shows the same label on its example ticket.
-      const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+      const held = policyPayout(page);
       await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       expect(Number(((await held.textContent()) ?? "").replace(/[$,]/g, ""))).toBeGreaterThanOrEqual(payout * 0.97);
 

@@ -436,6 +436,70 @@ export const infoTip = (page: Page, part: string) => {
   return { key: wrap.locator("[data-part='info-tip-key']"), panel: wrap.locator("[data-part='info-tip-panel']") };
 };
 
+/**
+ * What an armed policy pays. DECLUTTER_SPEC §3.3 (DECLUTTER_N2): in the card's one sentence, "Pays $500.00 if
+ * SOL touches $59.78"; before, the "Payout if touched" tile. In the cover card: the home page's story panel
+ * shows a ticket of its own.
+ */
+export const policyPayout = (page: Page): Locator =>
+  DECLUTTER_N2
+    ? page.locator("#cover-quote [data-part='policy-payout']")
+    : page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+
+/** The policy's strike: in that sentence while armed and a "Strike" fact after; before, the "Strike" tile. */
+export const policyStrike = (page: Page): Locator =>
+  DECLUTTER_N2
+    ? page.locator("#cover-quote [data-part='policy-strike']")
+    : page.getByText("Strike", { exact: true }).first().locator("xpath=following-sibling::dd[1]");
+
+/** The armed policy's status line (§3.3: the status badge says "armed" and the sentence above says what it pays). */
+export const ARMED_LINE = DECLUTTER_N2
+  ? /^The keeper is watching Phoenix mark and oracle( and Pyth)?\. Nothing to do for now\.$/
+  : /^Armed\. The keeper is watching Phoenix mark and oracle/;
+
+/** The filled keys among a policy's actions (§3.3: at most one per moment; an outline key is a second choice). */
+export const filledKeys = (page: Page): Locator => page.locator("#policy-actions").locator("button.key-primary, button.key-ink");
+
+/** Where the policy stands on Arm → Wick → Paid: one state per step, in order (§3.3). No-op with DECLUTTER_N2 off. */
+export async function expectPolicySteps(page: Page, states: ["done" | "now" | "next", "done" | "now" | "next", "done" | "now" | "next"]): Promise<void> {
+  if (!DECLUTTER_N2) return;
+  const steps = page.locator("#cover-quote [data-part='policy-steps'] li");
+  await expect(steps).toHaveCount(3);
+  const names = ["Arm", "Wick", "Paid"];
+  for (let i = 0; i < 3; i++) {
+    await expect(steps.nth(i)).toContainText(names[i]);
+    await expect(steps.nth(i)).toHaveAttribute("data-step", states[i]);
+  }
+  await expect(page.locator("#cover-quote [data-part='policy-steps'] li[aria-current='step']")).toHaveCount(states.includes("now") ? 1 : 0);
+}
+
+/**
+ * The armed policy card (DECLUTTER_SPEC §3.3, rank 8): the cover in one sentence, the step it waits on, and
+ * one filled key, the wick, beside the status under one "Demo tool" label whose info tap holds the limits.
+ * No-op with DECLUTTER_N2 off.
+ */
+export async function expectArmedCard(page: Page): Promise<void> {
+  if (!DECLUTTER_N2) return;
+  const card = page.locator("#cover-quote");
+  await expect(card.locator("[data-part='policy-line']")).toHaveText(/^Pays \$\d[\d,]*\.\d{2} if [A-Z]+ touches \$[\d,]+\.\d+$/);
+  await expectPolicySteps(page, ["done", "now", "next"]);
+  // The four tiles are two facts: the sentence carries the payout and the strike.
+  await expect(card.locator("[data-part='policy-facts'] dt")).toHaveText(["Window closes in", "Premium paid"]);
+  await expect(card.getByText("Payout if touched")).toHaveCount(0);
+  const tool = card.locator("#policy-actions [data-part='wick-tool']");
+  await expect(tool.getByRole("button", { name: /^Simulate [+-]\d+% Scam Wick$/ })).toBeVisible();
+  await expect(card.getByText("Demo tool", { exact: true })).toHaveCount(1);
+  await expect(filledKeys(page)).toHaveCount(1);
+  const tip = infoTip(page, "tip-wick");
+  await expect(tip.key).toHaveAccessibleName("More about the simulated wick");
+  await tip.key.click();
+  await expect(tip.panel.locator("[data-part='info-tip-title']")).toHaveText("Simulated wick");
+  await expect(tip.panel).toContainText("Records a simulated touch on this sandbox pool. Real pools resolve from recorded Phoenix prices only.");
+  await expect(tip.panel.locator("[data-part='wick-limits']")).toHaveText("Sandbox pools only. It cannot resolve a pool early: the claim still opens when the window ends.");
+  await page.keyboard.press("Escape");
+  await expect(tip.panel).toHaveCount(0);
+}
+
 /** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */
 export async function pickCheapestCover(page: Page) {
   await openAdjust(page);

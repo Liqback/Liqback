@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { DECLUTTER_N2 } from "../src/lib/config";
 import { AFTER_JUDGE_STATE, DOWNLOAD_DIR } from "./paths";
 import {
   themeGreen,
@@ -8,16 +9,21 @@ import {
   SOLSCAN_DEVNET_TX,
   activate,
   activateKey,
+  ARMED_LINE,
   directPools,
+  expectArmedCard,
   expectChrome,
   expectNoHorizontalOverflow,
   expectDefaultTheme,
+  expectPolicySteps,
+  filledKeys,
   goToEarnYield,
   goToGetCovered,
   openDemoInstrument,
   openDirectPools,
   pickCheapestCover,
   pills,
+  policyPayout,
   positionStat,
   pngPixels,
   pngSize,
@@ -99,7 +105,7 @@ test.describe("judge path", () => {
 
     const coverTx = await activate(page);
     info.annotations.push({ type: "cover tx", description: coverTx });
-    await expect(page.getByText(/^Armed\. The keeper is watching Phoenix mark and oracle/)).toBeVisible();
+    await expect(page.getByText(ARMED_LINE)).toBeVisible();
     // An open policy keeps its position on the card: the source cannot be switched from under it.
     for (const name of ["Demo position", "Paste Phoenix wallet"]) await expect(pills(page, "Position source").getByRole("button", { name })).toBeDisabled();
     await expect(page.locator("[data-part='source-locked']")).toHaveText("This is the position your open policy covers. You can pick another once the policy has settled.");
@@ -110,12 +116,14 @@ test.describe("judge path", () => {
     // The policy shows what actually landed in the wallet, and that is within 3% of the quote
     // (a shallow pool's cap drifts down a little as its liquidity decays between quote and fill).
     // In the cover card: the home page's story panel shows the same label on its example ticket.
-    const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+    const held = policyPayout(page);
     await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
     const heldText = ((await held.textContent()) ?? "").trim();
     const heldUsd = Number(heldText.replace(/[$,]/g, ""));
     expect(heldUsd).toBeGreaterThanOrEqual(payout * 0.97);
     expect(heldUsd).toBeLessThanOrEqual(payout * 1.03);
+    // §3.3: the cover in one sentence, the step it waits on, and one filled key (the wick) under one label.
+    await expectArmedCard(page);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "protect-armed");
     // The position this cover was bought for: its entry and liquidation line must not move from here on.
@@ -148,6 +156,9 @@ test.describe("judge path", () => {
     await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
     await expect(page.getByText(/Simulated wick · the on-chain claim opens at expiry/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Claim in \d+:\d{2}$/ })).toBeDisabled();
+    // §3.3: locked, the countdown is the only key and it cannot be pressed; the policy waits to be paid.
+    if (DECLUTTER_N2) await expect(filledKeys(page)).toHaveCount(0);
+    await expectPolicySteps(page, ["done", "done", "now"]);
     await expect(page.getByRole("link", { name: /^cover tx / })).toHaveAttribute("href", coverTx);
 
     await downloadShareCard(page, info);
@@ -215,8 +226,13 @@ test.describe("judge path", () => {
     const claim = page.locator("section.card").getByRole("button", { name: /^Claim \$[\d,.]+$/ }).first();
     await expect(claim).toBeEnabled({ timeout: 9 * 60_000 });
     await expect(page.getByRole("link", { name: /^keeper resolution / })).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
+    // §3.3: claimable, the claim is the one filled key.
+    if (DECLUTTER_N2) await expect(filledKeys(page)).toHaveText([/^Claim \$[\d,.]+$/]);
     await claim.click();
     await expect(page.getByText(/claimed to your wallet for a/)).toBeVisible({ timeout: 120_000 });
+    // Paid: all three steps done, and nothing filled is left to press.
+    await expectPolicySteps(page, ["done", "done", "done"]);
+    if (DECLUTTER_N2) await expect(filledKeys(page)).toHaveCount(0);
     // The policy's claim link (the proof strip has a "claim tx" link too, with no signature in its name).
     const claimTx = page.getByRole("link", { name: /^claim tx [1-9A-HJ-NP-Za-km-z]{6}…/ });
     await expect(claimTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
@@ -441,7 +457,7 @@ test.describe("judge path", () => {
     await expect(status).toHaveCount(0);
 
     // In the cover card: the home page's story panel shows the same label on its example ticket.
-    const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+    const held = policyPayout(page);
     await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
     const heldText = ((await held.textContent()) ?? "").trim();
 

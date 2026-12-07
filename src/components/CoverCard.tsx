@@ -24,6 +24,7 @@ import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
+import { keeperWatchLine, POLICY_STEPS, policySteps, WICK_TOOL_LABEL, WICK_TOOL_TITLE } from "@/lib/policy-face";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
 import { BREAKER_SANDBOX, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
@@ -44,6 +45,7 @@ import { RegimeChips } from "./RegimeChip";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { TestFundsOffer } from "./TestFundsOffer";
 import { Card, Pills, TxLink } from "./ui";
+import { WickTool } from "./WickTool";
 
 const COVER_OPTS: { value: CoverPct; label: string }[] = [
   { value: 50, label: "50%" },
@@ -805,6 +807,21 @@ function PolicyPanel({
     const timer = setTimeout(() => setClaimedHere(null), 8000);
     return () => clearTimeout(timer);
   }, [claimedHere]);
+  // DECLUTTER_SPEC §3.3: one message and one key per moment. Off = the card as it was.
+  const n2 = DECLUTTER_N2;
+  const steps = n2 ? policySteps(v.status, touched) : null;
+  const wickKey = (
+    <button
+      type="button"
+      className="key key-ink w-full py-3.5 text-[15px]"
+      onClick={onSimulate}
+      disabled={v.busy !== null || wickPlaying}
+      title={WICK_TOOL_TITLE}
+    >
+      <Zap size={16} aria-hidden />{" "}
+      {v.busy === "sim" ? "Sending wick…" : `Simulate ${policy.side === "short" ? "+" : "-"}${Math.max(4, policy.movePct ?? 4)}% Scam Wick`}
+    </button>
+  );
   const bar = policyBar(v.status, {
     payout: fmtUsd(v.payoutUsdc),
     symbol: policy.symbol,
@@ -858,6 +875,28 @@ function PolicyPanel({
       {/* Label and link share the first row; the status gets the full width under them, so the
           longest one ("AIRBAG DEPLOYED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
       <header className="px-3" id="policy-top">
+        {/* Arm → Wick → Paid: where this policy stands. The one in bold, by the dot, is what comes next. */}
+        {steps && (
+          <ol className="mono mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]" aria-label="Policy steps" data-part="policy-steps">
+            {POLICY_STEPS.map((name, i) => (
+              <li
+                key={name}
+                data-step={steps[i]}
+                aria-current={steps[i] === "now" ? "step" : undefined}
+                className={`inline-flex items-center gap-1.5 ${steps[i] === "now" ? "font-bold text-ink" : steps[i] === "done" ? "text-ink-2" : "text-ink-3"}`}
+              >
+                {i > 0 && (
+                  <span aria-hidden className="font-normal text-ink-3">
+                    →
+                  </span>
+                )}
+                {steps[i] === "now" && <span aria-hidden className="h-2 w-2 rounded-full bg-orange" />}
+                <span>{name}</span>
+                {steps[i] === "done" && <span aria-hidden>✓</span>}
+              </li>
+            ))}
+          </ol>
+        )}
         <div className="flex items-center justify-between gap-3">
           <span className="label">Your policy</span>
           <Link
@@ -879,26 +918,60 @@ function PolicyPanel({
             </div>
           </div>
         )}
+        {/* Armed: the whole cover in one sentence. After that the amount is in the status, the key or the result. */}
+        {n2 && v.status === "active" && (
+          <p className="mt-3 text-[17px] font-semibold leading-snug text-ink" data-part="policy-line">
+            Pays{" "}
+            <span className="mono" data-part="policy-payout">
+              {fmtUsd(v.payoutUsdc)}
+            </span>{" "}
+            if {policy.symbol} touches{" "}
+            <span className="mono" data-part="policy-strike">
+              {fmtPrice(policy.symbol, policy.strike)}
+            </span>
+          </p>
+        )}
       </header>
 
-      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">
-        <div>
-          <dt className="label">{touched ? "Payout" : "Payout if touched"}</dt>
-          <dd className="mono mt-1 text-[24px] font-bold leading-none text-green">{fmtUsd(v.payoutUsdc)}</dd>
-        </div>
-        <div>
-          <dt className="label">Premium paid</dt>
-          <dd className="mono mt-1 text-[24px] font-bold leading-none text-ink">{fmtUsd(v.premiumUsdc)}</dd>
-        </div>
-        <div>
-          <dt className="label">Strike</dt>
-          <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>
-        </div>
-        <div>
-          <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
-          <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
-        </div>
-      </dl>
+      {n2 ? (
+        <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 px-3" data-part="policy-facts">
+          {v.status !== "active" && (
+            <div>
+              <dt className="label">Strike</dt>
+              <dd className="mono mt-1 text-[15px] font-bold text-ink" data-part="policy-strike">
+                {fmtPrice(policy.symbol, policy.strike)}
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+            <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+          </div>
+          <div>
+            <dt className="label">Premium paid</dt>
+            <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtUsd(v.premiumUsdc)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">
+          <div>
+            <dt className="label">{touched ? "Payout" : "Payout if touched"}</dt>
+            <dd className="mono mt-1 text-[24px] font-bold leading-none text-green">{fmtUsd(v.payoutUsdc)}</dd>
+          </div>
+          <div>
+            <dt className="label">Premium paid</dt>
+            <dd className="mono mt-1 text-[24px] font-bold leading-none text-ink">{fmtUsd(v.premiumUsdc)}</dd>
+          </div>
+          <div>
+            <dt className="label">Strike</dt>
+            <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>
+          </div>
+          <div>
+            <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+            <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+          </div>
+        </dl>
+      )}
 
       <div className="mt-4 flex flex-col gap-1.5 px-3">
         {policy.buySig ? (
@@ -914,18 +987,25 @@ function PolicyPanel({
       <hr className="rule mx-3 mt-5" />
 
       <div className="mt-5 px-3" aria-live="polite" id="policy-actions">
-        {v.status === "active" && (
-          <p className="text-[13.5px] leading-snug text-ink-2">
-            Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
-            {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
-          </p>
-        )}
+        {v.status === "active" &&
+          (n2 ? (
+            <p className="text-[13.5px] leading-snug text-ink-2" data-part="keeper-watch">
+              {keeperWatchLine(Boolean(keeper?.pythEnabled))}
+            </p>
+          ) : (
+            <p className="text-[13.5px] leading-snug text-ink-2">
+              Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
+              {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
+            </p>
+          ))}
         {/* The keeper pulled its liquidity (halt zone, crisis): the pool sells no more cover, this policy still pays. */}
         {v.status === "active" && v.market?.pull && (
           <p className="mt-2 text-[12.5px] leading-snug text-ink-2" data-part="pool-closed">
             {poolClosedText(v.market)}
           </p>
         )}
+        {/* The armed moment's one key, beside the status it changes. Sandbox pools only, under one label. */}
+        {n2 && canSimulate && <WickTool>{wickKey}</WickTool>}
         {v.status === "active" && (
           <p className="mono mt-2 flex flex-wrap items-center gap-x-2 text-[11.5px] text-ink-2">
             {renewLeft > 0 ? (
@@ -997,22 +1077,13 @@ function PolicyPanel({
       </div>
 
       <div className="mt-auto px-3 pt-5">
-        {canSimulate && (
+        {!n2 && canSimulate && (
           <div className="rounded-xl border-[1.5px] border-dashed border-ink/50 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="badge">Demo tool</span>
+              <span className="badge">{WICK_TOOL_LABEL}</span>
               <span className="mono text-[10.5px] text-ink-3">sandbox pools only · cannot resolve early</span>
             </div>
-            <button
-              type="button"
-              className="key key-ink w-full py-3.5 text-[15px]"
-              onClick={onSimulate}
-              disabled={v.busy !== null || wickPlaying}
-              title="Records a simulated touch on this sandbox pool. Real pools resolve from recorded Phoenix prices only."
-            >
-              <Zap size={16} aria-hidden />{" "}
-              {v.busy === "sim" ? "Sending wick…" : `Simulate ${policy.side === "short" ? "+" : "-"}${Math.max(4, policy.movePct ?? 4)}% Scam Wick`}
-            </button>
+            {wickKey}
           </div>
         )}
         {(v.status === "expired" || v.status === "exited" || v.status === "claimed") && (

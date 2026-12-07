@@ -12,6 +12,7 @@ import { fmtClock, fmtCountdown, fmtUsd } from "@/lib/format";
 import { useApp } from "@/lib/app-context";
 import { GUARDIAN_ROW_LABEL, guardianRowNote } from "@/lib/folds";
 import { positionLabel, useGuardian } from "@/lib/guardian/use-guardian";
+import { GUARDIAN_DEMO_KEY } from "@/lib/policy-face";
 import { Fold } from "./Fold";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -122,7 +123,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
               <span className="mono text-[10.5px] text-ink-3">simulated position · sandbox pools only</span>
             </div>
             <button type="button" className="key key-ink w-full py-3 text-[14px]" onClick={g.simulate}>
-              Simulate: open a 25x SOL long
+              {GUARDIAN_DEMO_KEY}
             </button>
           </div>
         )}
