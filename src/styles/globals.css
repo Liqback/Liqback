@@ -335,6 +335,13 @@ body {
   transform: translate(-50%, -50%);
 }
 
+/* The tour hint (DECLUTTER_SPEC §1.5) is never on screen with a dialog (the wallet menu, the tour) or beside
+   a cover that is armed, locked or paid (the policy panel). */
+body:has([role="dialog"]) [data-part="tour-hint"],
+body:has(#policy-top) [data-part="tour-hint"] {
+  display: none;
+}
+
 /* A row that scrolls sideways on a narrow screen (the status strip, the liquidation tape), with no bar drawn. */
 .scroll-x {
   overflow-x: auto;

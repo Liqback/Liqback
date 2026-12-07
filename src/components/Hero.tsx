@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAppMaybe } from "@/lib/app-context";
 import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
+import { TourHint } from "./tour/TourHint";
 
 /** From this width the cover card sits beside the hero (Tailwind's `lg`), so the CTA has nowhere to scroll to. */
 const BESIDE = "(min-width: 1024px)";
@@ -95,6 +96,8 @@ export function Hero() {
         >
           Judges: 60-second tour →
         </Link>
+        {/* DECLUTTER_SPEC §1.5: the first-visit hint, on this row's line where it fits and under it where it does not. */}
+        <TourHint />
       </div>
       <ul aria-label="At a glance" data-part="at-a-glance" className="mono mt-[26px] flex flex-wrap gap-x-[26px] gap-y-2 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2">
         {AT_A_GLANCE.map((fact) => (

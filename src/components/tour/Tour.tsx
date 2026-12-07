@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { shouldAutoStart, TOUR_STEPS, TOUR_STORAGE_KEY, tourParam, type TourStep } from "./steps";
+import { TOUR_STEPS, tourParam, type TourStep } from "./steps";
 import { useTour } from "./TourButton";
 
 const PAD = 8;
@@ -16,8 +16,6 @@ const SHEET_BELOW = 768;
 const PHONE_TOP = 120;
 /** How long a step waits for its anchors before it shows centred with no spotlight (§1.1.5). */
 const MISSING_AFTER_MS = 1500;
-/** The auto-start waits this long after the proof strip and the wallet pill render (§1.1.10). */
-const AUTO_DELAY_MS = 1200;
 
 interface Box {
   top: number;
@@ -96,41 +94,13 @@ export function Tour() {
 
   useEffect(() => setMounted(true), []);
 
-  // ?tour=1 starts it on any page; the first visit to the home page starts it once (§1.1.10).
+  // The tour is manual (DECLUTTER_SPEC §1.5, decided Dec 6): nothing opens it by itself. `?tour=1` is the one
+  // address that opens it, on any page, whatever is stored; a first visit gets the hint chip, not the tour.
   useEffect(() => {
     if (startedRef.current) return;
-    const param = tourParam(window.location.search);
-    if (param === "1") {
-      startedRef.current = true;
-      start();
-      return;
-    }
-    let stored: string | null = null;
-    try {
-      stored = localStorage.getItem(TOUR_STORAGE_KEY);
-    } catch {
-      stored = "unavailable";
-    }
-    if (!shouldAutoStart({ pathname, param, stored, webdriver: Boolean(navigator.webdriver) })) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let tries = 0;
-    const poll = setInterval(() => {
-      tries += 1;
-      const ready = document.querySelector('[data-tour="proof"]') && document.querySelector('[data-tour="wallet"]');
-      if (!ready && tries < 50) return;
-      clearInterval(poll);
-      timer = setTimeout(() => {
-        // Never over an open wallet menu or an armed cover.
-        const busy = document.querySelector('[role="dialog"]') || document.body.innerText.includes("AIRBAG ARMED");
-        if (busy || startedRef.current) return;
-        startedRef.current = true;
-        start();
-      }, AUTO_DELAY_MS);
-    }, 200);
-    return () => {
-      clearInterval(poll);
-      if (timer) clearTimeout(timer);
-    };
+    if (tourParam(window.location.search) !== "1") return;
+    startedRef.current = true;
+    start();
   }, [pathname, start]);
 
   const current = TOUR_STEPS[step];

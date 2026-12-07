@@ -8,7 +8,7 @@ import { Tour } from "./Tour";
 interface TourApi {
   open: boolean;
   step: number;
-  /** Opens the tour at step 1 (the header button, `?tour=1`, the auto-start). */
+  /** Opens the tour at step 1 (the header button, the home page's hint chip, `?tour=1`). Nothing else does. */
   start: () => void;
   go: (step: number) => void;
   /** Closes it and remembers how: finished, or skipped. */
@@ -22,6 +22,9 @@ export function useTour(): TourApi {
   if (!t) throw new Error("useTour outside TourProvider");
   return t;
 }
+
+/** The tour where there may be no provider (the hero is also rendered on its own): null then. */
+export const useTourMaybe = (): TourApi | null => useContext(TourContext);
 
 /** Focus goes back to whichever "Take the tour" button is on screen (the phone and the desktop header each have one). */
 function focusTourButton() {
@@ -43,7 +46,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const close = useCallback((how: "done" | "skipped") => {
     setOpen(false);
     try {
-      localStorage.setItem(TOUR_STORAGE_KEY, tourRecord(how));
+      localStorage.setItem(TOUR_STORAGE_KEY, tourRecord(how, Date.now(), localStorage.getItem(TOUR_STORAGE_KEY)));
     } catch {
       // Storage refused (private mode): the tour just may show again next time.
     }
