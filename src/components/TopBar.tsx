@@ -9,7 +9,6 @@ import { fmtNum, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
 import { CircuitBreakerBanner } from "./CircuitBreaker";
-import { JumpChips } from "./JumpChips";
 import { Skeleton } from "./Skeleton";
 import { ThemeToggle } from "./ThemeToggle";
 import { TourButton } from "./tour/TourButton";
@@ -120,9 +119,6 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
             <WalletPill />
           </div>
         </div>
-
-        {/* D9: on a phone the long home page gets a row of jumps in the pinned bar. */}
-        {pathname === "/" && <JumpChips />}
 
         {solflare.connectError && (
           <p role="alert" className="mx-auto max-w-[1240px] px-4 pb-2 text-right text-[12px] text-red sm:px-6">

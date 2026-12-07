@@ -27,8 +27,7 @@ export default function Home() {
         </ProofStrip>
         {/* FINAL_SWEEP J2: under the hero here, right above the card its sandbox button leads to. */}
         <CircuitBreakerBanner />
-        {/* On a phone the pinned bar carries the jump row too: land the Cover jump clear of it. */}
-        <div id="protect" className="max-sm:scroll-mt-10">
+        <div id="protect">
           <ProtectView />
         </div>
         <RiskRules />
