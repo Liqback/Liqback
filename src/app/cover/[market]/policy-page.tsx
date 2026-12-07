@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Footer } from "@/components/Footer";
 import { PoolNotFound } from "@/components/PoolNotFound";
+import { pythKnownOff } from "@/components/PythCredit";
 import { ShareCard } from "@/components/ShareCard";
 import { TopBar } from "@/components/TopBar";
 import { SolflareReconnect } from "@/components/SolflareReconnect";
@@ -27,7 +28,7 @@ const SOURCE_LABEL: Record<string, string> = {
 export default function PolicyPage() {
   const params = useParams<{ market: string }>();
   const pda = params.market;
-  const { policies, now } = useApp();
+  const { policies, now, keeper } = useApp();
   const [confirmExit, setConfirmExit] = useState(false);
 
   // The live list first; a pool too old for it is asked for by address.
@@ -214,6 +215,10 @@ export default function PolicyPage() {
                 Touch rule: a down barrier is touched when the Phoenix mark (the price Phoenix liquidates on), or two of
                 mark, oracle and Pyth within 0.3% of each other, is at or below the strike in two samples at least 2 seconds
                 apart; an up barrier the same way, at or above it. One stray print on one feed does not count.
+                {/* Pyth counts only when the keeper has it on (pythEnabled on /api/keeper/state): said once a real keeper answer is in. */}
+                {pythKnownOff(keeper) && (
+                  <span data-part="pyth-off"> Pyth is off on this beta, so here a touch is the Phoenix mark at or through the strike, in two samples.</span>
+                )}
               </p>
               <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
                 <TxLink href={solscanAccount(pda)}>market account on Solscan ↗</TxLink>

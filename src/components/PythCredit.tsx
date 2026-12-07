@@ -13,6 +13,15 @@ export function pythCreditNote(keeper: Pick<KeeperState, "ok" | "lastTickTs" | "
   return keeper.pythEnabled ? "price-feed verification, on" : "supported, off on this beta";
 }
 
+/**
+ * True only when a real keeper answer says Pyth is off: the policy page then adds what the touch rule comes down to
+ * without it. No answer yet, or the stand-in, claims neither (as the credit above).
+ */
+export function pythKnownOff(keeper: Pick<KeeperState, "ok" | "lastTickTs" | "pythEnabled"> | null | undefined): boolean {
+  if (!keeper || keeper.ok === false || keeper.lastTickTs == null) return false;
+  return !keeper.pythEnabled;
+}
+
 export function PythCredit() {
   const app = useAppMaybe();
   return (

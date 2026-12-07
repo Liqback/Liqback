@@ -81,7 +81,7 @@ Ranking uses counts and %, never premium spent, payout size, leverage or notiona
 2. **One human-ish unit = one Phoenix wallet:** the link uniqueness and the weekly cap (3 saves) bound any farm by the number of funded mainnet Phoenix accounts.
 3. **Funding graph:** flag wallets whose first SOL or mUSDC came from the same non-faucet funder as ≥3 other ranked wallets, or from a test/keeper wallet.
 4. **Self-dealing:** exclude a cover when the buyer, or any wallet sharing its funder, provided LP liquidity to that pool, or when YES was bought from a counterparty in the funder cluster.
-5. **Timing:** a cover counts only if bought ≥5 min before the touch, outside the halt zone (already enforced), and held to the touch. Covers bought in SURGE count the same; covers in HARD are impossible.
+5. **Timing:** a cover counts only if bought ≥5 min before the touch, outside the halt zone (already enforced), and held to the touch. Covers bought in SURGE count the same; covers in HARD are impossible. (SURGE and HARD are PAUSE_REDUCTION_SPEC's proposed risk modes: not live, `RISK_MODES_V2` is off.)
 6. **Minimums:** premium ≥ $1, ≥ 1 live cover in the period, and the wallet is ≥ 24 h old on Airbag before it appears on any board.
 7. **Rate limits:** profile writes 10/h per wallet; leaderboard API 60/min per IP (cached 60 s).
 8. **Audit:** every board row carries `sources[]` (tx signatures), so anyone can verify a rank via "Why this rank?".

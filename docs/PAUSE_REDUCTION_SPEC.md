@@ -2,6 +2,11 @@
 
 Written Sun Dec 6 2026, 7:20–7:40 AM CST, by Grok Bot for Nathan. Read-only against the repo (`main` = `e2ac717`) and the live site. Nothing was deployed, sent or spent.
 
+> **Status, Dec 6 2026 (evening): PROPOSED, mostly NOT LIVE.** This is a design and a simulation, not a description of the live site.
+> - **Live:** layer 1 only, the calibrated base σ (BTC 0.75, ETH 0.80, SOL 0.85; `src/lib/engine/barrier.ts`, commit `ecb128a`). The keeper reports those bases on `/api/keeper/state`.
+> - **Not live:** layers 2 and 3. The SURGE tier and its ×1.15 surge pricing, the looser hard-pause thresholds (2.5%/5 min, fresh 7%/60 min, 3× volatility), the 24-hour crash guard and the 45-minute standing hold are built behind the `RISK_MODES_V2` flag, which is **off** on `main` and on the deployed keeper. The live rule is still the strict one: a 1.5% move in 5 minutes, 4% in 60 minutes or volatility over 2× base pauses new cover.
+> - So every "recommended (P3e)" row and every pause share in §0 and §4 is a **simulated** result of the full design. With only layer 1 live, the site does not pause as rarely as those rows say.
+
 Nathan's ask: "not a huge fan of the cover paused … seems like it's on a lot." He's right. It is on a lot, and most of it is **not** a crash.
 
 ---

@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PoolNotFound } from "@/components/PoolNotFound";
-import { pythCreditNote } from "@/components/PythCredit";
+import { pythCreditNote, pythKnownOff } from "@/components/PythCredit";
 import { rpcProvider, SponsorStrip } from "@/components/SponsorStrip";
 import { NAV, TRACTION_EXCLUDES_NOTE } from "@/components/TopBar";
 import { isSolanaAddress } from "@/lib/engine/guards";
@@ -30,6 +30,12 @@ describe("sponsor strip: credits that are true on this beta", () => {
     expect(pythCreditNote(undefined)).toBe("supported");
     expect(pythCreditNote({ ok: false, lastTickTs: null, pythEnabled: false })).toBe("supported");
     expect(pythCreditNote({ ok: true, lastTickTs: null, pythEnabled: false })).toBe("supported");
+    // The policy page's touch rule names Pyth as a feed: it adds "Pyth is off on this beta" on the same evidence, and only then.
+    expect(pythKnownOff({ ...real, pythEnabled: false })).toBe(true);
+    expect(pythKnownOff({ ...real, pythEnabled: true })).toBe(false);
+    for (const k of [undefined, null, { ok: false, lastTickTs: null, pythEnabled: false }, { ok: true, lastTickTs: null, pythEnabled: false }]) expect(pythKnownOff(k)).toBe(false);
+    const policyPage = read("src/app/cover/[market]/policy-page.tsx");
+    expect(policyPage).toMatch(/\{pythKnownOff\(keeper\)\s+&&\s+\(\s+<span\s+data-part="pyth-off">\s*Pyth is off on this beta, so here a touch is the Phoenix mark at or through the strike, in two samples\.<\/span>/);
     // Rendered on its own (no app provider: the footer in a test, a page outside the layout) it still renders.
     expect(strip("https://api.devnet.solana.com")).toContain("Pyth (supported)");
     expect(strip("https://api.devnet.solana.com")).not.toMatch(/optional price-feed verification/);
