@@ -44,10 +44,12 @@ export const EARN_COPY = {
   disclaimer:
     "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
   /**
-   * The backtest's rule set (FIX_ALL, YIELD_SPEC §1.1) pulls on a 2.5% move in 5 minutes; the live keeper's
-   * figure is RISK.CRISIS_MOVE_5M_PCT. Shown beside the disclaimer, so the figures are not read as the live rules'.
+   * What the backtest figures assume, said once beside the disclaimer. The engine (docs/yield/tranche_waterfall.cjs)
+   * runs a closed book: capital fixed at the start, no deposits and no withdrawals. 582 = 3 book views × (162 window
+   * runs + 32 long runs), docs/yield/tranche.md. Its rule set (FIX_ALL, YIELD_SPEC §1.1) pulls on a 2.5% move in
+   * 5 minutes; the live keeper's figure is RISK.CRISIS_MOVE_5M_PCT.
    */
-  crisisRule: `The yield backtest used an older crisis rule (cover pulled on a 2.5% move in 5 minutes). The live rule is stricter (${RISK.CRISIS_MOVE_5M_PCT}% in 5 minutes), and the figures have not been re-run on it.`,
+  backtestBasis: `The yield backtest is 582 simulated runs of a fixed book: no deposits or withdrawals during a run. It used an older crisis rule (cover pulled on a 2.5% move in 5 minutes). The live rule is stricter (${RISK.CRISIS_MOVE_5M_PCT}% in 5 minutes), and the figures have not been re-run on it.`,
   withdrawals:
     "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
   token: "Token boost: not live.",
@@ -142,7 +144,7 @@ function PanelBody({ bt }: { bt: Backtest }) {
         <p data-part="backtest-disclaimer" className="font-medium text-ink">
           {EARN_COPY.disclaimer}
         </p>
-        <p data-part="backtest-crisis-rule">{EARN_COPY.crisisRule}</p>
+        <p data-part="backtest-basis">{EARN_COPY.backtestBasis}</p>
         <p data-part="withdrawals">{EARN_COPY.withdrawals}</p>
         <p className="text-[12.5px] text-ink-3">
           Backtest est.: full 2025 at launch pace (about 5 covers a day), honest buyers, from pool rent charged to a $20k book

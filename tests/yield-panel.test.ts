@@ -347,15 +347,29 @@ describe("panel copy (§4.3)", () => {
     }
   });
 
-  it("the backtest's older crisis rule is named beside the disclaimer, with the live rule's own figure", () => {
+  it("what the backtest assumes is said once beside the disclaimer: 582 runs of a fixed book, and an older crisis rule than the live one", () => {
     expect(RISK.CRISIS_MOVE_5M_PCT).toBe(1.5);
-    expect(EARN_COPY.crisisRule).toBe(
-      "The yield backtest used an older crisis rule (cover pulled on a 2.5% move in 5 minutes). The live rule is stricter (1.5% in 5 minutes), and the figures have not been re-run on it.",
+    expect(EARN_COPY.backtestBasis).toBe(
+      "The yield backtest is 582 simulated runs of a fixed book: no deposits or withdrawals during a run. It used an older crisis rule (cover pulled on a 2.5% move in 5 minutes). The live rule is stricter (1.5% in 5 minutes), and the figures have not been re-run on it.",
     );
+    // 582, from the report the figures come from: the chosen design's row in each of the six tables counts the runs
+    // where Safe lost money, 0/162 in the three window views and 0/32 in the three long-run views.
+    const rows = read("docs/yield/tranche.md")
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("| Boost 33% / Safe coupon 40% |"))
+      .map((l) => l.split("|")[4].trim());
+    expect(rows).toEqual(["0/162", "0/162", "0/162", "0/32", "0/32", "0/32"]);
+    const runs = rows.reduce((n, r) => n + Number(r.split("/")[1]), 0);
+    expect(runs).toBe(582);
+    expect(EARN_COPY.backtestBasis).toContain(`${runs} simulated runs`);
+    // A fixed book: the engine has no deposit and no withdrawal anywhere, and sets Safe and Boost once at the start.
+    const engine = read("docs/yield/tranche_waterfall.cjs");
+    expect(engine).not.toMatch(/deposit|withdraw/i);
+    expect(engine).toContain("let S = C0 * (1 - P.b), J = C0 * P.b");
     // The backtest's own rule set, as YIELD_SPEC §1.1 and the data file name it.
     expect(RAW.source).toContain("FIX_ALL rules");
     expect(read("docs/YIELD_SPEC.md")).toMatch(/`FIX_ALL`\s+=[^\n]*crisis\s+pull\s+\(2\.5%\s+move\s+in\s+5\s+min/);
-    expect(html).toMatch(/data-part="backtest-disclaimer"[\s\S]*data-part="backtest-crisis-rule"[\s\S]*data-part="withdrawals"/);
+    expect(html).toMatch(/data-part="backtest-disclaimer"[\s\S]*data-part="backtest-basis"[\s\S]*data-part="withdrawals"/);
   });
 
   it("every piece of that copy is on the rendered panel", () => {
