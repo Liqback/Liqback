@@ -4,11 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { DECLUTTER_V2, PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { DECLUTTER_N2, DECLUTTER_V2, PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
 import {
   adjustChanged,
   adjustLabel,
   adjustSummary,
+  DEMO_SIDE_LABEL,
   ESTIMATE_WORD,
   PARAMETRIC_SHORT,
   sizeTipBody,
@@ -16,6 +17,7 @@ import {
   triggerSentence,
   triggerTip,
   UNDER_KEY_LINE,
+  whyNotLines,
   YOU_GET_LABEL,
 } from "@/lib/cover-face";
 import { retryableError } from "@/lib/engine/calm";
@@ -23,12 +25,12 @@ import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
-import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
+import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
 import { BREAKER_SANDBOX, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
 import { RISK, RISK_MODES } from "@/lib/risk/config";
 import { modeDuration, SURGE_CARD_COPY } from "@/lib/risk/modes";
 import { busySurchargeText } from "@/lib/risk/pricing";
-import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt, RiskMode } from "@/lib/types";
+import type { CoverPct, DurationPreset, PerpPosition, PolicyReceipt, RiskMode, Side } from "@/lib/types";
 import type { CoverState } from "@/lib/use-cover";
 import type { PolicyView } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
@@ -105,6 +107,9 @@ interface Props {
   wickPlaying: boolean;
   /** FINAL_SWEEP J4: switch the card to the simulated position (the sandbox) while live cover is paused. */
   onSandbox?: () => void;
+  /** The demo position's side, while the demo position is on screen and may be changed; null otherwise (§1.1 row 5). */
+  demoSide?: Side | null;
+  onDemoSide?: (s: Side) => void;
 }
 
 /** FINAL_SWEEP J3: the sandbox's badge while it runs during a circuit breaker. */
@@ -427,6 +432,14 @@ function QuotePanel(p: Props & AdjustState) {
     </>
   );
 
+  // DECLUTTER_SPEC §1.1: why a choice is not on offer, as a line under its control (its tooltip says the same).
+  const whyNot = (options: Parameters<typeof whyNotLines>[0]) =>
+    DECLUTTER_N2 &&
+    whyNotLines(options).map((line) => (
+      <p key={line} className="mt-2 text-[12px] leading-snug text-ink-2" data-part="choice-why">
+        {line}
+      </p>
+    ));
   const changed = adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });
   const tip = position ? triggerTip({ symbol: position.symbol, side: position.side, simulated: position.source === "simulated", trigger, strike: cover.strike, liqPrice: position.liqPrice ?? null, markPrice: position.markPrice }) : null;
   /** One choice inside Adjust: its name, what it is (one tap), its pills. The tap is beside the name, never inside it. */
@@ -522,8 +535,8 @@ function QuotePanel(p: Props & AdjustState) {
                   </span>
                 </summary>
                 <div className="mt-2 flex flex-col gap-4 pb-2" data-part="adjust-choices">
-                  {choice(<div className="label">Window</div>, TIPS.window, TIPS.window.body, windowPills)}
-                  {choice(<div className="label">Pay when price hits</div>, TIPS.trigger, TIPS.trigger.body, triggerPills)}
+                  {choice(<div className="label">Window</div>, TIPS.window, TIPS.window.body, windowPills, whyNot(durationOpts))}
+                  {choice(<div className="label">Pay when price hits</div>, TIPS.trigger, TIPS.trigger.body, triggerPills, whyNot(triggerOpts))}
                   {choice(
                     <div className="label" data-part="cover-size-label">
                       {coverSizeLabel(cover.coverBaseKind, sign, move)}
@@ -533,6 +546,19 @@ function QuotePanel(p: Props & AdjustState) {
                     sizePills,
                   )}
                   {choice(<div className="label">Auto-renew</div>, TIPS.renew, TIPS.renew.body, renewPills, renewHelp)}
+                  {/* §1.1 row 5: the demo's side, only while the demo position is the one on screen. Long is the default. */}
+                  {DECLUTTER_N2 && p.demoSide && p.onDemoSide && (
+                    <div data-part="adjust-demo-side">
+                      <div className="label mb-2">{DEMO_SIDE_LABEL}</div>
+                      <Pills
+                        label={DEMO_SIDE_LABEL}
+                        options={(["long", "short"] as const).map((s) => ({ value: s, label: `25x ${sideLabel(s)} SOL` }))}
+                        value={p.demoSide}
+                        onChange={p.onDemoSide}
+                        disabled={busy}
+                      />
+                    </div>
+                  )}
                 </div>
               </details>
               {q && (

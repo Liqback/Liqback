@@ -582,6 +582,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
               onReset={onReset}
               wickPlaying={animating}
               onSandbox={() => onMode("demo")}
+              demoSide={mode === "demo" && !sourceLocked ? demoSide : null}
+              onDemoSide={onDemoSide}
             />
           </div>
         </div>

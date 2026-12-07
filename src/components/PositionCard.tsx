@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useApp } from "@/lib/app-context";
-import { DECLUTTER_V2 } from "@/lib/config";
+import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
 import { NO_MARGIN_CHECK, practiceBody, TIPS } from "@/lib/cover-face";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
@@ -341,7 +341,8 @@ export function PositionCard(p: Props) {
           </p>
         )}
 
-        {p.mode === "demo" && !p.sourceLocked && (
+        {/* DECLUTTER_SPEC C5: with Adjust on the cover card, the demo's side is its fifth row, not a row here. */}
+        {p.mode === "demo" && !p.sourceLocked && !(DECLUTTER_V2 && DECLUTTER_N2) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="label">Demo side</span>
             <div className="pill-group" role="group" aria-label="Demo side">

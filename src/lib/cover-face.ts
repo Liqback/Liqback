@@ -49,6 +49,20 @@ export function adjustChanged(c: Pick<AdjustChoice, "duration" | "trigger" | "co
 
 export const adjustLabel = (changed: boolean) => (changed ? "Adjust (changed)" : "Adjust");
 
+/**
+ * §1.1: a choice that is not on offer says why under its control, not only in a tooltip (a disabled pill
+ * cannot be tapped, and a phone has no hover). One line per reason, in the pills' order:
+ * `Not on offer: −5%, −8%. Past your liquidation line: use Liquidation instead.`
+ */
+export function whyNotLines(options: readonly { label: string; disabled?: boolean; title?: string }[]): string[] {
+  const by = new Map<string, string[]>();
+  for (const o of options) if (o.disabled && o.title) by.set(o.title, [...(by.get(o.title) ?? []), o.label]);
+  return [...by].map(([why, labels]) => `Not on offer: ${labels.join(", ")}. ${why}`);
+}
+
+/** §1.1 row 5: the demo position's side, inside Adjust while the demo position is the one on screen. */
+export const DEMO_SIDE_LABEL = "Demo side";
+
 /** The payout row (R6). */
 export const YOU_GET_LABEL = "You get if touched";
 /** Beside the price until the live pool has been read (R8: the math line's "indicative", in one word). */
