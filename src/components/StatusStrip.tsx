@@ -28,7 +28,7 @@ const TONE: Record<StripTone, string> = {
  *
  * One row. On a narrow screen it scrolls sideways rather than wrap, and the release label leads so it is
  * on screen without a swipe; from `sm` up the label sits at the right end, and stays there when the row is
- * longer than the screen (three assets each saying when live cover opens, after a keeper restart).
+ * longer than the screen.
  * On a phone the row is as low as its words allow: with the bar and the row under it, the header at the
  * top of the page stays under 22% of the screen (e2e/visual-audit.spec.ts).
  */
@@ -63,7 +63,9 @@ export function StatusStrip() {
               <div key={s} className="flex items-center gap-1.5" data-part="strip-asset" data-asset={s}>
                 <dt>{s}</dt>
                 <span aria-hidden>·</span>
-                <dd className={`font-bold ${TONE[v.tone]}`}>{v.text}</dd>
+                <dd className={`font-bold ${TONE[v.tone]}`} title={v.note}>
+                  {v.text}
+                </dd>
               </div>
             );
           })}

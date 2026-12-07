@@ -128,7 +128,7 @@ test.describe("the control-room home page", () => {
       )
       .toBe(true);
     for (const text of await assets.locator("dd").allInnerTexts()) {
-      expect(text.trim().toLowerCase()).toMatch(/^(normal|elevated|surge|hard|crisis|paused|not measured|measuring volatility · live cover ~\d{1,2}:\d{2} [ap]m cst|unavailable)$/);
+      expect(text.trim().toLowerCase()).toMatch(/^(normal|elevated|surge|hard|crisis|paused|not measured|measuring|unavailable)$/);
     }
 
     // Phoenix liquidations over 24 hours: the Wick Tape's own snapshot, or the honest word for its state.
@@ -197,25 +197,23 @@ test.describe("the control-room home page", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
-  test("volatility being measured again after a keeper restart: the strip, the chips and the cover card say so in the same words, not Open, not paused, not an error", async ({ page }, info) => {
+  test("volatility being measured again after a keeper restart: the strip, the chips and the cover card say so, not Open, not paused, not an error", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     await blockFunding(page);
     // The page is told what a keeper reports in the minutes after it restarts: no regime measured on any asset,
-    // and the time it should be (`measuringUntil`). The keeper itself is not touched.
+    // and the time it should be (`measuringUntil`, one time for the whole test). The keeper itself is not touched.
+    const until = Math.floor(Date.now() / 1000) + 290;
     await editKeeperState(page, (body) => {
       const risk = (body.risk ?? {}) as Record<string, Record<string, unknown> | undefined>;
       const out: Record<string, unknown> = {};
-      const until = Math.floor(Date.now() / 1000) + 290;
       for (const sym of SYMBOLS) out[sym] = { ...(risk[sym] ?? { sigmaEff: 0.85 }), realizedSigma: null, regime: null, regimeReason: null, measuringUntil: until, crisis: null, mode: undefined };
       return { ...body, regime: null, haltReason: null, risk: { ...risk, ...out }, crisis: { SOL: null, BTC: null, ETH: null } };
     });
     await page.goto("/");
 
-    // The strip: each asset says volatility is being measured and when live cover should open, in the quiet
-    // tone (not the orange of a pause, not red).
+    // The strip: each asset reads "measuring", in the quiet tone (not the orange of a pause, not red).
     const cells = strip(page).locator("[data-part='strip-asset'] dd");
-    const MEASURING = /^Measuring volatility · live cover ~\d{1,2}:\d{2} [AP]M CST$/i;
-    await expect(cells).toHaveText([MEASURING, MEASURING, MEASURING], { timeout: 45_000 });
+    await expect(cells).toHaveText(["measuring", "measuring", "measuring"], { timeout: 45_000, ignoreCase: true });
     for (const color of await cells.evaluateAll((els) => els.map((el) => getComputedStyle(el).color))) {
       expect([ORANGE, ...RED], "not measured is neither a pause nor a fault").not.toContain(color);
     }
@@ -223,19 +221,20 @@ test.describe("the control-room home page", () => {
     if (info.project.name !== "mobile") await expect(strip(page).locator("[data-part='release']")).toBeInViewport({ ratio: 1 });
     // No circuit breaker is claimed: nothing is paused, it is only not measured yet.
     await expect(page.locator("[data-part='crisis-banner']")).toHaveCount(0);
-    // The Risk rules panel's chips say the same words.
     const chips = page.locator("[data-part='breaker-chips']").first();
-    const said = (await cells.allInnerTexts()).map((t) => t.trim().toLowerCase());
+    // The Risk rules panel's chips say it at length, with the time; the strip keeps those words as its note.
     for (const [i, sym] of SYMBOLS.entries()) {
-      const chip = ((await chips.locator(`[data-regime='${sym}']`).textContent()) ?? "").trim();
-      expect(chip.toLowerCase(), "the chip and the strip say it the same way").toBe(`${sym} ○ ${said[i]}`.toLowerCase());
+      const chip = chips.locator(`[data-regime='${sym}']`);
+      await expect(chip).toHaveText(new RegExp(`^${sym} ○ Measuring volatility · live cover ~\\d{1,2}:\\d{2} [AP]M CST$`));
+      const words = ((await chip.textContent()) ?? "").replace(`${sym} ○ `, "");
+      await expect(cells.nth(i)).toHaveAttribute("title", `${sym}: ${words}`);
     }
 
     // The sandbox is not priced off the live regime: the simulated position is still offered, with no hold.
     const instrument = page.locator("#instrument");
     await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
     const quote = page.locator("#cover-quote");
-    await expect(quote.getByText(/Measuring (SOL|BTC|ETH) volatility/)).toHaveCount(0);
+    await expect(quote.getByText(/still measuring/)).toHaveCount(0);
 
     // A live position: its cover waits, in plain words, and the key cannot be pressed.
     const answered = page.waitForResponse((r) => r.url().includes("/api/phoenix/real-trader"), { timeout: 90_000 });
@@ -249,9 +248,9 @@ test.describe("the control-room home page", () => {
       await expect(page.locator("#activate-key")).toBeDisabled();
       await expect(quote.locator("[data-part='breaker-paused']")).toHaveCount(0);
       const words = (await hold.textContent()) ?? "";
-      if (/^Measuring /.test(words)) {
+      if (/still measuring/.test(words)) {
         expect(words).toMatch(
-          /^Measuring (SOL|BTC|ETH) volatility \((about \d min more|under a minute more)\): after a restart the keeper needs about 6 minutes of prices before it sells live cover\. The sandbox runs as usual\.$/,
+          /^The keeper is still measuring (SOL|BTC|ETH) volatility, which takes about 6 minutes after it restarts \((about \d min left|under a minute left)\)\. Live \1 cover opens as soon as it is measured\. Covers already bought keep tracking and settle as usual\.$/,
         );
       } else {
         // The position's own refusal (Phoenix's margin check, a stale price) is said first: it is still true afterwards.

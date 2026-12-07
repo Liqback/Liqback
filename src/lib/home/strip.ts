@@ -7,13 +7,13 @@
  *   the first read still in flight      "reading…"
  *   a failed read, or a field an older keeper does not report      "unavailable"
  *   a signal the keeper reports as not measured (null)             "not measured"
- *   volatility being measured again after a keeper restart         the regime chip's own words, with the
- *                                                                  time live cover should open
+ *   volatility being measured again after a keeper restart         "measuring" (the regime chip beside the
+ *                                                                  rules says when live cover should open)
  *   a tape snapshot older than 30 minutes                          "stale", with no number
  *   zero                                                           zero
  */
 import { fmtAgo } from "../format";
-import { regimeChips } from "../risk/breaker";
+import { measuringUntilOf, regimeChips } from "../risk/breaker";
 import { assetPaused } from "../risk/modes";
 import { fmtCompactUsd, isTapeSnapshot, tapeStatus, type TapeSnapshot, type TapeStatus } from "../tape/tape";
 import type { KeeperState, Sym } from "../types";
@@ -21,6 +21,8 @@ import type { KeeperState, Sym } from "../types";
 export const STRIP_READING = "reading…";
 export const STRIP_UNAVAILABLE = "unavailable";
 export const STRIP_NOT_MEASURED = "not measured";
+/** The keeper is measuring the asset's volatility again after a restart, and says when it should be done. */
+export const STRIP_MEASURING = "measuring";
 /** An asset that sells no new cover right now (HARD with risk modes, a CRISIS regime without). */
 export const STRIP_PAUSED = "PAUSED";
 
@@ -29,6 +31,8 @@ export type StripTone = "ok" | "warn" | "quiet";
 export interface StripValue {
   text: string;
   tone: StripTone;
+  /** The longer words for a pointer that rests on it: the regime chip's, with the time. */
+  note?: string;
 }
 
 /**
@@ -41,12 +45,13 @@ export function assetStripStatus(keeper: KeeperState | null | undefined, unreach
   const r = keeper.risk?.[symbol];
   if (!r) return { text: STRIP_UNAVAILABLE, tone: "quiet" };
   if (assetPaused(r)) return { text: STRIP_PAUSED, tone: "warn" };
-  // Not measured is said before any mode, never NORMAL by default, and in the regime chip's own words
-  // (src/lib/risk/breaker.ts), so the strip, the chips and the banner never say it two ways: "not measured",
-  // or, while the keeper measures volatility again after a restart, "Measuring volatility · live cover ~7:52 PM CST".
+  // Not measured is said before any mode, never NORMAL by default, and as the regime chip says it
+  // (src/lib/risk/breaker.ts): "measuring" while the keeper measures volatility again after a restart (the
+  // chip: "Measuring volatility · live cover ~7:52 PM CST", kept here as the note), "not measured" otherwise.
   if ("regime" in r && r.regime == null) {
+    if (measuringUntilOf(keeper, symbol) == null) return { text: STRIP_NOT_MEASURED, tone: "quiet" };
     const chip = regimeChips(keeper, false).find((c) => c.symbol === symbol);
-    return { text: chip?.tier === "unmeasured" ? chip.text : STRIP_NOT_MEASURED, tone: "quiet" };
+    return { text: STRIP_MEASURING, tone: "quiet", ...(chip ? { note: `${symbol}: ${chip.text}` } : {}) };
   }
   if (r.mode?.mode) return { text: r.mode.mode, tone: r.mode.mode === "NORMAL" ? "ok" : "warn" };
   if (r.regime == null) return { text: STRIP_UNAVAILABLE, tone: "quiet" };
