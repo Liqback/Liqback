@@ -4,7 +4,7 @@
 
 > **Public Beta · Devnet.** Everything you buy, earn or claim here uses free test mUSDC on Solana devnet. Positions and prices are read from Phoenix mainnet, read-only. **No real money is involved.** Mainnet is coming soon, after an audit and with small caps. There is no token.
 
-Live site: <https://airbag-seven.vercel.app> · Written Dec 6, 2026 · Screenshots are in [`guide-shots/`](guide-shots/) (captured live; the market was in a safety pause that morning, so the cover card shows "Cover paused", which is explained in section 7).
+Live site: <https://airbag-seven.vercel.app> · Written Dec 6, 2026 · Screenshots are in [`guide-shots/`](guide-shots/) (captured live on Dec 7, 2026, about 1:00 PM CST, with SOL, BTC and ETH all NORMAL, so the cover card shows a live quote; the policy proof and replay result shots are from Dec 6. A paused card is explained in section 7).
 
 ---
 

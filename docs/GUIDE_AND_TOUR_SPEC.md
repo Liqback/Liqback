@@ -4,7 +4,7 @@
 **Submission closes:** Tue Dec 8, 3:00 PM CST. Public Beta · Devnet. No token exists. No real money.
 
 Companion file: `HOW_TO_USE_AIRBAG.md` (standalone user guide for the README/submission; same facts, same wording).
-Screenshots: `docs/guide-shots/` (captured live, 1280×800 and 390×844). **Retake them when SOL/BTC/ETH are NORMAL** — they were taken during a CRISIS pause, so the Get Covered card shows "Cover paused". See §8.
+Screenshots: `docs/guide-shots/` (captured live, 1280×800 and 390×844). Retaken Dec 7, about 1:00 PM CST, after a full hour of SOL/BTC/ETH NORMAL (`scripts/guide-shots.ts`, the site's default dark theme), so the Get Covered card shows a live quote. `policy-d.png` and `replay-result-d.png` are not taken by the script and are still the Dec 6 shots. See §8.
 
 ---
 
