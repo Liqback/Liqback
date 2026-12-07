@@ -1,0 +1,84 @@
+last12	current	SOL	4.27	0	1.76	10.19	488	9.34	34	80	468
+last12	current	BTC	5.25	0	2.17	11.66	567	10.86	34	81	823
+last12	current	ETH	7.03	0	2.66	15.87	767	14.69	34	83	843
+last12	current	any/all	8.32	3.16
+last12	calOnly	SOL	4.27	0	1.76	10.19	488	9.34	34	80	468
+last12	calOnly	BTC	2.15	0	1.09	5.2	248	4.75	34	75	521
+last12	calOnly	ETH	4.18	0	1.65	9.78	469	8.98	34	83	519
+last12	calOnly	any/all	5.56	1.76
+last12	P3e	SOL	2.07	1.46	1.92	2.56	226	4.33	32	98	468
+last12	P3e	BTC	0.92	0.82	1.17	1.11	84	1.61	31	98	521
+last12	P3e	ETH	1.93	1.49	1.79	2.4	204	3.91	31	102	519
+last12	P3e	any/all	2.73	0.68
+last90	current	SOL	4.71	0	1.83	10.96	135	10.44	34	83	320
+last90	current	BTC	6.98	0	2.05	13.27	156	12.06	34	98	800
+last90	current	ETH	7.49	0	2.38	16.52	204	15.77	34	83	519
+last90	current	any/all	9.34	3.67
+last90	calOnly	SOL	4.71	0	1.83	10.96	135	10.44	34	83	320
+last90	calOnly	BTC	3.81	0	1.11	7.83	92	7.11	34	90	521
+last90	calOnly	ETH	4.69	0	1.58	10.49	128	9.89	34	82	519
+last90	calOnly	any/all	6.42	2.62
+last90	P3e	SOL	2.57	1.36	1.99	3.16	69	5.33	33	111	320
+last90	P3e	BTC	2.25	1.05	1.19	2.49	39	3.01	39	177	521
+last90	P3e	ETH	2.49	1.42	1.69	3.01	63	4.87	34	83	519
+last90	P3e	any/all	3.65	1.41
+last30	current	SOL	9.51	0	3.48	19.65	83	19.01	34	94	320
+last30	current	BTC	17.31	0	4.08	29.8	118	27.03	34	104	800
+last30	current	ETH	15.78	0	3.97	30.38	130	29.78	34	90	519
+last30	current	any/all	20.06	8.57
+last30	calOnly	SOL	9.51	0	3.48	19.65	83	19.01	34	94	320
+last30	calOnly	BTC	9.97	0	2.66	18.58	74	16.95	34	98	521
+last30	calOnly	ETH	10.53	0	3.02	21.99	92	21.07	34	83	519
+last30	calOnly	any/all	13.86	6.51
+last30	P3e	SOL	6.54	1.97	3.69	7.62	52	11.91	34	128	320
+last30	P3e	BTC	6.61	2.29	2.84	7.16	37	8.48	42	177	521
+last30	P3e	ETH	6.44	2.71	3.24	7.5	50	11.45	34	110	519
+last30	P3e	any/all	9.30	4.11
+dec1to6	current	SOL	23.34	0	7.71	39.99	30	37.78	39	142	320
+dec1to6	current	BTC	51.29	0	5.78	64.23	39	49.12	46	316	800
+dec1to6	current	ETH	34.78	0	7.95	57.72	42	52.89	40	83	519
+dec1to6	current	any/all	52.44	22.64
+dec1to6	calOnly	SOL	23.34	0	7.71	39.99	30	37.78	39	142	320
+dec1to6	calOnly	BTC	34.46	0	6.31	47.91	32	40.3	48	177	521
+dec1to6	calOnly	ETH	24.45	0	5.47	42.12	29	36.52	39	78	519
+dec1to6	calOnly	any/all	36.26	19.68
+dec1to6	P3e	SOL	22.05	0.94	7.88	24.53	28	35.26	39	142	320
+dec1to6	P3e	BTC	30.35	3.04	6.66	31.95	26	32.74	50	210	521
+dec1to6	P3e	ETH	20.54	2.97	5.6	22.73	23	28.97	37	77	519
+dec1to6	P3e	any/all	32.39	17.14
+dec6am	current	SOL	51.39	0	1.39	97.92	2	140	54	54	54
+dec6am	current	BTC	62.5	0	18.75	99.31	2	140	56	56	56
+dec6am	current	ETH	54.17	0	5.56	98.61	2	140	54	54	54
+dec6am	current	any/all	62.07	51.03
+dec6am	calOnly	SOL	51.39	0	1.39	97.92	2	140	54	54	54
+dec6am	calOnly	BTC	56.94	0	1.39	99.31	2	140	54	54	54
+dec6am	calOnly	ETH	26.39	0	11.11	37.5	1	70	38	38	38
+dec6am	calOnly	any/all	56.55	26.21
+dec6am	P3e	SOL	12.5	31.94	1.39	29.86	1	70	18	18	18
+dec6am	P3e	BTC	30.56	19.44	1.39	62.5	2	140	29	29	29
+dec6am	P3e	ETH	20.14	0	17.36	31.25	1	70	29	29	29
+dec6am	P3e	any/all	30.34	12.41
+ftx	current	SOL	71.54	0	5.04	82.46	53	41.23	50	308	4135
+ftx	current	BTC	32.62	0	5.63	46.04	47	36.56	42	182	864
+ftx	current	ETH	43.04	0	6.47	62.35	67	52.12	39	126	1320
+ftx	current	any/all	72.08	31.30
+ftx	calOnly	SOL	71.54	0	5.04	82.46	53	41.23	50	308	4135
+ftx	calOnly	BTC	20.32	0	4.95	31.68	37	28.78	41	151	330
+ftx	calOnly	ETH	31.69	0	6.3	46.86	52	40.45	38	124	829
+ftx	calOnly	any/all	71.63	19.65
+ftx	P3e	SOL	70.89	0.26	5.12	72.88	52	40.45	50	308	4135
+ftx	P3e	BTC	17.96	1.46	5.12	19.82	35	27.22	37	151	295
+ftx	P3e	ETH	28.32	2.31	6.55	30.39	42	32.67	41	159	829
+ftx	P3e	any/all	70.97	17.45
+aug24	current	SOL	30.92	0	7.79	45.35	54	37.8	44	140	1109
+aug24	current	BTC	23.22	0	7.55	41.87	54	37.8	36	109	516
+aug24	current	ETH	25.61	0	6.83	43.66	52	36.4	46	105	1093
+aug24	current	any/all	35.08	18.87
+aug24	calOnly	SOL	30.92	0	7.79	45.35	54	37.8	44	140	1109
+aug24	calOnly	BTC	11.88	0	4.05	23.23	29	20.3	34	176	247
+aug24	calOnly	ETH	18.97	0	4.04	33.23	39	27.3	37	122	473
+aug24	calOnly	any/all	32.24	11.24
+aug24	P3e	SOL	23.67	5.83	8.23	25.71	42	29.4	40	119	1109
+aug24	P3e	BTC	8.6	2.16	4.37	10.03	20	14	31	226	247
+aug24	P3e	ETH	14.22	2.88	4.42	15.44	26	18.2	41	211	473
+aug24	P3e	any/all	25.54	8.22

@@ -1,0 +1,21 @@
+import { liqPriceIsolated } from "../../src/lib/engine/liq";
+import { chooseStrike, DURATION_SECS } from "../../src/lib/engine/strikes";
+import { touchProbability, seedPriceBps, DEFAULT_VOL } from "../../src/lib/engine/barrier";
+import { seedMult, floorMult } from "../../src/lib/risk/pricing";
+import { syntheticMarket, quoteCover } from "../../src/lib/engine/quote";
+import { marketState } from "../../src/lib/pmamm-kit/pm-amm-helpers";
+import { RISK } from "../../src/lib/risk/config";
+const spot = Number(process.env.SPOT ?? 60.85), lev = Number(process.env.LEV ?? 10), margin = 500, dur = (process.env.DUR ?? "24h") as keyof typeof DURATION_SECS;
+const sigma = Number(process.env.SIGMA ?? DEFAULT_VOL.SOL), busy = Number(process.env.BUSY ?? 1);
+const now = 1796566617;
+const liq = liqPriceIsolated("long", spot, lev);
+const ch = chooseStrike({ symbol: "SOL", side: "long", liqPrice: liq, spot, duration: dur, demo: false, now, pools: [] }) as any;
+const K = ch.strike, secs = DURATION_SECS[dur];
+const p = touchProbability(spot, K, sigma, secs);
+const bps = seedPriceBps(spot, K, sigma, secs, seedMult(false, busy));
+const m = syntheticMarket({ seedUsdc: 5000, priceBps: bps, durationSecs: secs, now });
+const st = marketState(m, now);
+const q = quoteCover({ market: m, marginUsdc: margin, alpha: 1, notionalUsd: margin * lev, maxPayoutUsdc: RISK.MAX_PAYOUT_PER_COVER_USDC, now })!;
+const d = Math.abs(Math.log(spot / K)) / (sigma * Math.sqrt(secs / (365 * 24 * 3600)));
+console.log(JSON.stringify({ spot, lev, margin, notional: margin*lev, liq, strikeChoice: ch, distToStrikePct: (spot-K)/spot*100, distLiqPct:(spot-liq)/spot*100, sigma, secs, d, pModel: p, seedMult: seedMult(false, busy), seedBps: bps, floorMult: floorMult(false,busy), modelFloor: p*floorMult(false,busy), poolPrice: st.price, lEff: st.lEff, x: st.x, y: st.y,
+  payout: q.payoutUsdc, premium: q.premiumUsdc, fee: q.feeRaw/1e6, avgPrice: q.avgPrice, multiple: q.payoutMultiple, premPctMargin: q.premiumPctOfMargin, clamped: q.clamped, depthLimited: q.depthLimited, minOut: q.minOutRaw/1e6, outYes: q.outRaw/1e6 }, null, 1));

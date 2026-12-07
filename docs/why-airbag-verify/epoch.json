@@ -1,0 +1,48 @@
+[
+ {
+  "name": "Day 1: quiet, no touch",
+  "totals": {
+   "inc": 60,
+   "owe": 0,
+   "proj": 0,
+   "rent": 0,
+   "fromProj": 0,
+   "rentBook": 0,
+   "rentProject": 0,
+   "reserveIn": 0,
+   "coupon": 16,
+   "boostNet": 44,
+   "repaid": 0,
+   "lossToReserve": 0,
+   "lossToBoost": 0,
+   "lossToSafe": 0
+  },
+  "safe": 2016,
+  "boost": 1044,
+  "reserve": 0,
+  "safeDebt": 0
+ },
+ {
+  "name": "Day 2: one $500 cover touched",
+  "totals": {
+   "inc": 30,
+   "owe": 500,
+   "proj": 0,
+   "rent": 0,
+   "fromProj": 0,
+   "rentBook": 0,
+   "rentProject": 0,
+   "reserveIn": 0,
+   "coupon": 8,
+   "boostNet": -478,
+   "repaid": 0,
+   "lossToReserve": 0,
+   "lossToBoost": 478,
+   "lossToSafe": 0
+  },
+  "safe": 2024,
+  "boost": 566,
+  "reserve": 0,
+  "safeDebt": 0
+ }
+]

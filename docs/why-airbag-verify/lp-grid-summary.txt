@@ -1,0 +1,12 @@
+current runs 840 breaches 0 lossBeyondSeed 0 worstAny -40.3 last12 SOL B competitive worstHonest -3.0 ftx SOL B high worstPoolLoss/seed 0.94
+   last12 worstHonest 259.9 worstAdv -40.3 medFlowMedian 541.6 fill 17.4 premMed 28709
+   last30 worstHonest 11.0 worstAdv -20.7 medFlowMedian 37.9 fill 16.1 premMed 2086
+   dec1to6 worstHonest -1.4 worstAdv -26.9 medFlowMedian 5.0 fill 13.9 premMed 308
+   ftx worstHonest -3.0 worstAdv -13.7 medFlowMedian 4.3 fill 11.6 premMed 298
+   aug24 worstHonest 0.4 worstAdv -30.7 medFlowMedian 8.1 fill 13.8 premMed 661
+P3e runs 840 breaches 0 lossBeyondSeed 0 worstAny -38.8 last12 SOL C competitive worstHonest -8.4 ftx SOL C high worstPoolLoss/seed 0.77
+   last12 worstHonest 270.4 worstAdv -38.8 medFlowMedian 572.4 fill 17.6 premMed 30787
+   last30 worstHonest 11.4 worstAdv -37.9 medFlowMedian 39.8 fill 16.5 premMed 2495
+   dec1to6 worstHonest -2.7 worstAdv -17.7 medFlowMedian 3.7 fill 14.0 premMed 363
+   ftx worstHonest -8.4 worstAdv -17.9 medFlowMedian 8.4 fill 12.6 premMed 310
+   aug24 worstHonest 1.0 worstAdv -30.7 medFlowMedian 9.1 fill 14.4 premMed 730
