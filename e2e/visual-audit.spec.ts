@@ -22,6 +22,7 @@ import {
   shot,
   themeToggle,
   trackPageErrors,
+  tractionBar,
 } from "./helpers";
 import { calmState, editKeeperState } from "./fixtures";
 
@@ -218,10 +219,9 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
     const bar = page.locator("[data-part='top-bar']");
-    const strip = page.locator("[data-part='status-strip']");
     const control = page.locator("[data-part='control-strip']");
     const nav = mainNav(page);
-    const label = page.getByText(CLUSTER_LABEL);
+    const header = page.locator("header");
     const bottom = async (l: typeof bar) => {
       const box = await l.boundingBox();
       expect(box, "the element is drawn").not.toBeNull();
@@ -229,38 +229,39 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     };
     const screen = page.viewportSize()!.height;
 
-    // At the top of the page everything is there: the status strip (above the bar), logo, wallet, nav, where the
-    // cover lives, traction.
+    // At the top of the page the header is two rows: the status strip, then the bar (logo, nav, wallet).
+    // DECLUTTER_SPEC H7, H8: no third row. Where the cover lives is in the footer; traction is with the proof.
     await expect(control).toBeInViewport();
     expect((await control.boundingBox())!.y, "the status strip is the first thing on the page").toBeLessThanOrEqual(1);
     expect(await bottom(control), "the status strip sits above the bar").toBeLessThanOrEqual((await bar.boundingBox())!.y + 1);
     await expect(control.locator("[data-part='keeper-status']")).toBeVisible();
     await expect(nav).toBeInViewport();
-    await expect(label).toBeInViewport();
-    await expect(page.locator("header").getByText("POLICIES")).toBeInViewport();
+    await expect(page.locator("[data-part='status-strip']")).toHaveCount(0);
+    await expect(header.getByText(CLUSTER_LABEL)).toHaveCount(0);
+    await expect(page.locator("footer [data-part='cluster-line']")).toHaveText(CLUSTER_LABEL);
+    await expect(header.getByText("POLICIES")).toHaveCount(0);
+    await expect(tractionBar(page).getByText("POLICIES")).toBeVisible();
     // The header's own Solflare key is for wide screens; a phone connects from the wallet menu.
     // (It used to show on phones too, and pushed the wallet onto a row of its own.)
     const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });
     if (phone) await expect(headerSolflare).toBeHidden();
     else await expect(headerSolflare).toBeVisible();
-    const top = await bottom(strip);
+    const top = await bottom(bar);
     expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.22 : 0.13);
 
     await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
-    // The status strip scrolls away with the page: what follows is the bar (and, on a wide screen, the row under it).
+    // The status strip scrolls away with the page: what follows is the bar.
     await expect(control).not.toBeInViewport();
     await expect(nav).toBeInViewport();
     await expect(page.locator("header button[aria-haspopup='dialog']")).toBeInViewport();
     if (phone) {
       // On a phone only the logo, wallet and nav follow: two rows. It was 228px of 844 (27%).
-      await expect(label).not.toBeInViewport();
       const pinned = await bottom(bar);
       expect(pinned / screen, `pinned bar on a phone: ${pinned}px of ${screen}px`).toBeLessThan(0.15);
       await shot(page, info, "scrolled-header", { viewport: true });
     } else {
-      // On a wide screen the whole header follows, as before.
-      await expect(label).toBeInViewport();
-      expect((await bottom(strip)) / screen).toBeLessThan(0.13);
+      // On a wide screen the bar follows too, one row.
+      expect((await bottom(bar)) / screen).toBeLessThan(0.13);
     }
     await expectNoHorizontalOverflow(page);
     await expectDefaultTheme(page);

@@ -230,7 +230,10 @@ export async function expectMonoNumerals(page: Page): Promise<void> {
   expect(bad, "mono numerals must use tabular figures").toEqual([]);
 }
 
-/** The frame every page keeps: logo, release label, cluster honesty, footer and its money disclosure. */
+/** The traction counts (R-TRACT-1): with the devnet proof on Get Covered, since DECLUTTER_SPEC H8 took them out of the header. */
+export const tractionBar = (page: Page): Locator => page.locator("[data-part='proof-strip']").getByLabel("On-chain traction");
+
+/** The frame every page keeps: logo, release label, cluster honesty (in the footer), footer and its money disclosure. */
 export async function expectChrome(page: Page): Promise<void> {
   await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
   // One release label shows: beside the logo from lg up, in the status strip below that.
@@ -238,7 +241,9 @@ export async function expectChrome(page: Page): Promise<void> {
   await expect(release).toHaveCount(1);
   await expect(release.getByText(RELEASE_LABEL, { exact: true })).toBeVisible();
   await expect(release.getByText(RELEASE_NOTE, { exact: true })).toBeVisible();
-  await expect(page.getByText(CLUSTER_LABEL)).toBeVisible();
+  // Where the position is read and where the cover lives: once, in the footer (DECLUTTER_SPEC H7), not in the header.
+  await expect(page.locator("footer [data-part='cluster-line']")).toHaveText(CLUSTER_LABEL);
+  await expect(page.getByText(CLUSTER_LABEL)).toHaveCount(1);
   await expect(page.getByText(FOOTER)).toBeVisible();
   await expect(page.locator("[data-part='funds-disclosure']")).toHaveText(FUNDS_DISCLOSURE);
 }

@@ -12,7 +12,8 @@ import { describe, expect, it } from "vitest";
 import { PoolNotFound } from "@/components/PoolNotFound";
 import { pythCreditNote, pythKnownOff } from "@/components/PythCredit";
 import { rpcProvider, SponsorStrip } from "@/components/SponsorStrip";
-import { NAV, TRACTION_EXCLUDES_NOTE } from "@/components/TopBar";
+import { NAV } from "@/components/TopBar";
+import { TRACTION_EXCLUDES_NOTE } from "@/components/TractionBar";
 import { isSolanaAddress } from "@/lib/engine/guards";
 
 const ROOT = join(__dirname, "..");
@@ -66,9 +67,16 @@ describe("sponsor strip: credits that are true on this beta", () => {
 
 describe("traction bar and tab names", () => {
   it("the traction bar says its counts leave our tests out, and the tooltip says what else", () => {
-    const bar = read("src/components/TopBar.tsx");
+    // DECLUTTER_SPEC H8: the bar left the header for the devnet proof on Get Covered; its words did not change.
+    const bar = read("src/components/TractionBar.tsx");
     expect(bar).toContain("(OUR TESTS EXCLUDED)");
     expect(bar).toContain('title={TRACTION_EXCLUDES_NOTE}');
+    // Said on every screen size now (in the header it showed from 1280px only).
+    expect(bar).toContain('<div className="flex gap-1.5" data-part="traction-excludes" title={TRACTION_EXCLUDES_NOTE}>');
+    expect(read("src/components/ProofStrip.tsx")).toContain("<TractionBar ");
+    expect(read("src/components/TopBar.tsx")).not.toMatch(/aria-label="On-chain traction"|keeper\?\.traction|CLUSTER_LABEL/);
+    // Where the cover lives is on every page still: in the footer.
+    expect(read("src/components/Footer.tsx")).toContain("{CLUSTER_LABEL}");
     expect(TRACTION_EXCLUDES_NOTE).toBe(
       "Only real use counts: our test runs, pools with a simulated wick, the keeper and over-insured wallets are left out. The rule is on /stats.",
     );

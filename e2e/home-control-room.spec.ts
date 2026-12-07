@@ -339,7 +339,7 @@ test.describe("the control-room home page", () => {
       })
       .toBe(true);
     // Not hidden under the header that follows the scroll.
-    const pinned = (await page.locator(phone ? "[data-part='top-bar']" : "[data-part='status-strip']").boundingBox())!;
+    const pinned = (await page.locator("[data-part='top-bar']").boundingBox())!;
     expect((await list.boundingBox())!.y, "the list's top is below the pinned header").toBeGreaterThanOrEqual(pinned.y + pinned.height - 1);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 

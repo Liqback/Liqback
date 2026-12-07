@@ -140,3 +140,31 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
     expect(card).toContain('<RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset"');
   });
 });
+
+describe("§2.1: the header is the status strip and one bar, no third row", () => {
+  const bar = read("src/components/TopBar.tsx");
+
+  it("H7, H8: the cluster line and the traction counts are not in the header", () => {
+    expect(bar).toMatch(/<header className="contents"> <StatusStrip \/> <div className="sticky top-0 z-20 border-b-\[1\.5px\] border-ink bg-bone" data-part="top-bar">/);
+    expect(bar).not.toMatch(/data-part="status-strip"|aria-label="On-chain traction"|\{CLUSTER_LABEL\}|sm:sticky/);
+    // The bar is the last thing in the header.
+    expect(bar).toMatch(/<\/div> <\/header>/);
+  });
+
+  it("H7: where the position is read and where the cover lives is in every page's footer", () => {
+    const footer = read("src/components/Footer.tsx");
+    expect(footer).toContain('<p className="mono mt-1.5 text-[10.5px] leading-[1.4] text-ink-3" data-part="cluster-line"> {CLUSTER_LABEL} </p>');
+  });
+
+  it("H8: the traction counts sit with the devnet proof, with what they leave out said on every screen", () => {
+    const strip = read("src/components/ProofStrip.tsx");
+    expect(strip).toContain('<TractionBar className="mt-2.5 px-1" /> <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1" data-part="proof-pool">');
+    const traction = read("src/components/TractionBar.tsx");
+    expect(traction).toContain('aria-label="On-chain traction" data-part="traction-bar"');
+    // Zero is 0, a read in flight is a grey bar, a failed read says unavailable.
+    expect(traction).toContain("{!t && keeperUnreachable ? (");
+    expect(traction).toContain('<dd className="font-bold text-ink" data-part="traction-unavailable"> unavailable </dd>');
+    expect(traction).toContain('{t ? fmtNum(t.wallets, 0) : <Skeleton w="1.2em" />}');
+    expect(traction).not.toMatch(/hidden[^"]*" data-part="traction-excludes"/);
+  });
+});

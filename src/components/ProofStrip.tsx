@@ -7,6 +7,7 @@ import { solscanTx } from "@/lib/config";
 import { fmtNum, fmtPrice } from "@/lib/format";
 import { useStats } from "@/lib/use-stats";
 import { Skeleton } from "./Skeleton";
+import { TractionBar } from "./TractionBar";
 
 /** Seconds as the strip says them: "3.4 s", "2 min". */
 export function fmtLag(secs: number): string {
@@ -94,7 +95,8 @@ function Figure({ label, value, sub }: { label: string; value: ReactNode; sub?: 
 /**
  * Devnet proof, as four tiles (two per row on a phone): what the keeper has done on-chain, read live
  * (never hard-coded), and under them four Solscan links from one real recent pool so anyone can check
- * it in one click. The user-traction counters stay in the header, separate and labelled.
+ * it in one click. Under the tiles, labelled and separate, the user-traction counts (DECLUTTER_SPEC H8): what
+ * outside wallets did, which our own tests are left out of, beside what the system did.
  */
 export function ProofStrip({ children, className = "" }: { children?: ReactNode; className?: string }) {
   const { stats, unavailable } = useStats();
@@ -125,6 +127,7 @@ export function ProofStrip({ children, className = "" }: { children?: ReactNode;
         <Figure label="Avg settle lag" value={show(f?.lag)} />
         <Figure label="Keeper SOL" value={show(f?.keeperSol)} />
       </dl>
+      <TractionBar className="mt-2.5 px-1" />
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1" data-part="proof-pool">
         {proof ? (
           <>

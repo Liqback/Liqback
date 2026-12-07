@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BRAND, config, FUNDS_DISCLOSURE } from "@/lib/config";
+import { BRAND, CLUSTER_LABEL, config, FUNDS_DISCLOSURE } from "@/lib/config";
 import { SponsorStrip } from "./SponsorStrip";
 
 /**
@@ -17,6 +17,10 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
         {sponsors && <SponsorStrip className="mt-2" />}
         <p className="mt-3 text-[13px] font-semibold text-ink" data-part="funds-disclosure">
           {FUNDS_DISCLOSURE}
+        </p>
+        {/* Where the position is read and where the cover lives: on every page, here (it left the header: DECLUTTER_SPEC H7). */}
+        <p className="mono mt-1.5 text-[10.5px] leading-[1.4] text-ink-3" data-part="cluster-line">
+          {CLUSTER_LABEL}
         </p>
         <p className="mt-2 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">
           Trust note: on devnet the Airbag keeper is the market authority and resolves each pool from recorded Phoenix

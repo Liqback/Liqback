@@ -10,6 +10,7 @@ import {
   pills,
   shot,
   trackPageErrors,
+  tractionBar,
   waitForFundedWallet,
   walletBalance,
 } from "./helpers";
@@ -394,7 +395,7 @@ test.describe("resilience", () => {
     });
 
     await openQuote(page);
-    const policies = page.locator("header").getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
+    const policies = tractionBar(page).getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
     await expect(policies).toHaveText(/^\d+$/);
     const before = await policies.textContent();
     const wide = (page.viewportSize()?.width ?? 0) >= 640;
@@ -671,8 +672,8 @@ test.describe("resilience", () => {
     );
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const unavailable = page.locator("header [data-part='traction-unavailable']");
-    const policies = page.locator("header").getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
+    const unavailable = tractionBar(page).locator("[data-part='traction-unavailable']");
+    const policies = tractionBar(page).getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
     // Nothing is known yet, and nothing is invented: the bar says unavailable, never a zero.
     await expect(unavailable).toHaveText("unavailable", { timeout: 30_000 });
     await expect(policies).toHaveCount(0);

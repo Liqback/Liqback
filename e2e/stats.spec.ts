@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { expectNoHorizontalOverflow, SOLSCAN_DEVNET_TX, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, SOLSCAN_DEVNET_TX, trackPageErrors, tractionBar } from "./helpers";
 
 /**
  * P0-5: the devnet proof strip on the first screen, the honest traction bar, the settled-pool feed
@@ -128,10 +128,13 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("traction bar: an honest label, numbers or zero, in the header's one row", async ({ page }, info) => {
+  test("traction bar: an honest label, numbers or zero, with the devnet proof and not in the header", async ({ page }, info) => {
     const phone = info.project.name === "mobile";
     await page.goto("/");
-    const traction = page.getByLabel("On-chain traction");
+    // DECLUTTER_SPEC H8: one bar, beside the proof tiles it used to seem to contradict; none in the header.
+    await expect(page.getByLabel("On-chain traction")).toHaveCount(1);
+    await expect(page.locator("header").getByLabel("On-chain traction")).toHaveCount(0);
+    const traction = tractionBar(page);
     const label = traction.locator("[data-part='traction-link']");
     await expect(label).toBeVisible();
     await expect(label).toHaveText(phone ? "WALLETS (DEVNET)" : "UNIQUE WALLETS (DEVNET)", { useInnerText: true });
@@ -145,9 +148,14 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
     expect(values[0]).toBe(state.traction.wallets.toLocaleString("en-US"));
     // The label opens /stats.
     await expect(traction.locator("[data-part='traction-link']")).toHaveAttribute("href", "/stats");
-    // The strip stays one row under the release and cluster lines: a phone header under 22% of the screen.
-    const strip = (await page.locator("[data-part='status-strip']").boundingBox())!;
-    expect((strip.y + strip.height) / page.viewportSize()!.height).toBeLessThan(phone ? 0.22 : 0.13);
+    // What it leaves out is said beside it on every screen size.
+    await expect(traction.locator("[data-part='traction-excludes']")).toHaveText("Not counted(OUR TESTS EXCLUDED)");
+    await expect(traction.locator("[data-part='traction-excludes']")).toBeVisible();
+    // The header is the status strip and the bar, no third row: a phone header under 22% of the screen.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(page.locator("[data-part='status-strip']")).toHaveCount(0);
+    const bar = (await page.locator("[data-part='top-bar']").boundingBox())!;
+    expect((bar.y + bar.height) / page.viewportSize()!.height).toBeLessThan(phone ? 0.22 : 0.13);
     await expectNoHorizontalOverflow(page);
   });
 
