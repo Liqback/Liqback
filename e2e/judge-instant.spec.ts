@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Response, type TestInfo } from "@playwright/test";
 import { REAL_TRADERS } from "../src/config/real-traders";
+import { DECLUTTER_N2 } from "../src/lib/config";
 import { BURNER_STATE, SCREENSHOT_DIR } from "./paths";
 import {
   HEADLINE,
@@ -9,6 +10,7 @@ import {
   activate,
   ctaToInstrument,
   expectNoHorizontalOverflow,
+  infoTip,
   openAdjust,
   pickCheapestCover,
   pills,
@@ -302,7 +304,27 @@ test.describe("instant judge path", () => {
       // One of the listed accounts, read like a pasted wallet: never a made-up position.
       expect(REAL_TRADERS).toContain(body.authority);
       await expect(source.getByRole("button", { name: "Try a real trader" })).toHaveAttribute("aria-pressed", "true");
-      await expect(instrument.locator("[data-part='real-trader']")).toContainText(/^A public Phoenix trader, \S+, read live from mainnet\./, { timeout: 60_000 });
+      const note = instrument.locator("[data-part='real-trader']");
+      if (DECLUTTER_N2) {
+        // DECLUTTER_SPEC C6, §4.4: one line on the face; which wallet, why it was picked and the read-only promise are one tap away.
+        await expect(note.locator("[data-part='real-trader-line']")).toHaveText("A public Phoenix trader, read live from mainnet. Read-only.", { timeout: 60_000 });
+        await expect(instrument.locator("[data-part='read-only-note']"), "the field's long note is in the tap for a real trader").toHaveCount(0);
+        const tip = infoTip(page, "tip-real-trader");
+        await expect(tip.key).toHaveAccessibleName("More about the real trader");
+        await expect(tip.panel).toHaveCount(0);
+        await tip.key.click();
+        await expect(tip.panel.locator("[data-part='info-tip-title']")).toHaveText("Real trader");
+        await expect(tip.panel).toContainText(
+          "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Airbag never asks you to connect the wallet that holds your perp.",
+        );
+        await expect(tip.panel.locator("[data-part='real-trader-picked']")).toHaveText(
+          /^\S+ was picked from a short list because it holds an open perp with a liquidation price right now\.$/,
+        );
+        await page.keyboard.press("Escape");
+        await expect(tip.panel).toHaveCount(0);
+      } else {
+        await expect(note).toContainText(/^A public Phoenix trader, \S+, read live from mainnet\./, { timeout: 60_000 });
+      }
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
       await expect(instrument.locator("[data-part='simulated-label']")).toHaveCount(0);
       await expect(instrument.getByRole("heading", { level: 2 })).toHaveText(/^((<0\.1|\d+(\.\d)?)x )?(Long|Short) (SOL|BTC|ETH)$/);

@@ -162,7 +162,17 @@ export const TIPS = {
     body: "Buys the same cover again when a window ends with no touch. Works only while this tab is open. Never costs more than 1.5× the first premium.",
   },
   simulated: { topic: "the practice position", title: "Practice position" },
+  realTrader: {
+    topic: "the real trader",
+    title: "Real trader",
+    body: "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Airbag never asks you to connect the wallet that holds your perp.",
+  },
 } as const;
+
+/** §4.4, C6: the one line under the source buttons while a real trader is on screen; the rest is in its tap. */
+export const REAL_TRADER_LINE = "A public Phoenix trader, read live from mainnet. Read-only.";
+/** In the tap: which wallet, and why this one (the sentence the long note carried). */
+export const realTraderPicked = (wallet: string) => `${wallet} was picked from a short list because it holds an open perp with a liquidation price right now.`;
 
 /** The cover-size tap: the spec's words where the size is a share of margin, the plain fact where it is a share of a loss. */
 export const sizeTipBody = (kind: CoverBaseKind) =>

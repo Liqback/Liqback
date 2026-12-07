@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useApp } from "@/lib/app-context";
 import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
-import { NO_MARGIN_CHECK, practiceBody, TIPS } from "@/lib/cover-face";
+import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, TIPS } from "@/lib/cover-face";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
 import { CalmNotice } from "./CalmNotice";
@@ -364,13 +364,28 @@ export function PositionCard(p: Props) {
             Finding a public Phoenix trader with an open SOL, BTC or ETH perp…
           </p>
         )}
-        {p.mode === "real" && !p.sourceLocked && !p.realBusy && p.authority && (
-          <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
-            A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. Picked from a
-            short list because it holds an open perp with a liquidation price right now. Read-only: nothing here is simulated or
-            touched.
-          </p>
-        )}
+        {p.mode === "real" &&
+          !p.sourceLocked &&
+          !p.realBusy &&
+          p.authority &&
+          (DECLUTTER_N2 ? (
+            // DECLUTTER_SPEC C6, §4.4: one line; which wallet, why this one and the read-only promise are one tap away.
+            <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
+              <span data-part="real-trader-line">{REAL_TRADER_LINE}</span>{" "}
+              <InfoTip topic={TIPS.realTrader.topic} title={TIPS.realTrader.title} part="tip-real-trader">
+                <span>{TIPS.realTrader.body}</span>
+                <span className="mono text-[12px] text-ink" data-part="real-trader-picked">
+                  {realTraderPicked(shortAddr(p.authority))}
+                </span>
+              </InfoTip>
+            </p>
+          ) : (
+            <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
+              A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. Picked from a
+              short list because it holds an open perp with a liquidation price right now. Read-only: nothing here is simulated or
+              touched.
+            </p>
+          ))}
 
         {p.mode !== "demo" && !p.sourceLocked && !(p.mode === "real" && p.realBusy) && (
           <div>
@@ -406,9 +421,12 @@ export function PositionCard(p: Props) {
                 Read my connected Solflare wallet ({shortAddr(connected)})
               </button>
             )}
-            <p className="mt-2 text-[12px] leading-snug text-ink-3">
-              Read-only. Airbag never asks you to connect the wallet that holds your perp, and never touches the position.
-            </p>
+            {/* A pasted wallet keeps the promise at the field; for the real trader the line above and its tap say it (C6). */}
+            {!(DECLUTTER_N2 && p.mode === "real") && (
+              <p className="mt-2 text-[12px] leading-snug text-ink-3" data-part="read-only-note">
+                Read-only. Airbag never asks you to connect the wallet that holds your perp, and never touches the position.
+              </p>
+            )}
 
             {p.liveLoading && <p className="mono mt-3 text-[12px] text-ink-3">Reading Phoenix…</p>}
             {p.liveNote && !p.liveLoading && (
