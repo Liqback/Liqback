@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { KeeperMarket, Sym } from "../src/lib/types";
 import { SCREENSHOT_DIR } from "./paths";
 
@@ -393,6 +393,21 @@ export async function waitForPoolRoom(page: Page, symbol: Sym, maxOpen = 1, time
     if ((body && open <= maxOpen) || Date.now() > deadline) return open;
     await page.waitForTimeout(10_000);
   }
+}
+
+/**
+ * `waitForPoolRoom(page, "SOL")` before a test that may open its own SOL pool (judge-instant, judge-path), as
+ * solflare.spec does: full runs hit "SOL cover is at its cap" on the test keeper's book (2 open SOL pools).
+ * The wait is the test book's, not the product's, so the test's time budget grows by exactly the time waited.
+ * Call it before any step the test times. Returns the open count it saw last.
+ */
+export async function waitForSolRoom(page: Page, info: TestInfo): Promise<number> {
+  const start = Date.now();
+  const open = await waitForPoolRoom(page, "SOL");
+  const waited = Date.now() - start;
+  test.setTimeout(info.timeout + waited);
+  info.annotations.push({ type: "SOL pools open before the buy", description: `${open} (waited ${Math.round(waited / 1000)} s)` });
+  return open;
 }
 
 /** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */

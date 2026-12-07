@@ -14,6 +14,7 @@ import {
   positionStat,
   trackPageErrors,
   waitForFundedWallet,
+  waitForSolRoom,
 } from "./helpers";
 
 /**
@@ -106,6 +107,8 @@ test.describe("instant judge path", () => {
       test.setTimeout(variant.timeout);
       const context = await coldContext(browser, baseURL!, info);
       const page = await context.newPage();
+      // Room for this run's SOL pool on the test keeper's book, before the clock starts: the timings are the product's.
+      await waitForSolRoom(page, info);
       const errors = trackPageErrors(page);
       const timing: Timing = {
         project: info.project.name,

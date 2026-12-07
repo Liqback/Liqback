@@ -21,6 +21,7 @@ import {
   pngSize,
   shot,
   trackPageErrors,
+  waitForSolRoom,
   walletBalance,
 } from "./helpers";
 
@@ -87,6 +88,7 @@ test.describe("judge path", () => {
   test("zero-wallet demo: activate, wick, share card, on-chain claim @desktop-only", async ({ page }, info) => {
     test.setTimeout(15 * 60_000);
     const errors = trackPageErrors(page);
+    await waitForSolRoom(page, info);
 
     await openDemoInstrument(page);
     await expectChrome(page);
@@ -347,6 +349,7 @@ test.describe("judge path", () => {
   test("burner cover on a phone: quote, one tap, armed, early exit @mobile-only", async ({ page }, info) => {
     test.setTimeout(6 * 60_000);
     const errors = trackPageErrors(page);
+    await waitForSolRoom(page, info);
     await openDemoInstrument(page);
     await pickCheapestCover(page);
     await expectNoHorizontalOverflow(page);
@@ -409,6 +412,7 @@ test.describe("judge path", () => {
   test("a wick on a phone plays on screen and leaves the chart in sight @mobile-only", async ({ page }, info) => {
     test.setTimeout(6 * 60_000);
     const errors = trackPageErrors(page);
+    await waitForSolRoom(page, info);
     await openDemoInstrument(page);
     await pickCheapestCover(page);
     await activate(page);
