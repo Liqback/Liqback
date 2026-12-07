@@ -12,6 +12,7 @@
  * state the app already polls.
  */
 import { TAPE_LIST_ROWS } from "@/config/tape";
+import { tapeMoreLabel } from "@/lib/folds";
 import { fmtAgo, fmtPrice, fmtUsd } from "@/lib/format";
 import { fmtCompactUsd, isTapeSnapshot, solscanMainnetTx, tapeStatus, type TapeRow, type TapeSnapshot } from "@/lib/tape/tape";
 import { SYMBOLS } from "@/lib/types";
@@ -76,6 +77,7 @@ export function WickTapeView({
   list = true,
   stat = true,
   rows = TAPE_LIST_ROWS,
+  fold,
 }: {
   tape: TapeSnapshot | null | undefined;
   /** Unix seconds. */
@@ -87,17 +89,30 @@ export function WickTapeView({
   /** Show the 24h stat line. */
   stat?: boolean;
   rows?: number;
+  /**
+   * DECLUTTER_SPEC F3: show this many rows and keep the rest behind "Show n more" (a <details>, so no script
+   * is needed and the rows stay in the page); the data label is then a muted caption, not a chip.
+   */
+  fold?: number;
 }) {
   const t = isTapeSnapshot(tape) ? tape : null;
   const status = loading && !t ? "loading" : tapeStatus(t, now);
   const ge = (complete: boolean) => (complete ? "" : "≥ ");
   const mode: TapeMode = !list ? "stat" : stat ? "full" : "list";
 
-  const label = (
-    <span className="badge badge-muted" style={{ whiteSpace: "normal" }} data-part="wick-tape-label">
-      {TAPE_LABEL}
-    </span>
-  );
+  const label =
+    fold != null ? (
+      <span className="mono text-[10.5px] text-ink-3" data-part="wick-tape-label">
+        {TAPE_LABEL}
+      </span>
+    ) : (
+      <span className="badge badge-muted" style={{ whiteSpace: "normal" }} data-part="wick-tape-label">
+        {TAPE_LABEL}
+      </span>
+    );
+  const shown = t ? t.latest.slice(0, rows) : [];
+  const first = fold != null ? shown.slice(0, fold) : shown;
+  const more = fold != null ? shown.slice(fold) : [];
 
   const statLine = (className: string) => (
     <p className={`leading-snug text-ink ${className}`} data-part="wick-tape-stat" aria-live="polite">
@@ -158,11 +173,28 @@ export function WickTapeView({
         {t.latest.length === 0 ? (
           <p className="mono mt-2 text-[12.5px] text-ink-3">No SOL, BTC or ETH liquidations in the window.</p>
         ) : (
-          <ul className="mt-1 flex flex-col">
-            {t.latest.slice(0, rows).map((r) => (
-              <Row key={`${r.sig}:${r.asset}:${r.liquidated}`} r={r} now={now} />
-            ))}
-          </ul>
+          <>
+            <ul className="mt-1 flex flex-col">
+              {first.map((r) => (
+                <Row key={`${r.sig}:${r.asset}:${r.liquidated}`} r={r} now={now} />
+              ))}
+            </ul>
+            {more.length > 0 && (
+              <details className="group border-t border-ink/12" data-part="wick-tape-more">
+                <summary className="flex min-h-[44px] w-fit cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden className="text-[11px] text-ink-2 transition-transform group-open:rotate-90">
+                    ▸
+                  </span>
+                  <span className="underline decoration-orange decoration-2 underline-offset-[3px]">{tapeMoreLabel(more.length)}</span>
+                </summary>
+                <ul className="flex flex-col">
+                  {more.map((r) => (
+                    <Row key={`${r.sig}:${r.asset}:${r.liquidated}`} r={r} now={now} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
         )}
       </div>
     );

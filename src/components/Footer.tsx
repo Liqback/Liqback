@@ -1,12 +1,16 @@
 import Link from "next/link";
-import { BRAND, CLUSTER_LABEL, config, FUNDS_DISCLOSURE } from "@/lib/config";
+import { BRAND, CLUSTER_LABEL, config, DECLUTTER_N2, FUNDS_DISCLOSURE } from "@/lib/config";
+import { TRUST_NOTE, TRUST_ROW_LABEL } from "@/lib/folds";
 import { SponsorStrip } from "./SponsorStrip";
 
 /**
  * Every page's footer. The sponsor strip shows once per page: here, unless the page already carries it (the home
  * page has it under the hero, so it passes `sponsors={false}`).
+ *
+ * The trust note is one tap away on every page, behind "Trust note" (DECLUTTER_SPEC Ft4); the pages about
+ * trust (/safety, /guide) pass `trustOpen` and show it open.
  */
-export function Footer({ sponsors = true }: { sponsors?: boolean }) {
+export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: boolean; trustOpen?: boolean }) {
   const source = config.sourceUrl;
   return (
     <footer className="mt-16 border-t-[1.5px] border-ink bg-bone">
@@ -22,12 +26,23 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
         <p className="mono mt-1.5 text-[10.5px] leading-[1.4] text-ink-3" data-part="cluster-line">
           {CLUSTER_LABEL}
         </p>
-        <p className="mt-2 max-w-[92ch] text-[12px] leading-relaxed text-ink-3">
-          Trust note: on devnet the Airbag keeper is the market authority and resolves each pool from recorded Phoenix
-          (and optional Pyth) prices. pm-AMM has no on-chain oracle; Airbag is that oracle adapter for one-touch barrier
-          markets. Resolution proofs — touch price, time and the min/max path — are published on every policy page.
-          Not financial advice.
-        </p>
+        {DECLUTTER_N2 ? (
+          <details className="group mt-2 max-w-[92ch]" data-part="trust-note" open={trustOpen}>
+            <summary className="flex min-h-[44px] w-fit cursor-pointer list-none items-center gap-1.5 text-[12px] font-semibold text-ink-2 lg:min-h-[30px] [&::-webkit-details-marker]:hidden">
+              <span aria-hidden className="text-[10px] transition-transform group-open:rotate-90">
+                ▸
+              </span>
+              <span className="underline decoration-ink/30 underline-offset-2">{TRUST_ROW_LABEL}</span>
+            </summary>
+            <p className="text-[12px] leading-relaxed text-ink-3" data-part="trust-note-text">
+              {TRUST_NOTE}
+            </p>
+          </details>
+        ) : (
+          <p className="mt-2 max-w-[92ch] text-[12px] leading-relaxed text-ink-3" data-part="trust-note-text">
+            {TRUST_NOTE}
+          </p>
+        )}
       </div>
       {/* safety-manual footer strip */}
       <div className="border-t border-ink/15">

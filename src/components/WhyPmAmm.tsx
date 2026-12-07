@@ -1,4 +1,7 @@
 import { ChevronRight } from "lucide-react";
+import { DECLUTTER_N2 } from "@/lib/config";
+import { REAL_ROW_LABEL } from "@/lib/folds";
+import { Fold } from "./Fold";
 import { Card } from "./ui";
 
 /**
@@ -34,6 +37,29 @@ const ROWS: { alt: string; why: string; win?: boolean }[] = [
   },
 ];
 
+const REAL = (
+  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div>
+      <span className="label">Who resolves it</span>
+      <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
+        pm-AMM has no on-chain oracle and no barrier-touch market type. The Airbag keeper is that missing piece: it
+        creates each cover pool, records the running min/max of Phoenix mark and oracle, stamps a proof receipt
+        on-chain at the first touch, and resolves the pool at expiry. On devnet the keeper is the market authority —
+        you are trusting its recorded price path, and it publishes that path so you can check it.
+      </p>
+    </div>
+    <div>
+      <span className="label">What is real here</span>
+      <ul className="mt-2 flex flex-col gap-1.5 text-[14px] leading-relaxed text-ink-2">
+        <li>· Prices and positions are read live from Phoenix on mainnet.</li>
+        <li>· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.</li>
+        <li>· The wick simulator is labelled and only works on sandbox pools.</li>
+        <li>· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.</li>
+      </ul>
+    </div>
+  </div>
+);
+
 export function HowItWorks() {
   return (
     <section id="how-it-works" className="mt-14">
@@ -42,15 +68,33 @@ export function HowItWorks() {
         Insurance that triggers before the liquidation does.
       </h2>
 
-      <ol className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {BULLETS.map((b) => (
-          <li key={b.n} className="card p-5">
-            <span className="mono text-[12px] font-bold text-ink-2">{b.n}</span>
-            <h3 className="font-display mt-2 text-[18px] font-bold leading-snug">{b.title}</h3>
-            <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{b.body}</p>
-          </li>
-        ))}
-      </ol>
+      {DECLUTTER_N2 ? (
+        // DECLUTTER_SPEC W1: three one-line items; each one's sentence is a tap away, word for word.
+        <ol className="mt-7 grid grid-cols-1 items-start gap-3 md:grid-cols-3" data-part="how-items">
+          {BULLETS.map((b) => (
+            <li key={b.n} className="card px-5 py-3">
+              <details className="group" data-part="how-item">
+                <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+                  <span className="mono text-[12px] font-bold text-ink-2">{b.n}</span>
+                  <h3 className="font-display min-w-0 flex-1 text-[16px] font-bold leading-snug">{b.title}</h3>
+                  <ChevronRight aria-hidden size={16} strokeWidth={2.5} className="shrink-0 text-ink-2 transition-transform group-open:rotate-90" />
+                </summary>
+                <p className="mt-1 pb-2 text-[14px] leading-relaxed text-ink-2">{b.body}</p>
+              </details>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <ol className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {BULLETS.map((b) => (
+            <li key={b.n} className="card p-5">
+              <span className="mono text-[12px] font-bold text-ink-2">{b.n}</span>
+              <h3 className="font-display mt-2 text-[18px] font-bold leading-snug">{b.title}</h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{b.body}</p>
+            </li>
+          ))}
+        </ol>
+      )}
 
       <p className="mt-4 text-[14px] leading-relaxed text-ink-2" data-part="revenue-line">
         <span className="badge badge-muted mr-2 align-[1px]">Planned</span>
@@ -94,27 +138,15 @@ export function HowItWorks() {
         </div>
       </Card>
 
-      <Card className="mt-5 p-5 sm:p-7" crosshairs={false}>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div>
-            <span className="label">Who resolves it</span>
-            <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-              pm-AMM has no on-chain oracle and no barrier-touch market type. The Airbag keeper is that missing piece: it
-              creates each cover pool, records the running min/max of Phoenix mark and oracle, stamps a proof receipt
-              on-chain at the first touch, and resolves the pool at expiry. On devnet the keeper is the market authority —
-              you are trusting its recorded price path, and it publishes that path so you can check it.
-            </p>
-          </div>
-          <div>
-            <span className="label">What is real here</span>
-            <ul className="mt-2 flex flex-col gap-1.5 text-[14px] leading-relaxed text-ink-2">
-              <li>· Prices and positions are read live from Phoenix on mainnet.</li>
-              <li>· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.</li>
-              <li>· The wick simulator is labelled and only works on sandbox pools.</li>
-              <li>· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.</li>
-            </ul>
-          </div>
-        </div>
+      {/* DECLUTTER_SPEC W4: who resolves a pool and what is real here are one row that opens on a tap; the words are unchanged. */}
+      <Card className={`mt-5 ${DECLUTTER_N2 ? "px-5 py-2 sm:px-7" : "p-5 sm:p-7"}`} crosshairs={false} part="what-is-real">
+        {DECLUTTER_N2 ? (
+          <Fold part="real-fold" label={REAL_ROW_LABEL}>
+            {REAL}
+          </Fold>
+        ) : (
+          REAL
+        )}
       </Card>
     </section>
   );

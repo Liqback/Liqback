@@ -14,6 +14,8 @@ import { SponsorStrip } from "@/components/SponsorStrip";
 import { TopBar } from "@/components/TopBar";
 import { HowItWorks } from "@/components/WhyPmAmm";
 import { WickTape } from "@/components/WickTape";
+import { DECLUTTER_N2 } from "@/lib/config";
+import { TAPE_FOLD_ROWS } from "@/lib/folds";
 
 const ENTRY_LINK = "font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange";
 
@@ -77,7 +79,7 @@ export default function Home() {
         {/* F3: the latest Phoenix liquidations in full; the tape under the hero links here, and the 24h stat
             line is with the proof tiles above. */}
         <section id={WICK_TAPE_ID} className="card mt-5 scroll-mt-32 p-5" aria-label="Latest Phoenix liquidations" data-part="wick-tape-mount" data-tour="wick-tape">
-          <WickTape stat={false} />
+          <WickTape stat={false} fold={DECLUTTER_N2 ? TAPE_FOLD_ROWS : undefined} />
         </section>
         <HowItWorks />
         {/* Sponsor credits, once on the page (the home footer leaves them out). */}

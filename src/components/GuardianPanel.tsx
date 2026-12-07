@@ -7,10 +7,12 @@
  * simulated 25x SOL longs for Guardian to arm. Logic: src/lib/guardian/*; numbers: src/config/guardian.ts.
  */
 import { GUARDIAN } from "@/config/guardian";
-import { solscanTx } from "@/lib/config";
+import { DECLUTTER_N2, solscanTx } from "@/lib/config";
 import { fmtClock, fmtCountdown, fmtUsd } from "@/lib/format";
 import { useApp } from "@/lib/app-context";
+import { GUARDIAN_ROW_LABEL, guardianRowNote } from "@/lib/folds";
 import { positionLabel, useGuardian } from "@/lib/guardian/use-guardian";
+import { Fold } from "./Fold";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -27,13 +29,8 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
     `holds under $${GUARDIAN.MIN_BALANCE_USD} mUSDC or while new cover is paused`,
   ];
 
-  return (
-    <section aria-label="Guardian" data-part="guardian" data-tour="guardian" className="card mt-5 p-5 sm:p-7">
-      <span className="crosshair tl" aria-hidden />
-      <span className="crosshair tr" aria-hidden />
-      <span className="crosshair bl" aria-hidden />
-      <span className="crosshair br" aria-hidden />
-      <div className="px-3">
+  const body = (
+    <>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="label">Guardian</span>
@@ -155,6 +152,25 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
               </li>
             ))}
           </ol>
+        )}
+    </>
+  );
+
+  return (
+    // DECLUTTER_SPEC G1: below the cards Guardian is one row, "Guardian — automatic cover · Off", that opens on
+    // a tap; everything it had is inside, the switch included. It starts open while Guardian is on.
+    <section aria-label="Guardian" data-part="guardian" data-tour="guardian" className={`card mt-5 ${DECLUTTER_N2 ? "px-5 py-2 sm:px-7" : "p-5 sm:p-7"}`}>
+      <span className="crosshair tl" aria-hidden />
+      <span className="crosshair tr" aria-hidden />
+      <span className="crosshair bl" aria-hidden />
+      <span className="crosshair br" aria-hidden />
+      <div className="px-3">
+        {DECLUTTER_N2 ? (
+          <Fold part="guardian-fold" label={GUARDIAN_ROW_LABEL} note={guardianRowNote(g.on)} defaultOpen={g.on}>
+            {body}
+          </Fold>
+        ) : (
+          body
         )}
       </div>
     </section>

@@ -159,8 +159,11 @@ describe("the first screen and how it works (P0-7)", () => {
 
   it("the L·√(T−t) math sits in a For nerds disclosure, collapsed by default, drawn once", () => {
     const how = renderToStaticMarkup(createElement(HowItWorks));
-    const details = how.match(/<details([^>]*)>([\s\S]*?)<\/details>/);
+    // The disclosure that holds the math, by its name: since DECLUTTER_SPEC W1/W4 the three items above it and
+    // "What is real here" below it open on a tap too.
+    const details = how.match(/<details([^>]*data-part="for-nerds"[^>]*)>([\s\S]*?)<\/details>/);
     expect(details, "one disclosure").not.toBeNull();
+    expect(count(how, 'data-part="for-nerds"'), "one For nerds disclosure").toBe(1);
     expect(details![1]).toContain(`data-part="for-nerds"`);
     expect(details![1], "collapsed by default").not.toMatch(/\bopen\b/);
     expect(details![2]).toMatch(/<summary[^>]*>[\s\S]*For nerds[\s\S]*<\/summary>/);

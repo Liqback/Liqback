@@ -16,7 +16,7 @@ export default function SafetyPage() {
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <SafetyLive />
       </main>
-      <Footer />
+      <Footer trustOpen />
     </>
   );
 }

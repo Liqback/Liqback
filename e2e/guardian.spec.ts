@@ -11,6 +11,7 @@ import {
   expectOptionD,
   themeToggle,
   openDemoInstrument,
+  openFold,
   trackPageErrors,
   walletBalance,
 } from "./helpers";
@@ -38,6 +39,8 @@ test.describe("Guardian: automatic cover", () => {
     await openDemoInstrument(page);
     const g = guardian(page);
     await g.scrollIntoViewIfNeeded();
+    // DECLUTTER_SPEC G1: Guardian is a row that opens on a tap; the panel and its switch are inside.
+    await openFold(g);
 
     // Off by default; what it would do and its caps are on the page before it is turned on.
     const sw = g.getByRole("switch", { name: "Guardian" });
@@ -59,6 +62,7 @@ test.describe("Guardian: automatic cover", () => {
     await editKeeperState(page2, calmState);
     await openDemoInstrument(page2);
     const g2 = guardian(page2);
+    await openFold(g2);
     await expect(g2.getByRole("switch", { name: "Guardian" })).toHaveAttribute("aria-checked", "false");
     for (const p of [page, page2]) expect(await p.evaluate(() => document.visibilityState)).toBe("visible");
 

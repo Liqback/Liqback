@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { DECLUTTER_N2 } from "../src/lib/config";
 import { expectNoHorizontalOverflow, SOLSCAN_DEVNET_TX, trackPageErrors, tractionBar } from "./helpers";
 
 /**
@@ -162,6 +163,12 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
   test("live feed: recent settled pools with devnet links even with no policy, one sandbox label on the section, live pools marked", async ({ page }) => {
     await page.goto("/");
     const settled = page.locator("[data-part='settled-feed']").first();
+    // DECLUTTER_SPEC F2: the settled pools are the second list of the "Live activity" card, one tap away.
+    if (DECLUTTER_N2) {
+      const lists = page.locator("section[aria-label='Live policy feed']").getByRole("group", { name: "Feed", exact: true });
+      await lists.scrollIntoViewIfNeeded();
+      await lists.getByRole("button", { name: "Settled" }).click();
+    }
     await settled.scrollIntoViewIfNeeded();
     const rows = settled.locator("[data-part='settled-row']");
     await expect(rows.first()).toBeVisible({ timeout: 30_000 });

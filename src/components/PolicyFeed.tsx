@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useApp } from "@/lib/app-context";
-import { solscanAccount, solscanTx } from "@/lib/config";
+import { DECLUTTER_N2, solscanAccount, solscanTx } from "@/lib/config";
+import { FEED_LISTS, FEED_LISTS_LABEL, FEED_TITLE, type FeedList } from "@/lib/folds";
 import { fmtAgo, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import type { KeeperMarket, PolicyEvent } from "@/lib/types";
 import { fmtLag } from "./ProofStrip";
+import { Pills } from "./ui";
 
 const VERB: Record<PolicyEvent["kind"], string> = {
   buy: "bought cover",
@@ -71,24 +74,38 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
   const events = (keeper?.events ?? []).filter((e) => e.wallet !== keeper?.keeper).slice(0, limit);
   const markets = new Map((keeper?.markets ?? []).map((m) => [m.pda, m]));
   const settled = recentSettled(keeper?.markets ?? [], limit);
+  // DECLUTTER_SPEC F1, F2: one card, "Live activity", with the trades and the settled pools as its two lists.
+  // The list that is not picked stays in the page, not on screen.
+  const [list, setList] = useState<FeedList>("activity");
+  const allStats = (
+    <Link href="/stats" className="mono text-[10.5px] text-ink-3 underline decoration-ink/30 underline-offset-2 hover:text-orange">
+      all stats →
+    </Link>
+  );
 
   return (
     <>
       <div data-part="policy-feed">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="label">Live policy feed</span>
+            <span className="label">{DECLUTTER_N2 ? FEED_TITLE : "Live policy feed"}</span>
             {/* The one label for both lists in this card (DECLUTTER_SPEC §5.3): no chip on each row. */}
             <span className="badge badge-muted" data-part="feed-section-chip" title={FEED_SECTION_NOTE}>
               {FEED_SECTION_LABEL}
             </span>
           </span>
-          <span className="mono text-[10.5px] text-ink-3">on-chain · devnet</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="mono text-[10.5px] text-ink-3">on-chain · devnet</span>
+            {DECLUTTER_N2 && allStats}
+          </span>
         </div>
+        {DECLUTTER_N2 && <Pills label={FEED_LISTS_LABEL} options={[...FEED_LISTS]} value={list} onChange={setList} className="mt-3" />}
         {events.length === 0 ? (
-          <p className="mono mt-3 text-[12.5px] text-ink-3">No policies yet. Arm one on Get Covered and it shows up here.</p>
+          <p className="mono mt-3 text-[12.5px] text-ink-3" hidden={DECLUTTER_N2 && list !== "activity"} data-part="activity-empty">
+            No policies yet. Arm one on Get Covered and it shows up here.
+          </p>
         ) : (
-          <ul className="mt-3 flex flex-col">
+          <ul className="mt-3 flex flex-col" hidden={DECLUTTER_N2 && list !== "activity"} data-part="activity-rows">
             {events.map((e) => {
               const m = markets.get(e.market);
               const kind = feedPoolKind(m);
@@ -140,13 +157,13 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
         )}
       </div>
       {/* Settled pools are on-chain facts whoever traded in them: the feed is never empty while the keeper works. */}
-      <div className="mt-4 border-t border-ink/15 pt-3" data-part="settled-feed">
-        <div className="flex items-center justify-between">
-          <span className="label">Recently settled pools</span>
-          <Link href="/stats" className="mono text-[10.5px] text-ink-3 underline decoration-ink/30 underline-offset-2 hover:text-orange">
-            all stats →
-          </Link>
-        </div>
+      <div className={DECLUTTER_N2 ? "" : "mt-4 border-t border-ink/15 pt-3"} data-part="settled-feed" hidden={DECLUTTER_N2 && list !== "settled"}>
+        {!DECLUTTER_N2 && (
+          <div className="flex items-center justify-between">
+            <span className="label">Recently settled pools</span>
+            {allStats}
+          </div>
+        )}
         {settled.length === 0 ? (
           <p className="mono mt-3 text-[12.5px] text-ink-3">{keeper ? "No pool has settled yet." : "Loading the keeper's pools…"}</p>
         ) : (

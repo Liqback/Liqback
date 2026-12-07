@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, expectNoHorizontalOverflow, ORANGE, pickCheapestCover, pills, positionStat, shot, SOLSCAN_DEVNET_TX, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { activate, expectNoHorizontalOverflow, openFold, ORANGE, pickCheapestCover, pills, positionStat, shot, SOLSCAN_DEVNET_TX, trackPageErrors, waitForFundedWallet } from "./helpers";
 import { blockFunding, crisisState, editKeeperState, SYMS } from "./fixtures";
 
 /**
@@ -56,6 +56,8 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
     await expectCalmBanner(page);
     // The Risk rules panel: the same chips, and the calm pause line instead of three raw ones.
     const panel = page.locator("[data-part='risk-rules']");
+    // DECLUTTER_SPEC RR1: the panel is a row that opens on a tap (and starts open while a pause is on).
+    await openFold(panel);
     for (const s of SYMS) await expect(panel.locator(`[data-regime='${s}']`)).toHaveText(new RegExp(`^${s} ■ Paused · `));
     await expect(panel.locator("[data-risk='pause'] dd")).toHaveText(/^Circuit breaker on SOL, BTC and ETH: new cover there is paused while the market moves too fast\. Covers already bought keep tracking and settle as usual\./);
     await shot(page, info, "crisis-banner");

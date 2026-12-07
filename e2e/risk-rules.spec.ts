@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DECLUTTER_V2 } from "../src/lib/config";
-import { CTA, infoTip, ORANGE, SETTLEMENT_LINE, shot, trackPageErrors } from "./helpers";
+import { CTA, infoTip, openFold, ORANGE, SETTLEMENT_LINE, shot, trackPageErrors } from "./helpers";
 
 /**
  * P0-3 (DEV_POLISH_ROUND): the "Risk rules" panel, the circuit-breaker banner (FINAL_SWEEP J2) and the
@@ -53,6 +53,8 @@ test.describe("risk rules (P0-3)", () => {
     const last = await keeperState(page);
     await page.goto("/");
     await expect(panel(page)).toBeVisible();
+    // DECLUTTER_SPEC RR1: the panel is a row, "Safety rules (7) · max payout …"; its numbers and rules are inside.
+    await openFold(panel(page));
     await expect.poll(() => last() != null, { timeout: 30_000, message: "the keeper state was read" }).toBe(true);
     await expect(row(page, "max-payout")).not.toHaveText("reading…", { timeout: 15_000 });
     const s = last()!;
@@ -89,6 +91,8 @@ test.describe("risk rules (P0-3)", () => {
     await page.route("**/api/keeper/state", (route) => route.fulfill({ status: 502, json: { ok: false, error: "keeper unreachable" } }));
     await page.goto("/");
     await expect(panel(page)).toBeVisible();
+    // DECLUTTER_SPEC RR1: the panel is a row, "Safety rules (7) · max payout …"; its numbers and rules are inside.
+    await openFold(panel(page));
     for (const key of ["max-payout", "seed", "utilization", "regime", "pause"]) {
       await expect(row(page, key)).toHaveText("unavailable", { timeout: 20_000 });
     }
@@ -142,6 +146,8 @@ test.describe("risk rules (P0-3)", () => {
     const colors = await banner.evaluate((el) => [el, ...el.querySelectorAll("*")].map((n) => getComputedStyle(n).color));
     for (const c of colors) expect(RED, "nothing in the banner is red").not.toContain(c);
 
+    // A pause is on, so the safety rules row is open already; the call says so and opens it if it were not.
+    await openFold(panel(page));
     await expect(panel(page).locator("[data-regime='SOL']")).toHaveText("SOL ■ Paused");
     await expect(row(page, "pause")).toHaveText(
       "Circuit breaker on SOL: new cover there is paused while the market moves too fast. Covers already bought keep tracking and settle as usual.",

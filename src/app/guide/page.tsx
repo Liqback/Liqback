@@ -347,7 +347,7 @@ export default function GuidePage() {
           </div>
         </div>
       </main>
-      <Footer />
+      <Footer trustOpen />
     </>
   );
 }

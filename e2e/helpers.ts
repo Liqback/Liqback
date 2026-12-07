@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { DECLUTTER_V2 } from "../src/lib/config";
+import { DECLUTTER_N2, DECLUTTER_V2 } from "../src/lib/config";
 import type { KeeperMarket, Sym } from "../src/lib/types";
 import { SCREENSHOT_DIR } from "./paths";
 
@@ -280,6 +280,20 @@ export async function waitForFundedWallet(page: Page, minUsdc = 60, timeout = 15
 }
 
 export const pills = (page: Page, group: string): Locator => page.getByRole("group", { name: group });
+
+/**
+ * Opens the row that folds a section (DECLUTTER_SPEC rank 7: Guardian, the safety rules, what is real here),
+ * if it is closed. `section` is the element that holds the one row. Call it before a test reads or presses
+ * what is inside: in a closed row that is in the page but not on screen. With DECLUTTER_N2 off there is no
+ * row (the section is an open block) and this does nothing.
+ */
+export async function openFold(section: Locator): Promise<void> {
+  if (!DECLUTTER_N2) return;
+  const fold = section.locator("details[data-fold]");
+  await expect(fold).toHaveCount(1, { timeout: 30_000 });
+  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator("summary").first().click();
+  await expect(fold).toHaveJSProperty("open", true);
+}
 
 /** The header nav: two links (Get Covered = "/", Earn Yield = "/earn"), not tabs. */
 export const mainNav = (page: Page): Locator => page.getByRole("navigation", { name: "Main" });

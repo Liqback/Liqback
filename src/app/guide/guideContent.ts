@@ -2,6 +2,7 @@
  * The words of /guide (GUIDE_AND_TOUR_SPEC §2, §5), kept as data so the page, the tour and the tests share one source.
  * Figures that live elsewhere are not repeated here: the sections that state one take them from guideNumbers.ts.
  */
+import { RULES_SECTION_NAME } from "@/lib/folds";
 import { SURGE_CARD_COPY } from "@/lib/risk/modes";
 import type { GuideNumbers } from "./guideNumbers";
 
@@ -279,7 +280,7 @@ export function safetyParagraphs(n: GuideNumbers): { lead: string; body: string 
     },
     {
       lead: "Caps.",
-      body: `A cover pays at most your verified Phoenix margin and $${n.maxPayoutUsd}. Each pool's seed is capped (the live caps are in Risk Rules on Get Covered), and open 24-hour pools hold at most ${n.day24SharePct}% of the keeper's capital.`,
+      body: `A cover pays at most your verified Phoenix margin and $${n.maxPayoutUsd}. Each pool's seed is capped (the live caps are in ${RULES_SECTION_NAME} on Get Covered), and open 24-hour pools hold at most ${n.day24SharePct}% of the keeper's capital.`,
     },
     {
       lead: "Priced above fair.",
