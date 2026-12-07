@@ -18,6 +18,17 @@
       "to": 359.041
     }
   ],
+  "covers": [
+    {
+      "from": 26.26,
+      "to": 30.9,
+      "x": 514,
+      "y": 885,
+      "w": 91,
+      "h": 15,
+      "why": "The share receipt's footer prints the host the page is served from, which on this local build is the build's own address, not the site's. A plain box covers that one word for the 4.6 s it is on screen; nothing is written in its place."
+    }
+  ],
   "captions": [
     {
       "at": 5.739,

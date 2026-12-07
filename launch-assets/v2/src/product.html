@@ -6,7 +6,8 @@
 <link rel="stylesheet" href="base.css">
 <style>
   /* The frame around the footage. The footage itself is the page as the browser drew it, shown 1:1 in the
-     wide cut (1280x900) and scaled to fit in the square one; nothing is drawn inside it but the tap ring. */
+     wide cut (1280x900) and scaled to fit in the square one; nothing is drawn inside it but the tap ring and
+     the plain boxes the edit lists under `covers` (each with its reason, and named in the README). */
   html, body { width: 100vw; height: 100vh; overflow: hidden; }
   .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
   .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; }
@@ -15,6 +16,7 @@
   .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
   .ring i { position: absolute; left: 50%; top: 50%; border: 3px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+  .cover { position: absolute; background: var(--bone); pointer-events: none; }
   .cutcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bone); text-align: center; }
   .cutcard[hidden] { display: none; }
   .cutcard .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
@@ -62,6 +64,7 @@
   </div>
   <div class="screen" id="screen">
     <img id="shot" alt="">
+    <div id="covers"></div>
     <div class="ring" id="ring"><i></i></div>
     <div class="cutcard" id="cutcard" hidden><div class="big" id="cut-big"></div><div class="small" id="cut-small"></div></div>
   </div>
@@ -109,30 +112,40 @@
       const mid = (lo + hi + 1) >> 1;
       if (times[mid] <= ts) lo = mid; else hi = mid - 1;
     }
-    return CUT.frames[lo][0];
+    return CUT.frames[lo];
   };
   const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const latest = (list, ts) => list.filter((c) => c.at <= ts).pop();
   const img = $("shot");
   let shown = "";
+  let shownBoxes = "";
 
   async function draw(t) {
     const piece = pieces.find((p) => t < p.at + p.secs) ?? pieces[pieces.length - 1];
     const card = Boolean(piece.card);
     $("cutcard").hidden = !card;
+    let boxes = "";
     // Where the take's clock stands: inside a piece it runs with the footage; on a card it shows where the next piece starts.
     const ts = card ? piece.resumeAt : Math.min(piece.to, piece.from + (t - piece.at));
     if (card) {
       $("cut-big").textContent = piece.card;
       $("cut-small").textContent = piece.sub ?? "";
     } else {
-      const name = frameAt(ts);
+      const [name, frameT] = frameAt(ts);
       if (name !== shown) {
         img.src = `${CUT.dir}/${name}`;
         await img.decode();
         shown = name;
       }
+      // A cover is a plain box over one part of the page, for the frames of the take the edit names (by the
+      // frame's own time, so it comes and goes with the frame). Sizes are in the take's pixels, rounded outward.
+      const k = $("screen").clientWidth / CUT.viewport.width;
+      boxes = (CUT.edit.covers ?? [])
+        .filter((c) => frameT >= c.from && frameT < c.to)
+        .map((c) => `<i class="cover" style="left:${Math.floor(c.x * k)}px;top:${Math.floor(c.y * k)}px;width:${Math.ceil((c.x + c.w) * k) - Math.floor(c.x * k)}px;height:${Math.ceil((c.y + c.h) * k) - Math.floor(c.y * k)}px"></i>`)
+        .join("");
     }
+    if (boxes !== shownBoxes) $("covers").innerHTML = shownBoxes = boxes;
     const tap = card ? null : CUT.taps.filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
     const ring = $("ring");
     ring.style.display = tap ? "block" : "none";

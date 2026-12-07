@@ -189,7 +189,10 @@ try {
   }
   await tap(wick, manifest.shown.wickKey);
   mark("wick-sent", { together });
-  if (!together) await scrollTo(stageBox.top - headerH - 150);
+  // 210 and not 150: the share receipt that appears under the chart prints the page's host in its footer, which
+  // on this build is localhost:3100. In the Dec 7 take, at 150, that line sat on the last 11 px of the screen;
+  // 60 px more room above keeps it below the screen. Check a new take all the same (README, `covers`).
+  if (!together) await scrollTo(stageBox.top - headerH - 210);
   await instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first().waitFor({ timeout: 120_000 });
   mark("locked");
   manifest.shown.simulatedTrigger = await instrument.getByText("Simulated trigger", { exact: true }).isVisible().catch(() => false);

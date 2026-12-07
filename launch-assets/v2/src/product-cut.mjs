@@ -11,6 +11,9 @@
  * to the end. Every piece plays at the speed it was recorded (each output frame shows the screencast frame
  * that was on screen at that moment of the take); a cut is always a card that says how long was skipped.
  * Edit the file's `segments` to trim a wait: times are seconds on the take's clock (manifest.json marks).
+ * `covers` in the same file, absent from a new edit, lists plain boxes drawn over one part of the page:
+ * { from, to, x, y, w, h, why }, the take's clock and the take's pixels. Use one only for something that
+ * must not be legible (the Dec 7 take's receipt printed the local build's address), and say so in the README.
  *
  * product.html draws any moment of the cut from a time; this script steps it one frame at a time and pipes
  * the screenshots to a full ffmpeg as H.264, with the same settings and colour handling as mp4.mjs
