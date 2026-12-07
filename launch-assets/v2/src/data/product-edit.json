@@ -1,0 +1,76 @@
+{
+  "about": "The cut of the take in product-take.json. Times are seconds on the take's clock. Pieces play at recorded speed; a card marks every cut.",
+  "square": true,
+  "clockZero": 5.739,
+  "segments": [
+    {
+      "from": 5.739,
+      "to": 37.089
+    },
+    {
+      "card": "5 minutes later",
+      "sub": "The cover window runs out. The keeper resolves the pool on-chain.",
+      "secs": 2.6,
+      "caption": "The claim opens when the <span class='orange'>window ends.</span>"
+    },
+    {
+      "from": 333.277,
+      "to": 359.041
+    }
+  ],
+  "captions": [
+    {
+      "at": 5.739,
+      "text": "The real page, on a <span class='orange'>sandbox position.</span>"
+    },
+    {
+      "at": 14.419,
+      "text": "One tap: <span class='orange'>Activate Airbag.</span>"
+    },
+    {
+      "at": 18.288,
+      "text": "Cover is armed at the <span class='orange'>liquidation price.</span>"
+    },
+    {
+      "at": 22.118,
+      "text": "A <span class='orange'>simulated wick</span> hits the line."
+    },
+    {
+      "at": 24.759,
+      "text": "The payout <span class='orange'>locks at the touch.</span>"
+    },
+    {
+      "at": 32.541,
+      "text": "The claim opens when the <span class='orange'>window ends.</span>"
+    },
+    {
+      "at": 333.277,
+      "text": "The window ended. <span class='orange'>Claim.</span>"
+    },
+    {
+      "at": 352.579,
+      "text": "Claimed: <span class='orange'>$500.29</span> in test mUSDC."
+    }
+  ],
+  "steps": [
+    {
+      "at": 5.739,
+      "label": "01 Activate"
+    },
+    {
+      "at": 22.118,
+      "label": "02 Wick · simulated"
+    },
+    {
+      "at": 32.541,
+      "label": "03 Claim"
+    }
+  ],
+  "facts": [
+    "<b>Recorded Dec 7, 2026</b> on a local build of the site.",
+    "Solana devnet. <b>Test mUSDC</b>, no real money.",
+    "Sandbox pool: <b>the wick is simulated.</b>",
+    "The cover, the settlement and the claim are devnet transactions."
+  ],
+  "note": "Real product footage at the speed it happened. Every cut is a card that says how long was skipped."
+}

@@ -19,6 +19,8 @@ Each PNG also exists at `@2x` (same name + `@2x`). A light ("bone") set with the
 | `airbag-clip-1920x1080.mp4` | 1920×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.5 MB | Thread post 2 or the pinned post on X | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at airbag-seven.vercel.app |
 | `airbag-clip-1080x1080.mp4` | 1080×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.2 MB | Square placements on X | Same captions | Same as above, square. | Same as above. |
 | `airbag-clip-1920x1080.webm`, `airbag-clip-1080x1080.webm` | The same two clips as VP9 WebM, 1.8 MB and 1.6 MB | The recordings the MP4s are made from; for a web page that plays WebM | Same captions | Same as above. | Same as above. |
+| `airbag-product-1920x1080.mp4` | 1920×1080, 59.7 s, 30 fps, H.264 MP4, no audio track, 3.3 MB | The real product after the clip's illustration: a reply in the thread, or for judges | Captions, in order: "The real page, on a sandbox position." / "One tap: Activate Airbag." / "Cover is armed at the liquidation price." / "A simulated wick hits the line." / "The payout locks at the touch." / "The claim opens when the window ends." / card "5 minutes later" / "The window ended. Claim." / "Claimed: $500.29 in test mUSDC." | Screen recording of the Airbag home page on a local build, framed with "Real product footage", "Public Beta · Devnet" and "Test money": a simulated 25x SOL long on a sandbox pool, one tap on Activate Airbag, the simulated wick, "AIRBAG DEPLOYED — PAYOUT LOCKED" at +$500.29, a card for the 5-minute window, then $500.29 claimed for a $19.03 premium. | The real page, not an illustration: one tap arms cover, a simulated wick locks a $500.29 payout, and it is claimed when the 5-minute window ends. Devnet, test mUSDC. |
+| `airbag-product-1080x1080.mp4` | 1080×1080, 59.7 s, 30 fps, H.264 MP4, no audio track, 2.4 MB | Square placements | Same captions | Same as above, square. | Same as above. |
 
 The X handle and display name are in one place: `src/config.json` (`handle`, `displayName`, `siteUrl`). Change it and render again; every card and the clip pick it up.
 
@@ -88,9 +90,9 @@ ffmpeg -i airbag-clip-1920x1080.webm -an -vf "scale=in_color_matrix=bt601:out_co
 
 After a new recording (`record.mjs`), run `mp4.mjs` again.
 
-## Real product footage (not recorded yet)
+## Real product footage
 
-The kit has no footage of the product itself yet. The scripts for it are here and have been run only on a stand-in take, so their first real run needs a look at every step:
+Recorded on Dec 7, 2026, in one take from 15:21 to 15:27 CST, on a local e2e build running as the test keeper: the first real run of both scripts, clean the first time. The cover, the keeper's resolution and the claim are devnet transactions; their Solscan links and the figures the page showed are in `src/data/product-take.json`. From about 20 s to 25 s into the video the page's share receipt is in frame, and its footer prints the build's host, `localhost:3100`. To take it again:
 
 1. A local e2e build on port 3100, running as the test keeper (never the live site, never the live keeper), with the suite's burner funded by the suite's own setup project (`playwright test --project=setup`). This needs the e2e lock.
 2. The take, on that build:
@@ -107,7 +109,7 @@ It refuses any address but `http://localhost:3100` and any keeper but the one na
 node launch-assets/v2/src/product-cut.mjs --take=E:/Claude/scratch/airbag-product-take --ffmpeg="E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
 ```
 
-It writes `airbag-product-1920x1080.mp4` and `airbag-product-1080x1080.mp4` (H.264, the same settings and colour handling as `mp4.mjs`): the footage inside the kit's frame with "Real product footage", "Public Beta · Devnet" and "Test money", captions, a ring on each tap and the take's clock. Every piece plays at the speed it was recorded; the wait for the window is cut, and the cut is a card that says how long was skipped. The page's own "SANDBOX", "Simulated" and "Simulated wick" labels stay in frame because the browser window is shown whole, never cropped. The edit is written to `src/data/product-edit.json` and the take's marks, figures and transaction links to `src/data/product-take.json`; add both, the MP4s and a row in the table above when the footage exists.
+It writes `airbag-product-1920x1080.mp4` and `airbag-product-1080x1080.mp4` (H.264, the same settings and colour handling as `mp4.mjs`): the footage inside the kit's frame with "Real product footage", "Public Beta · Devnet" and "Test money", captions, a ring on each tap and the take's clock. Every piece plays at the speed it was recorded; the wait for the window is cut, and the cut is a card that says how long was skipped. The page's own "SANDBOX", "Simulated" and "Simulated wick" labels stay in frame because the browser window is shown whole, never cropped. The edit is written to `src/data/product-edit.json` and the take's marks, figures and transaction links to `src/data/product-take.json`; after a new take, commit both with the MP4s and update their rows in the table above.
 
 ## What the kit does not claim
 
@@ -117,7 +119,7 @@ It writes `airbag-product-1920x1080.mp4` and `airbag-product-1080x1080.mp4` (H.2
 - "Airbag pays you" means the payout locks when price touches your line and is claimable when the window ends. The cards say "locks" and "claim when the window ends", and card 03's footer says Airbag pays on a price touch.
 - "Try it in a minute" covers arming cover and seeing the payout lock in the sandbox; the claim opens when the 5-minute window ends, and card 04's step 4 says so.
 - Words not used anywhere: token, airdrop, reward, "money is safe", instant, guaranteed, risk-free, insurance. No personal names.
-- No real product footage. Footage of an activation and a simulated wick needs the local test server; none was started (see "Real product footage" above).
+- The product footage is not the live site and not real money: one take on a local build with the test keeper, on a sandbox pool, so the wick is simulated and the payout is test mUSDC. Every frame carries "Public Beta · Devnet" and "Test money", the page's own "Sandbox" and "Simulated" labels stay in frame, and the share receipt shows the local host (see "Real product footage" above).
 
 ## Files
 
@@ -127,12 +129,13 @@ launch-assets/v2/
   light/                         the same six on the light theme
   airbag-clip-1920x1080.mp4, airbag-clip-1080x1080.mp4     the clip for X (H.264)
   airbag-clip-1920x1080.webm, airbag-clip-1080x1080.webm   the recordings (VP9)
+  airbag-product-1920x1080.mp4, airbag-product-1080x1080.mp4   real product footage (H.264)
   src/
     config.json                  the X handle, display name, site address
     render.mjs                   the one render command (cards)
     record.mjs                   the clip recorder (WebM)
     mp4.mjs                      WebM to H.264 MP4, with a full ffmpeg
-    product-take.mjs             one take of the real product on the local e2e build (not run yet)
+    product-take.mjs             one take of the real product on the local e2e build (first run Dec 7, 2026)
     product-cut.mjs, product.html  the take framed, captioned and encoded as H.264 MP4
     lib.mjs                      builds data/data.js: config + site colours + repo data + live read
     repo-data.ts                 words, logo, candles, simulated result and the worked example, from the repo's code
@@ -140,4 +143,6 @@ launch-assets/v2/
     01..06 *.html, clip.html     the sources
     data/live.json               the last live read (what card 05 shows)
     data/data.js                 everything the pages read; written by lib.mjs
+    data/product-take.json       the take's marks, the figures the page showed and its Solscan links
+    data/product-edit.json       the cut of that take: pieces, captions and the card for the wait
 ```

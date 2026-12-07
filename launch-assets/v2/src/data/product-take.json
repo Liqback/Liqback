@@ -1,0 +1,123 @@
+{
+  "base": "http://localhost:3100",
+  "viewport": {
+    "width": 1280,
+    "height": 900
+  },
+  "keeper": "CKJw42kheNXpCiz9A9tUDAfyRmwEcwqG4e45Mg91oTWx",
+  "startedAt": "2026-12-07T21:21:38.289Z",
+  "frames": 1748,
+  "marks": [
+    {
+      "name": "pool-room",
+      "t": 2.099,
+      "label": "1 open SOL pool(s)"
+    },
+    {
+      "name": "loaded",
+      "t": 5.739,
+      "label": "wallet 975.9 mUSDC, theme dark"
+    },
+    {
+      "name": "tap",
+      "t": 9.003,
+      "label": "Try it now",
+      "x": 179,
+      "y": 588
+    },
+    {
+      "name": "quoted",
+      "t": 10.636,
+      "label": "you pay $19.01, you get if touched $500.00"
+    },
+    {
+      "name": "tap",
+      "t": 14.419,
+      "label": "Activate Airbag",
+      "x": 1006,
+      "y": 596
+    },
+    {
+      "name": "armed",
+      "t": 18.288
+    },
+    {
+      "name": "tap",
+      "t": 22.118,
+      "label": "Simulate -4% Scam Wick",
+      "x": 1006,
+      "y": 531
+    },
+    {
+      "name": "wick-sent",
+      "t": 22.617,
+      "together": false
+    },
+    {
+      "name": "locked",
+      "t": 24.759
+    },
+    {
+      "name": "counter",
+      "t": 27.276,
+      "label": "+$500.29 USDC"
+    },
+    {
+      "name": "countdown",
+      "t": 32.541,
+      "label": "Claim in 05:09"
+    },
+    {
+      "name": "capture-paused",
+      "t": 37.089
+    },
+    {
+      "name": "capture-resumed",
+      "t": 333.277,
+      "label": "Claim in 00:08"
+    },
+    {
+      "name": "claim-open",
+      "t": 347.375,
+      "label": "Claim $500.29"
+    },
+    {
+      "name": "tap",
+      "t": 350.705,
+      "label": "Claim $500.29",
+      "x": 1006,
+      "y": 448
+    },
+    {
+      "name": "claimed",
+      "t": 352.579
+    },
+    {
+      "name": "end",
+      "t": 359.041,
+      "label": "wallet 1457.16 mUSDC"
+    }
+  ],
+  "shown": {
+    "walletBefore": 975.9,
+    "theme": "dark",
+    "simulatedLabel": "Simulated",
+    "youPay": "$19.01",
+    "youGet": "$500.00",
+    "policyLine": "Pays $500.29 if SOL touches $57.66",
+    "premiumPaid": "$19.03",
+    "wickKey": "Simulate -4% Scam Wick",
+    "simulatedTrigger": true,
+    "simulatedWick": true,
+    "counter": "+$500.29 USDC",
+    "countdown": "Claim in 05:09",
+    "claimKey": "Claim $500.29",
+    "claimedLine": "+$500.29 claimed to your wallet for a $19.03 premium.",
+    "walletAfter": 1457.16
+  },
+  "links": {
+    "cover": "https://solscan.io/tx/3zqgbBmi16jAM38eHFBKxRZENt7T7FAnQAzfRMwvutB6X127qrnSCbEYpwwPiYs1N875tkbfsjMAuLJA4Uz4V3Ur?cluster=devnet",
+    "resolution": "https://solscan.io/tx/2dmp7xy2pc7c1EJRshVwj5dDnzszTucgTceShGuE3yPyUfkMeo2ae9idnEui2FoHnxWaZDCidkoLWDZ7F7WWctqT?cluster=devnet",
+    "claim": "https://solscan.io/tx/MXVDvf8kmTQ1a3Mh6XugVqoyxfp9Z8fwDsmCTZsdnmfjmCPh6us9ce4rafrr4V3xA9bfvxRWwAwNgZargqAjbke?cluster=devnet"
+  }
+}
