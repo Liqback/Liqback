@@ -18,8 +18,8 @@ export type AnnualView = "gross_1k" | "afterRent_5k" | "afterRent_20k";
 /** Devnet copy uses the figures before pool rent, labelled so (§4.2). */
 export const DEVNET_VIEW: AnnualView = "gross_1k";
 
+/** The minimum deposit, from the ledger's constant. There is no maximum: the estimate is amount × rate. */
 export const AMOUNT_MIN = MIN_DEPOSIT_USDC;
-export const AMOUNT_MAX = 10_000;
 
 /** One long run (a year or more), as a simple annual rate: total × 365 / days. */
 export interface AnnualRow {
@@ -161,12 +161,6 @@ export function parseBacktest(raw: unknown): Backtest | null {
   };
 }
 
-/** The slider's range, whole dollars. Anything unreadable is the minimum deposit. */
-export function clampAmount(amount: number): number {
-  if (!Number.isFinite(amount)) return AMOUNT_MIN;
-  return Math.min(AMOUNT_MAX, Math.max(AMOUNT_MIN, Math.round(amount)));
-}
-
 const meanApr = (r: AnnualRow, t: Tranche) => (t === "safe" ? r.safeAprPct : r.boostAprPct);
 const worstApr = (r: AnnualRow, t: Tranche) => (t === "safe" ? r.safeWorstSeedAprPct : r.boostWorstSeedAprPct);
 
@@ -183,7 +177,9 @@ export interface YearEstimate {
 
 /**
  * "Estimated USDC in 12 months" (§4.2): amount × [worst-seed rate, mean rate] from the scenario's two
- * long runs, showing the lower of the two lows and the higher of the two highs.
+ * long runs, showing the lower of the two lows and the higher of the two highs. The amount is used as
+ * typed (DECLUTTER_SPEC §8.3): $10.50 stays $10.50 and $25,000 is estimated on $25,000. Only a value
+ * that is not a positive number counts as 0.
  */
 export function estimateYear(
   bt: Backtest,
@@ -193,7 +189,7 @@ export function estimateYear(
   const rows = keys.map((k) => bt.annual[view][k]);
   const lowPct = Math.min(...rows.map((r) => Math.min(worstApr(r, tranche), meanApr(r, tranche))));
   const highPct = Math.max(...rows.map((r) => Math.max(worstApr(r, tranche), meanApr(r, tranche))));
-  const a = clampAmount(amount);
+  const a = Number.isFinite(amount) && amount > 0 ? amount : 0;
   const usd = (pct: number) => Math.max(-a, (a * pct) / 100);
   return { amount: a, lowPct, highPct, lowUsd: usd(lowPct), highUsd: usd(highPct), view, rows: keys };
 }

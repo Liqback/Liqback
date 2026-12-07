@@ -12,6 +12,8 @@ import {
   trancheFigures,
   type Backtest,
 } from "../src/lib/yield/backtest";
+import { amountText, safeRoomFromState } from "../src/lib/yield/deposit-amount";
+import { parseYieldState } from "../src/lib/yield/house-book";
 import {
   contrastReport,
   directPools,
@@ -24,18 +26,20 @@ import {
   pills,
   shot,
   trackPageErrors,
+  waitForFundedWallet,
 } from "./helpers";
 
 /**
  * The Earn Yield panel (YIELD_SPEC §4, block Y3) on the production build: the spec's copy, figures
- * drawn from the backtest file the site serves, the calculator, the direct-pool deposit collapsed
- * under Advanced, and the live house book, which says "unavailable" when it cannot be read.
- * Nothing here spends: no deposit, no pool opened.
+ * drawn from the backtest file the site serves, the deposit form (DECLUTTER_SPEC §8: any amount, one
+ * message at a time, the key shut while deposits are off), the direct-pool deposit collapsed under
+ * Advanced, and the live house book, which says "unavailable" when it cannot be read.
+ * Nothing here spends: no deposit, no pool opened, no test funds asked for.
  */
 
 const BT = parseBacktest(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "public", "yield", "backtest.json"), "utf8"))) as Backtest;
 
-/** MASTER_DEV_HANDOFF §0: the only token copy anywhere. It is also the calculator's lock tooltip. */
+/** MASTER_DEV_HANDOFF §0: the only token copy anywhere. */
 const TOKEN_ROW = "Token boost: not live.";
 /** §4.3 and §2.3, spelled out here from the spec (not imported from the page) so the page is held to the spec. */
 const SPEC_COPY = [
@@ -51,6 +55,12 @@ const BANNED = /guarantee|risk[- ]free|stable|\bAPY\b/i;
 
 const panel = (page: Page) => page.locator("[data-part='yield-panel']");
 const estimate = (page: Page) => page.locator("[data-part='calc-estimate']");
+const depositForm = (page: Page) => page.locator("[data-part='deposit-form']");
+const expectEstimate = async (page: Page, amount: number, tranche: "safe" | "boost", scenario: "typical" | "stress") =>
+  expect(estimate(page)).toHaveText(fmtEstimateRange(estimateYear(BT, { amount, tranche, scenario })));
+const MAX_LOSS_SAFE =
+  "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.";
+const MAX_LOSS_BOOST = "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.";
 const houseBook = (page: Page) => page.locator("[data-part='house-book']");
 const houseBookSettled = (page: Page) =>
   houseBook(page).locator("[data-part='house-book-unavailable'], [data-part='house-book-figures']").first();
@@ -76,7 +86,8 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
       await expect(card.locator("[data-part='tranche-headline']")).toHaveText(fmtApproxYearly(f.headline));
       await expect(card).toContainText(fmtYearlyRange(f.range));
       await expect(card).toContainText(fmtSignedPct(f.worstWindow.pct));
-      await expect(card.getByRole("button", { name: "Deposit (devnet)" })).toBeDisabled();
+      // A card's key picks its tranche in the form below; it deposits nothing.
+      await expect(card.getByRole("button", { name: t === "safe" ? "Deposit in Safe" : "Deposit in Boost" })).toBeEnabled();
     }
     // The Stress answer sits beside each headline (BUILD_REVIEW_02671a5 §2.2.7), computed like the calculator's.
     for (const t of ["safe", "boost"] as const) {
@@ -101,47 +112,12 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     expect(data.status()).toBe(200);
     expect(parseBacktest(await data.json())).toEqual(BT);
 
-    // Calculator: opens on the spec's worked example (Safe, $1,000, Typical, before pool rent).
-    const calc = page.locator("[data-part='calculator']");
-    const expectEstimate = async (amount: number, tranche: "safe" | "boost", scenario: "typical" | "stress") =>
-      expect(estimate(page)).toHaveText(fmtEstimateRange(estimateYear(BT, { amount, tranche, scenario })));
+    // The deposit form opens on the spec's worked example (Safe, $1,000, Typical, before pool rent), as an example.
     await expect(estimate(page)).toHaveText("$378 – $396");
-    await expect(calc.locator("[data-part='calc-basis']")).toContainText("in a year (backtest estimate), before pool rent");
-    await pills(page, "Scenario").getByRole("button", { name: "Stress" }).click();
-    await expect(estimate(page)).toHaveText("$34 – $375");
-    await pills(page, "Tranche").getByRole("button", { name: "Boost" }).click();
-    await expectEstimate(1000, "boost", "stress");
-    await expect(estimate(page)).toHaveText("−$1,000");
-    await expect(calc.locator("[data-part='calc-max-loss']")).toHaveText(
-      "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.",
-    );
-    await expect(calc.locator("[data-part='calc-worst']")).toContainText("−50.8%");
-    await pills(page, "Scenario").getByRole("button", { name: "Typical" }).click();
-    await expectEstimate(1000, "boost", "typical");
-    await pills(page, "Tranche").getByRole("button", { name: "Safe" }).click();
-    await expect(calc.locator("[data-part='calc-max-loss']")).toHaveText(
-      "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.",
-    );
-    // The amount: typed, and on the slider (to its top end by keyboard).
-    const typed = calc.getByRole("spinbutton");
-    await typed.fill("2500");
-    await typed.blur();
-    await expectEstimate(2500, "safe", "typical");
-    await typed.fill("3");
-    await typed.blur();
-    await expect(typed).toHaveValue("10");
-    await expectEstimate(10, "safe", "typical");
-    const slider = calc.getByRole("slider", { name: "Amount in USDC" });
-    await slider.focus();
-    await page.keyboard.press("End");
-    await expect(slider).toHaveValue("10000");
-    await expectEstimate(10_000, "safe", "typical");
-    await expect(estimate(page)).toHaveText("$3,780 – $3,960");
-    // Lock: not yet, and it says why.
-    for (const b of await pills(page, "Lock").getByRole("button").all()) await expect(b).toBeDisabled();
-    // The lock section and its four pills, plus the Token boost row, carry the token row as their tooltip.
-    await expect(calc.locator(`[title="${TOKEN_ROW}"]`)).toHaveCount(6);
-    await expect(calc.getByText("Not live", { exact: true }).first()).toBeVisible();
+    await expect(depositForm(page).locator("[data-part='deposit-estimate']")).toContainText("in 12 months (backtest, before pool rent)");
+    // No slider and no lock pills (DECLUTTER_SPEC §2.4 E7): the field is the calculator.
+    await expect(page.getByRole("slider")).toHaveCount(0);
+    await expect(pills(page, "Lock")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(/\$AIRBAG|token launch|no token today|if one launches/i);
 
     // How the split works: the rule and three steps.
@@ -188,6 +164,120 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expectNoHorizontalOverflow(page);
     await advanced.locator("summary").click();
     await expect(advanced).not.toHaveAttribute("open");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("the deposit form takes any amount as typed, says one thing at a time, and stays shut while deposits are off", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/earn");
+    const form = depositForm(page);
+    const field = form.locator("#deposit-amount");
+    const line = form.locator("[data-part='amount-line']");
+    const key = form.locator("[data-part='deposit-key']");
+    const shortcuts = pills(page, "Amount shortcuts");
+    const tranche = (name: "Safe" | "Boost") => pills(page, "Tranche").getByRole("button", { name, exact: true });
+
+    // Empty: a muted example on $1,000, no quick amount picked, and a key that asks for an amount and says why it is shut.
+    await expect(field).toHaveValue("");
+    await expect(field).toHaveAttribute("inputmode", "decimal");
+    await expect(form.locator("[data-part='deposit-preview']")).toHaveAttribute("data-example", "true");
+    await expect(estimate(page)).toHaveText("$378 – $396");
+    await expect(key).toBeDisabled();
+    await expect(key).toHaveText("Enter an amount");
+    await expect(form.locator("[data-part='deposit-closed-note']")).toHaveText(
+      "Deposits are not open in this beta. You can still try an amount to see the estimate.",
+    );
+    for (const b of await shortcuts.getByRole("button").all()) await expect(b).toHaveAttribute("aria-pressed", "false");
+    await expect(tranche("Safe")).toHaveAttribute("aria-pressed", "true");
+
+    // Typical / Stress and the tranche move the estimate; max loss sits beside it.
+    const scenario = form.getByRole("combobox", { name: "Scenario" });
+    await scenario.selectOption("stress");
+    await expect(estimate(page)).toHaveText("$34 – $375");
+    await tranche("Boost").click();
+    await expect(estimate(page)).toHaveText("−$1,000");
+    await expect(form.locator("[data-part='calc-max-loss']")).toHaveText(MAX_LOSS_BOOST);
+    await scenario.selectOption("typical");
+    await expectEstimate(page, 1000, "boost", "typical");
+    await tranche("Safe").click();
+    await expect(form.locator("[data-part='calc-max-loss']")).toHaveText(MAX_LOSS_SAFE);
+
+    // A card's Deposit key picks its tranche and lands in the field.
+    await page.locator("[data-part='tranche-boost']").getByRole("button", { name: "Deposit in Boost" }).click();
+    await expect(tranche("Boost")).toHaveAttribute("aria-pressed", "true");
+    await expect(field).toBeFocused();
+    await tranche("Safe").click();
+
+    // Under the minimum: said once the field is left, and the number stays as typed.
+    await field.fill("7");
+    await field.blur();
+    await expect(line).toHaveText("The minimum deposit is $10.");
+    await expect(field).toHaveValue("7");
+    await expect(key).toHaveText("Deposit (not open yet)");
+    await expect(key).toBeDisabled();
+
+    // Cents and large amounts are estimated as typed: no clamp on blur, no rounding.
+    await field.fill("10.50");
+    await field.blur();
+    await expect(field).toHaveValue("10.50");
+    await expectEstimate(page, 10.5, "safe", "typical");
+    await expect(form.locator("[data-part='deposit-preview'] dt").first()).toHaveText("$10.50 in Safe");
+    await field.fill("25000");
+    await field.blur();
+    await expect(field).toHaveValue("25000");
+    await expectEstimate(page, 25_000, "safe", "typical");
+    await expect(form.locator("[data-part='deposit-preview'] dt").first()).toHaveText("$25,000 in Safe");
+
+    // A third decimal is dropped, and the line says so; letters are not a number and turn the field red.
+    await field.fill("25.555");
+    await expect(field).toHaveValue("25.55");
+    await expect(line).toHaveText("Up to 2 decimals.");
+    await field.fill("abc");
+    await expect(line).toHaveText("Enter a number, like 25 or 25.50.");
+    await expect(form.locator("[data-part='deposit-field']")).toHaveClass(/border-red/);
+    await expect(key).toHaveText("Enter an amount");
+
+    // More than the wallet holds: the line says what it holds, and "Use max" (or Max) puts exactly that in the field.
+    const balance = await waitForFundedWallet(page, 10);
+    await tranche("Boost").click();
+    await field.fill(String(Math.ceil(balance) + 4000));
+    await expect(line).toContainText(/You have [\d,]+\.\d{2} mUSDC\. Enter that or less\./);
+    const held = Number(((await line.textContent()) ?? "").match(/You have ([\d,]+\.\d{2}) mUSDC/)![1].replace(/,/g, ""));
+    expect(Math.abs(held - balance), "the line's balance is the wallet's").toBeLessThan(0.02);
+    await line.getByRole("button", { name: "Use max" }).click();
+    await expect(field).toHaveValue(amountText(held));
+    await field.fill("");
+    await shortcuts.getByRole("button", { name: "Max", exact: true }).click();
+    await expect(field).toHaveValue(amountText(held));
+    await expect(shortcuts.getByRole("button", { name: "Max", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(key).toBeDisabled();
+    await shortcuts.getByRole("button", { name: "$50", exact: true }).click();
+    await expect(field).toHaveValue("50");
+    await expectEstimate(page, 50, "boost", "typical");
+
+    // Safe and the live book: its room is the ledger's (Boost ≥ 0.5 × Safe). With the 2:1 book, Safe is full.
+    const res = await page.request.get("/api/yield/state");
+    const book = res.ok() ? parseYieldState(await res.json()) : null;
+    if (!book) {
+      info.annotations.push({ type: "safe room", description: `house book unavailable (HTTP ${res.status()}): Safe's room not checked` });
+    } else {
+      const room = safeRoomFromState(book);
+      info.annotations.push({ type: "safe room", description: `$${room} (Safe ${book.safe.nav}, Boost ${book.boost.nav})` });
+      await tranche("Safe").click();
+      if (room === 0) {
+        await field.fill("10");
+        await expect(line).toContainText("Safe is full. Boost is what lets Safe grow.");
+        await line.getByRole("button", { name: "Switch to Boost" }).click();
+        await expect(tranche("Boost")).toHaveAttribute("aria-pressed", "true");
+        await expect(line).not.toContainText("Safe is full");
+      } else if (room + 1 <= balance) {
+        await field.fill(amountText(Math.floor(room) + 1));
+        await expect(line).toContainText(/Safe has room for \$[\d,]+\.\d{2} right now\. Enter that or less, or add Boost\./);
+      }
+    }
+    await expect(key).toBeDisabled();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "earn-deposit-form");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

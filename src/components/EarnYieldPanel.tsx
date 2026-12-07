@@ -1,18 +1,18 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { ArrowDown, Lock } from "lucide-react";
 import raw from "../../public/yield/backtest.json";
-import { RELEASE_LABEL, RELEASE_NOTE, solscanTx } from "@/lib/config";
-import { fmtPct, fmtUsd } from "@/lib/format";
+import { useAppMaybe } from "@/lib/app-context";
+import { EARN_TRANCHE_DEPOSITS, RELEASE_LABEL, RELEASE_NOTE, solscanTx } from "@/lib/config";
+import { fmtNum, fmtPct, fmtUsd } from "@/lib/format";
 import { RISK } from "@/lib/risk/config";
+import { TEST_FUNDS_LABEL } from "@/lib/test-funds";
 import {
-  AMOUNT_MAX,
   AMOUNT_MIN,
   DEVNET_VIEW,
-  clampAmount,
   estimateYear,
   fmtApproxYearly,
   fmtEstimateRange,
@@ -25,6 +25,25 @@ import {
   type Scenario,
   type Tranche,
 } from "@/lib/yield/backtest";
+import {
+  AMOUNT_CHIPS,
+  EXAMPLE_AMOUNT,
+  SOL_FEE_RESERVE,
+  amountText,
+  checkTrancheAmount,
+  dropExtraDecimals,
+  floorCents,
+  fmtAmountUsd,
+  fmtCents,
+  fmtSharePct,
+  parseAmount,
+  safeRoomFromState,
+  shownMessage,
+  trancheKeyLabel,
+  trancheMax,
+  trancheSharePct,
+  type AmountMessage,
+} from "@/lib/yield/deposit-amount";
 import { YIELD_STATE_PATH, fetchYieldState, fmtEpochClose } from "@/lib/yield/house-book";
 import { KAPPA } from "@/lib/yield/params";
 import type { YieldState } from "@/lib/yield/state-types";
@@ -58,14 +77,18 @@ export const EARN_COPY = {
   // The 3.1% is the file's largest Safe drawdown (Oct 2023, bots with a 2-minute oracle lag); tests hold the two together.
   maxLossSafe: "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.",
   maxLossBoost: "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.",
-  /** The calculator's Lock and Token boost rows: short on the page; the token row above is their tooltip. */
-  tokenNotLive: "Not live",
+  /** DECLUTTER_SPEC §8.4, the Deposit key while EARN_TRANCHE_DEPOSITS is off. */
+  depositsClosed: "Deposits are not open in this beta. You can still try an amount to see the estimate.",
 } as const;
 
 const BACKTEST = parseBacktest(raw);
 const KAPPA_PCT = `${Math.round(KAPPA * 100)}%`;
-/** The calculator's opening amount, which the cards' Stress line is also worked on. */
-const STRESS_EXAMPLE_USD = 1000;
+/** The amount the cards' Stress line is worked on, and the preview's example before an amount is typed. */
+const STRESS_EXAMPLE_USD = EXAMPLE_AMOUNT;
+/** The preview follows the field after a short pause, not on every keystroke (§8.3). */
+const PREVIEW_DEBOUNCE_MS = 150;
+/** How long "Up to 2 decimals." stays after extra digits were dropped. */
+const DECIMALS_NOTE_MS = 2500;
 
 const TRANCHES: { value: Tranche; label: string }[] = [
   { value: "safe", label: "Safe" },
@@ -75,17 +98,32 @@ const SCENARIOS: { value: Scenario; label: string }[] = [
   { value: "typical", label: "Typical" },
   { value: "stress", label: "Stress" },
 ];
-const LOCKS = [
-  { value: "none", label: "No lock" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "180", label: "180 days" },
-].map((o) => ({ ...o, title: EARN_COPY.token }));
+const trancheName = (t: Tranche) => (t === "safe" ? "Safe" : "Boost");
+
+/** The live house book, as GET /api/yield/state gives it: one read shared by the form and the book's own card. */
+export type HouseBookStatus = YieldState | "loading" | "unavailable";
+function useHouseBook(): HouseBookStatus {
+  const { data, error } = useSWR<YieldState>(YIELD_STATE_PATH, fetchYieldState, {
+    refreshInterval: 60_000,
+    revalidateOnFocus: false,
+    errorRetryInterval: 30_000,
+  });
+  return error ? "unavailable" : data ?? "loading";
+}
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
 
 /**
- * The Earn Yield panel (YIELD_SPEC §4): Safe and Boost, a calculator over the backtest file, how the
- * split works, window returns for nine markets, and the live devnet house book. Every figure comes
- * from `public/yield/backtest.json` or from GET /api/yield/state; nothing here is typed in.
+ * The Earn Yield panel (YIELD_SPEC §4, DECLUTTER_SPEC §8): Safe and Boost, the deposit form with its live
+ * estimate, how the split works, window returns for nine markets, and the live devnet house book. Every
+ * figure comes from `public/yield/backtest.json` or from GET /api/yield/state; nothing here is typed in.
  */
 export function EarnYieldPanel() {
   return (
@@ -124,11 +162,22 @@ function BacktestUnavailable() {
 
 function PanelBody({ bt }: { bt: Backtest }) {
   const days = bt.regimes.map((r) => r.days);
+  const book = useHouseBook();
+  const [tranche, setTranche] = useState<Tranche>("safe");
+  const amountRef = useRef<HTMLInputElement>(null);
+  // A card's Deposit key picks its tranche and takes the reader to the one form (§8.2).
+  const pick = (t: Tranche) => {
+    setTranche(t);
+    const el = amountRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+  };
   return (
     <>
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <TrancheCard bt={bt} tranche="safe" />
-        <TrancheCard bt={bt} tranche="boost" />
+        <TrancheCard bt={bt} tranche="safe" onPick={pick} />
+        <TrancheCard bt={bt} tranche="boost" onPick={pick} />
       </div>
 
       <p
@@ -158,7 +207,7 @@ function PanelBody({ bt }: { bt: Backtest }) {
 
       <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          <Calculator bt={bt} />
+          <DepositForm bt={bt} tranche={tranche} onTranche={setTranche} book={book} amountRef={amountRef} />
         </div>
         <div className="lg:col-span-5">
           <HowTheSplitWorks />
@@ -166,7 +215,7 @@ function PanelBody({ bt }: { bt: Backtest }) {
       </div>
 
       <RegimeChips bt={bt} minDays={Math.min(...days)} maxDays={Math.max(...days)} />
-      <HouseBook />
+      <HouseBookView state={book} />
       <Caveats />
     </>
   );
@@ -184,7 +233,7 @@ function SheetRow({ label, sub, value, tone }: { label: string; sub?: string; va
   );
 }
 
-function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
+function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; onPick: (t: Tranche) => void }) {
   const f = trancheFigures(bt, tranche);
   const stress = estimateYear(bt, { amount: STRESS_EXAMPLE_USD, tranche, scenario: "stress" });
   const safe = tranche === "safe";
@@ -194,7 +243,7 @@ function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
       <div className="px-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id={`tranche-${tranche}-name`} className="font-display text-[30px] font-bold leading-none">
-            {safe ? "Safe" : "Boost"}
+            {trancheName(tranche)}
           </h3>
           {safe ? <span className="badge">Senior · paid first</span> : <span className="badge badge-orange">Junior · first loss</span>}
         </div>
@@ -211,7 +260,7 @@ function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
             {fmtApproxYearly(f.headline)}
           </span>
         </div>
-        {/* The calculator's Stress answer for the worked example, beside the headline rather than a click away. */}
+        {/* The form's Stress answer for the worked example, beside the headline rather than a click away. */}
         <p className="mono mt-2 text-[12px] leading-snug text-ink-2" data-part="tranche-stress">
           Stress (fast bots): <b className={stress.lowUsd < 0 ? "text-red" : "text-ink"}>{fmtEstimateRange(stress)}</b> in a year on{" "}
           {fmtUsd(stress.amount, 0)}
@@ -230,134 +279,312 @@ function TrancheCard({ bt, tranche }: { bt: Backtest; tranche: Tranche }) {
       </div>
 
       <div className="mt-auto px-3 pt-4">
-        <button type="button" className="key key-outline w-full py-3 text-[14px]" disabled title="Tranche deposits are not open yet">
-          Deposit (devnet)
+        {/* Not a deposit: it picks this tranche in the form below and moves there (§8.2). */}
+        <button type="button" className="key key-outline w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
+          Deposit in {trancheName(tranche)}
         </button>
-        <p className="mono mt-2 text-[11px] leading-snug text-ink-3">Not open yet: tranche deposits are switched off in this beta.</p>
       </div>
     </Card>
   );
 }
 
-function Calculator({ bt }: { bt: Backtest }) {
-  const [amount, setAmount] = useState(STRESS_EXAMPLE_USD);
-  const [tranche, setTranche] = useState<Tranche>("safe");
+/**
+ * The one deposit form for Safe and Boost (DECLUTTER_SPEC §8.2–8.4): a text field that keeps what was typed,
+ * optional quick amounts, Max, the tranche, a live estimate and one message at a time. The Deposit key
+ * stays disabled while EARN_TRANCHE_DEPOSITS is off; nothing here sends anything.
+ */
+function DepositForm({
+  bt,
+  tranche,
+  onTranche,
+  book,
+  amountRef,
+}: {
+  bt: Backtest;
+  tranche: Tranche;
+  onTranche: (t: Tranche) => void;
+  book: HouseBookStatus;
+  amountRef: RefObject<HTMLInputElement | null>;
+}) {
+  const app = useAppMaybe();
+  const balances = app?.burner.balances ?? null;
+  const balanceUsdc = balances ? balances.usdc : null;
+  const balanceSol = balances ? balances.sol : null;
+  const state = typeof book === "object" ? book : null;
+  const room = state ? safeRoomFromState(state) : null;
+
+  const [text, setText] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [decimalsNote, setDecimalsNote] = useState(false);
   const [scenario, setScenario] = useState<Scenario>("typical");
-  const est = useMemo(() => estimateYear(bt, { amount, tranche, scenario, view: DEVNET_VIEW }), [bt, amount, tranche, scenario]);
-  const f = useMemo(() => trancheFigures(bt, tranche), [bt, tranche]);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+  }, []);
+
+  const typed = parseAmount(text);
+  // Digits past the second decimal were dropped from the field; the note says so for a moment.
+  const parsed = typed.kind === "number" && decimalsNote ? { ...typed, extraDecimals: true } : typed;
+  const check = checkTrancheAmount({ parsed, tranche, balanceUsdc, balanceSol, safeRoomUsdc: room });
+  const message = shownMessage(check, touched || submitted);
+  const isError = message?.tone === "error";
+  const max = trancheMax({ tranche, balanceUsdc, safeRoomUsdc: room });
+  const open = EARN_TRANCHE_DEPOSITS;
   const safe = tranche === "safe";
-  const shown = clampAmount(amount);
+
+  const usable = typed.kind === "number" && typed.value >= AMOUNT_MIN ? typed.value : null;
+  const previewAmount = useDebounced(usable, PREVIEW_DEBOUNCE_MS);
+  const example = previewAmount == null;
+  const amount = previewAmount ?? EXAMPLE_AMOUNT;
+  const est = useMemo(() => estimateYear(bt, { amount, tranche, scenario, view: DEVNET_VIEW }), [bt, amount, tranche, scenario]);
+
+  const fill = (v: number) => {
+    setText(amountText(v));
+    setTouched(true);
+  };
+  const onChange = (value: string) => {
+    const kept = dropExtraDecimals(value);
+    setText(kept ?? value);
+    if (kept == null) return;
+    setDecimalsNote(true);
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setDecimalsNote(false), DECIMALS_NOTE_MS);
+  };
+  // The key is disabled while deposits are off, so the form cannot be sent: Enter in the field checks it instead.
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    setTouched(true);
+    setSubmitted(true);
+  };
+
+  type ChipValue = number | "max" | "none";
+  const chipOptions: { value: ChipValue; label: string; disabled?: boolean; title?: string }[] = [
+    ...AMOUNT_CHIPS.map((c) => {
+      const over = balanceUsdc != null && c > balanceUsdc;
+      return { value: c as ChipValue, label: `$${c}`, disabled: over, title: over ? "More than your balance" : undefined };
+    }),
+    {
+      value: "max",
+      label: "Max",
+      disabled: max == null || max <= 0,
+      title:
+        max == null
+          ? tranche === "safe" && balanceUsdc != null
+            ? "Safe's room has not been read yet"
+            : "The wallet's balance has not been read yet"
+          : tranche === "safe"
+            ? "Your balance, or Safe's room if that is less"
+            : "Your balance",
+    },
+  ];
+  const chipValue: ChipValue =
+    typed.kind !== "number" ? "none" : max != null && typed.value === max ? "max" : (AMOUNT_CHIPS as readonly number[]).includes(typed.value) ? typed.value : "none";
+
+  const fee = `keep ${SOL_FEE_RESERVE} SOL for fees`;
+  const hint = balanceUsdc != null ? `Wallet: ${fmtCents(floorCents(balanceUsdc))} mUSDC · Min $${AMOUNT_MIN} · ${fee}` : `Min $${AMOUNT_MIN} · ${fee}`;
+  const share = state ? trancheSharePct(amount, state[tranche].nav) : null;
+  const price = state?.[tranche].sharePrice;
+  const showRoom = safe && room != null && room < 5 * amount;
 
   return (
-    <Card className="h-full p-5 sm:p-6" part="calculator" labelledBy="calc-title">
+    <Card className="h-full p-5 sm:p-6" part="deposit-form" labelledBy="deposit-title">
       <div className="px-3">
-        <span className="label">Calculator</span>
-        <h3 id="calc-title" className="font-display mt-1 text-[22px] font-bold leading-tight">
-          A year in the backtest
+        <span className="label">Deposit</span>
+        <h3 id="deposit-title" className="font-display mt-1 text-[22px] font-bold leading-tight">
+          Any amount from ${AMOUNT_MIN}
         </h3>
 
-        <div className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label htmlFor="calc-amount" className="label">
+        <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
+          <div className="min-w-0 flex-1 basis-[15rem]">
+            <label htmlFor="deposit-amount" className="label block">
               Amount
             </label>
-            <div className="flex items-center gap-2">
-              <span className="mono text-[13px] text-ink-2">$</span>
+            <div
+              className={`mt-2 flex items-center gap-2 rounded-[10px] border-[1.5px] bg-bone px-3 ${isError ? "border-red" : "border-ink"}`}
+              data-part="deposit-field"
+            >
+              <span className="mono text-[15px] text-ink-2" aria-hidden>
+                $
+              </span>
               <input
-                id="calc-amount"
-                type="number"
-                inputMode="numeric"
-                min={AMOUNT_MIN}
-                max={AMOUNT_MAX}
-                step={10}
-                value={Number.isFinite(amount) ? amount : ""}
-                onChange={(e) => setAmount(e.target.value === "" ? Number.NaN : Number(e.target.value))}
-                onBlur={() => setAmount(clampAmount(amount))}
-                className="mono w-[7.5rem] rounded-[10px] border-[1.5px] border-ink bg-bone px-3 py-2 text-right text-[15px] font-bold text-ink"
+                ref={amountRef}
+                id="deposit-amount"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="e.g. 1,000"
+                aria-describedby="deposit-hint"
+                aria-invalid={isError || undefined}
+                value={text}
+                onChange={(e) => onChange(e.target.value)}
+                onBlur={() => setTouched(true)}
+                onKeyDown={onKeyDown}
+                className="mono min-w-0 flex-1 bg-transparent py-2.5 text-right text-[17px] font-bold text-ink placeholder:font-normal placeholder:text-ink-3"
+                data-part="deposit-amount"
               />
-              <span className="mono text-[13px] text-ink-2">USDC</span>
+              <span className="mono text-[12px] text-ink-2">mUSDC</span>
             </div>
           </div>
-          <input
-            type="range"
-            aria-label="Amount in USDC"
-            min={AMOUNT_MIN}
-            max={AMOUNT_MAX}
-            step={10}
-            value={shown}
-            onChange={(e) => setAmount(Number(e.target.value))}
-            className="mt-3 w-full accent-orange"
-          />
-          <div className="mono flex justify-between text-[11px] text-ink-3">
-            <span>{fmtUsd(AMOUNT_MIN, 0)}</span>
-            <span>{fmtUsd(AMOUNT_MAX, 0)}</span>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <span className="label block">Tranche</span>
-            <Pills label="Tranche" options={TRANCHES} value={tranche} onChange={setTranche} className="mt-2" />
-          </div>
-          <div>
-            <span className="label block">Scenario</span>
-            <Pills label="Scenario" options={SCENARIOS} value={scenario} onChange={setScenario} className="mt-2" />
+            <Pills label="Tranche" options={TRANCHES} value={tranche} onChange={onTranche} className="mt-2" />
           </div>
         </div>
-        <div className="mt-4" title={EARN_COPY.token}>
-          <span className="label">Lock</span>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Pills label="Lock" options={LOCKS} value="none" onChange={() => undefined} disabled />
-            <span className="mono text-[11.5px] text-ink-3">{EARN_COPY.tokenNotLive}</span>
-          </div>
-        </div>
-        <p className="mt-3 text-[12.5px] leading-snug text-ink-3">
-          {scenario === "typical"
-            ? "Typical: honest buyers at launch pace, about 5 covers a day."
-            : "Stress: fast bots with 1-minute perfect foresight on every pool, an upper bound."}
-        </p>
 
-        <dl className="mt-4" data-part="calc-out">
-          <div className="border-t border-ink/15 py-3">
-            <dt className="label">Estimated USDC in 12 months</dt>
-            <dd className={`mono mt-1.5 text-[26px] font-bold leading-none ${est.lowUsd < 0 ? "text-red" : "text-ink"}`} data-part="calc-estimate">
-              {fmtEstimateRange(est)}
-            </dd>
-            <dd className="mt-1.5 text-[12.5px] leading-snug text-ink-2" data-part="calc-basis">
-              in a year (backtest estimate), before pool rent · {fmtSignedPct(est.lowPct)} to {fmtSignedPct(est.highPct)} on{" "}
-              {fmtUsd(est.amount, 0)}
+        <Pills label="Amount shortcuts" options={chipOptions} value={chipValue} onChange={(v) => (v === "max" ? max != null && fill(max) : typeof v === "number" && fill(v))} className="mt-3" />
+
+        <AmountLine
+          id="deposit-hint"
+          message={message}
+          hint={hint}
+          alert={submitted}
+          onUseMax={max != null && max > 0 ? () => fill(max) : undefined}
+          onSwitchBoost={() => onTranche("boost")}
+        />
+
+        <dl className="mt-4 border-t border-ink/15 pt-3" data-part="deposit-preview" data-example={example ? "true" : undefined}>
+          <div>
+            <dt className="label">{example ? `Example: ${fmtUsd(EXAMPLE_AMOUNT, 0)} in ${trancheName(tranche)}` : `${fmtAmountUsd(amount)} in ${trancheName(tranche)}`}</dt>
+            <dd className={`mt-1.5 text-[15px] leading-snug ${example ? "text-ink-2" : "text-ink"}`} data-part="deposit-estimate">
+              Est.{" "}
+              <b className={`mono text-[22px] ${est.lowUsd < 0 ? "text-red" : example ? "text-ink-2" : "text-ink"}`} data-part="calc-estimate">
+                {fmtEstimateRange(est)}
+              </b>{" "}
+              in 12 months (backtest, before pool rent)
             </dd>
           </div>
-          <div className="border-t border-ink/15 py-3">
+          <div className="mt-3">
             <dt className="label">Max loss</dt>
             <dd className="mt-1 text-[14px] leading-snug text-ink" data-part="calc-max-loss">
               {safe ? EARN_COPY.maxLossSafe : EARN_COPY.maxLossBoost}
             </dd>
           </div>
-          <div className="border-t border-ink/15 py-3">
-            <dt className="label">Backtest worst case</dt>
-            <dd className="mt-1 text-[14px] leading-snug text-ink" data-part="calc-worst">
-              {safe ? (
-                <>
-                  <span className="mono font-bold">{fmtSignedPct(f.worstWindow.pct)}</span> in its worst test window ({f.worstWindow.regime})
-                </>
-              ) : (
-                <>
-                  <span className="mono font-bold text-red">{fmtSignedPct(f.worstWindow.pct)}</span> ({f.worstWindow.regime}, honest buyers) or{" "}
-                  <span className="mono font-bold text-red">{fmtSignedPct(f.worstBotWindow.pct, 0)}</span> under bots
-                </>
-              )}
-            </dd>
-          </div>
-          <div className="border-t border-ink/15 pt-3">
-            <dt className="label">Token boost</dt>
-            <dd className="mt-1 text-[14px] text-ink-3" title={EARN_COPY.token}>
-              {EARN_COPY.tokenNotLive}
-            </dd>
-          </div>
+          <dd className="mono mt-3 flex flex-col gap-1 text-[12.5px] leading-snug text-ink-2">
+            {share != null && <span data-part="deposit-share">Your share of {trancheName(tranche)}: {fmtSharePct(share)}</span>}
+            {typeof price === "number" && price > 0 && (
+              <span data-part="deposit-shares">
+                You&apos;d get {fmtNum(amount / price, 2)} shares at ${price.toFixed(4)}
+              </span>
+            )}
+            <span data-part="deposit-start">
+              Starts at the next close · {state ? fmtEpochClose(state.nextCloseTs) : "6 PM CST"}
+            </span>
+            {showRoom && <span data-part="deposit-room">Room in Safe right now: ${fmtCents(room)}</span>}
+          </dd>
         </dl>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2">
+          <select
+              aria-label="Scenario"
+              value={scenario}
+              onChange={(e) => setScenario(e.target.value as Scenario)}
+              className="cursor-pointer rounded-md border border-ink/30 bg-card px-2 py-1 text-[12.5px] font-semibold text-ink"
+              data-part="deposit-scenario"
+            >
+              {SCENARIOS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+          </select>
+          <span>
+            {scenario === "typical"
+              ? "Typical: honest buyers at launch pace, about 5 covers a day."
+              : "Stress: fast bots with 1-minute perfect foresight on every pool, an upper bound."}
+          </span>
+        </div>
+
+        <div className="mt-5">
+          <button type="button" className="key key-primary w-full py-3 text-[14px]" disabled={!(open && check.ok)} data-part="deposit-key">
+            {trancheKeyLabel(typed, open)}
+          </button>
+          {!open && (
+            <p className="mt-2 text-[12.5px] leading-snug text-ink-2" data-part="deposit-closed-note">
+              {EARN_COPY.depositsClosed}
+            </p>
+          )}
+        </div>
       </div>
     </Card>
+  );
+}
+
+/**
+ * The one line under an amount field (§8.4): the message that applies, or the plain hint. Its height is kept
+ * so nothing jumps when a message comes or goes. Errors are ink with a red bar (red means an error); a wallet
+ * waiting on funds is calm ink. role="status", and "alert" for an error once the form was sent.
+ */
+export function AmountLine({
+  id,
+  message,
+  hint,
+  alert,
+  onUseMax,
+  onSwitchBoost,
+}: {
+  id: string;
+  message: AmountMessage | null;
+  hint: string;
+  alert: boolean;
+  onUseMax?: () => void;
+  onSwitchBoost?: () => void;
+}) {
+  const app = useAppMaybe();
+  const error = message?.tone === "error";
+  const link = "font-semibold text-ink underline decoration-orange decoration-2 underline-offset-[3px]";
+  const funds = app?.funding;
+  const sending = funds?.testFunds.phase === "sending";
+  return (
+    <div className="mt-2 min-h-[1.5rem]">
+      <p
+        id={id}
+        role={alert && error ? "alert" : "status"}
+        className={`text-[12.5px] leading-snug ${message ? (error ? "border-l-2 border-red pl-2 text-ink" : "text-ink") : "text-ink-2"}`}
+        data-part="amount-line"
+        data-issue={message?.issue}
+      >
+        {message ? message.text : hint}
+        {message?.action === "use-max" && onUseMax && (
+          <>
+            {" "}
+            <button type="button" className={link} onClick={onUseMax} data-part="use-max">
+              Use max
+            </button>
+          </>
+        )}
+        {message?.action === "switch-boost" && onSwitchBoost && (
+          <>
+            {" "}
+            <button type="button" className={link} onClick={onSwitchBoost} data-part="switch-boost">
+              Switch to Boost
+            </button>
+          </>
+        )}
+      </p>
+      {/* No mUSDC yet: the way to some is Airbag's own test funds, the same claim the cover card offers. */}
+      {message?.action === "get-test-funds" && funds && (
+        <div className="mt-2">
+          <button
+            type="button"
+            className="key key-outline px-3 py-2 text-[13px]"
+            onClick={funds.getTestFunds}
+            disabled={sending}
+            aria-busy={sending}
+            data-part="get-test-funds"
+          >
+            {sending ? "Getting test funds…" : TEST_FUNDS_LABEL}
+          </button>
+          {funds.testFunds.phase === "refused" && funds.testFunds.error && (
+            <p role="status" className="mt-1.5 text-[12px] leading-snug text-ink-2" data-part="test-funds-refused">
+              {funds.testFunds.error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -453,18 +680,6 @@ function RegimeChips({ bt, minDays, maxDays }: { bt: Backtest; minDays: number; 
 }
 
 /** The live house book: what the endpoint says, or "unavailable". Never a zero standing in for a failed read. */
-function HouseBook() {
-  const { data, error } = useSWR<YieldState>(YIELD_STATE_PATH, fetchYieldState, {
-    refreshInterval: 60_000,
-    revalidateOnFocus: false,
-    errorRetryInterval: 30_000,
-  });
-  const state: HouseBookStatus = error ? "unavailable" : data ?? "loading";
-  return <HouseBookView state={state} />;
-}
-
-export type HouseBookStatus = YieldState | "loading" | "unavailable";
-
 export function HouseBookView({ state }: { state: HouseBookStatus }) {
   return (
     <Card className="mt-10 p-5 sm:p-6" part="house-book" labelledBy="house-book-title">

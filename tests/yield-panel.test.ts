@@ -10,13 +10,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EARN_WINDOW_RETURNS } from "@/app/safety/SafetyView";
 import { EARN_COPY, EarnYieldPanel, HouseBookView } from "@/components/EarnYieldPanel";
-import { RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
+import { EARN_TRANCHE_DEPOSITS, RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
+import { fundsBlocker } from "@/lib/engine/guards";
+import { LOW } from "@/lib/pmamm-kit/burner";
 import {
-  AMOUNT_MAX,
   AMOUNT_MIN,
   FLOW,
   SCENARIO_ROWS,
-  clampAmount,
   estimateYear,
   fmtApproxYearly,
   fmtEstimateRange,
@@ -29,9 +29,31 @@ import {
   type Scenario,
   type Tranche,
 } from "@/lib/yield/backtest";
+import {
+  BALANCE_UNREAD_TEXT,
+  NO_FUNDS_TEXT,
+  SAFE_FULL_TEXT,
+  SOL_FEE_RESERVE,
+  amountText,
+  checkPoolAmount,
+  checkTrancheAmount,
+  directPoolMax,
+  dropExtraDecimals,
+  floorCents,
+  fmtAmountUsd,
+  fmtSharePct,
+  parseAmount,
+  safeRoomFromState,
+  shownMessage,
+  trancheKeyLabel,
+  trancheMax,
+  trancheSharePct,
+  type ParsedAmount,
+} from "@/lib/yield/deposit-amount";
 import { fmtEpochClose, parseYieldState } from "@/lib/yield/house-book";
 import { RISK } from "@/lib/risk/config";
-import { KAPPA, LP_FEE_SHARE } from "@/lib/yield/params";
+import { KAPPA, LP_FEE_SHARE, MIN_DEPOSIT_USDC, SAFE_DEPOSIT_MIN_BOOST_RATIO } from "@/lib/yield/params";
+import { initialBook, safeDepositRoom } from "@/lib/yield/waterfall";
 import type { YieldState } from "@/lib/yield/state-types";
 
 const ROOT = join(__dirname, "..");
@@ -127,13 +149,23 @@ describe("calculator (§4.2)", () => {
     expect(e.highPct).toBe(Math.max(RAW.annual.gross_1k.full2025_launch_honest.boostAprPct, RAW.annual.gross_1k.jan2023_oct2026_launch_honest.boostAprPct));
   });
 
-  it("the amount stays on the slider: 10 to 10,000 USDC, whole dollars, unreadable input is the minimum", () => {
-    expect([AMOUNT_MIN, AMOUNT_MAX]).toEqual([10, 10_000]);
-    expect(clampAmount(5)).toBe(10);
-    expect(clampAmount(25_000)).toBe(10_000);
-    expect(clampAmount(Number.NaN)).toBe(10);
-    expect(clampAmount(123.6)).toBe(124);
-    expect(estimateYear(BT, { amount: 50_000, tranche: "safe", scenario: "typical" }).amount).toBe(10_000);
+  // DECLUTTER_SPEC §8.3 reverses the old slider rule (10 to 10,000, whole dollars): the amount is estimated as typed.
+  it("any amount is estimated as typed: $10.50 stays $10.50, $25,000 is $25,000, nothing is clamped or rounded", () => {
+    expect(AMOUNT_MIN).toBe(MIN_DEPOSIT_USDC);
+    expect(AMOUNT_MIN).toBe(10);
+    const cents = estimateYear(BT, { amount: 10.5, tranche: "safe", scenario: "typical" });
+    expect(cents.amount).toBe(10.5);
+    expect(cents.lowUsd).toBeCloseTo((10.5 * cents.lowPct) / 100, 12);
+    const big = estimateYear(BT, { amount: 25_000, tranche: "safe", scenario: "typical" });
+    expect(big.amount).toBe(25_000);
+    expect(big.highUsd).toBeCloseTo((25_000 * big.highPct) / 100, 9);
+    expect(fmtEstimateRange(big)).toBe("$9,450 – $9,900");
+    expect(estimateYear(BT, { amount: 123.6, tranche: "boost", scenario: "typical" }).amount).toBe(123.6);
+    // Only a value that is not a positive number counts as nothing.
+    for (const bad of [Number.NaN, -5, 0]) expect(estimateYear(BT, { amount: bad, tranche: "safe", scenario: "typical" }).amount).toBe(0);
+    // No clamp is left to rewrite the field on blur.
+    const src = read("src/components/EarnYieldPanel.tsx") + read("src/lib/yield/backtest.ts");
+    expect(src).not.toMatch(/clampAmount|AMOUNT_MAX|type="range"/);
   });
 
   it("small deposits show cents; from $1,000 up, whole dollars", () => {
@@ -301,7 +333,7 @@ describe("panel copy (§4.3)", () => {
     // MASTER_DEV_HANDOFF §0: no token until after the hackathon results, and the only token copy anywhere
     // is "Token boost: not live" (the footer's "NO TOKEN" stays).
     expect(EARN_COPY.token).toBe("Token boost: not live.");
-    expect(EARN_COPY.tokenNotLive).toBe("Not live");
+    expect(EARN_COPY.depositsClosed).toBe("Deposits are not open in this beta. You can still try an amount to see the estimate.");
     const tokenSentences = Object.values(EARN_COPY)
       .flatMap((s) => s.split(/(?<=\.)\s+/))
       .filter((s) => /token/i.test(s));
@@ -378,10 +410,12 @@ describe("panel copy (§4.3)", () => {
     expect(read("src/components/EarnYieldPanel.tsx")).toContain("safe ? EARN_COPY.maxLossSafe : EARN_COPY.maxLossBoost");
   });
 
-  it("the calculator opens on the worked example and labels it before pool rent", () => {
-    expect(text).toContain("$378 – $396");
-    expect(text).toContain("in a year (backtest estimate), before pool rent");
-    expect(text).toContain("Estimated USDC in 12 months");
+  // DECLUTTER_SPEC §8.3 words the estimate "Est. $378 – $396 in 12 months (backtest)": before an amount is typed it is a
+  // muted example on $1,000, still labelled before pool rent.
+  it("the form opens on the worked example, labelled an example and before pool rent", () => {
+    expect(text).toContain("Example: $1,000 in Safe");
+    expect(text).toContain("Est. $378 – $396 in 12 months (backtest, before pool rent)");
+    expect(html).toContain('data-example="true"');
   });
 
   it('no APY, no "guaranteed", "risk-free" or "stable", in the markup or the source', () => {
@@ -389,7 +423,13 @@ describe("panel copy (§4.3)", () => {
     expect(text).not.toMatch(banned);
     // Source too, comments aside (a list "stable between ticks" is about React keys, not money).
     const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
-    for (const f of ["src/components/EarnYieldPanel.tsx", "src/lib/yield/backtest.ts", "src/lib/yield/house-book.ts", "src/components/UnderwriteView.tsx"]) {
+    for (const f of [
+      "src/components/EarnYieldPanel.tsx",
+      "src/lib/yield/backtest.ts",
+      "src/lib/yield/deposit-amount.ts",
+      "src/lib/yield/house-book.ts",
+      "src/components/UnderwriteView.tsx",
+    ]) {
       expect(code(f), f).not.toMatch(banned);
     }
     // The yearly estimates are lines of text, never a badge.
@@ -424,6 +464,241 @@ describe("panel copy (§4.3)", () => {
   it("the house book starts out reading, never as zeros", () => {
     expect(html).toContain('data-part="house-book-loading"');
     expect(html).not.toContain('data-part="house-book-figures"');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DECLUTTER_SPEC §8: any amount, never rewritten; one message at a time; the ledger's own limits.
+const num = (text: string) => parseAmount(text);
+const check = (text: string, o: Partial<{ tranche: Tranche; balanceUsdc: number | null; balanceSol: number | null; safeRoomUsdc: number | null }> = {}) =>
+  checkTrancheAmount({ parsed: num(text), tranche: "boost", balanceUsdc: 1000, balanceSol: 0.05, safeRoomUsdc: 50_000, ...o });
+const first = (text: string, o: Parameters<typeof check>[1] = {}) => check(text, o).messages[0]?.text ?? null;
+/** The live book read at 9:50 AM CST Dec 6 (DECLUTTER_SPEC §8.1): Safe exactly twice Boost. */
+const LIVE: YieldState = {
+  ...STATE,
+  safe: { nav: 43_237.52, principal: 43_237.52, shares: 43_237.52, sharePrice: 1 },
+  boost: { nav: 21_618.76, principal: 21_618.76, shares: 21_618.76, sharePrice: 1 },
+};
+
+describe("the amount field reads what was typed (§8.2)", () => {
+  it("digits, one point, commas ignored; a minus, an e or letters are not a number; empty is empty", () => {
+    expect(num("1,000")).toEqual({ kind: "number", value: 1000, extraDecimals: false });
+    expect(num("25.5")).toEqual({ kind: "number", value: 25.5, extraDecimals: false });
+    expect(num("25.555")).toEqual({ kind: "number", value: 25.55, extraDecimals: true });
+    expect(num("$25")).toEqual({ kind: "number", value: 25, extraDecimals: false });
+    expect(num(" 10.50 ")).toEqual({ kind: "number", value: 10.5, extraDecimals: false });
+    expect(num("0")).toEqual({ kind: "number", value: 0, extraDecimals: false });
+    for (const bad of ["abc", "-5", "1e3", "e", ".", "$", "1.2.3", "5 000"]) expect(num(bad), bad).toEqual({ kind: "invalid" });
+    expect(num("")).toEqual({ kind: "empty" });
+    expect(num("   ")).toEqual({ kind: "empty" });
+  });
+
+  it("digits past the second decimal are the one thing the field drops, and it says so", () => {
+    expect(dropExtraDecimals("25.555")).toBe("25.55");
+    expect(dropExtraDecimals("1,000.129")).toBe("1,000.12");
+    for (const kept of ["25.55", "25.5", "25", "abc", "", "-5.555"]) expect(dropExtraDecimals(kept), kept).toBeNull();
+    expect(first("25.555")).toBe("Up to 2 decimals.");
+    // The note does not block: 25.55 is still a deposit.
+    expect(check("25.555").ok).toBe(true);
+  });
+
+  it("$10.50 stays $10.50 and $25,000 stays $25,000: chips, Max and keys say the amount as typed", () => {
+    expect(amountText(10.5)).toBe("10.50");
+    expect(amountText(25_000)).toBe("25000");
+    expect(fmtAmountUsd(10.5)).toBe("$10.50");
+    expect(fmtAmountUsd(25_000)).toBe("$25,000");
+    expect(fmtAmountUsd(12.5)).toBe("$12.50");
+    expect((num(amountText(10.5)) as { value: number }).value).toBe(10.5);
+    expect(check("25,000", { balanceUsdc: 30_000 }).ok).toBe(true);
+  });
+});
+
+describe("one message at a time, in the spec's order (§8.4)", () => {
+  it("each row says its words", () => {
+    expect(check("").messages).toEqual([]);
+    expect(check("").empty).toBe(true);
+    expect(check("").ok).toBe(false);
+    expect(first("abc")).toBe("Enter a number, like 25 or 25.50.");
+    expect(first("-5")).toBe("Enter a number, like 25 or 25.50.");
+    expect(first("0")).toBe("Enter more than $0.");
+    expect(first("7")).toBe(`The minimum deposit is $${MIN_DEPOSIT_USDC}.`);
+    expect(first("9.99")).toBe("The minimum deposit is $10.");
+    expect(first("5000")).toBe("You have 1,000.00 mUSDC. Enter that or less.");
+    expect(check("5000").messages[0].action).toBe("use-max");
+    expect(first("100", { balanceUsdc: 0 })).toBe(NO_FUNDS_TEXT);
+    expect(check("100", { balanceUsdc: 0 }).messages[0].action).toBe("get-test-funds");
+    expect(first("100", { balanceUsdc: null })).toBe(BALANCE_UNREAD_TEXT);
+    expect(first("100", { balanceSol: 0.002 })).toBe("Not enough SOL for network fees.");
+    expect(first("100", { tranche: "safe", safeRoomUsdc: 0 })).toBe(SAFE_FULL_TEXT);
+    expect(check("100", { tranche: "safe", safeRoomUsdc: 0 }).messages[0].action).toBe("switch-boost");
+    expect(first("900", { tranche: "safe", safeRoomUsdc: 16_762.48, balanceUsdc: 20_000 })).toBe(null);
+    expect(first("17000", { tranche: "safe", safeRoomUsdc: 16_762.48, balanceUsdc: 20_000 })).toBe(
+      "Safe has room for $16,762.48 right now. Enter that or less, or add Boost.",
+    );
+    expect(first("100")).toBe(null);
+    expect(check("100").ok).toBe(true);
+  });
+
+  it("the top row wins when several apply", () => {
+    const all = { tranche: "safe" as const, balanceUsdc: 50, balanceSol: 0.001, safeRoomUsdc: 0 };
+    expect(check("abc", all).messages.map((m) => m.issue)).toEqual(["invalid"]);
+    expect(check("7", all).messages.map((m) => m.issue)).toEqual(["below-min", "low-sol", "safe-full"]);
+    expect(check("5000", all).messages.map((m) => m.issue)).toEqual(["over-balance", "low-sol", "safe-full"]);
+    expect(check("25", all).messages.map((m) => m.issue)).toEqual(["low-sol", "safe-full"]);
+    expect(check("25.555", all).messages.map((m) => m.issue)).toEqual(["extra-decimals", "low-sol", "safe-full"]);
+    expect(check("0", { ...all, balanceUsdc: 0 }).messages.map((m) => m.issue)).toEqual(["not-positive", "no-funds", "low-sol", "safe-full"]);
+    // An empty wallet says so, not "You have 0.00 mUSDC" (the spec's table would let the balance row win).
+    expect(check("100", { balanceUsdc: 0 }).messages.map((m) => m.issue)).toEqual(["no-funds"]);
+    // Boost has no room check: the same amount Safe refuses is fine for Boost.
+    expect(check("25", { ...all, tranche: "boost", balanceSol: 0.05 }).ok).toBe(true);
+  });
+
+  it("zero and under the minimum wait for the field to be left; the others show while typing", () => {
+    expect(shownMessage(check("7"), false)).toBeNull();
+    expect(shownMessage(check("7"), true)?.text).toBe("The minimum deposit is $10.");
+    expect(shownMessage(check("0"), false)).toBeNull();
+    expect(shownMessage(check("abc"), false)?.issue).toBe("invalid");
+    expect(shownMessage(check("5000"), false)?.issue).toBe("over-balance");
+    expect(shownMessage(check(""), true)).toBeNull();
+  });
+
+  it("errors are red-barred; a wallet waiting on funds and the decimals note are calm", () => {
+    const tone = (text: string, o: Parameters<typeof check>[1] = {}) => check(text, o).messages[0].tone;
+    for (const t of ["abc", "0", "7", "5000"]) expect(tone(t), t).toBe("error");
+    expect(tone("100", { balanceUsdc: 0 })).toBe("note");
+    expect(tone("100", { balanceUsdc: null })).toBe("note");
+    expect(tone("25.555")).toBe("note");
+  });
+
+  it("an unread balance is said in fundsBlocker's words, never as 0; an empty wallet never as 'Not enough mUSDC in the burner'", () => {
+    expect(BALANCE_UNREAD_TEXT).toBe(fundsBlocker(null, 1));
+    expect(BALANCE_UNREAD_TEXT).toBe("The wallet's balance has not been read yet. Open the wallet pill and refresh balances.");
+    expect(NO_FUNDS_TEXT).toBe("Your test wallet has no mUSDC yet.");
+    const words = [...check("100", { balanceUsdc: 0 }).messages, ...check("100", { balanceUsdc: null }).messages].map((m) => m.text).join(" ");
+    expect(words).not.toMatch(/0\.00|burner|retrying|one claim per wallet/i);
+    expect(read("src/lib/yield/deposit-amount.ts")).not.toMatch(/Not enough mUSDC in the burner|Funding is retrying/);
+  });
+
+  it("the SOL kept for fees is the wallet's own top-up level, 0.003", () => {
+    expect(SOL_FEE_RESERVE).toBe(LOW.sol);
+    expect(SOL_FEE_RESERVE).toBe(0.003);
+    expect(first("100", { balanceSol: 0.003 })).toBeNull();
+    expect(first("100", { balanceSol: 0.00299 })).toBe("Not enough SOL for network fees.");
+  });
+
+  it("the key: 'Enter an amount' until there is a number, then 'Deposit (not open yet)' while deposits are off", () => {
+    expect(EARN_TRANCHE_DEPOSITS).toBe(false);
+    const p = (t: string): ParsedAmount => num(t);
+    expect(trancheKeyLabel(p(""), false)).toBe("Enter an amount");
+    expect(trancheKeyLabel(p("abc"), false)).toBe("Enter an amount");
+    expect(trancheKeyLabel(p("1000"), false)).toBe("Deposit (not open yet)");
+    expect(trancheKeyLabel(p("7"), false)).toBe("Deposit (not open yet)");
+    expect(trancheKeyLabel(p("1000"), true)).toBe("Deposit $1,000");
+    expect(trancheKeyLabel(p("12.5"), true)).toBe("Deposit $12.50");
+  });
+});
+
+describe("Safe's room and Max come from the ledger (§8.1)", () => {
+  it("Safe's room is the waterfall's safeDepositRoom: the live 2:1 book has none; Boost $30,000 on Safe $43,237.52 leaves $16,762.48", () => {
+    expect(SAFE_DEPOSIT_MIN_BOOST_RATIO).toBe(0.5);
+    expect(safeRoomFromState(LIVE)).toBe(0);
+    expect(first("100", { tranche: "safe", safeRoomUsdc: safeRoomFromState(LIVE) })).toBe(SAFE_FULL_TEXT);
+    const more = { ...LIVE, boost: { ...LIVE.boost, nav: 30_000, principal: 30_000, shares: 30_000 } };
+    expect(30_000 / 0.5 - 43_237.52).toBeCloseTo(16_762.48, 6);
+    expect(safeRoomFromState(more)).toBe(16_762.48);
+    // The same answer as the waterfall's own function on a book it built.
+    const book = initialBook({ safeUsdc: 43_237.52, boostUsdc: 30_000, owner: "house" });
+    expect(floorCents(safeDepositRoom(book))).toBe(16_762.48);
+    // A book that says Safe deposits are shut has no room, whatever the NAVs.
+    expect(safeRoomFromState({ ...more, safeDepositsOpen: false })).toBe(0);
+  });
+
+  it("Max is the balance (and for Safe its room), down to the cent; no dollar held back for a tranche", () => {
+    expect(trancheMax({ tranche: "boost", balanceUsdc: 1000, safeRoomUsdc: 0 })).toBe(1000);
+    expect(trancheMax({ tranche: "boost", balanceUsdc: 999.999, safeRoomUsdc: null })).toBe(999.99);
+    expect(trancheMax({ tranche: "safe", balanceUsdc: 20_000, safeRoomUsdc: 16_762.48 })).toBe(16_762.48);
+    expect(trancheMax({ tranche: "safe", balanceUsdc: 1000, safeRoomUsdc: 16_762.48 })).toBe(1000);
+    expect(trancheMax({ tranche: "safe", balanceUsdc: 1000, safeRoomUsdc: 0 })).toBe(0);
+    expect(trancheMax({ tranche: "safe", balanceUsdc: 1000, safeRoomUsdc: null })).toBeNull();
+    expect(trancheMax({ tranche: "boost", balanceUsdc: null, safeRoomUsdc: 10 })).toBeNull();
+    expect(floorCents(16_762.479999999996)).toBe(16_762.48);
+    expect(floorCents(0.019)).toBe(0.01);
+    // The balance in a message is never rounded up past what a deposit could match.
+    expect(first("1000", { balanceUsdc: 999.996 })).toBe("You have 999.99 mUSDC. Enter that or less.");
+  });
+
+  it("a direct pool's Max keeps its dollar back, as since v0.1", () => {
+    expect(directPoolMax(1000)).toBe(999);
+    expect(directPoolMax(100.75)).toBe(99);
+    expect(directPoolMax(0.5)).toBe(0);
+    expect(directPoolMax(null)).toBeNull();
+  });
+
+  it("your share of a tranche and the shares at today's price", () => {
+    expect(trancheSharePct(1000, 43_237.52)).toBeCloseTo((1000 / 44_237.52) * 100, 12);
+    expect(fmtSharePct(trancheSharePct(1000, 43_237.52)!)).toBe("2.26%");
+    expect(fmtSharePct(trancheSharePct(10, 43_237.52)!)).toBe("0.02%");
+    expect(fmtSharePct(trancheSharePct(1, 43_237.52)!)).toBe("under 0.01%");
+    expect(fmtSharePct(50)).toBe("50.0%");
+    expect(trancheSharePct(0, 100)).toBeNull();
+  });
+
+  it("a direct pool checks only the amount and the balance; the pool's own state is said on its card", () => {
+    const pool = (text: string, balanceUsdc: number | null = 1000) => checkPoolAmount({ parsed: num(text), balanceUsdc }).messages[0]?.text ?? null;
+    expect(pool("")).toBeNull();
+    expect(pool("0")).toBe("Enter more than $0.");
+    expect(pool("abc")).toBe("Enter a number, like 25 or 25.50.");
+    expect(pool("5")).toBeNull();
+    expect(pool("0.01")).toBeNull();
+    expect(pool("5000")).toBe("You have 1,000.00 mUSDC. Enter that or less.");
+    expect(pool("50", 0)).toBe(NO_FUNDS_TEXT);
+    expect(pool("50", null)).toBe(BALANCE_UNREAD_TEXT);
+  });
+});
+
+describe("the deposit form on the page (§8.2–8.4)", () => {
+  const html = renderToStaticMarkup(createElement(EarnYieldPanel));
+  const form = html.slice(html.indexOf('data-part="deposit-form"'));
+  const formText = form.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  it("one text field for any amount: decimal keypad, $ and mUSDC around it, empty, described by its message line", () => {
+    const input = form.match(/<input[^>]*id="deposit-amount"[^>]*>/)?.[0] ?? "";
+    expect(input).toContain('type="text"');
+    expect(input).toContain('inputMode="decimal"');
+    expect(input).toContain('value=""');
+    expect(input).toContain('placeholder="e.g. 1,000"');
+    expect(input).toContain('aria-describedby="deposit-hint"');
+    expect(form).toMatch(/id="deposit-hint"[^>]*role="status"/);
+    expect(formText).toContain("mUSDC");
+    // No wallet read yet (no provider here): the hint says the minimum and the SOL for fees, and no balance.
+    expect(formText).toContain(`Min $10 · keep ${SOL_FEE_RESERVE} SOL for fees`);
+    expect(formText).not.toMatch(/Wallet: \d/);
+  });
+
+  it("quick amounts $50 $100 $250 and Max, none picked; Safe is the tranche until another is chosen", () => {
+    const group = form.match(/aria-label="Amount shortcuts"[\s\S]*?<\/div>/)?.[0] ?? "";
+    for (const l of [">$50<", ">$100<", ">$250<", ">Max<"]) expect(group, l).toContain(l);
+    expect(group).not.toContain('aria-pressed="true"');
+    const tranches = form.match(/aria-label="Tranche"[\s\S]*?<\/div>/)?.[0] ?? "";
+    expect(tranches).toMatch(/aria-pressed="true"[^>]*>Safe</);
+  });
+
+  it("no slider, no lock pills: the calculator is the field", () => {
+    expect(html).not.toContain('type="range"');
+    expect(html).not.toContain('aria-label="Lock"');
+    expect(html).not.toMatch(/No lock|Coming with token launch/);
+  });
+
+  it("the key stays shut while deposits are off, and says why under it", () => {
+    const key = form.match(/<button[^>]*data-part="deposit-key"[^>]*>[^<]*</)?.[0] ?? "";
+    expect(key).toContain("disabled");
+    expect(key).toContain(">Enter an amount<");
+    expect(formText).toContain("Deposits are not open in this beta. You can still try an amount to see the estimate.");
+  });
+
+  it("each card's Deposit key picks its tranche in the form; it deposits nothing", () => {
+    for (const t of ["Safe", "Boost"]) expect(html).toMatch(new RegExp(`data-part="tranche-pick"[^>]*>Deposit in ${t}<`));
+    expect(html).not.toContain("Deposit (devnet)");
   });
 });
 

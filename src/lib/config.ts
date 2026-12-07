@@ -110,6 +110,13 @@ export const PARAMETRIC_LINE = "Airbag pays on a price touch (parametric), not o
 /** The header nav's two pages, each with a one-line subtitle under its title. */
 export const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
 export const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
+/**
+ * Safe and Boost deposits (YIELD_SPEC Y4). Off: P-W2 keeps them off until after Dec 15, and there is no deposit
+ * endpoint yet (POST /api/yield/deposit is Y4's). The Earn form still takes any amount and shows its estimate
+ * and checks (DECLUTTER_SPEC §8); its Deposit key stays disabled and says why. Turning this on alone opens
+ * nothing: the form also needs a deposit handler, which only Y4 can give it.
+ */
+export const EARN_TRANCHE_DEPOSITS: boolean = false;
 
 export const solscanTx = (sig: string) => `https://solscan.io/tx/${sig}?cluster=devnet`;
 export const solscanAccount = (addr: string) =>
