@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   estimateYear,
   fmtApproxYearly,
@@ -42,15 +42,18 @@ const BT = parseBacktest(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "
 /** MASTER_DEV_HANDOFF §0: the only token copy anywhere. */
 const TOKEN_ROW = "Token boost: not live.";
 /** §4.3 and §2.3, spelled out here from the spec (not imported from the page) so the page is held to the spec. */
-const SPEC_COPY = [
-  "Public Beta · Devnet: test mUSDC only. Mainnet coming soon.",
-  "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.",
-  "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
-  "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
-  "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
-  TOKEN_ROW,
-  "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
-];
+const SAFE_COPY = "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.";
+const BOOST_COPY = "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.";
+const DISCLAIMER =
+  "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.";
+const WITHDRAWALS =
+  "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.";
+const SPLIT =
+  "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.";
+/** DECLUTTER_SPEC §2.4: what the panel says on its face. The rest is under Details, an info tap or a row that opens. */
+const FACE_COPY = ["Paid first, loses last.", "Paid more, loses first.", "Estimates from a backtest, not a promise. You can lose your deposit.", TOKEN_ROW];
+/** §2.4 E2: the beta banner is gone (the header's release pill says it). */
+const BANNER = "Public Beta · Devnet: test mUSDC only. Mainnet coming soon.";
 const BANNED = /guarantee|risk[- ]free|stable|\bAPY\b/i;
 
 const panel = (page: Page) => page.locator("[data-part='yield-panel']");
@@ -64,6 +67,20 @@ const MAX_LOSS_BOOST = "Up to your whole deposit. Boost was wiped in 15 of 16 ye
 const houseBook = (page: Page) => page.locator("[data-part='house-book']");
 const houseBookSettled = (page: Page) =>
   houseBook(page).locator("[data-part='house-book-unavailable'], [data-part='house-book-figures']").first();
+/** A row that opens (a <details>): opened once, whatever state it was in. */
+const openRow = async (row: Locator) => {
+  if (!(await row.evaluate((d) => (d as HTMLDetailsElement).open))) await row.locator("summary").first().click();
+  await expect(row).toHaveAttribute("open", "");
+};
+const tipKey = (page: Page, topic: string) => page.getByRole("button", { name: `More about ${topic}` });
+const tipPanel = (page: Page) => page.locator("[data-part='info-tip-panel']");
+/** §2.4 E10's summary figures, $43.2k: written out here so the row is held to the spec, not to itself. */
+const bookUsd = (v: number) =>
+  Math.abs(v) >= 1_000_000
+    ? `${v < 0 ? "−" : ""}$${(Math.abs(v) / 1_000_000).toFixed(1)}M`
+    : Math.abs(v) >= 1_000
+      ? `${v < 0 ? "−" : ""}$${(Math.abs(v) / 1_000).toFixed(1)}k`
+      : `${v < 0 ? "−" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
 
 test.describe("Earn Yield panel (Safe and Boost)", () => {
   test("spec copy, figures from the backtest file, a working calculator, Advanced closed, nothing too wide", async ({ page }, info) => {
@@ -76,14 +93,33 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expect(page.locator("[data-part='page-subtitle']")).toHaveText("Back the payouts and earn the premiums traders pay (estimated yield).");
     await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toHaveCount(1);
     await expect(page.getByText(/Back the payouts/)).toHaveCount(1);
-    for (const line of SPEC_COPY) await expect(panel(page).getByText(line, { exact: true }), line).toBeVisible();
+    // DECLUTTER_SPEC §2.4 E1, E2: no eyebrow over the title and no beta banner; the guide's tranche link stays.
+    await expect(page.locator("span.label", { hasText: /^Earn Yield$/ })).toHaveCount(0);
+    await expect(page.locator("[data-part='devnet-banner']")).toHaveCount(0);
+    await expect(page.getByText(BANNER)).toHaveCount(0);
+    await expect(panel(page).getByRole("link", { name: "New to yield? How the tranches work →" })).toHaveAttribute("href", "/guide#earn");
+    for (const line of FACE_COPY) await expect(panel(page).getByText(line, { exact: true }).first(), line).toBeVisible();
+    // Every row that opens starts closed.
+    for (const part of ["tranche-details", "yield-caveats", "house-book", "regimes-row"]) {
+      for (const row of await page.locator(`details[data-part='${part}']`).all()) await expect(row, part).not.toHaveAttribute("open");
+    }
     await expectChrome(page);
+    await shot(page, info, "earn-declutter-first-screen", { viewport: true });
 
     // The cards: every figure computed from the file, and the file says what the spec says.
     for (const t of ["safe", "boost"] as const) {
       const card = page.locator(`[data-part='tranche-${t}']`);
       const f = trancheFigures(BT, t);
       await expect(card.locator("[data-part='tranche-headline']")).toHaveText(fmtApproxYearly(f.headline));
+      // §2.4 E3: max loss sits on the face beside the estimate; the full copy, Stress, Range and the worst window under Details.
+      await expect(card.getByText("Max loss", { exact: true })).toBeVisible();
+      await expect(card.locator("[data-part='tranche-stress']")).toBeHidden();
+      await openRow(card.locator("[data-part='tranche-details']"));
+      await expect(card.locator("[data-part='tranche-copy']")).toHaveText(t === "safe" ? SAFE_COPY : BOOST_COPY);
+      await expect(card.locator("[data-part='tranche-stress']")).toBeVisible();
+      // §2.4 E4: both cards weigh the same: no orange badge, no hatched estimate.
+      await expect(card.locator(".badge-orange")).toHaveCount(0);
+      await expect(card.locator("[data-part='tranche-estimate']")).not.toHaveAttribute("style", /.+/);
       await expect(card).toContainText(fmtYearlyRange(f.range));
       await expect(card).toContainText(fmtSignedPct(f.worstWindow.pct));
       // A card's key picks its tranche in the form below; it deposits nothing.
@@ -120,11 +156,33 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expect(pills(page, "Lock")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(/\$AIRBAG|token launch|no token today|if one launches/i);
 
-    // How the split works: the rule and three steps.
-    const split = page.locator("[data-part='split']");
-    await expect(split.getByRole("listitem")).toHaveCount(3);
+    // §2.4 E8: the split card is gone; its rule is one info tap, with the guide's walk-through.
+    await expect(page.locator("[data-part='split']")).toHaveCount(0);
+    await tipKey(page, "how Safe and Boost share").click();
+    await expect(tipPanel(page)).toContainText(SPLIT);
+    await expect(tipPanel(page).getByRole("link", { name: "How the tranches work →" })).toHaveAttribute("href", "/guide#earn");
+    await page.keyboard.press("Escape");
+    await expect(tipPanel(page)).toHaveCount(0);
+    // §2.4 E6: the disclaimer, what the backtest assumes and how withdrawals pay are one info tap, with the data file.
+    await expect(page.getByText(DISCLAIMER)).toHaveCount(0);
+    await tipKey(page, "how these numbers work").click();
+    await expect(tipPanel(page)).toContainText(DISCLAIMER);
+    await expect(tipPanel(page)).toContainText(WITHDRAWALS);
+    await expect(tipPanel(page).getByRole("link", { name: "backtest data" })).toHaveAttribute("href", "/yield/backtest.json");
+    await page.keyboard.press("Escape");
+    await expect(tipPanel(page)).toHaveCount(0);
 
-    // Nine markets, window returns only: the file's own numbers, never a yearly rate.
+    // §2.4 E11: the risks are one row next to the form, word for word once opened.
+    const risks = page.locator("[data-part='yield-caveats']");
+    await expect(risks.locator("summary")).toContainText("Risks");
+    await openRow(risks);
+    await expect(risks.getByRole("listitem")).toHaveCount(5);
+    await expect(risks).toContainText("Not modelled: smart-contract risk (pm-AMM is unaudited and upgradeable), keeper key compromise, legal risk.");
+
+    // §2.4 E9: nine markets, window returns only, in one row that opens: the file's own numbers, never a yearly rate.
+    const regimes = page.locator("[data-part='regimes-row']");
+    await expect(regimes.locator("summary")).toContainText("See the 9 backtests");
+    await openRow(regimes);
     const chips = page.locator("[data-part='regime-chip']");
     await expect(chips).toHaveCount(9);
     const honest = regimeChips(BT, "typical");
@@ -139,10 +197,21 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expect(chips.first()).toContainText(fmtSignedPct(bots[0].boost.meanPct));
     for (const c of await chips.allTextContents()) expect(c).not.toMatch(/\/yr|per year|annual/i);
 
-    // The live house book settles to figures or "unavailable", never to stand-in zeros.
+    // §2.4 E10: the live house book is one summary row, and it settles to the endpoint's figures or "unavailable",
+    // never to stand-in zeros.
+    const summary = houseBook(page).locator("[data-part='house-book-summary']");
+    await expect(summary).toHaveText(/^(Safe \$[\d,.]+[kM]? · Boost \$[\d,.]+[kM]? · reserve −?\$[\d,.]+[kM]?|unavailable)$/, { timeout: 30_000 });
+    await openRow(houseBook(page));
     await expect(houseBookSettled(page)).toBeVisible({ timeout: 30_000 });
     const read = (await houseBook(page).locator("[data-part='house-book-unavailable']").count()) > 0 ? "unavailable" : "figures";
     info.annotations.push({ type: "house book", description: read });
+    if (read === "figures") {
+      const res = await page.request.get("/api/yield/state");
+      const live = res.ok() ? parseYieldState(await res.json()) : null;
+      if (live) {
+        await expect(summary).toHaveText(`Safe ${bookUsd(live.safe.nav)} · Boost ${bookUsd(live.boost.nav)} · reserve ${bookUsd(live.reserve)}`);
+      }
+    }
 
     // The direct per-pool deposit: closed by default, its fee copy fixed once opened.
     const advanced = directPools(page);
@@ -367,6 +436,9 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     );
     await page.goto("/earn");
     const unavailable = houseBook(page).locator("[data-part='house-book-unavailable']");
+    // The row says it before it is opened (§2.4 E10), with no figure.
+    await expect(houseBook(page).locator("[data-part='house-book-summary']")).toHaveText("unavailable", { timeout: 30_000 });
+    await openRow(houseBook(page));
     await expect(unavailable).toBeVisible({ timeout: 30_000 });
     await expect(unavailable).toContainText("unavailable");
     const text = (await houseBook(page).textContent()) ?? "";
@@ -375,6 +447,8 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
 
     mode = "garbage";
     await page.reload();
+    await expect(houseBook(page).locator("[data-part='house-book-summary']")).toHaveText("unavailable", { timeout: 30_000 });
+    await openRow(houseBook(page));
     await expect(unavailable).toBeVisible({ timeout: 30_000 });
     expect((await houseBook(page).textContent()) ?? "").not.toMatch(/\$\d|\d%|share price/);
     await expectNoHorizontalOverflow(page);
@@ -383,11 +457,27 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("/earn#window-returns, /safety's link, opens the nine backtests where it lands", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/earn#window-returns");
+    const regimes = page.locator("[data-part='regimes-row']");
+    await expect(regimes).toHaveAttribute("open", "");
+    await expect(page.locator("[data-part='regime-chip']").first()).toBeVisible();
+    await expect(page.locator("#window-returns")).toBeInViewport();
+    // Any other visit finds it closed.
+    await page.goto("/earn");
+    await expect(regimes).not.toHaveAttribute("open");
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "earn-window-returns-open", { viewport: true });
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
   test("dark theme: the panel and the opened Advanced section stay readable and inside the screen", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     await page.addInitScript(() => localStorage.setItem("airbag-theme", "dark"));
     await page.goto("/earn");
     await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toHaveCount(1);
+    for (const part of ["yield-caveats", "house-book", "regimes-row"]) await openRow(page.locator(`details[data-part='${part}']`));
     await expect(houseBookSettled(page)).toBeVisible({ timeout: 30_000 });
     await expectDarkTheme(page);
     await openDirectPools(page);

@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EARN_WINDOW_RETURNS } from "@/app/safety/SafetyView";
-import { EARN_COPY, EarnYieldPanel, HouseBookView } from "@/components/EarnYieldPanel";
+import { EARN_COPY, EarnYieldPanel, HouseBookView, firstSentence, fmtBookUsd, houseBookSummary } from "@/components/EarnYieldPanel";
 import { EARN_TRANCHE_DEPOSITS, RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
 import { fundsBlocker } from "@/lib/engine/guards";
 import { LOW } from "@/lib/pmamm-kit/burner";
@@ -60,6 +60,12 @@ const ROOT = join(__dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 const RAW = JSON.parse(read("public/yield/backtest.json"));
 const BT = parseBacktest(RAW) as Backtest;
+/** Each `<InfoTip …>…</InfoTip>` in the panel's source: a tip's words render only while it is open, so they are read here. */
+const infoTips = () =>
+  read("src/components/EarnYieldPanel.tsx")
+    .split("<InfoTip ")
+    .slice(1)
+    .map((t) => t.slice(0, t.indexOf("</InfoTip>")));
 
 type Row = { safeAprPct: number; safeWorstSeedAprPct: number; boostAprPct: number; boostWorstSeedAprPct: number };
 /** §4.2 straight off the raw file, written out again so the module is checked against the formula, not itself. */
@@ -340,8 +346,12 @@ describe("panel copy (§4.3)", () => {
     expect(tokenSentences).toEqual(["Token boost: not live."]);
     expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/no token today|if one launches/i);
     expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/\$AIRBAG|token launch/i);
-    expect(EARN_COPY.devnet).toBe("Public Beta · Devnet: test mUSDC only. Mainnet coming soon.");
+    // DECLUTTER_SPEC §2.4 E2: the beta banner said what the header's release pill says, and is gone from the panel.
+    expect(EARN_COPY).not.toHaveProperty("devnet");
+    expect(html).not.toContain('data-part="devnet-banner"');
+    expect(text).not.toContain("test mUSDC only");
     expect(`${RELEASE_LABEL}|${RELEASE_NOTE}`).toBe("Public Beta · Devnet|Mainnet coming soon");
+    expect(EARN_COPY.faceLine).toBe("Estimates from a backtest, not a promise. You can lose your deposit.");
     expect(EARN_COPY.split).toBe(
       "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
     );
@@ -401,12 +411,30 @@ describe("panel copy (§4.3)", () => {
     // The backtest's own rule set, as YIELD_SPEC §1.1 and the data file name it.
     expect(RAW.source).toContain("FIX_ALL rules");
     expect(read("docs/YIELD_SPEC.md")).toMatch(/`FIX_ALL`\s+=[^\n]*crisis\s+pull\s+\(2\.5%\s+move\s+in\s+5\s+min/);
-    expect(html).toMatch(/data-part="backtest-disclaimer"[\s\S]*data-part="backtest-basis"[\s\S]*data-part="withdrawals"/);
+    // §2.4 E6: beside the disclaimer, behind "How these numbers work" (an info tap's words are in the page only while it is open).
+    const tip = infoTips().find((t) => t.includes('title="How these numbers work"')) ?? "";
+    expect(tip).toMatch(/data-part="backtest-disclaimer"[\s\S]*data-part="backtest-basis"[\s\S]*data-part="withdrawals"/);
   });
 
-  it("every piece of that copy is on the rendered panel", () => {
-    // Boost's max-loss line shows once Boost is picked in the calculator (the e2e suite clicks it).
-    for (const [k, v] of Object.entries(EARN_COPY)) if (k !== "maxLossBoost") expect(text, k).toContain(v);
+  it("every piece of that copy is on the panel: on its face, or behind the info tap that holds it", () => {
+    // Boost's max-loss line shows once Boost is picked in the form (the e2e suite clicks it).
+    // DECLUTTER_SPEC §2.4 E6 and E8 put the disclaimer, the basis, withdrawals and the split behind two info taps.
+    const behindTaps: Record<string, string> = {
+      disclaimer: "How these numbers work",
+      backtestBasis: "How these numbers work",
+      withdrawals: "How these numbers work",
+      split: "How Safe and Boost share",
+    };
+    for (const [k, v] of Object.entries(EARN_COPY)) {
+      if (k === "maxLossBoost") continue;
+      if (k in behindTaps) {
+        const tip = infoTips().find((t) => t.includes(`title="${behindTaps[k]}"`)) ?? "";
+        expect(tip, k).toContain(`{EARN_COPY.${k}}`);
+        expect(text, `${k} is not on the face`).not.toContain(v);
+      } else {
+        expect(text, k).toContain(v);
+      }
+    }
     expect(read("src/components/EarnYieldPanel.tsx")).toContain("safe ? EARN_COPY.maxLossSafe : EARN_COPY.maxLossBoost");
   });
 
@@ -437,7 +465,7 @@ describe("panel copy (§4.3)", () => {
     for (const b of badges) expect(b, b).not.toMatch(/%|\/yr/);
   });
 
-  it("each card puts the calculator's Stress answer on $1,000 beside its headline (§2.2.7)", () => {
+  it("each card keeps the form's Stress answer on $1,000 under its Details (§2.2.7, DECLUTTER_SPEC §2.4 E3)", () => {
     const line = (t: Tranche) => {
       const card = html.slice(html.indexOf(`data-part="tranche-${t}"`));
       const at = card.indexOf('data-part="tranche-stress"');
@@ -764,5 +792,120 @@ describe("the direct pool deposit takes any amount (§8.5)", () => {
     expect(fmtSharePct(0.4)).toBe("0.40%");
     expect(fmtSharePct(12.34)).toBe("12.3%");
     expect(fmtSharePct(0.004)).toBe("under 0.01%");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DECLUTTER_SPEC §2.4 E1–E11: the Earn page says one thing at a time; what it no longer shows on its face is one tap away.
+describe("the Earn declutter (§2.4 E1–E11)", () => {
+  const html = renderToStaticMarkup(createElement(EarnYieldPanel));
+  const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const src = read("src/components/EarnYieldPanel.tsx");
+  const page = read("src/components/UnderwriteView.tsx");
+  const card = (t: Tranche) => {
+    const from = html.indexOf(`data-part="tranche-${t}"`);
+    return html.slice(from, html.indexOf("</section>", from));
+  };
+
+  it("E1, E2: no eyebrow over the page title and no beta banner; the guide's tranche link stays", () => {
+    expect(page).not.toMatch(/<span className="label">Earn Yield<\/span>/);
+    expect(page).toContain("Earn estimated yield insuring degens.");
+    expect(html).not.toContain('data-part="devnet-banner"');
+    const link = html.match(/<a[^>]*data-part="guide-earn-link"[^>]*>[^<]*</)?.[0] ?? "";
+    expect(link).toContain('href="/guide#earn"');
+    expect(link).toContain(">New to yield? How the tranches work →<");
+  });
+
+  it("E3: each card shows its name, one line, the backtest estimate and max loss; the rest is under Details", () => {
+    for (const t of ["safe", "boost"] as const) {
+      const c = card(t);
+      const from = c.indexOf('data-part="tranche-details"');
+      const to = c.indexOf("</details>", from) + "</details>".length;
+      const face = c.slice(0, from) + c.slice(to);
+      const details = c.slice(from, to);
+      const copy = t === "safe" ? EARN_COPY.safe : EARN_COPY.boost;
+      expect(face).toContain(`data-part="tranche-line">${firstSentence(copy)}<`);
+      expect(face).toContain('data-part="tranche-headline"');
+      expect(face).toMatch(/Max loss[\s\S]*Your deposit/);
+      expect(face).toContain(`>Deposit in ${t === "safe" ? "Safe" : "Boost"}<`);
+      expect(face).not.toMatch(/data-part="tranche-stress"|>Range<|Worst (test|honest) window/);
+      expect(details).toMatch(/<summary[^>]*>Details/);
+      expect(details).toContain(copy.replace(/'/g, "&#x27;"));
+      expect(details).toMatch(/data-part="tranche-stress"[\s\S]*>Range<[\s\S]*Worst (test|honest) window/);
+    }
+    expect(firstSentence(EARN_COPY.safe)).toBe("Paid first, loses last.");
+    expect(firstSentence(EARN_COPY.boost)).toBe("Paid more, loses first.");
+  });
+
+  it("E4: both cards weigh the same: no orange badge and no hatched estimate on Boost", () => {
+    for (const t of ["safe", "boost"] as const) {
+      expect(card(t)).not.toContain("badge-orange");
+      expect(card(t)).not.toMatch(/repeating-linear-gradient|--hatch/);
+    }
+    expect(src).not.toContain("var(--hatch)");
+  });
+
+  it("E5: 'Token boost: not live.' is a muted line at the foot of the form, with no info tap; no dashed row with a lock", () => {
+    const form = html.slice(html.indexOf('data-part="deposit-form"'));
+    expect(form).toMatch(/data-part="token-boost"[^>]*>Token boost: not live\.</);
+    expect(infoTips().some((t) => /token/i.test(t))).toBe(false);
+    expect(src).not.toMatch(/border-dashed[^"]*"[^>]*\n?[^>]*data-part="token-boost"|<Lock /);
+  });
+
+  it("E6: one muted line on the face; the rest, with the data file, behind 'How these numbers work'", () => {
+    const form = html.slice(html.indexOf('data-part="deposit-form"'));
+    expect(form).toContain(`data-part="estimates-line">${EARN_COPY.faceLine}<`);
+    expect(html).toContain('aria-label="More about how these numbers work"');
+    const tip = infoTips().find((t) => t.includes('title="How these numbers work"')) ?? "";
+    expect(tip).toContain('href="/yield/backtest.json"');
+    expect(tip).toContain("{EARN_COPY.disclaimer}");
+    expect(html).not.toContain('data-part="backtest-disclaimer"');
+  });
+
+  it("E8: the split card is gone; its rule is behind 'How Safe and Boost share', with the guide's link", () => {
+    expect(html).not.toContain('data-part="split"');
+    expect(html).not.toContain("Paid in order, lost in reverse");
+    expect(html).toContain('aria-label="More about how Safe and Boost share"');
+    const tip = infoTips().find((t) => t.includes('title="How Safe and Boost share"')) ?? "";
+    expect(tip).toMatch(/data-part="split-rule">\s+\{EARN_COPY\.split\}/);
+    expect(tip).toContain('href="/guide#earn"');
+  });
+
+  it("E9: the nine backtests are one row that /earn#window-returns opens", () => {
+    const section = html.slice(html.indexOf('<section id="window-returns"'));
+    expect(section).toMatch(/^<section id="window-returns"[^>]*data-part="regimes"/);
+    expect(section).toMatch(/<details[^>]*data-part="regimes-row"[^>]*>\s*<summary/);
+    expect(section).not.toMatch(/<details[^>]*\bopen\b[^>]*data-part="regimes-row"/);
+    expect(text).toContain("See the 9 backtests");
+    expect(src).toContain('const WINDOW_RETURNS_HASH = "#window-returns";');
+    expect(src).toMatch(/window\.location\.hash !== WINDOW_RETURNS_HASH\) return;\s+d\.open = true;/);
+    expect(src).toContain('window.addEventListener("hashchange", openIfAsked);');
+  });
+
+  it("E10: the house book is one summary row that opens to its figures and epochs", () => {
+    const row = renderToStaticMarkup(createElement(HouseBookView, { state: STATE }));
+    expect(row).toMatch(/^<details[^>]*data-part="house-book"/);
+    expect(row).toMatch(/House book \(test capital\):[\s\S]*data-part="house-book-summary">Safe \$667 · Boost \$334 · reserve \$0</);
+    expect(row.indexOf("</summary>")).toBeLessThan(row.indexOf('data-part="house-book-figures"'));
+    // The live book's size, as the spec writes it.
+    expect(houseBookSummary({ ...STATE, safe: { ...STATE.safe, nav: 43_237.52 }, boost: { ...STATE.boost, nav: 21_618.76 }, reserve: 0 })).toBe(
+      "Safe $43.2k · Boost $21.6k · reserve $0",
+    );
+    expect(fmtBookUsd(1_250_000)).toBe("$1.3M");
+    // Reading, or not read: the row says so, with no figure.
+    expect(houseBookSummary("loading")).toBe("reading…");
+    expect(houseBookSummary("unavailable")).toBe("unavailable");
+  });
+
+  it("E11: the risks are one row next to the form, their five lines word for word", () => {
+    const risks = html.slice(html.indexOf('data-part="yield-caveats"'));
+    expect(html).toMatch(/<details[^>]*data-part="yield-caveats"/);
+    expect(risks).toMatch(/<summary[\s\S]*>Risks<[\s\S]*Read before you back a tranche/);
+    expect(risks.match(/<li>/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
+    expect(risks).toContain("Not modelled: smart-contract risk (pm-AMM is unaudited and upgradeable), keeper key compromise, legal risk.");
+    // Next to the form: the first row after it.
+    expect(html.indexOf('data-part="deposit-form"')).toBeLessThan(html.indexOf('data-part="yield-caveats"'));
+    expect(html.indexOf('data-part="yield-caveats"')).toBeLessThan(html.indexOf('data-part="house-book"'));
+    expect(html.indexOf('data-part="house-book"')).toBeLessThan(html.indexOf('data-part="regimes"'));
   });
 });

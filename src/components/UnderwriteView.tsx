@@ -353,8 +353,8 @@ export function UnderwriteView() {
 
   return (
     <div className="pb-4 pt-10 sm:pt-14">
-      <span className="label">Earn Yield</span>
-      <h1 className="font-display mt-2 max-w-[18ch] text-[40px] font-bold leading-[1.02] tracking-[-0.02em] sm:text-[56px]">
+      {/* No "Earn Yield" eyebrow: the header's nav already says where this is (DECLUTTER_SPEC §2.4 E1). */}
+      <h1 className="font-display max-w-[18ch] text-[40px] font-bold leading-[1.02] tracking-[-0.02em] sm:text-[56px]">
         Earn estimated yield insuring degens.
       </h1>
       <p className="mt-5 max-w-[70ch] text-[19px] font-medium leading-snug text-ink sm:text-[21px]" data-part="page-subtitle">

@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import useSWR from "swr";
 import Link from "next/link";
-import { ArrowDown, Lock } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import raw from "../../public/yield/backtest.json";
 import { useAppMaybe } from "@/lib/app-context";
-import { EARN_TRANCHE_DEPOSITS, RELEASE_LABEL, RELEASE_NOTE, solscanTx } from "@/lib/config";
+import { EARN_TRANCHE_DEPOSITS, solscanTx } from "@/lib/config";
 import { fmtNum, fmtPct, fmtUsd } from "@/lib/format";
 import { RISK } from "@/lib/risk/config";
 import { TEST_FUNDS_LABEL } from "@/lib/test-funds";
@@ -46,8 +46,8 @@ import {
   type ParsedAmount,
 } from "@/lib/yield/deposit-amount";
 import { YIELD_STATE_PATH, fetchYieldState, fmtEpochClose } from "@/lib/yield/house-book";
-import { KAPPA } from "@/lib/yield/params";
 import type { YieldState } from "@/lib/yield/state-types";
+import { InfoTip } from "./InfoTip";
 import { Card, Pills, TxLink } from "./ui";
 
 /**
@@ -58,7 +58,6 @@ import { Card, Pills, TxLink } from "./ui";
  */
 export const EARN_COPY = {
   heading: "Earn Yield",
-  devnet: `${RELEASE_LABEL}: test mUSDC only. ${RELEASE_NOTE}.`,
   safe: "Paid first, loses last. Safe gets 40% of its share of income before anyone else, and only loses money if Boost is wiped out.",
   boost: "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
   disclaimer:
@@ -80,10 +79,29 @@ export const EARN_COPY = {
   maxLossBoost: "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.",
   /** DECLUTTER_SPEC §8.4, the Deposit key while EARN_TRANCHE_DEPOSITS is off. */
   depositsClosed: "Deposits are not open in this beta. You can still try an amount to see the estimate.",
+  /**
+   * DECLUTTER_SPEC §2.4 E6: the one line of the disclaimer left on the face. The full disclaimer, what the backtest
+   * assumes and how withdrawals pay sit behind "How these numbers work".
+   */
+  faceLine: "Estimates from a backtest, not a promise. You can lose your deposit.",
 } as const;
 
+/** A card's one-line blurb (§2.4 E3): the first sentence of its copy. The whole copy is under Details. */
+export const firstSentence = (text: string): string => {
+  // No regex lookbehind here: older Safari cannot parse one, and the whole page would fail to load.
+  const end = text.indexOf(". ");
+  return end < 0 ? text : text.slice(0, end + 1);
+};
+
+/** The house book's summary row (§2.4 E10): $43.2k, $21.6k, $0. The opened row shows every figure to the cent. */
+export function fmtBookUsd(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 1_000_000) return `${v < 0 ? "−" : ""}$${(a / 1_000_000).toFixed(1)}M`;
+  if (a >= 1_000) return `${v < 0 ? "−" : ""}$${(a / 1_000).toFixed(1)}k`;
+  return fmtUsd(v, 0);
+}
+
 const BACKTEST = parseBacktest(raw);
-const KAPPA_PCT = `${Math.round(KAPPA * 100)}%`;
 /** The amount the cards' Stress line is worked on, and the preview's example before an amount is typed. */
 const STRESS_EXAMPLE_USD = EXAMPLE_AMOUNT;
 /** The preview follows the field after a short pause, not on every keystroke (§8.3). */
@@ -122,21 +140,15 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /**
- * The Earn Yield panel (YIELD_SPEC §4, DECLUTTER_SPEC §8): Safe and Boost, the deposit form with its live
- * estimate, how the split works, window returns for nine markets, and the live devnet house book. Every
- * figure comes from `public/yield/backtest.json` or from GET /api/yield/state; nothing here is typed in.
+ * The Earn Yield panel (YIELD_SPEC §4, DECLUTTER_SPEC §2.4 and §8): Safe and Boost, the deposit form with its live
+ * estimate, then the risks, the live devnet house book and window returns for nine markets, each one row until
+ * opened. Every figure comes from `public/yield/backtest.json` or from GET /api/yield/state; nothing here is typed in.
  */
 export function EarnYieldPanel() {
   return (
-    <section aria-labelledby="earn-yield-panel" data-part="yield-panel" className="mt-10">
-      <p
-        className="mono inline-block max-w-full border-l-4 border-orange bg-card px-3 py-2 text-[12px] leading-snug text-ink"
-        data-part="devnet-banner"
-      >
-        {EARN_COPY.devnet}
-      </p>
-      {/* GUIDE_AND_TOUR_SPEC §3.7. */}
-      <p className="mt-2 text-[13px] text-ink-2">
+    <section aria-labelledby="earn-yield-panel" data-part="yield-panel" className="mt-3">
+      {/* GUIDE_AND_TOUR_SPEC §3.7. The beta banner that sat above it said what the header's release pill says (E2). */}
+      <p className="text-[13px] text-ink-2">
         <Link href="/guide#earn" className="underline decoration-orange underline-offset-2 hover:text-orange" data-part="guide-earn-link">
           New to yield? How the tranches work →
         </Link>
@@ -181,44 +193,43 @@ function PanelBody({ bt }: { bt: Backtest }) {
         <TrancheCard bt={bt} tranche="boost" onPick={pick} />
       </div>
 
-      <p
-        className="mt-4 flex items-start gap-2.5 rounded-[12px] border-[1.5px] border-dashed border-ink-3 px-4 py-3 text-[13.5px] leading-snug text-ink-3"
-        data-part="token-boost"
-        aria-disabled="true"
-      >
-        <Lock size={15} className="mt-0.5 shrink-0" aria-hidden />
-        <span>{EARN_COPY.token}</span>
-      </p>
-
-      <div className="mt-4 max-w-[92ch] space-y-2 text-[13.5px] leading-relaxed text-ink-2">
-        <p data-part="backtest-disclaimer" className="font-medium text-ink">
-          {EARN_COPY.disclaimer}
-        </p>
-        <p data-part="backtest-basis">{EARN_COPY.backtestBasis}</p>
-        <p data-part="withdrawals">{EARN_COPY.withdrawals}</p>
-        <p className="text-[12.5px] text-ink-3">
-          Backtest est.: full 2025 at launch pace (about 5 covers a day), honest buyers, from pool rent charged to a $20k book
-          to before pool rent. Range: the launch-pace runs (full 2025 and Jan 2023 – Oct 2026) before pool rent, honest buyers
-          to fast bots.{" "}
-          <a href="/yield/backtest.json" className="mono underline decoration-ink/30 underline-offset-2 hover:decoration-orange">
-            backtest data
-          </a>
-        </p>
+      <div className="mt-5">
+        <DepositForm bt={bt} tranche={tranche} onTranche={setTranche} book={book} amountRef={amountRef} />
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <DepositForm bt={bt} tranche={tranche} onTranche={setTranche} book={book} amountRef={amountRef} />
-        </div>
-        <div className="lg:col-span-5">
-          <HowTheSplitWorks />
-        </div>
+      {/* §2.4 E9–E11: one row each until opened. Their words are in the page while closed. */}
+      <div className="mt-5 flex flex-col gap-3">
+        <Caveats />
+        <HouseBookView state={book} />
+        <RegimeChips bt={bt} minDays={Math.min(...days)} maxDays={Math.max(...days)} />
       </div>
-
-      <RegimeChips bt={bt} minDays={Math.min(...days)} maxDays={Math.max(...days)} />
-      <HouseBookView state={book} />
-      <Caveats />
     </>
+  );
+}
+
+/**
+ * A row that opens (§2.4): a summary line with a chevron, the rest under it. A plain <details>, so what it holds
+ * is in the page (and found by search and screen readers) while it is closed.
+ */
+function Accordion({
+  part,
+  summary,
+  children,
+  detailsRef,
+}: {
+  part: string;
+  summary: ReactNode;
+  children: ReactNode;
+  detailsRef?: RefObject<HTMLDetailsElement | null>;
+}) {
+  return (
+    <details ref={detailsRef} className="group rounded-[12px] border-[1.5px] border-ink bg-card" data-part={part}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[10px] px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">{summary}</span>
+        <ChevronDown size={20} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="border-t-[1.5px] border-ink px-5 pb-6 pt-5 sm:px-6">{children}</div>
+    </details>
   );
 }
 
@@ -239,44 +250,55 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
   const stress = estimateYear(bt, { amount: STRESS_EXAMPLE_USD, tranche, scenario: "stress" });
   const safe = tranche === "safe";
   const worst = f.worstWindow;
+  const copy = safe ? EARN_COPY.safe : EARN_COPY.boost;
   return (
     <Card className="flex flex-col p-5 sm:p-6" part={`tranche-${tranche}`} labelledBy={`tranche-${tranche}-name`}>
       <div className="px-3">
+        {/* §2.4 E4: both cards weigh the same. No orange badge and no hatch: orange marks only the tranche picked in the form. */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id={`tranche-${tranche}-name`} className="font-display text-[30px] font-bold leading-none">
             {trancheName(tranche)}
           </h3>
-          {safe ? <span className="badge">Senior · paid first</span> : <span className="badge badge-orange">Junior · first loss</span>}
+          <span className="badge">{safe ? "Senior · paid first" : "Junior · first loss"}</span>
         </div>
-        <p className="mt-3 text-[15px] leading-snug text-ink" data-part="tranche-copy">
-          {safe ? EARN_COPY.safe : EARN_COPY.boost}
+        <p className="mt-3 text-[15px] leading-snug text-ink" data-part="tranche-line">
+          {firstSentence(copy)}
         </p>
 
-        <div
-          className="mt-5 flex items-end justify-between gap-3 rounded-[10px] border-[1.5px] border-ink px-3 py-3"
-          style={safe ? undefined : { background: "repeating-linear-gradient(-45deg, var(--hatch) 0 6px, transparent 6px 12px)" }}
-        >
+        <div className="mt-4 flex items-end justify-between gap-3 rounded-[10px] border-[1.5px] border-ink px-3 py-3" data-part="tranche-estimate">
           <span className="label">Backtest est.</span>
           <span className="mono text-[24px] font-bold leading-none sm:text-[28px]" data-part="tranche-headline">
             {fmtApproxYearly(f.headline)}
           </span>
         </div>
-        {/* The form's Stress answer for the worked example, beside the headline rather than a click away. */}
-        <p className="mono mt-2 text-[12px] leading-snug text-ink-2" data-part="tranche-stress">
-          Stress (fast bots): <b className={stress.lowUsd < 0 ? "text-red" : "text-ink"}>{fmtEstimateRange(stress)}</b> in a year on{" "}
-          {fmtUsd(stress.amount, 0)}
-        </p>
-
-        <dl className="mt-3">
-          <SheetRow label="Range" sub="honest buyers to fast bots" value={fmtYearlyRange(f.range)} />
-          <SheetRow
-            label={safe ? "Worst test window" : "Worst honest window"}
-            sub={worst.regime}
-            value={fmtSignedPct(worst.pct)}
-            tone={worst.pct < 0 ? "red" : undefined}
-          />
+        {/* Max loss sits beside the upside, on the face (GUIDE §4). */}
+        <dl className="mt-2">
           <SheetRow label="Max loss" sub={safe ? "only after Boost is at zero" : "first to lose"} value="Your deposit" />
         </dl>
+
+        {/* §2.4 E3: the rest of the card, one tap away. */}
+        <details className="group border-t border-ink/15" data-part="tranche-details">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 py-2.5 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            Details
+            <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <p className="text-[14px] leading-snug text-ink" data-part="tranche-copy">
+            {copy}
+          </p>
+          <p className="mono mt-3 text-[12px] leading-snug text-ink-2" data-part="tranche-stress">
+            Stress (fast bots): <b className={stress.lowUsd < 0 ? "text-red" : "text-ink"}>{fmtEstimateRange(stress)}</b> in a year on{" "}
+            {fmtUsd(stress.amount, 0)}
+          </p>
+          <dl className="mt-2">
+            <SheetRow label="Range" sub="honest buyers to fast bots" value={fmtYearlyRange(f.range)} />
+            <SheetRow
+              label={safe ? "Worst test window" : "Worst honest window"}
+              sub={worst.regime}
+              value={fmtSignedPct(worst.pct)}
+              tone={worst.pct < 0 ? "red" : undefined}
+            />
+          </dl>
+        </details>
       </div>
 
       <div className="mt-auto px-3 pt-4">
@@ -444,6 +466,11 @@ function DepositForm({
           </span>
         </div>
 
+        <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <NumbersTip />
+          <SplitTip />
+        </p>
+
         <div className="mt-5">
           <button type="button" className="key key-primary w-full py-3 text-[14px]" disabled={!(open && check.ok)} data-part="deposit-key">
             {trancheKeyLabel(typed, open)}
@@ -454,8 +481,55 @@ function DepositForm({
             </p>
           )}
         </div>
+
+        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-ink/15 pt-3 text-[12.5px] leading-snug">
+          <p className="text-ink-2" data-part="estimates-line">
+            {EARN_COPY.faceLine}
+          </p>
+          {/* MASTER_DEV_HANDOFF §0: these words only, muted, and no info tap: its longer sentence talks of a reward (§2.4 E5). */}
+          <p className="text-ink-3" data-part="token-boost" aria-disabled="true">
+            {EARN_COPY.token}
+          </p>
+        </div>
       </div>
     </Card>
+  );
+}
+
+/** §2.4 E6: everything the three paragraphs under the cards said, one tap away, with the data file anyone can check. */
+function NumbersTip() {
+  return (
+    <InfoTip topic="how these numbers work" title="How these numbers work" label="How these numbers work" part="numbers-tip">
+      <span className="font-medium text-ink" data-part="backtest-disclaimer">
+        {EARN_COPY.disclaimer}
+      </span>
+      <span data-part="backtest-basis">{EARN_COPY.backtestBasis}</span>
+      <span data-part="withdrawals">{EARN_COPY.withdrawals}</span>
+      <span data-part="backtest-method">
+        Backtest est.: full 2025 at launch pace (about 5 covers a day), honest buyers, from pool rent charged to a $20k book to
+        before pool rent. Range: the launch-pace runs (full 2025 and Jan 2023 – Oct 2026) before pool rent, honest buyers to fast
+        bots.{" "}
+        <a href="/yield/backtest.json" className="mono underline decoration-ink/30 underline-offset-2 hover:decoration-orange">
+          backtest data
+        </a>
+      </span>
+    </InfoTip>
+  );
+}
+
+/** §2.4 E8: how the split works, one tap away, and the guide's longer walk-through. */
+function SplitTip() {
+  return (
+    <InfoTip topic="how Safe and Boost share" title="How Safe and Boost share" label="How Safe and Boost share" part="split-tip">
+      <span className="text-ink" data-part="split-rule">
+        {EARN_COPY.split}
+      </span>
+      <span>
+        <Link href="/guide#earn" className="font-semibold text-ink underline decoration-orange decoration-2 underline-offset-[3px]">
+          How the tranches work →
+        </Link>
+      </span>
+    </InfoTip>
   );
 }
 
@@ -647,109 +721,113 @@ export function AmountLine({
   );
 }
 
-function HowTheSplitWorks() {
-  const steps = [
-    { title: "Premiums come in", body: `Safe is paid its coupon first: ${KAPPA_PCT} of its share of the income.` },
-    { title: "Boost takes the rest", body: "Boost earns everything left and pays every claim on a touched pool." },
-    { title: "Boost at zero? Safe pays", body: "Boost's later income repays Safe before Boost earns again." },
-  ];
-  return (
-    <Card className="h-full p-5 sm:p-6" part="split" labelledBy="split-title">
-      <div className="px-3">
-        <span className="label">How the split works</span>
-        <h3 id="split-title" className="font-display mt-1 text-[22px] font-bold leading-tight">
-          Paid in order, lost in reverse
-        </h3>
-        <blockquote className="mt-4 border-l-4 border-orange pl-4 text-[15px] leading-snug text-ink" data-part="split-rule">
-          {EARN_COPY.split}
-        </blockquote>
-        <ol className="mt-5 flex flex-col" aria-label="The split, step by step">
-          {steps.map((s, i) => (
-            <li key={s.title} className="flex flex-col items-stretch">
-              {i > 0 && <ArrowDown size={18} className="mx-auto my-1.5 text-ink-3" aria-hidden />}
-              <div className="flex items-start gap-3 rounded-[10px] border-[1.5px] border-ink bg-bone px-3 py-3">
-                <span
-                  className="mono flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-ink bg-orange text-[13px] font-bold text-ink"
-                  aria-hidden
-                >
-                  {i + 1}
-                </span>
-                <div className="min-w-0">
-                  <div className="font-display text-[15px] font-bold leading-tight">{s.title}</div>
-                  <div className="mt-0.5 text-[13px] leading-snug text-ink-2">{s.body}</div>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </Card>
-  );
-}
-
 const FLOWS: { value: Scenario; label: string }[] = [
   { value: "typical", label: "Honest buyers" },
   { value: "stress", label: "With bots" },
 ];
 
+/** /safety's whole-book line links here (EARN_WINDOW_RETURNS); the row opens when the address asks for it. */
+const WINDOW_RETURNS_HASH = "#window-returns";
+
 function RegimeChips({ bt, minDays, maxDays }: { bt: Backtest; minDays: number; maxDays: number }) {
   const [flow, setFlow] = useState<Scenario>("typical");
   const chips = regimeChips(bt, flow);
   const tone = (v: number) => (v < 0 ? "text-red" : "text-ink");
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const openIfAsked = () => {
+      const d = details.current;
+      if (!d || window.location.hash !== WINDOW_RETURNS_HASH) return;
+      d.open = true;
+      d.scrollIntoView({ block: "start" });
+    };
+    openIfAsked();
+    window.addEventListener("hashchange", openIfAsked);
+    return () => window.removeEventListener("hashchange", openIfAsked);
+  }, []);
   return (
     // `window-returns`: /safety links here from its whole-book backtest line.
-    <section id="window-returns" className="mt-10" aria-labelledby="regimes-title" data-part="regimes">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
+    <section id="window-returns" className="scroll-mt-24" aria-labelledby="regimes-title" data-part="regimes">
+      <Accordion
+        part="regimes-row"
+        detailsRef={details}
+        summary={
+          <>
+            <h3 id="regimes-title" className="font-display text-[17px] font-bold leading-snug sm:text-[19px]">
+              See the {chips.length} backtests
+            </h3>
+            <span className="mt-0.5 block text-[13px] text-ink-2">Window returns for {chips.length} markets, Safe and Boost</span>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <span className="label">Backtest by market</span>
-          <h3 id="regimes-title" className="font-display mt-1 text-[22px] font-bold leading-tight">
-            {chips.length} markets, window returns
-          </h3>
+          <Pills label="Buyer flow" options={FLOWS} value={flow} onChange={setFlow} />
         </div>
-        <Pills label="Buyer flow" options={FLOWS} value={flow} onChange={setFlow} />
-      </div>
-      <p className="mt-2 max-w-[80ch] text-[13px] leading-snug text-ink-2">
-        Each test ran only as long as its market ({minDays}–{maxDays} days). These are returns over that window, not yearly
-        rates. Medium demand (6 buyers an hour), $1k book, before pool rent.{" "}
-        {flow === "stress" ? "With bots: a pre-touch bot with 1-minute perfect foresight plus a post-touch sniper." : ""}
-      </p>
-      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {chips.map((c) => (
-          <li key={c.key}>
-            <div className="card h-full px-4 py-3" data-part="regime-chip">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-[15px] font-bold leading-tight">{c.name}</span>
-                <span className="mono shrink-0 text-[11px] text-ink-3">{c.days} days</span>
+        <p className="mt-2 max-w-[80ch] text-[13px] leading-snug text-ink-2">
+          Each test ran only as long as its market ({minDays}–{maxDays} days). These are returns over that window, not yearly
+          rates. Medium demand (6 buyers an hour), $1k book, before pool rent.{" "}
+          {flow === "stress" ? "With bots: a pre-touch bot with 1-minute perfect foresight plus a post-touch sniper." : ""}
+        </p>
+        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {chips.map((c) => (
+            <li key={c.key}>
+              <div className="card h-full px-4 py-3" data-part="regime-chip">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-display text-[15px] font-bold leading-tight">{c.name}</span>
+                  <span className="mono shrink-0 text-[11px] text-ink-3">{c.days} days</span>
+                </div>
+                <dl className="mt-2 grid grid-cols-2 gap-3">
+                  {(["safe", "boost"] as const).map((t) => (
+                    <div key={t}>
+                      <dt className="label">{t === "safe" ? "Safe" : "Boost"}</dt>
+                      <dd className={`mono mt-0.5 text-[17px] font-bold leading-none ${tone(c[t].meanPct)}`}>{fmtSignedPct(c[t].meanPct)}</dd>
+                      <dd className="mono mt-1 text-[11px] text-ink-3">worst seed {fmtSignedPct(c[t].worstSeedPct)}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
-              <dl className="mt-2 grid grid-cols-2 gap-3">
-                {(["safe", "boost"] as const).map((t) => (
-                  <div key={t}>
-                    <dt className="label">{t === "safe" ? "Safe" : "Boost"}</dt>
-                    <dd className={`mono mt-0.5 text-[17px] font-bold leading-none ${tone(c[t].meanPct)}`}>{fmtSignedPct(c[t].meanPct)}</dd>
-                    <dd className="mono mt-1 text-[11px] text-ink-3">worst seed {fmtSignedPct(c[t].worstSeedPct)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      </Accordion>
     </section>
   );
 }
 
-/** The live house book: what the endpoint says, or "unavailable". Never a zero standing in for a failed read. */
+/** The summary row's words: the three balances, or what stands in their place. Never a zero for a failed read. */
+export function houseBookSummary(state: HouseBookStatus): string {
+  if (state === "loading") return "reading…";
+  if (state === "unavailable") return "unavailable";
+  return `Safe ${fmtBookUsd(state.safe.nav)} · Boost ${fmtBookUsd(state.boost.nav)} · reserve ${fmtBookUsd(state.reserve)}`;
+}
+
+/**
+ * The live house book (§2.4 E10): one row, "House book (test capital): Safe $43.2k · Boost $21.6k · reserve $0",
+ * that opens to the four figures and the epochs. What the endpoint says, or "unavailable"; never a stand-in zero.
+ */
 export function HouseBookView({ state }: { state: HouseBookStatus }) {
+  const settled = state === "loading" ? "loading" : state === "unavailable" ? "unavailable" : "figures";
   return (
-    <Card className="mt-10 p-5 sm:p-6" part="house-book" labelledBy="house-book-title">
-      <div className="px-3">
+    <Accordion
+      part="house-book"
+      summary={
+        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" data-state={settled}>
+          <h3 id="house-book-title" className="font-display text-[17px] font-bold leading-snug sm:text-[19px]">
+            House book (test capital):
+          </h3>
+          <span className="mono text-[14px] font-bold text-ink" data-part="house-book-summary">
+            {houseBookSummary(state)}
+          </span>
+        </span>
+      }
+    >
+      <div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="label">Live house book</span>
           <span className="badge">Devnet</span>
         </div>
-        <h3 id="house-book-title" className="font-display mt-1 text-[22px] font-bold leading-tight">
-          The keeper&apos;s own capital, split Safe and Boost
-        </h3>
+        <p className="mt-2 font-display text-[17px] font-bold leading-tight">The keeper&apos;s own capital, split Safe and Boost</p>
         <p className="mt-2 max-w-[80ch] text-[13.5px] leading-snug text-ink-2">
           The keeper&apos;s devnet mUSDC is labelled ⅔ Safe and ⅓ Boost, and the real waterfall runs on every pool that settles.
           Read-only: no user money is in it. Epochs close at 6 PM CST.
@@ -769,7 +847,7 @@ export function HouseBookView({ state }: { state: HouseBookStatus }) {
           <HouseBookFigures s={state} />
         )}
       </div>
-    </Card>
+    </Accordion>
   );
 }
 
@@ -844,17 +922,25 @@ function HouseBookFigures({ s }: { s: YieldState }) {
   );
 }
 
+/** §2.4 E11: the risks, one row next to the form, the five lines word for word once opened. */
 function Caveats() {
   return (
-    <Card className="mt-4 p-5" crosshairs={false} part="yield-caveats">
-      <span className="label">Read before you back a tranche</span>
-      <ul className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
+    <Accordion
+      part="yield-caveats"
+      summary={
+        <>
+          <h3 className="font-display text-[17px] font-bold leading-snug sm:text-[19px]">Risks</h3>
+          <span className="mt-0.5 block text-[13px] text-ink-2">Read before you back a tranche</span>
+        </>
+      }
+    >
+      <ul className="flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
         <li>· Demand is assumed. Every figure scales with how many covers sell per dollar of book; launch pace is the default here.</li>
         <li>· Quotes today sit well above real touch rates, so margins will shrink once others sell the NO side.</li>
         <li>· The bot tests are perfect-foresight upper bounds on 1-minute bars, and Binance prices are not the Phoenix mark.</li>
         <li>· Pool rent is the largest single cost at small book sizes.</li>
         <li>· Not modelled: smart-contract risk (pm-AMM is unaudited and upgradeable), keeper key compromise, legal risk.</li>
       </ul>
-    </Card>
+    </Accordion>
   );
 }
