@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BANNED_COPY, JUDGE_COVER_PAUSED, JUDGE_STOPS, JUDGES_TITLE, ROADMAP_LINE, TOC } from "../src/app/guide/guideContent";
+import { BANNED_COPY, JUDGE_COVER_PAUSED, JUDGE_STOPS, JUDGES_TITLE, ROADMAP_LINE, TOC, WHY_DOC } from "../src/app/guide/guideContent";
 import { TOUR_STORAGE_KEY } from "../src/components/tour/steps";
 import { RELEASE_LABEL, expectNoHorizontalOverflow, shot, trackPageErrors } from "./helpers";
 
@@ -65,6 +65,9 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
     await expect(cover.locator("[data-part='judge-cover-todo'], [data-part='judge-cover-paused']")).toHaveCount(1);
     const state = await (await page.request.get("/api/keeper/state")).json();
     if (state?.risk?.SOL?.regime === "CRISIS") await expect(cover).toContainText(JUDGE_COVER_PAUSED);
+
+    // The written proof: one link under the list, to the document the site serves as text (the loop below reads it).
+    await expect(card.getByRole("link", { name: WHY_DOC.label })).toHaveAttribute("href", WHY_DOC.href);
 
     // Every site link in the card answers 200.
     const hrefs = await card

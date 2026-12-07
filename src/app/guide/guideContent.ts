@@ -16,6 +16,12 @@ export const JUDGES_TITLE = "Judging Airbag? Sixty seconds, in this order.";
 export const JUDGES_NO_PURCHASE =
   "Stops 1 to 4 and the last one need no wallet, no test funds and no purchase, so they work while cover is paused or the faucet is busy.";
 
+/**
+ * The written argument (docs/WHY_AIRBAG_WORKS.md), linked once under the judge list. The site serves it as plain
+ * text from src/app/why-airbag-works.md/route.ts; the label is the README's.
+ */
+export const WHY_DOC = { href: "/why-airbag-works.md", label: "Why Airbag works (math + proof)", note: "Opens as a text file." };
+
 export interface JudgeStop {
   /** Stable id: the anchor (`#judge-<id>`) and the test hook. */
   id: string;

@@ -78,6 +78,28 @@ describe("E1: the 60-second judge path", () => {
   });
 });
 
+describe("the written proof, linked from the judge card", () => {
+  it("is one link, named as the README names it", () => {
+    expect(guide.WHY_DOC).toEqual({ href: "/why-airbag-works.md", label: "Why Airbag works (math + proof)", note: "Opens as a text file." });
+    const page = read("src/app/guide/page.tsx");
+    expect(page.match(/href=\{WHY_DOC\.href\}/g)).toHaveLength(1);
+    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeLessThan(page.indexOf('id="what"'));
+    expect(read("README.md")).toContain(`[${guide.WHY_DOC.label}](docs/WHY_AIRBAG_WORKS.md)`);
+  });
+
+  it("the site serves the committed document itself, as UTF-8 text", async () => {
+    expect(existsSync(join(ROOT, "src/app", guide.WHY_DOC.href, "route.ts"))).toBe(true);
+    const { GET, dynamic } = await import("@/app/why-airbag-works.md/route");
+    expect(dynamic).toBe("force-static");
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    const text = (await res.text()).replace(/\r\n/g, "\n");
+    expect(text).toBe(read("docs/WHY_AIRBAG_WORKS.md"));
+    expect(text).toMatch(/^# Why Airbag works/);
+  });
+});
+
 describe("the cover stop reads the keeper's pause (GUIDE_AND_TOUR_SPEC §5, dev note a)", () => {
   const asset = (regime: "NORMAL" | "ELEVATED" | "CRISIS" | null) => ({
     sigmaEff: 0.85,

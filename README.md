@@ -157,6 +157,7 @@ so one process signs with the keeper key.
 | `/safety` | Proof of Solvency: every open pool's vault against what it owes, on Solscan, plus a crash test on the live pools. |
 | `/proof` | Live proof. |
 | `/guide` | How to use Airbag, with a path for judges at `/guide#judges`. |
+| `/why-airbag-works.md` | [`docs/WHY_AIRBAG_WORKS.md`](docs/WHY_AIRBAG_WORKS.md) as plain text, linked from the judge path. |
 | `/replay` | A Phoenix wallet's recent real liquidations, each beside what an Airbag cover would have paid and cost (modelled). |
 | `/embed`, `/embed/docs` | A 360×220 cover card any perp UI can iframe (no script inside), and a cover link, `/?wallet=…&symbol=SOL`. |
 

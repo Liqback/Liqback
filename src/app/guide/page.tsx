@@ -19,6 +19,7 @@ import {
   TOC,
   WHAT_BEATS,
   WHAT_PARAGRAPHS,
+  WHY_DOC,
   whyPaused,
 } from "./guideContent";
 import { FaqToggle, SurgeNote } from "./GuideClient";
@@ -177,6 +178,13 @@ export default function GuidePage() {
                   <Link href="/safety" className={LINK}>
                     Solvency ledger →
                   </Link>
+                </p>
+                {/* A Markdown file served as text, not a page: a plain anchor, so the browser loads the file. */}
+                <p className="mt-2 text-[13.5px] leading-snug text-ink-2" data-part="judges-why-doc">
+                  <a href={WHY_DOC.href} className={LINK}>
+                    {WHY_DOC.label}
+                  </a>{" "}
+                  <span className="text-ink-3">{WHY_DOC.note}</span>
                 </p>
               </div>
             </section>
