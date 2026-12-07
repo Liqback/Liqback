@@ -2026,3 +2026,90 @@ most 200 a pass, a refused read keeps the pass's progress, and /safety says "so 
 - Dec 6, 08:37 CST: 13.570 SOL · 5.09 SOL/day · 2.5 days to the reserve (before this entry's deploy).
 - Dec 6, 17:38 CST: 13.012 SOL · 3.70 SOL/day over 22.3 h (still counting the night's test traffic) · 3.2 days
   to the reserve; 0.7 SOL/day since the gate moved off the live keeper at 13:04 (before this entry's deploy).
+
+### 2026-12-06 19:04 CST — The circuit breaker as judges see it: one calm banner, a chip per asset, /safety's crisis log, the sandbox during a crisis, Preview mode, the paused price (MASTER_DEV_HANDOFF §2, Session A steps 3–8)
+
+FINAL_SWEEP J2–J5 on the site, and J3's keeper half. When markets go into a crisis while a judge is looking,
+the page now says the safety system is working, shows what it did, and still lets them try the whole flow.
+
+**Banner and chips (J2; src/lib/risk/breaker.ts, src/components/CircuitBreaker.tsx, RegimeChip.tsx).** One
+banner under the header on every page (on Get Covered it sits under the hero, so the first screen stays the
+hero) while new cover on any asset is paused: "Circuit breaker on — Airbag's safety system is working", the
+trigger and its time from the keeper's crisis record, how many pools were pulled and how fast, "Covers already
+bought keep tracking and settle as usual.", and three links: the crisis log, the sandbox, and the 2-minute
+video (hidden until `BREAKER_VIDEO_URL` is set). An orange rule and a shield, never red. On a phone it opens as
+two lines and a Details button. One chip component per asset (`SOL ■ Paused · 1.7× · cooling`, `BTC ● Open`,
+`ETH ◆ Open · 24h cover paused`), shared by the banner and the Risk rules panel, whose pause row now reads one
+calm line instead of three raw ones. The old orange-hatched crisis banner is gone.
+
+**/safety (J5, B7).** A Crisis log card after the Keeper card, built from the keeper's `/state.crisisLog`: per
+event the time, the trigger per asset, the pools (crisis rule or halt zone), first and last withdraw latency, the
+mUSDC withdrawn, outside buys after the pull, and how long new cover stayed paused (or "end not on record").
+Today's 6:31:59 AM CST event is entry 1. The banner's "See what happened" opens /safety#crisis-log, and the page
+scrolls to the card once the report has loaded (the card renders after the browser's own anchor jump). Above a ledger where every open pool is pulled and nothing is owed, one
+line says so, so twelve rows of $0.00 read as what they are; a touched pool with no cover held reads "touched ·
+settles YES (no cover held)" in ink. Every pool backed during a safety pause reads "FULLY BACKED · SAFETY
+PAUSE". Merged claude/safety-pulled-premiums (f9fa3f6): a pulled pool's premiums read "pulled", not
+"unavailable".
+
+**The sandbox during a circuit breaker (J3; keeper/profile.ts, core.ts, pull.ts).** With `PROFILE=devnet`, the
+simulator on and `DEMO_IN_CRISIS=true` (fly.toml [env]; mainnet-beta refuses to start with it, tested), sandbox
+pools (`:D`) open and sell while an asset is paused, and crisis pulls skip them. Their halt zone, last-minute
+rule, wick guard and sandbox caps are unchanged; live cover stays paused. `/state.demoInCrisis` tells the page.
+Under RISK_MODES_V2 (off), a HARD move skips sandbox pools the same way while this is on. The card badges it
+"SANDBOX · runs during the circuit breaker · test mUSDC · simulated wick" and calls the quote "Sandbox price
+(model, no live liquidity)". The e2e test keeper runs with DEMO_IN_CRISIS too, as the live keeper does.
+**This deploy turns DEMO_IN_CRISIS on for the live devnet keeper** (fly.toml [env]): from now on, during a circuit
+breaker the sandbox keeps selling test-mUSDC cover on its own pools, and live cover stays paused.
+
+**Preview mode (J3 fallback).** When the sandbox cannot run (paused with live cover, or no pool can open), the
+card plays a cycle the keeper already ran on devnet, labelled "Recorded devnet cycle · not a live trade".
+
+**The paused live position (J4).** In place of an empty quote: the blocker, an indicative row ("Indicative when
+cover resumes: ~$X for $Y of cover (1h) · model at today's volatility × 1.3 · not for sale") from the keeper's
+own opening price at its published σ, never on a stale price or σ ("Indicative price unavailable: the price
+feed is stale."), the assets still selling cover (Session C's line), and a link to the sandbox. Activate reads
+"Paused by circuit breaker", only when the circuit breaker is what refuses (a stale price keeps its own words).
+
+**e2e (step 8).** `e2e/crisis.spec.ts` replays the Dec 6 crisis on the page (`e2e/fixtures.ts` edits
+`/api/keeper/state` in the browser; every buy, wick and claim still goes to the keeper): the banner on five
+pages, desktop and phone; the sandbox flow during the circuit breaker (buy, simulated wick, payout locked,
+claimed at expiry on desktop); a paused live position. Specs that test a calm market (visual audit, Guardian)
+now get a calm fixture instead of waiting on the market. A route that edits a live answer now lets go of a
+request still in flight when the test ends (`fetchUnlessEnded`; any other fetch failure still throws), which had
+failed tests that had passed (mine and Session C's risk-modes spec). No guard or assertion was loosened.
+
+**Rebased onto Session C's risk modes and Session E's tour** (conflicts in /safety, the cover card and the
+keeper's createPool and guardOpenPools, resolved keeping both; listed in the side-session note).
+
+**Gate, as it was** (on the test keeper; **no full desktop run on the final code**). tsc clean; lint clean;
+vitest 89 files / 1405 passed; build ok; smoke GREEN (18:52–18:59 CST, net 241.55 as expected). Playwright:
+- **The only full desktop run was 92/101** (17:45–18:09, on 5d72ba2, before the fixes below and before 2e3de12);
+  the phone run did not start, as it runs only after desktop passes. The 9 failures, by cause:
+  - 3 in my own specs (crisis.spec:46 and :69, risk-rules.spec:94): they looked for the banner's link as "See
+    what happened →", but the arrow is aria-hidden, so the link's name is "See what happened". The specs fixed.
+  - 1 real bug (crisis.spec:157): /safety#crisis-log did not reach the card, which renders only once the report
+    has loaded. The page fixed (2e3de12, above).
+  - 2 "route.fetch: Test ended" teardown races, in tests that had passed (risk-modes.spec:149, Session C's;
+    visual-audit.spec:347 through my fixture): `fetchUnlessEnded` (above).
+  - 1 devnet RPC 429 on the sell-back (cashout.spec:24).
+  - 2 on the test keeper's SOL cap, at most 40% of its book in open SOL pools, while two SOL pools were open
+    (judge-instant.spec:102, judge-path.spec:87).
+- **After the fixes, desktop was rerun only in part, not in full:** crisis, risk-modes, risk-rules, safety and
+  visual-audit in full, plus judge-instant:102 and judge-path:87: 32/32 with setup and refund (18:15–18:35);
+  cashout:24 4/4 (18:35).
+- **The phone suite ran in full on the final code:** 92/93 (18:43–18:49). wick-tape:75 failed on an RPC 429
+  thrown by the burner's balance refresh (follow-up 1) and passed alone on the rerun; setup and refund ok.
+- The commits after the gate change only PROGRESS.md.
+
+**Follow-ups, not fixed here:**
+1. An RPC 429 in the balance refresh is an uncaught page error: `src/lib/pmamm-kit/useBurnerWallet.ts:68` and
+   `src/lib/use-solflare.ts:240` await `getBalances` with no catch. Any spec that checks for page errors can fail
+   on it.
+2. `getBalances` (`src/lib/pmamm-kit/burner.ts`) turns a failed mUSDC read into 0 (`.catch(() => 0)`, meant for
+   "no token account yet"), where a failed read should read "unavailable".
+
+**Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, after this entry; the live check is
+in the report.
+
+**Owed from steps 1–2** (smoke waived by Nathan at 10:15): the full smoke on the test keeper is the one above, GREEN (18:52–18:59).
