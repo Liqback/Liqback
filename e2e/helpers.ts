@@ -398,14 +398,17 @@ export async function waitForPoolRoom(page: Page, symbol: Sym, maxOpen = 1, time
 /**
  * `waitForPoolRoom(page, "SOL")` before a test that may open its own SOL pool (judge-instant, judge-path), as
  * solflare.spec does: full runs hit "SOL cover is at its cap" on the test keeper's book (2 open SOL pools).
- * The wait is the test book's, not the product's, so the test's time budget grows by exactly the time waited.
- * Call it before any step the test times. Returns the open count it saw last.
+ * The wait is the test book's, not the product's, so the test's time budget grows by exactly the time waited:
+ * room for the longest wait first (a 6-minute phone test once timed out inside it), then the test's own budget
+ * plus what it really waited. Call it before any step the test times. Returns the open count it saw last.
  */
-export async function waitForSolRoom(page: Page, info: TestInfo): Promise<number> {
+export async function waitForSolRoom(page: Page, info: TestInfo, maxWait = 8 * 60_000): Promise<number> {
+  const budget = info.timeout;
+  test.setTimeout(budget + maxWait);
   const start = Date.now();
-  const open = await waitForPoolRoom(page, "SOL");
+  const open = await waitForPoolRoom(page, "SOL", 1, maxWait);
   const waited = Date.now() - start;
-  test.setTimeout(info.timeout + waited);
+  test.setTimeout(budget + waited);
   info.annotations.push({ type: "SOL pools open before the buy", description: `${open} (waited ${Math.round(waited / 1000)} s)` });
   return open;
 }
