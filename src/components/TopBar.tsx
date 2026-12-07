@@ -48,8 +48,9 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
       <div className="contents sm:sticky sm:top-0 sm:z-20 sm:block sm:border-b-[1.5px] sm:border-ink sm:bg-bone">
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone sm:static sm:z-auto sm:border-b-0 sm:bg-transparent" data-part="top-bar">
         {/* On a phone the two rows' middles are 44px apart (36px keys, a 12px gap, 32px links), so each key's
-            44px place to tap (`.hit`) is its own, and the bar stays 100px tall. */}
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-3 px-4 py-2.5 sm:flex-nowrap sm:px-6 sm:py-3">
+            44px place to tap (`.hit`) is its own; 8px above and below keep those places inside the bar,
+            which stays under 100px tall. */}
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-3 px-4 py-2 sm:flex-nowrap sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0">
               <AirbagLockup size={36} />
@@ -121,13 +122,13 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
       <div className="border-b border-ink/15 bg-bone sm:border-b-0 sm:border-t sm:bg-transparent" data-part="status-strip">
         {/* On a phone the row is three lines (the cluster line on two, traction), so its spacing is tighter
             there. The release label and the keeper's status are in the status strip at the top. */}
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-6 gap-y-0.5 px-4 py-1 sm:gap-y-1 sm:px-6 sm:py-1.5">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-6 gap-y-0 px-4 py-1 sm:gap-y-1 sm:px-6 sm:py-1.5">
           <span className="mono text-[10.5px] leading-[1.4] text-ink-3 sm:leading-normal">{CLUSTER_LABEL}</span>
           {/* User traction under R-TRACT-1 (keeper/stats.ts): simulated-wick pools, the keeper, test wallets and
               over-insured wallets are left out, so it can read 0; the proof strip on the page shows the
               system at work. Zero is 0, a first read in flight is a grey bar, a failed one says so.
               The whole bar opens /stats. VOLUME shows on wide screens: a phone keeps one row. */}
-          <dl className="mono flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-ink-3" aria-label="On-chain traction">
+          <dl className="mono flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] leading-[1.4] text-ink-3 sm:leading-normal" aria-label="On-chain traction">
             {!t && keeperUnreachable ? (
               <div className="flex gap-1.5">
                 <dt>TRACTION</dt>
