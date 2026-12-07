@@ -406,6 +406,15 @@ describe("report: the /api/safety answer", () => {
     expect((await buildSafetyReport({ ...s, state: async () => st })).keeper.solOut).toEqual({ hours: 2, sol: 0, kinds: [], gapAt: null });
     st.solSpend = { hours: 0, outSol: 0, inSol: 0, byKind: {}, recent: [], since: null };
     expect((await buildSafetyReport({ ...s, state: async () => st })).keeper.solOut).toBeNull();
+    // Still catching up: how far it has read goes with the sums; caught up (no `behind`), nothing is added.
+    st.solSpend = { hours: 24, outSol: 0.0278, inSol: 0, byKind: { "pool-open": { count: 1, sol: 0.0278 } }, recent: [], since: 1796500000, behind: { readTo: 1796500000, waiting: 380 } };
+    expect((await buildSafetyReport({ ...s, state: async () => st })).keeper.solOut).toEqual({
+      hours: 24,
+      sol: 0.0278,
+      kinds: [{ kind: "pool-open", count: 1, sol: 0.0278 }],
+      gapAt: null,
+      behind: { readTo: 1796500000, waiting: 380 },
+    });
   });
 
   it("carries the keeper's split of buys after a touch; a keeper from before the split shows neither figure", async () => {
@@ -767,6 +776,17 @@ describe("/safety: the keeper's runway and its late buys", () => {
       "0.618 SOL over 24 h · pools opened 0.556 (20) · fee grants 0.048 (4) · claims 0.014 (9) · resolutions 0.000 (20) · 2 more kinds 0.000",
     );
     expect(solOutLine({ hours: 24, sol: 0.048, kinds: kinds.slice(1, 2), gapAt: 1796560000 })).toBe("0.048 SOL over 24 h · fee grants 0.048 (4) · some transactions not read");
+  });
+
+  it("SOL spent while the ledger catches up: a total so far and how far it has read, never a day it has not", () => {
+    const kinds = [{ kind: "pool-open" as const, count: 40, sol: 1.112 }];
+    // Dec 5, 6:20 PM CST, read so far; 380 transactions still to read.
+    const readTo = Date.UTC(2026, 11, 6, 0, 20) / 1000;
+    expect(solOutLine({ hours: 24, sol: 1.112, kinds, gapAt: null, behind: { readTo, waiting: 380 } })).toBe(
+      "1.112 SOL so far · pools opened 1.112 (40) · catching up: read to Dec 5, 6:20 PM CST, 380 more to read",
+    );
+    // A pass refused on its first read, with no earlier mark of how far: only what waits is said, no span.
+    expect(solOutLine({ hours: 0, sol: 0, kinds: [], gapAt: null, behind: { readTo: null, waiting: 500 } })).toBe("0.000 SOL so far · catching up: 500 more to read");
   });
 
   it("late buys: live ones and the rest each named; unavailable, not zero, when the keeper does not split them", () => {

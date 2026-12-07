@@ -269,15 +269,32 @@ const SOL_KIND: Record<string, string> = {
 /**
  * Where the keeper's SOL went over the last day, from its own transactions: the total, then the
  * largest kinds with how many transactions. "not read yet" before the keeper's ledger has read any;
- * a zero day shows as 0.000.
+ * a zero day shows as 0.000. While transactions are still waiting to be read, the total is "so far"
+ * and the line says how far the ledger has read, never a day it has not.
  */
 export function solOutLine(o: SafetyReport["keeper"]["solOut"]): string {
   if (!o) return "not read yet";
-  const parts = [`${o.sol.toFixed(3)} SOL over ${o.hours} h`];
+  const parts = [o.behind ? `${o.sol.toFixed(3)} SOL so far` : `${o.sol.toFixed(3)} SOL over ${o.hours} h`];
   for (const k of o.kinds.slice(0, 4)) parts.push(`${SOL_KIND[k.kind] ?? k.kind} ${k.sol.toFixed(3)} (${k.count})`);
   if (o.kinds.length > 4) parts.push(`${o.kinds.length - 4} more kinds ${o.kinds.slice(4).reduce((s, k) => s + k.sol, 0).toFixed(3)}`);
   if (o.gapAt != null) parts.push("some transactions not read");
+  if (o.behind) {
+    const to = o.behind.readTo == null ? "" : `read to ${fmtCstDayClock(o.behind.readTo)}, `;
+    parts.push(`catching up: ${to}${o.behind.waiting} more to read`);
+  }
   return parts.join(" · ");
+}
+
+/** "Dec 5, 6:20 PM CST": the ledger may be a day behind, so the day is said too. */
+function fmtCstDayClock(tsSecs: number): string {
+  return new Date(tsSecs * 1000).toLocaleString("en-US", {
+    timeZone: "America/Chicago",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
 }
 
 function KeeperPanel({ r }: { r: SafetyReport }) {

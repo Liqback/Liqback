@@ -17,7 +17,8 @@ function solOut(s: SolSpend | null | undefined): SafetyReport["keeper"]["solOut"
   const kinds = (Object.entries(s.byKind) as [SolMoveKind, { count: number; sol: number }][])
     .map(([kind, v]) => ({ kind, count: v.count, sol: v.sol }))
     .sort((a, b) => b.sol - a.sol);
-  return { hours: s.hours, sol: s.outSol, kinds, gapAt: s.gapAt ?? null };
+  const behind = s.behind && s.behind.waiting > 0 ? { behind: { readTo: s.behind.readTo ?? null, waiting: s.behind.waiting } } : {};
+  return { hours: s.hours, sol: s.outSol, kinds, gapAt: s.gapAt ?? null, ...behind };
 }
 
 /** The keeper health fields the report shows (a subset of keeper/health.ts KeeperHealth). */
@@ -90,9 +91,16 @@ export interface SafetyReport {
     /**
      * Where the keeper's SOL went over the last day, read from its own transactions (keeper/sol-ledger):
      * the total out, and per kind (pools opened, fee grants...) largest first. Null until the keeper has
-     * read any; `gapAt` when a pass could not read them all.
+     * read any; `gapAt` when a pass could not read them all; `behind` while transactions are still waiting
+     * to be read (the sums then only go up to `readTo`).
      */
-    solOut: { hours: number; sol: number; kinds: { kind: SolMoveKind; count: number; sol: number }[]; gapAt: number | null } | null;
+    solOut: {
+      hours: number;
+      sol: number;
+      kinds: { kind: SolMoveKind; count: number; sol: number }[];
+      gapAt: number | null;
+      behind?: { readTo: number | null; waiting: number };
+    } | null;
     regime: string | null;
     haltReason: string | null;
     health: string | null;

@@ -12,7 +12,9 @@ import {
   programInstructions,
   readSolMoves,
   SOL_LEDGER_MAX_PAGES,
+  SOL_LEDGER_MAX_READS,
   SOL_LEDGER_PAGE,
+  SOL_LEDGER_READ_GAP_MS,
   SOL_MOVES_KEEP_SECS,
   solMoveOf,
   solSpend,
@@ -63,6 +65,7 @@ const ataIx = (): Ix =>
 const pmLogs = (...names: string[]) => names.flatMap((n) => [`Program ${PM_AMM} invoke [1]`, `Program log: Instruction: ${n}`, `Program ${PM_AMM} success`]);
 
 const none = () => false;
+const noPause = async () => {};
 
 describe("which instructions pm-AMM ran", () => {
   it("reads the instruction names under pm-AMM's invoke, not other programs'", () => {
@@ -176,7 +179,7 @@ describe("the ledger and its sums", () => {
 describe("reading the keeper's transactions", () => {
   const sigInfo = (signature: string, blockTime: number) => ({ signature, blockTime, slot: 1, err: null, memo: null });
 
-  function fakeConnection(sigs: { signature: string; blockTime: number }[], txs: Record<string, ReturnType<typeof tx> | null>) {
+  function fakeConnection(sigs: { signature: string; blockTime: number }[], txs: Record<string, ReturnType<typeof tx> | null | Error>) {
     const calls: { until?: string; before?: string }[] = [];
     const c = {
       getSignaturesForAddress: async (_k: PublicKey, o: { until?: string; before?: string; limit?: number }) => {
@@ -187,7 +190,11 @@ describe("reading the keeper's transactions", () => {
         if (o.before) list = list.slice(list.findIndex((s) => s.signature === o.before) + 1);
         return list.slice(0, o.limit ?? 1000).map((s) => sigInfo(s.signature, s.blockTime));
       },
-      getParsedTransaction: async (s: string) => txs[s] ?? null,
+      getParsedTransaction: async (s: string) => {
+        const t = txs[s];
+        if (t instanceof Error) throw t;
+        return t ?? null;
+      },
     };
     return { connection: c as unknown as Connection, calls };
   }
@@ -201,7 +208,7 @@ describe("reading the keeper's transactions", () => {
     ];
     const t = (ts: number) => tx({ pre: [10e9], post: [10e9 - 5000], ts, logs: pmLogs("ResolveMarket") });
     const { connection, calls } = fakeConnection(sigs, { s1: t(now - 300), s2: t(now - 200), s3: t(now - 100) });
-    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: "s1", now, granted: none });
+    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: "s1", now, granted: none, pause: noPause });
     expect(r.moves.map((m) => m.sig)).toEqual(["s2", "s3"]);
     expect(r.cursor).toBe("s3");
     expect(calls[0].until).toBe("s1");
@@ -216,7 +223,7 @@ describe("reading the keeper's transactions", () => {
     ];
     const t = (ts: number) => tx({ pre: [10e9], post: [10e9 - 5000], ts });
     const { connection } = fakeConnection(sigs, { s1: t(now - 300), s2: null, s3: t(now - 100) });
-    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: null, now, granted: none });
+    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: null, now, granted: none, pause: noPause });
     expect(r.moves.map((m) => m.sig)).toEqual(["s1"]);
     expect(r.cursor).toBe("s1");
   });
@@ -229,7 +236,7 @@ describe("reading the keeper's transactions", () => {
     ];
     const t = (ts: number) => tx({ pre: [10e9], post: [10e9 - 5000], ts });
     const { connection } = fakeConnection(sigs, { ancient: t(now - 2 * 86_400), today: t(now - 600) });
-    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: null, now, granted: none });
+    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: null, now, granted: none, pause: noPause });
     expect(r.moves.map((m) => m.sig)).toEqual(["today"]);
     expect(r.cursor).toBe("today");
     expect(r.full).toBe(true);
@@ -241,11 +248,69 @@ describe("reading the keeper's transactions", () => {
     const t = (ts: number) => tx({ pre: [10e9], post: [10e9 - 5000], ts });
     const txs = Object.fromEntries(sigs.map((s) => [s.signature, t(s.blockTime)]));
     const { connection } = fakeConnection([{ signature: "c", blockTime: now - 9000 }, ...sigs], { ...txs });
-    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: "c", now, granted: none });
+    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: "c", now, granted: none, pause: noPause });
     expect(r.full).toBe(false);
-    expect(r.moves).toHaveLength(SOL_LEDGER_PAGE * SOL_LEDGER_MAX_PAGES);
-    expect(r.cursor).toBe(sigs[sigs.length - 1].signature);
+    // The 5 oldest are past reach; of the 500 it found, it reads the oldest SOL_LEDGER_MAX_READS this pass.
+    expect(r.moves).toHaveLength(SOL_LEDGER_MAX_READS);
+    expect(r.cursor).toBe(sigs[5 + SOL_LEDGER_MAX_READS - 1].signature);
+    expect(r.waiting).toBe(SOL_LEDGER_PAGE * SOL_LEDGER_MAX_PAGES - SOL_LEDGER_MAX_READS);
     expect(solSpend(r.moves, now, { gapAt: now }).gapAt).toBe(now);
     expect(solSpend(r.moves, now + 86_401, { gapAt: now }).gapAt).toBeUndefined();
+  });
+
+  it("reads at most SOL_LEDGER_MAX_READS a pass, oldest first, pausing between reads; the next pass carries on", async () => {
+    const now = cst(18, 0);
+    const n = SOL_LEDGER_MAX_READS + 50;
+    const sigs = Array.from({ length: n }, (_, i) => ({ signature: `b${i}`, blockTime: now - 20_000 + i * 10 }));
+    const t = (ts: number) => tx({ pre: [10e9], post: [10e9 - 5000], ts });
+    const { connection } = fakeConnection(sigs, Object.fromEntries(sigs.map((s) => [s.signature, t(s.blockTime)])));
+    const pauses: number[] = [];
+    const pause = async (ms: number) => {
+      pauses.push(ms);
+    };
+    const first = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: null, now, granted: none, pause });
+    expect(first.moves.map((m) => m.sig)).toEqual(sigs.slice(0, SOL_LEDGER_MAX_READS).map((s) => s.signature));
+    expect(first.cursor).toBe(`b${SOL_LEDGER_MAX_READS - 1}`);
+    expect(first.readTo).toBe(sigs[SOL_LEDGER_MAX_READS - 1].blockTime);
+    expect(first.waiting).toBe(50);
+    expect(first.full).toBe(true);
+    // A pause before every read but the first, none longer or shorter than the gap.
+    expect(pauses).toHaveLength(SOL_LEDGER_MAX_READS - 1);
+    expect(new Set(pauses)).toEqual(new Set([SOL_LEDGER_READ_GAP_MS]));
+
+    const next = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: first.cursor, now, granted: none, pause });
+    expect(next.moves.map((m) => m.sig)).toEqual(sigs.slice(SOL_LEDGER_MAX_READS).map((s) => s.signature));
+    expect(next.waiting).toBe(0);
+    expect(next.cursor).toBe(`b${n - 1}`);
+    expect(addSolMoves(first.moves, next.moves, now)).toHaveLength(n);
+  });
+
+  it("a read the RPC refuses ends the pass and keeps what it read; the next pass resumes there (Dec 6, 429 on the first live pass)", async () => {
+    const now = cst(18, 3);
+    const sigs = ["s1", "s2", "s3", "s4"].map((signature, i) => ({ signature, blockTime: now - 400 + i * 100 }));
+    const t = (ts: number) => tx({ pre: [10e9], post: [10e9 - 5000], ts });
+    const ok = Object.fromEntries(sigs.map((s) => [s.signature, t(s.blockTime)]));
+    const refused = new Error('429 Too Many Requests: {"code": 429, "message":"Too many requests for a specific RPC call"}');
+    const { connection } = fakeConnection(sigs, { ...ok, s3: refused });
+    const r = await readSolMoves({ connection, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: null, now, granted: none, pause: noPause });
+    expect(r.moves.map((m) => m.sig)).toEqual(["s1", "s2"]);
+    expect(r.cursor).toBe("s2");
+    expect(r.readTo).toBe(sigs[1].blockTime);
+    expect(r.waiting).toBe(2);
+    expect(r.refused).toMatch(/429/);
+
+    const again = fakeConnection(sigs, ok).connection;
+    const next = await readSolMoves({ connection: again, keeper: new PublicKey(KEEPER), pmAmm: PM_AMM, cursor: r.cursor, now, granted: none, pause: noPause });
+    expect(next.moves.map((m) => m.sig)).toEqual(["s3", "s4"]);
+    expect(next.waiting).toBe(0);
+    expect(next.refused).toBeUndefined();
+  });
+
+  it("while transactions wait, the sums say how far they go; caught up, they say nothing of it", () => {
+    const now = cst(18, 3);
+    const moves: SolMove[] = [{ sig: "a", ts: now - 80_000, kind: "pool-open", sol: -0.0278, feeSol: 0.000005 }];
+    expect(solSpend(moves, now, { behind: { readTo: now - 80_000, waiting: 380 } }).behind).toEqual({ readTo: now - 80_000, waiting: 380 });
+    expect(solSpend(moves, now, { behind: null }).behind).toBeUndefined();
+    expect(solSpend(moves, now).behind).toBeUndefined();
   });
 });

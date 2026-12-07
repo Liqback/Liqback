@@ -24,7 +24,7 @@ import type { RateLog, SaleRecord } from "./limits";
 import type { RecycleBook } from "./recycle";
 import type { TapeJobState } from "./tape";
 import type { SolSample } from "../src/lib/safety/runway";
-import type { SolMove } from "./sol-ledger";
+import type { SolLedgerBehind, SolMove } from "./sol-ledger";
 
 export interface StoredMarket extends KeeperMarket {
   /** Last time a live price sample was folded into min/max (ms). */
@@ -114,6 +114,8 @@ export interface StoreData {
   solMovesCursor?: string | null;
   /** The last pass that found more new keeper transactions than it reads (unix seconds), so some are missing. */
   solMovesGapAt?: number;
+  /** Set while the last pass left transactions to read (its cap, or a refused read): how far it got. */
+  solMovesBehind?: SolLedgerBehind | null;
   /** Kill switch and the daily loss stop's book samples (./kill). */
   kill?: KillStore;
   /** Sales let through for a named buyer, for the per-wallet caps (./sales). */

@@ -786,7 +786,7 @@ export async function getState(): Promise<KeeperState> {
     tape: d.tape ?? null,
     solBurn: solBurn(d.solLog, now),
     // Where the SOL went: every transaction that changed the keeper's balance, by kind (./sol-ledger).
-    ...(d.solMoves ? { solSpend: solSpend(d.solMoves, now, { gapAt: d.solMovesGapAt }) } : {}),
+    ...(d.solMoves ? { solSpend: solSpend(d.solMoves, now, { gapAt: d.solMovesGapAt, behind: d.solMovesBehind }) } : {}),
     error: rt.lastError ? redactError(rt.lastError) : undefined,
     risk,
     // P0-3: the regime (worst asset; per asset in `risk`), seed against its cap, and what is paused.

@@ -13,10 +13,15 @@
  * a fee grant, a transfer, a token account, a touch receipt, a resolution...), the SOL that moved, the
  * fee, and the wallet or pool it went to. `/state` lists them and sums them by kind over 24 h.
  *
- * A transaction the RPC cannot return yet stops the pass there; the next pass starts from it, so nothing
- * is skipped. A pass reads at most 500 new signatures (about a day and a half of the Dec 5–6 keeper in
- * one 20-minute pass); past that the oldest are out of reach and `/state` says when (`gapAt`). Reads
- * only: it sends nothing.
+ * A transaction the RPC cannot return yet, or a read it refuses, stops the pass there and keeps what it
+ * read; the next pass starts from it, so nothing is skipped. Transactions are read oldest first, one
+ * every SOL_LEDGER_READ_GAP_MS and at most SOL_LEDGER_MAX_READS a pass: on Dec 6 the first live pass
+ * asked for ~500 back to back, the public devnet RPC refused one ("429 Too many requests for a specific
+ * RPC call"; it allows about 40 calls of one method per 10 s, shared with the keeper's other reads), and
+ * the pass kept nothing, so it would have started over every 20 minutes. While reads are waiting,
+ * `/state` says how far the ledger has read (`behind`) instead of passing part of a day off as all of it.
+ * A pass looks at most 500 new signatures back (about a day and a half of the Dec 5–6 keeper); past that
+ * the oldest are out of reach and `/state` says when (`gapAt`). Reads only: it sends nothing.
  */
 import type { Connection, ParsedTransactionWithMeta, PublicKey } from "@solana/web3.js";
 import { MEMO_TAG } from "../src/lib/engine/proof";
@@ -59,6 +64,13 @@ export const SOL_LEDGER_PAGE = 100;
 export const SOL_LEDGER_MAX_PAGES = 5;
 /** The first pass, with no cursor yet, reads back this far. */
 export const SOL_LEDGER_FIRST_SECS = 24 * 3600;
+/**
+ * Transactions read per pass, and the pause between two reads: about 2 calls a second, half of what the
+ * public devnet RPC allows one method (40 per 10 s), which the keeper's indexer and resolver share. A
+ * 20-minute pass of the Dec 6 keeper is a few dozen reads; a backlog takes a few passes.
+ */
+export const SOL_LEDGER_MAX_READS = 200;
+export const SOL_LEDGER_READ_GAP_MS = 300;
 
 const LAMPORTS = 1e9;
 const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
@@ -173,13 +185,25 @@ export interface SolSpend {
   since: number | null;
   /** A pass found more new transactions than it reads, so the window misses some (unix seconds of that pass). */
   gapAt?: number;
+  /**
+   * The last pass stopped with transactions still to read (its read cap, or a read the RPC refused): the
+   * sums only go up to `readTo` (unix seconds of the newest transaction read, null if none yet), and
+   * `waiting` more are left for the next passes.
+   */
+  behind?: SolLedgerBehind;
+}
+
+/** How far a ledger that has fallen behind has read (store `solMovesBehind`, `/state` solSpend.behind). */
+export interface SolLedgerBehind {
+  readTo: number | null;
+  waiting: number;
 }
 
 /** The last day of SOL moves, summed by kind (what `/state` carries). */
 export function solSpend(
   log: SolMove[] | undefined,
   now: number,
-  opts: { windowSecs?: number; recent?: number; gapAt?: number | null } = {},
+  opts: { windowSecs?: number; recent?: number; gapAt?: number | null; behind?: SolLedgerBehind | null } = {},
 ): SolSpend {
   const windowSecs = opts.windowSecs ?? 86_400;
   const all = log ?? [];
@@ -199,13 +223,16 @@ export function solSpend(
   const hours = since == null ? 0 : Math.round((Math.min(windowSecs, now - since) / 3600) * 10) / 10;
   const recent = inWindow.filter((m) => m.sol < 0).slice(-(opts.recent ?? 12)).reverse();
   const gap = opts.gapAt != null && opts.gapAt > now - windowSecs ? { gapAt: opts.gapAt } : {};
-  return { hours, outSol: round9(outSol), inSol: round9(inSol), byKind, recent, since, ...gap };
+  const behind = opts.behind ? { behind: { readTo: opts.behind.readTo, waiting: opts.behind.waiting } } : {};
+  return { hours, outSol: round9(outSol), inSol: round9(inSol), byKind, recent, since, ...gap, ...behind };
 }
 
 /**
  * Read the keeper's transactions since `cursor` and turn them into SolMoves. Returns the moves and the
- * new cursor (the newest signature fully read). Stops at the first transaction the RPC does not return,
- * so the next pass resumes there.
+ * new cursor (the newest signature fully read), with `readTo` (that transaction's time) and `waiting`
+ * (how many were found and left for the next pass). Reads oldest first, at most SOL_LEDGER_MAX_READS,
+ * pausing between reads, and stops at the first transaction the RPC does not return or refuses to read
+ * (`refused`), keeping what it read, so the next pass resumes there.
  */
 export async function readSolMoves(opts: {
   connection: Connection;
@@ -214,8 +241,11 @@ export async function readSolMoves(opts: {
   cursor: string | null;
   now: number;
   granted: (wallet: string) => boolean;
-}): Promise<{ moves: SolMove[]; cursor: string | null; full: boolean }> {
+  /** The pause between two reads (tests pass a no-op). */
+  pause?: (ms: number) => Promise<void>;
+}): Promise<{ moves: SolMove[]; cursor: string | null; full: boolean; readTo: number | null; waiting: number; refused?: string }> {
   const { connection, keeper } = opts;
+  const pause = opts.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const sigs: { signature: string; blockTime?: number | null }[] = [];
   let before: string | undefined;
   // `full` turns false when more signatures were waiting than a pass reads (SOL_LEDGER_PAGE ×
@@ -233,15 +263,27 @@ export async function readSolMoves(opts: {
   sigs.reverse();
   const moves: SolMove[] = [];
   let cursor = opts.cursor;
+  let readTo: number | null = null;
+  let read = 0;
   const keeperB58 = keeper.toBase58();
-  // One transaction per call, like the indexer and resolver (some RPC plans refuse batched requests);
-  // a busy 20 minutes is a few dozen calls.
+  const stop = (refused?: string) => ({ moves, cursor, full, readTo, waiting: sigs.length - read, ...(refused ? { refused } : {}) });
+  // One transaction per call, like the indexer and resolver (some RPC plans refuse batched requests),
+  // spaced out: a busy 20 minutes is a few dozen calls, a backlog a few passes.
   for (const s of sigs) {
-    const tx = await connection.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
-    if (!tx) return { moves, cursor, full };
+    if (read >= SOL_LEDGER_MAX_READS) return stop();
+    if (read > 0) await pause(SOL_LEDGER_READ_GAP_MS);
+    let tx: ParsedTransactionWithMeta | null;
+    try {
+      tx = await connection.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+    } catch (e) {
+      return stop((e as Error).message ?? String(e));
+    }
+    if (!tx) return stop();
     const m = solMoveOf(s.signature, tx, keeperB58, opts.pmAmm, opts.granted);
     if (m) moves.push(m);
     cursor = s.signature;
+    readTo = tx.blockTime ?? s.blockTime ?? readTo;
+    read++;
   }
-  return { moves, cursor, full };
+  return stop();
 }

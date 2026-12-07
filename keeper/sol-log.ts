@@ -50,6 +50,12 @@ export async function recordSolMoves(): Promise<void> {
       fresh.solMovesGapAt = now;
       console.warn("[keeper] SOL ledger: more new transactions than one pass reads; the oldest are not listed");
     }
+    // Transactions left for the next pass: /state says how far the sums go until it has caught up.
+    if (r.waiting > 0) {
+      fresh.solMovesBehind = { readTo: r.readTo ?? d.solMovesBehind?.readTo ?? null, waiting: r.waiting };
+      const why = r.refused ? `a read was refused (${r.refused.replace(/https?:\/\/\S+/gi, "[url]").slice(0, 160)})` : "its read cap";
+      console.warn(`[keeper] SOL ledger: read ${r.moves.length} transaction(s), ${r.waiting} left for the next pass: ${why}`);
+    } else delete fresh.solMovesBehind;
     markDirty();
     flushStore();
   } catch (e) {
