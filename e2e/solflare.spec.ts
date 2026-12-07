@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import {
+  ACCEPT_REQUOTE,
   SOLSCAN_DEVNET_TX,
+  activateKey,
   expectNoHorizontalOverflow,
   expectDefaultTheme,
   openDemoInstrument,
@@ -156,8 +158,8 @@ test.describe("Solflare wallet", () => {
     const openSol = await waitForPoolRoom(page, "SOL");
     info.annotations.push({ type: "SOL pools open before the buy", description: String(openSol) });
 
-    const key = page.getByRole("button", { name: "Activate Airbag" });
-    const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
+    const key = activateKey(page);
+    const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();
     /** Tap the cover button; if the live pool priced above the estimate, accept the real number; stop at `outcome`. */
     const tapUntil = async (outcome: Locator) => {
       await key.or(accept).first().click();

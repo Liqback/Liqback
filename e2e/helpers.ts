@@ -446,11 +446,24 @@ export async function waitForSolRoom(page: Page, info: TestInfo, maxWait = 8 * 6
   return open;
 }
 
+/**
+ * The cover card's own key, by its one name (DECLUTTER_SPEC §4.5). Exact: the phone's quick bar names its key
+ * "Activate Airbag for $19.01", and while that bar is up a looser match would find two.
+ */
+export const activateKey = (page: Page): Locator => page.getByRole("button", { name: "Activate Airbag", exact: true });
+/** The key in the phone's quick bar: the same words, and the price. */
+export const QUICK_ACTIVATE = /^Activate Airbag for \$[\d.,]+$/;
+/** The key once the live pool priced above the estimate: the real number, and one more tap (both screen sizes). */
+export const ACCEPT_REQUOTE = /^Accept \$[\d.,]+ and activate$/;
+/** The key while the wallet gets its test funds. */
+export const GETTING_FUNDS = "Getting test funds…";
+
 /** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */
-export async function activate(page: Page, key: Locator = page.getByRole("button", { name: "Activate Airbag" })) {
+export async function activate(page: Page, key: Locator = activateKey(page)) {
   const armed = page.getByText("AIRBAG ARMED", { exact: true });
   await key.click();
-  const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
+  // The first of them: on a phone the card's key and the quick bar's can both carry the accept words.
+  const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();
   for (let i = 0; i < 3; i++) {
     await expect(armed.or(accept).first()).toBeVisible({ timeout: 120_000 });
     if (await armed.isVisible()) break;

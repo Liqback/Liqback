@@ -5,7 +5,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 import { DEVNET_USDC_MINT } from "../src/lib/config";
 import { TEST_FUNDS_COPY } from "../src/lib/test-funds";
-import { pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { activateKey, pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
 import { BURNER_STATE } from "./paths";
 
 /**
@@ -107,7 +107,7 @@ test.describe("faucet fallback (D1)", () => {
     await expect(dot).not.toHaveClass(/bg-red/);
     await expect(dot).not.toHaveClass(/pulse-dot/);
     // §4.6: Activate stays live (its tap uses Airbag's backup), with the reason and the way past it right under it.
-    const activate = page.getByRole("button", { name: "Activate Airbag" });
+    const activate = activateKey(page);
     await expect(activate).toBeEnabled();
     // One button: the card's own offer steps aside while the notice carries it.
     await expect(page.locator("[data-part='cover-test-funds']")).toHaveCount(0);

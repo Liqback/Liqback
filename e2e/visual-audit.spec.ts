@@ -4,6 +4,7 @@ import {
   CLUSTER_LABEL,
   CTA,
   DARK_PAPER,
+  GETTING_FUNDS,
   HEADLINE,
   HONEST_LINE,
   INK,
@@ -436,7 +437,8 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByRole("button", { name: /Activate Airbag|Funding wallet…/ })).toBeVisible();
+    await expect(page.locator("#activate-key")).toBeVisible();
+    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Airbag|${GETTING_FUNDS})$`));
   });
 
   test("policy page for an unknown market fails soft", async ({ page }, info) => {

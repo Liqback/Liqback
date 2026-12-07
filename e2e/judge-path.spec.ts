@@ -4,8 +4,10 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { AFTER_JUDGE_STATE, DOWNLOAD_DIR } from "./paths";
 import {
   themeGreen,
+  QUICK_ACTIVATE,
   SOLSCAN_DEVNET_TX,
   activate,
+  activateKey,
   directPools,
   expectChrome,
   expectNoHorizontalOverflow,
@@ -359,7 +361,7 @@ test.describe("judge path", () => {
     // On a phone the Activate key sits below the chart. Back at the instrument, the quote and the
     // one tap stay within thumb reach in a fixed bar, and the bar steps aside when the key is on screen.
     const bar = page.getByRole("region", { name: "Quick activate" });
-    await page.getByRole("button", { name: "Activate Airbag" }).scrollIntoViewIfNeeded();
+    await activateKey(page).scrollIntoViewIfNeeded();
     await expect(bar).toHaveCount(0);
     await page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" }).scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, -80));
@@ -368,7 +370,11 @@ test.describe("judge path", () => {
     await expect(bar).toBeInViewport();
     await shot(page, info, "protect-quickbar", { viewport: true });
     const funded = (await walletBalance(page)) ?? 0;
-    const coverTx = await activate(page, bar.getByRole("button", { name: /^Arm cover now for \$[\d.,]+$/ }));
+    // One name on every screen (DECLUTTER_SPEC §4.5): the bar's key says Activate Airbag, and its name adds the price.
+    const barKey = bar.getByRole("button", { name: QUICK_ACTIVATE });
+    await expect(barKey).toHaveText("Activate Airbag");
+    await expect(page.getByRole("button", { name: /Arm now|Arm cover now/ })).toHaveCount(0);
+    const coverTx = await activate(page, barKey);
     info.annotations.push({ type: "cover tx", description: coverTx });
     await expect(bar).toHaveCount(0);
     // No wick here: this policy is sold back to the pool below.

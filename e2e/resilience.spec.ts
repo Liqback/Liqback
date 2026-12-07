@@ -1,5 +1,8 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import {
+  ACCEPT_REQUOTE,
+  GETTING_FUNDS,
+  activateKey,
   expectNoHorizontalOverflow,
   goToEarnYield,
   goToGetCovered,
@@ -51,7 +54,7 @@ test.describe("resilience", () => {
     });
 
     await openQuote(page);
-    const activate = page.getByRole("button", { name: "Activate Airbag" });
+    const activate = activateKey(page);
     await expect(activate).toBeEnabled();
 
     stalledAt = Date.now();
@@ -101,7 +104,8 @@ test.describe("resilience", () => {
     await page.goto("/");
     await expect(page.locator("#instrument").getByText(/^Phoenix is not answering\. Retrying every 2 seconds/)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#instrument [data-part='feed-notice']").getByRole("button", { name: "Retry now" })).toBeEnabled();
-    await expect(page.getByRole("button", { name: /Activate Airbag|Funding wallet…/ })).toBeDisabled();
+    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Airbag|${GETTING_FUNDS})$`));
+    await expect(page.locator("#activate-key")).toBeDisabled();
     await expect(page.getByText("You pay")).toHaveCount(0);
 
     down = false;
@@ -208,7 +212,7 @@ test.describe("resilience", () => {
         return route.continue();
       },
     );
-    const activate = page.getByRole("button", { name: "Activate Airbag" });
+    const activate = activateKey(page);
     await activate.click();
     const alert = page.locator("section.card").filter({ hasText: "Crash cover" }).getByRole("alert");
     await expect(alert).toHaveText(/Devnet RPC is rate-limiting\. Wait a few seconds and tap again\.|not visible on devnet yet|Devnet was slow to confirm/, { timeout: 120_000 });
@@ -248,7 +252,7 @@ test.describe("resilience", () => {
     await expect(wallet.getByRole("button", { name: "Connect Solflare" })).toBeDisabled();
 
     const armed = page.getByText("AIRBAG ARMED", { exact: true });
-    const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and arm$/ });
+    const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();
     await expect(armed.or(accept).first()).toBeVisible({ timeout: 150_000 });
     if (await accept.isVisible()) {
       await page.keyboard.press("Escape");
@@ -309,7 +313,7 @@ test.describe("resilience", () => {
     // Funded wallet: the faucet being closed changes nothing.
     await refuse(page);
     await openQuote(page);
-    await expect(page.getByRole("button", { name: "Activate Airbag" })).toBeEnabled();
+    await expect(activateKey(page)).toBeEnabled();
 
     // Brand-new wallet in a clean browser. Funding is lazy (FINAL_SWEEP P2-3): the page load asks the faucet nothing.
     const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, storageState: { cookies: [], origins: [] } });
@@ -333,7 +337,7 @@ test.describe("resilience", () => {
     await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
     expect(faucetPosts).toBe(1);
     // DECLUTTER_SPEC §4.6: the key stays live; its tap uses Airbag's test funds (not part of this spec).
-    await expect(fresh.getByRole("button", { name: "Activate Airbag" })).toBeEnabled();
+    await expect(activateKey(fresh)).toBeEnabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await expect(fresh.getByText("You pay")).toBeVisible();
@@ -481,7 +485,7 @@ test.describe("resilience", () => {
     await openQuote(page);
     const pay = page.getByText("You pay");
     const notice = page.getByText(/^No cover pool is open for this window and trigger, and the keeper is out of devnet SOL/);
-    const key = page.getByRole("button", { name: "Activate Airbag" }).first();
+    const key = activateKey(page);
 
     // Under the 1 SOL reserve.
     sol = 0.85;

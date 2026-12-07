@@ -44,8 +44,18 @@ const RENEW_OPTS = [
 export const SANDBOX_BADGE_NOTE =
   "A simulated position on a sandbox pool. The cover purchase and its settlement are real devnet transactions; the wick is simulated.";
 
+/**
+ * The one name of the key that buys cover, on every screen size (DECLUTTER_SPEC §4.5). "Arm" stays only as
+ * the step name in Arm → Wick → Paid and in the status AIRBAG ARMED.
+ */
+export const ACTIVATE_LABEL = "Activate Airbag";
+/** The key while the wallet is being given its test funds. */
+export const GETTING_FUNDS = "Getting test funds…";
+/** The key after the live pool priced above the estimate: the real price, and one more tap. */
+export const acceptLabel = (price: string) => `Accept ${price} and activate`;
+
 const STAGE_LABEL: Record<CoverState["stage"], string> = {
-  idle: "Activate Airbag",
+  idle: ACTIVATE_LABEL,
   opening: "Opening cover pool…",
   quoting: "Pricing on pm-AMM…",
   signing: "Arming…",
@@ -392,9 +402,9 @@ function QuotePanel(p: Props) {
           {cover.pausedByBreaker && !busy
             ? PAUSED_BY_BREAKER
             : funding
-              ? "Funding wallet…"
+              ? GETTING_FUNDS
               : cover.requote && !busy
-                ? `Accept ${fmtUsd(q?.premiumUsdc)} and arm`
+                ? acceptLabel(fmtUsd(q?.premiumUsdc))
                 : STAGE_LABEL[cover.stage]}
         </button>
         {cover.error &&
@@ -462,9 +472,10 @@ function QuotePanel(p: Props) {
                 className="key key-primary shrink-0 px-4 py-3 text-[14px]"
                 onClick={onActivate}
                 disabled={blocked}
-                aria-label={`Arm cover now for ${fmtUsd(q.premiumUsdc)}`}
+                // The key's name starts with the words on it (DECLUTTER_SPEC §4.5); only the idle key adds the price.
+                aria-label={funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}
               >
-                {funding ? "Funding…" : busy ? STAGE_LABEL[cover.stage] : cover.requote ? `Accept ${fmtUsd(q.premiumUsdc)}` : "Arm now"}
+                {funding ? GETTING_FUNDS : busy ? STAGE_LABEL[cover.stage] : cover.requote ? acceptLabel(fmtUsd(q.premiumUsdc)) : ACTIVATE_LABEL}
               </button>
             )}
           </div>
