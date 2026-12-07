@@ -19,12 +19,11 @@ import {
   type Balances,
   createBurnerClient,
   exportBurner,
-  getBalances,
   importBurner,
   loadOrCreateBurner,
   resetBurner,
 } from "./pmamm-kit/burner";
-import { rereadBalances } from "./balances";
+import { readBalances, rereadBalances } from "./balances";
 
 /**
  * "unfunded": low on mUSDC or SOL and nobody has asked the faucet yet; `fund()` asks it.
@@ -74,10 +73,10 @@ export async function askFaucet(connection: Connection, owner: PublicKey): Promi
 
 /** Ask the faucet only if the wallet is low. Throws only when the balance read fails. */
 export async function topUp(connection: Connection, owner: PublicKey): Promise<{ balances: Balances; fund: FaucetAnswer | null }> {
-  const before = await getBalances(connection, owner);
+  const before = await readBalances(connection, owner);
   if (!isLow(before)) return { balances: before, fund: null };
   const fund = await askFaucet(connection, owner);
-  return { balances: fund.funded ? await getBalances(connection, owner) : before, fund };
+  return { balances: fund.funded ? await readBalances(connection, owner) : before, fund };
 }
 
 export function useLazyBurner(opts: { storageKey: string; rpc: string }) {
@@ -150,7 +149,7 @@ export function useLazyBurner(opts: { storageKey: string; rpc: string }) {
     const id = ++run.current;
     setLastFund(null);
     setStatus("loading");
-    getBalances(connection, keypair.publicKey)
+    readBalances(connection, keypair.publicKey)
       .then((b) => {
         if (id !== run.current) return;
         setBalances(b);
