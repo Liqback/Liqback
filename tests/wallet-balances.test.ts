@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isNoTokenAccount, readBalances, readBalancesWithBackoff, REREAD_DELAYS_MS } from "@/lib/balances";
 import type { WalletStatus } from "@/lib/burner-wallet";
 import { BALANCE_UNAVAILABLE_LINE, FALLBACK_IDLE, fundingView, type FundingInput } from "@/lib/funding";
+import { walletSwitches } from "@/lib/use-balance-reads";
 
 const owner = Keypair.generate().publicKey;
 const rpc429 = () => Promise.reject(new Error("429 Too Many Requests: rate limited"));
@@ -182,6 +183,40 @@ describe("the wallet says its balance is unavailable until a read succeeds (src/
         if (rawStatus === "error") expect(v.status).toBe("unavailable");
       }),
     );
+  });
+});
+
+describe("another wallet shows no balances until it is read (a Solflare account switch)", () => {
+  const A = Keypair.generate().publicKey.toBase58();
+  const B = Keypair.generate().publicKey.toBase58();
+
+  it("walletSwitches: another address is a switch; the same one again, or none, is not", () => {
+    const seen = walletSwitches();
+    expect(seen(null)).toBe(false); // nothing connected yet
+    expect(seen(A)).toBe(false); // the first wallet: nothing was shown before it
+    expect(seen(A)).toBe(false); // the same account again (Solflare's refund(), an effect re-run)
+    expect(seen(B)).toBe(true); // Solflare switched accounts: A's balances must go
+    expect(seen(null)).toBe(false); // disconnected: reset() has already cleared the balances
+    expect(seen(B)).toBe(false); // the same account reconnected
+    expect(seen(A)).toBe(true);
+  });
+
+  it("the read hook drops the previous wallet's balances on a switch, before the new wallet's read starts", () => {
+    const s = src("src/lib/use-balance-reads.ts");
+    const drop = s.indexOf("if (switched.current(ownerKey)) setBalances(null);");
+    expect(drop).toBeGreaterThan(-1);
+    // Both wallets go through this hook, called before the effect that starts their first read (React runs
+    // effects in the order they are declared).
+    const firstRead: Record<string, RegExp> = {
+      "src/lib/burner-wallet.ts": /\/\/ First load, and whenever the wallet changes/,
+      "src/lib/use-solflare.ts": /setLastFund\(null\);\s+void fund\(\);/,
+    };
+    for (const [f, marker] of Object.entries(firstRead)) {
+      const w = src(f);
+      const hook = w.indexOf("useBalanceReads(connection, publicKey,");
+      expect(hook, f).toBeGreaterThan(-1);
+      expect(w.search(marker), f).toBeGreaterThan(hook);
+    }
   });
 });
 

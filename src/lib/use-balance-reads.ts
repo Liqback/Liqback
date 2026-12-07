@@ -2,7 +2,8 @@
 /**
  * Balance reads for both wallet hooks (the burner's and Solflare's): one read, with its re-reads
  * (./balances `readBalancesWithBackoff`), at a time per wallet. Reads only: nothing here asks a faucet or
- * the keeper. An answer lands only while its wallet is still the hook's wallet.
+ * the keeper. An answer lands only while its wallet is still the hook's wallet, and a switch to another
+ * wallet drops the previous one's balances until the new one is read.
  *
  * While the wallet's status waits on a read (`settleOnRead.current`: from the burner's page load until a
  * read succeeds, and after a funding run whose read failed), a failed read sets the status to "error" with
@@ -16,6 +17,21 @@ import { isLow, readBalancesWithBackoff } from "./balances";
 import type { WalletStatus } from "./burner-wallet";
 
 export const BALANCE_READ_FAILED = "Devnet RPC is rate-limiting the balance check";
+
+/**
+ * Follows the wallet address a hook shows; `seen(next)` is true when `next` is another wallet than the last
+ * one seen. Its balances are not known until read: never the previous wallet's (a Solflare account switch).
+ * The same address again (Solflare's `refund()`, React re-running an effect) and no wallet are not a switch.
+ */
+export function walletSwitches(): (next: string | null) => boolean {
+  let last: string | null = null;
+  return (next) => {
+    if (next == null) return false;
+    const switched = last != null && last !== next;
+    last = next;
+    return switched;
+  };
+}
 
 export function useBalanceReads(
   connection: Connection,
@@ -33,6 +49,12 @@ export function useBalanceReads(
       activeKey.current = null;
     };
   }, [ownerKey]);
+
+  // Another wallet (a Solflare account switch): drop the previous wallet's balances until this one is read.
+  const switched = useRef(walletSwitches());
+  useEffect(() => {
+    if (switched.current(ownerKey)) setBalances(null);
+  }, [ownerKey, setBalances]);
 
   /** True while the wallet's status waits on a balance read; the first good read settles it. */
   const settleOnRead = useRef(false);
