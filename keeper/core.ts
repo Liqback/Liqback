@@ -13,7 +13,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { seedPriceBps } from "../src/lib/engine/barrier";
+import { openingPriceBps } from "../src/lib/engine/model-floor";
 import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, sandboxReusable, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
 import { getTick, pythEnabled } from "../src/lib/adapters/price";
@@ -467,12 +467,12 @@ async function runTick(): Promise<TickResult> {
   return result;
 }
 
-/** Spot prices for the standing set, from the same cached feed the watcher uses. Stale ones are left out. */
-async function freshSpots(): Promise<Partial<Record<Sym, number>>> {
-  const out: Partial<Record<Sym, number>> = {};
+/** Prices for the standing set (mark and oracle), from the same cached feed the watcher uses. Stale ones are left out. */
+async function freshTicks(): Promise<Partial<Record<Sym, { mark: number; oracle: number }>>> {
+  const out: Partial<Record<Sym, { mark: number; oracle: number }>> = {};
   for (const sym of ["SOL", "BTC", "ETH"] as Sym[]) {
     const t = await getTick(sym).catch(() => null);
-    if (t && !feedBlocker(sym, feedHealth(t.ts, Date.now()))) out[sym] = t.mark;
+    if (t && !feedBlocker(sym, feedHealth(t.ts, Date.now()))) out[sym] = { mark: t.mark, oracle: t.oracle };
   }
   return out;
 }
@@ -491,7 +491,10 @@ async function maintainStanding(now: number): Promise<void> {
   if (Date.now() - rt.lastStandingCheckMs < STANDING_CHECK_MS) return;
   rt.lastStandingCheckMs = Date.now();
   const b = await balances();
-  const spots = await freshSpots();
+  const ticks = await freshTicks();
+  // The standing set is placed from the mark, as before; a new pool's price also reads the oracle (createPool).
+  const spots: Partial<Record<Sym, number>> = {};
+  for (const [sym, t] of Object.entries(ticks) as [Sym, { mark: number; oracle: number }][]) spots[sym] = t.mark;
   const stored = Object.values(loadStore().markets);
   // Never on an asset in a crisis pause or the CRISIS regime (a new pool would be pulled at once), nor
   // within STANDING_CRISIS_HOLD_SECS of a standing pool there being pulled in a crisis (./standing), nor
@@ -535,8 +538,9 @@ async function maintainStanding(now: number): Promise<void> {
   rt.standing = status;
   const slot = status.next;
   if (!slot || rt.standingBusy || Date.now() - rt.lastStandingMs < STANDING_EVERY_MS) return;
-  const spot = spots[slot.symbol];
-  if (spot == null || held(slot.symbol) != null) return;
+  const tick = ticks[slot.symbol];
+  const spot = tick?.mark;
+  if (tick == null || spot == null || held(slot.symbol) != null) return;
   // REGIME_BACKTEST §5 item 4: no live 24h pool while ELEVATED, nor past the 24h share of capital.
   if (dayPoolBlock(slot.symbol, slot.duration, false, STANDING_SEED_USDC, b.usdc)) return;
   const unresolved = Object.values(loadStore().markets).filter((m) => !m.resolved);
@@ -550,7 +554,7 @@ async function maintainStanding(now: number): Promise<void> {
   // Opened in the background: the pass that started it goes on resolving and indexing meanwhile.
   rt.lastStandingMs = Date.now();
   rt.standingBusy = true;
-  const pending = createPool(slot.symbol, slot.side, strike, slot.duration, false, spot, {
+  const pending = createPool(slot.symbol, slot.side, strike, slot.duration, false, tick, {
     seedUsdc: STANDING_SEED_USDC,
     standing: true,
   }).finally(() => {
@@ -1017,9 +1021,11 @@ async function createPool(
   strike: number,
   duration: DurationPreset,
   demo: boolean,
-  spot: number,
+  /** The price the pool is opened on: placed and checked against the mark, priced at the feed nearest the trigger. */
+  tick: { mark: number; oracle: number },
   opts: { seedUsdc?: number; standing?: boolean } = {},
 ): Promise<StoredMarket> {
+  const spot = tick.mark;
   // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job), except a
   // sandbox pool while the sandbox runs during a circuit breaker (FINAL_SWEEP J3, devnet only).
   const paused = crisisBlock(symbol) ?? regimeBlock(symbol);
@@ -1084,9 +1090,11 @@ async function createPool(
   // Seeded at σ_eff over the pool's whole life (window and pad), so a new pool does not open under
   // the buy page's model floor (R-PRICE-2), which reads the time left to endTs. A live pool opens at
   // PRICE_MULT × the busy-side multiplier × p_model (REGIME_BACKTEST §5 items 1 and 5), × SURGE_PRICE_MULT in
-  // SURGE (RISK_MODES_V2); demo at p_model.
+  // SURGE (RISK_MODES_V2); demo at p_model. At the spot that floor reads (the feed nearest the trigger,
+  // `openingPriceBps`), not the mark alone: a sandbox pool has no margin over its floor, and one seeded from
+  // the mark was refused by its own buyer whenever the oracle sat nearer the trigger (Dec 7).
   const busy = demo ? 1 : busyFor(symbol, side).mult;
-  const priceBps = seedPriceBps(spot, strike, sigmaEffFor(symbol), durationSecs, seedMult(demo, busy, modePriceMult(mode, demo)));
+  const priceBps = openingPriceBps({ dir: dirForSide(side), tick, strike, sigma: sigmaEffFor(symbol), secs: durationSecs, mult: seedMult(demo, busy, modePriceMult(mode, demo)) });
   const endTs = nowSecs() + durationSecs;
   const name = encodeMarketName({ symbol, dir: dirForSide(side), strike, endTs, demo });
 
@@ -1269,13 +1277,16 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   }
 
   const window = DURATION_SECS[req.duration];
-  const seedBps = seedPriceBps(
-    spot,
-    choice.strike,
-    sigmaEffFor(req.symbol),
-    window + CREATE_PAD_SECS,
-    seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult, modePriceMult(mode, demo)),
-  );
+  // The price a new pool would open at: the same function createPool prices it with, so the page's quote
+  // for a pool not yet open and the pool itself agree.
+  const seedBps = openingPriceBps({
+    dir: dirForSide(req.side),
+    tick,
+    strike: choice.strike,
+    sigma: sigmaEffFor(req.symbol),
+    secs: window + CREATE_PAD_SECS,
+    mult: seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult, modePriceMult(mode, demo)),
+  });
   if (req.findOnly) {
     const b = env.keypair ? await balances() : null;
     return {
@@ -1323,7 +1334,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
         retryAfter: slot.retryAfter,
       };
     }
-    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, spot)
+    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, tick)
       .catch((e: unknown) => {
         // No pool was opened: hand the slot back.
         forgetEvent(loadStore().rate, limits, now);

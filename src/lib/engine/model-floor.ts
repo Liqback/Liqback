@@ -23,7 +23,7 @@ import { fmtPct, fmtPrice } from "../format";
 import { modePriceMult } from "../risk/modes";
 import { floorMult } from "../risk/pricing";
 import type { Dir, KeeperMarket, KeeperState, RiskMode, Sym } from "../types";
-import { DEFAULT_VOL, touchProbability } from "./barrier";
+import { DEFAULT_VOL, seedPriceBps, touchProbability } from "./barrier";
 
 /** σ_eff for an asset: what the keeper reports, never under the base σ. */
 export function sigmaEffFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, symbol: Sym): number {
@@ -61,6 +61,24 @@ export function spotTowardStrike(dir: Dir, tick: { mark: number; oracle: number 
   const feeds = [tick.mark, tick.oracle].filter((x) => Number.isFinite(x) && x > 0);
   if (feeds.length === 0) return null;
   return dir === "DN" ? Math.min(...feeds) : Math.max(...feeds);
+}
+
+/**
+ * A new pool's opening price in basis points, at the spot the floor below reads: the feed nearest the
+ * trigger (`spotTowardStrike`), not the mark alone. The keeper prices every new pool with this
+ * (keeper/core.ts), so a pool does not open under the floor its first buyer is held to. Dec 7, 2026: a
+ * 1-hour sandbox pool was seeded at 1023 bps from the mark (61.10) while the oracle sat a cent nearer
+ * the trigger (61.09), where the floor is 1041.9 bps; with no margin between a sandbox pool's seed and
+ * its floor, the buyer's page refused the pool it had just asked for.
+ *
+ * Never under the price at the mark: the feed nearest the trigger gives the same odds or higher, and a
+ * feed already past the trigger (which would read as farther from it) cannot lower the price.
+ * `mult` and the clamp are `seedPriceBps`'s own.
+ */
+export function openingPriceBps(a: { dir: Dir; tick: { mark: number; oracle: number }; strike: number; sigma: number; secs: number; mult?: number }): number {
+  const atMark = seedPriceBps(a.tick.mark, a.strike, a.sigma, a.secs, a.mult);
+  const toward = spotTowardStrike(a.dir, a.tick);
+  return toward == null ? atMark : Math.max(atMark, seedPriceBps(toward, a.strike, a.sigma, a.secs, a.mult));
 }
 
 export const MODEL_FLOOR_TEXT =
