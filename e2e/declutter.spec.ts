@@ -373,10 +373,13 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await page.getByRole("button", { name: CTA }).click();
     const notice = page.locator("[data-part='wallet-funding']");
     await expect(notice).toBeVisible({ timeout: 90_000 });
-    await expect(notice).toContainText("Test funds are rate-limited by Predict's faucet.");
+    await expect(notice).toContainText("Predict's test-money faucet is busy.");
     expect(claims).toBeGreaterThanOrEqual(1);
     // The key keeps its one name while it waits: not "Arm", not "Funding…", not a second label.
     await expect(page.locator("#activate-key")).toHaveText("Activate Airbag");
+    // §7.8 / §4.6: and it stays enabled; its tap uses Airbag's own test funds (e2e/faucet-fallback.spec.ts).
+    // Only once a quote is on the card (`!q` holds the key): the quote gets 90 s, as everywhere in this file.
+    await expect(page.locator("#activate-key")).toBeEnabled({ timeout: 90_000 });
     await expect(page.getByRole("button", { name: /^Activate Airbag/ })).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Arm now|Funding wallet|Funding…/ })).toHaveCount(0);
     // Waiting is said calmly: no red dot on the wallet, and the old wrong sentence is nowhere.
