@@ -95,7 +95,8 @@ async function main() {
       await page.goto(`${base}/?tour=1`);
       const dlg = page.getByRole("dialog");
       for (let i = 0; i < 3; i++) await dlg.getByRole("button", { name: "Next" }).click();
-      await dlg.getByText("STEP 4 OF 7").waitFor();
+      // Exact: the tour also says "Step 4 of 7" in a screen-reader line, which a loose match would find too.
+      await dlg.getByText("STEP 4 OF 7", { exact: true }).waitFor();
       await page.locator("[data-tour-spotlight]").waitFor();
       // The tour scrolls smoothly to the cover card: shoot once the page has stopped, not a frame of the scroll
       // (a phone shot taken mid-scroll comes out shifted under a blank band).
