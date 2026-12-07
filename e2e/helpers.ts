@@ -291,7 +291,14 @@ export async function openFold(section: Locator): Promise<void> {
   if (!DECLUTTER_N2) return;
   const fold = section.locator("details[data-fold]");
   await expect(fold).toHaveCount(1, { timeout: 30_000 });
-  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator("summary").first().click();
+  const summary = fold.locator(":scope > summary");
+  await expect(summary).toBeVisible();
+  await summary.scrollIntoViewIfNeeded();
+  // The look and the tap are one step in the page. A row can open on its own (the safety rules open when the
+  // keeper reports a pause), and a tap sent after a separate look would close the row the page had just opened.
+  await fold.evaluate((el) => {
+    if (!(el as HTMLDetailsElement).open) el.querySelector<HTMLElement>(":scope > summary")?.click();
+  });
   await expect(fold).toHaveJSProperty("open", true);
 }
 
