@@ -2313,3 +2313,64 @@ against a fresh e2e server, not by a second full run.
 
 **Deployed**: after this entry, on the coordinator's go-ahead: keeper first, then site. The live keeper stays on the
 public RPC; HELIUS_RPC_URL is set on Fly by Nathan, not by this train.
+
+### 2026-12-07 15:43 CST — Train 5: an unsold sandbox pool gives its seed back after 7 minutes and sandbox pools open 5% above their floor, Airbag for Phoenix (a Chrome extension) and the /embed header it needs, launch kit v2 with the first real product footage, the demo video script rewritten
+
+One train, no deploy from the gate session. 13 commits on train 4's tip 37f20a8, in this order; the tip is this entry's commit.
+
+- **The refused 1-hour sandbox pool** (`0f1fb1c`, `3c96f58`, from f73a82e and bddcc67). A sandbox pool nobody else is in gives
+  its seed back 7 minutes after it opened or last admitted a sale (keeper/unsold.ts, reason "unsold"; never a live,
+  standing, touched or resolved pool, one with a buy or another LP, or in its last minute; the chain read decides). A
+  sandbox pool opens 5% above its model floor (`RISK.SANDBOX_SEED_MULT` 1.05; live pools, the floor multipliers, the
+  bounds and every cap unchanged). README's risk line says 1.05 x. Its cause: on Dec 7 a 1-hour sandbox pool seeded at
+  1023 bps was refused at a floor a hair higher, and an unsold 1-hour pool held the SOL cap.
+- **Airbag for Phoenix** (`6a390d5`, `ba7d3ee`, `bef5d52`, from 493056e, 8783b59, 0edb894): a Manifest V3 extension in
+  `extension/` (developer preview, loaded unpacked). /embed's policy is now `frame-ancestors * chrome-extension:`, since
+  Chrome does not count an extension page under `*` (next.config.ts, the route's comment and the three pins in
+  tests/embed.test.ts and e2e/embed.spec.ts); every other path keeps `frame-ancestors 'none'`. The extension frames
+  the card (CARD_IN_EXTENSION_PAGES true). The root vitest (tests/** only) and `npm run lint` (src, keeper, scripts,
+  tests, e2e) do not reach `extension/`; its own `npx vitest run --root extension` passes 19 tests, and eslint pointed
+  at it reads 5 files with 0 problems.
+- **Launch kit v2** (`28e29a3`, `ae44c28`, `8fe650e`, from eddc08a, 105c909, 8daf45e; launch-assets/ only): six cards,
+  the 26 s illustrated clip as WebM and MP4, and the scripts for real product footage.
+- **Real product footage** (`7781b34`): one take on Dec 7, 15:21 to 15:27 CST, on this train's e2e build as the test
+  keeper: the sandbox position, Activate Airbag ($19.03 premium), the simulated wick, the payout locked at +$500.29, a
+  card for the 5-minute window, $500.29 claimed in test mUSDC. 59.7 s at 1920x1080 and 1080x1080; every frame carries
+  "Public Beta · Devnet" and "Test money" and the page's "Sandbox"/"Simulated" labels; for about 5 s the page's share
+  receipt shows the build's host, localhost:3100. The take record holds the three Solscan links.
+- **Demo video script** (`b71ec00`, from e889b63): e889b63's whole docs/DEMO_VIDEO_SCRIPT.md (its parent, the held
+  0ed8f58, is not taken). It names no RPC, Helius, OrbitFlare or sponsor.
+- **The keeper's RPC in the docs** (`db9c814`, from the held 0ed8f58): README, WHY_AIRBAG_WORKS and the two
+  launch-assets notes say the keeper reads through Helius's devnet RPC and the site and browsers use the public devnet
+  RPC. Taken after Nathan set the Fly secret (14:06) and the live keeper's /health read `chainProvider: "Helius"`
+  (15:39); its hunk in DEMO_VIDEO_SCRIPT.md is left out.
+- **The underwrite test** (`2b1b37a`, test only): it deposits only into a sandbox pool the keeper cannot be about to
+  pull (a listed one someone else is in, by the keeper's own rule on /state's events, or one opened under 3 minutes
+  ago), else one it asks the keeper to open or join. Nothing loosened.
+
+**Gate** (the test keeper, the public devnet RPC; nothing on the live keeper): on a0d146f tsc 0, lint 0, vitest 111
+files / 1795 tests, no timeout, build OK. Smoke alone green (expected net 241.45, got 241.45; 78 checks; 39 429
+retries; 1 stray 429 rejection run past). Desktop on a0d146f 141 passed, 3 failed (40.1 min): underwrite.spec.ts:50,
+the first version of the test repair, refused at the SOL seed cap while Guardian's bought 1-hour pool was open
+(repaired in `2b1b37a`: alone on desktop it took that bought pool; in the phone run it opened its own);
+guardian.spec.ts:33, whose 1-hour sandbox buy went through ($14.56 premium, its pool opened at 300 bps with x1.05) but
+whose wallet pill could not re-read the balance in 60 s while the public RPC refused every browser read
+(14:09: 60 of 60; 265 server retry lines that minute); stats.spec.ts:49, whose own read of the proof transactions got
+"Too many requests for a specific RPC call". Both passed alone at 15:34 (5.4 s; 49.2 s, armed after 3.6 s, on a fresh
+1-hour pool). Phone on 2b1b37a 133 passed (11.7 min). No pool was pulled as unsold during the gate (0 UNSOLD lines), so
+/safety and the Earn card were not seen with one: the 7-minute rule is covered by its unit tests only
+(tests/unsold-pull.test.ts) and is first exercised live after the deploy. Server log, every line stamped: 709 web3.js
+429 retry lines in desktop (worst minutes 14:09 265, 14:08 125), 1635 in phone (worst 15:11, 916; /health unreadable
+15:12, 15:14, 15:20, a lockout by the analyzer's rule 15:12-15:14); 0 sent but not confirmed; 0 pull not landed. The
+test keeper went from 3.2935 to 2.8697 SOL over the gate, the solo runs and the footage take.
+
+The coordinating session accepted guardian.spec.ts:33 and stats.spec.ts:49 as public-RPC refusals under the standing
+rule (a 429 failure that passes alone is environment, reported with its cause); underwrite.spec.ts:50 was the first
+version of the test repair, and `2b1b37a` repairs it without loosening a check.
+
+The commits after the gated tips are test, docs and media only: desktop ran on a0d146f, then `2b1b37a` (the underwrite
+test, run alone on desktop and in the full phone run); `7781b34` (the footage, its take record and README rows),
+`db9c814` and this entry are docs and media. On this tip: tsc, lint and the full vitest.
+
+**Not deployed** by this train's gate session, which set no Helius variable. The live keeper (train 4,
+0.1.0+37f20a8) reads through Helius since Nathan set the Fly secret at 14:06 CST.
