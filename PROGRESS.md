@@ -2113,3 +2113,79 @@ vitest 89 files / 1405 passed; build ok; smoke GREEN (18:52–18:59 CST, net 241
 in the report.
 
 **Owed from steps 1–2** (smoke waived by Nathan at 10:15): the full smoke on the test keeper is the one above, GREEN (18:52–18:59).
+
+### 2026-12-06 21:25 CST — The site train: Airbag's own test funds and lazy funding (D1), D2–D8 polish, the link-preview spoof fix (F1), the SOL ledger's paced reads (B), the risk-modes and tour e2e fixes (C2, E), the SURGE chip, the crisis log's no-pull rows (A)
+
+One gate, one push and one deploy (keeper first, then site) for the branches Nathan approved combining
+(coordinator, 17:00): MASTER_DEV_HANDOFF Session D (D1 P0, D2–D9 P1; D6 is Session E's 404) with Session F's F1,
+Session E's and C2's e2e follow-ups, Session B's ledger fix and Session A's two crisis-log commits. Run by Session D
+on the test keeper.
+
+**D1 (P0).** At 8:12 AM CST a fresh visitor on the 5-step tester card found Activate disabled behind
+"Predict's devnet faucet is rate-limiting this wallet… Open the wallet pill to retry", with "Retry funding" the
+only key (READINESS_2026-12-06_0820 §2, FINAL_SWEEP B6). Every page load also minted a burner and asked the
+faucet and, for a wallet out of SOL, the keeper (P2-3).
+- On a faucet refusal the cover card and the wallet menu say "Test funds are rate-limited by Predict's faucet."
+  with **Get test funds from Airbag**: `POST /api/cover/faucet` → keeper `POST /faucet` (`sendTestFunds`),
+  250 test mUSDC plus the 0.012 SOL fee grant in one transaction. Caps in `keeper/faucet.ts`, gas.ts style:
+  once per wallet for good, 20 an hour, 0.1 keeper SOL a day counted as spent (fee grant + token-account rent:
+  7 full grants a day), never below the 1 SOL floor or one pool's seed of mUSDC, burners on (devnet) only. A
+  wallet holding mUSDC gets nothing. Funded wallets are visitors.
+- Predict's faucet is asked again after its `retry-after` (15 s–2 h, 4 tries a page view); a waiting wallet's
+  dot is amber, never red. Activate is never disabled for a funding reason without the reason and the button
+  under it; on a phone the quick bar's key becomes "Get test funds".
+- Lazy funding: a page load reads balances and asks nobody; the first Try it now, Get Covered, Try a real
+  trader, cover pick or Activate tap does. `src/lib/burner-wallet.ts` wraps the Predict kit (kept verbatim).
+- e2e/faucet-fallback.spec.ts (desktop + phone): faucet 429 → the notice, amber dot, Activate disabled with the
+  button → fallback → Activate enabled. Smoke 4f sends a real grant from the test keeper and returns it.
+- Wallet balance reads (from Session A's gate): both wallets' `refresh()` after a trade threw an RPC 429 out as
+  an uncaught page error (wick-tape:75), and a failed mUSDC read showed as 0. `src/lib/balances.ts`: a failed
+  re-read keeps the last good balances; 0 mUSDC only for a wallet with no mUSDC account yet, any other failed
+  read throws as the SOL read does (tests/wallet-balances.test.ts).
+
+**D2–D8 (P1).**
+- D2 home strip: "Payout locks the second it's touched." over "Cash at expiry, from 5 minutes." (B8). No "or
+  cash out now": after a touch the pool buys no cover back (config/cashout.ts).
+- D3 Replay: "Net with rolling 1h cover: +$X vs no cover (modelled)" (B9); its cover link opens on 1h
+  (`window=1h`). The home page's own default stays 5m.
+- D4 /earn: "(Nov 2022 – Dec 2026)" (B10); the token row and lock tooltip are only "Token boost: not live." (§0).
+- D5 Risk rules: "$5,000 per visitor pool · $1,000 per standing pool", both from /state (`standingSeedUsdc`).
+- D7 policy page: "before 4:37 PM CST, Dec 6" (was "before 16:37:45").
+- D8 /stats: "Unique cover buyers" and "Underwriter wallets".
+- D9 (the phone "Jump to: Cover · Replay · Safety · Earn" row in the pinned bar): **not shipped: failed the 22% phone
+  header cap (205 px of 844); to be reconsidered on the control-room home page.** The header at the top of the page
+  (bar + status strip) failed stats.spec.ts:118 and visual-audit.spec.ts:195; the guard stays and D9 is reverted in
+  this train (f81483a). "Connect Solflare" was already in the wallet pill's menu.
+
+**F1 (Session F).** `/api/og/payout` drew payout/cost/lev from the link, so anyone could post a preview of a
+real pool claiming any payout. It reads only `market` and draws the keeper's pool record; old links' extras
+are ignored; Post to X links `/cover/<pda>` with no query (tests/og-spoof.test.ts, e2e/judge-path.spec.ts).
+
+**Riding along.**
+- Session B: the SOL ledger paces its reads (500 ms apart, its own connection with web3.js's 429 retries off),
+  keeps a pass's progress when the RPC refuses one, and /safety says when it is catching up.
+- Session C2: the risk-modes e2e also blocks `/api/cover/faucet`; the regime chip's SURGE tier ("◐ Surge
+  pricing: 60-min cover only, strikes ≥4%"), shown only while the keeper publishes SURGE (RISK_MODES_V2 stays off).
+- Session E: the tour's e2e and scripts/guide-shots.ts wait for each step's scroll to stop; guide-shots refuses
+  Airbag's own faucet, pool opens and wicks too.
+- Session A: a /safety crisis-log entry that pulled no pool reads "none: no pool was pulled" and "$0.00 mUSDC";
+  the unused `.hatch-orange` class is gone.
+- e2e: judge-instant and judge-path wait for a free SOL slot on the test keeper's book before they buy, as
+  solflare.spec does (`waitForSolRoom`: room for the longest wait first, then the test's budget plus the time
+  waited; judge-instant waits before its clock).
+
+**Gate** (on f81483a, the test keeper; nothing on the live keeper): tsc 0, lint 0; vitest 93 files / 1451 tests (the
+first full run hit yield-waterfall P-W3 once, a float at −3.38e-8 under fast-check seed 215176509, outside this
+train; clean alone and on the full rerun); build OK (17/17). Playwright desktop 106 passed in 33.0 min; phone 94
+passed, 1 failed in 18.6 min: crisis.spec.ts:69, the load-time balance read refused by the public devnet RPC (15 of
+17 calls answered 429, so the pill read "No test funds yet"); it passed alone in 14.5 s. Smoke green: net 241.46 as
+expected, 4f's grant sent and a second ask from the same wallet refused, 0 stray rejections. An earlier run, before D9 was
+reverted, failed the phone header cap (two tests, above), three tests on 429s (each passed alone), and
+judge-path:412, which timed out inside waitForSolRoom because the helper gave it room only after the wait (85eca9b).
+
+**Deployed**: not yet; the train is on main but not live. The keeper deploy waits for calm (SOL, BTC and ETH NORMAL on
+/state for 30 minutes): SOL was ELEVATED 21:13–21:19, so calm could not be met before about 21:50, and the train goes
+live with train 2's single deploy (keeper first, then site). The site must not go out without the keeper: D1's
+button needs the keeper's POST /faucet. The live F1 spoof check and the guide screenshots follow that deploy.
+Follow-up on its own branch (`claude/balance-reread`): a failed balance read is read again, reads only, and the
+wallet says "unavailable" until one succeeds (the phone failure above).
