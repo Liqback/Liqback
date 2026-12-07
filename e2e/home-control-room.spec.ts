@@ -128,7 +128,7 @@ test.describe("the control-room home page", () => {
       )
       .toBe(true);
     for (const text of await assets.locator("dd").allInnerTexts()) {
-      expect(text.trim().toLowerCase()).toMatch(/^(normal|elevated|surge|hard|crisis|paused|not measured|unavailable)$/);
+      expect(text.trim().toLowerCase()).toMatch(/^(normal|elevated|surge|hard|crisis|paused|not measured|measuring volatility · live cover ~\d{1,2}:\d{2} [ap]m cst|unavailable)$/);
     }
 
     // Phoenix liquidations over 24 hours: the Wick Tape's own snapshot, or the honest word for its state.
