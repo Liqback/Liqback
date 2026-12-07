@@ -70,7 +70,8 @@ export function spotTowardStrike(dir: Dir, tick: { mark: number; oracle: number 
  * (keeper/core.ts), so a pool does not open under the floor its first buyer is held to. Dec 7, 2026: a
  * 1-hour sandbox pool was seeded at 1023 bps from the mark (61.10) while the oracle sat a cent nearer
  * the trigger (61.09), where the floor is 1041.9 bps; with no margin between a sandbox pool's seed and
- * its floor, the buyer's page refused the pool it had just asked for.
+ * its floor, the buyer's page refused the pool it had just asked for. (A sandbox pool has since opened
+ * 5% over its floor as well: `mult` is src/lib/risk/pricing.ts `seedMult`, 1.05 for a sandbox pool.)
  *
  * Never under the price at the mark: the feed nearest the trigger gives the same odds or higher, and a
  * feed already past the trigger (which would read as farther from it) cannot lower the price.

@@ -54,7 +54,7 @@ export function touchProbability(
 
 /**
  * A new pool's opening price: clamp(mult × p_model, SEED_BPS_MIN..SEED_BPS_MAX), in basis points.
- * `mult` is 1 for a demo pool and PRICE_MULT × the busy-side multiplier for a live one
+ * `mult` is SANDBOX_SEED_MULT (1.05) for a demo pool and PRICE_MULT × the busy-side multiplier for a live one
  * (REGIME_BACKTEST §5 items 1 and 5; src/lib/risk/pricing.ts `seedMult`).
  */
 export function seedPriceBps(spot: number, strike: number, sigma: number, secs: number, mult = 1): number {

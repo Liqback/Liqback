@@ -224,7 +224,8 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   realized σ), never under a 3% or over a 95% price, and the buy page refuses a live pool priced under 0.85 × 1.3 =
   1.105 × that probability. Both rise with the **busy-side surcharge**, min(3, 1 + imbalance + 0.5 × the last hour's
   move toward the side's trigger in %), where imbalance is how far cover sold on one side of an asset outweighs the
-  other. The quote breakdown shows it. Simulated pools are seeded at the touch probability itself.
+  other. The quote breakdown shows it. Simulated pools are seeded at 1.05 × the touch probability (the same 3% and
+  95% bounds) and their floor is that probability itself.
 - **Caps.** One policy pays at most $500. A pool's seed is up to $5,000 or half the keeper's mUSDC, whichever is
   less. Seed in open pools stays within 80% of the keeper's mUSDC overall and 40% per asset, and a new live pool
   also needs it within 60% overall and 40% on its side (every DN pool, or every UP pool). If the seed would be more

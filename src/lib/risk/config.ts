@@ -18,6 +18,13 @@ export const RISK = Object.freeze({
    * at 0.85 by §5 item 7). 0.85 × 1.3 = 1.105 × p_model, above the 1.0 × p_model floor it replaces.
    */
   MODEL_FLOOR_FRAC: 0.85,
+  /**
+   * A sandbox (`:D`) pool's seed price is this multiple of the touch probability at σ_eff, so it opens
+   * 5% over its own model floor (1.0 × that probability). Until Dec 7, 2026 it was 1: a fresh sandbox
+   * pool sat on its floor, and a move of 0.04 cents toward the trigger between the seed and the buy
+   * had its buyer refused. Live pools are not touched by this: PRICE_MULT and MODEL_FLOOR_FRAC above.
+   */
+  SANDBOX_SEED_MULT: 1.05,
   /** Busy-side pricing (§5 item 5): the multiplier is at most this... */
   BUSY_MAX_MULT: 3,
   /** ...and grows by this much per unit of side imbalance... */

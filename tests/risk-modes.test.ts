@@ -307,9 +307,10 @@ describe("§5.4 what each mode does to a sale and a pool", () => {
       expect(bps / 10_000).toBeGreaterThanOrEqual(Math.max(0.03, Math.min(0.95, 1.15 * 1.3 * p)) - 0.00005);
       expect(floorMult(false, 1, modePriceMult("SURGE"))).toBeCloseTo(0.85 * 1.3 * 1.15, 12);
     }
-    // Busy-side still stacks; demo stays at 1.
+    // Busy-side still stacks; a demo pool keeps its own 1.05 (floor 1), whatever the mode.
     expect(seedMult(false, 2, 1.15)).toBeCloseTo(1.3 * 2 * 1.15, 12);
-    expect(seedMult(true, 2, 1.15)).toBe(1);
+    expect(seedMult(true, 2, 1.15)).toBe(1.05);
+    expect(floorMult(true, 2, 1.15)).toBe(1);
     expect(seedMult(false)).toBe(1.3);
     expect(floorMult(false)).toBeCloseTo(1.105, 12);
   });

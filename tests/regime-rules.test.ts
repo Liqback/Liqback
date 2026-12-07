@@ -47,13 +47,14 @@ describe("§5 item 1: quote multiplier 1.3, seed clamp 300..9500 bps, floor 0.85
     expect(SEED_BPS_MIN).toBe(300);
     expect(SEED_BPS_MAX).toBe(9500);
     expect(RISK.MODEL_FLOOR_FRAC).toBe(0.85);
+    expect(RISK.SANDBOX_SEED_MULT).toBe(1.05);
   });
 
-  it("a live pool opens at 1.3 × p_model; a demo pool at 1.0 × as before", () => {
+  it("a live pool opens at 1.3 × p_model; a demo pool at 1.05 × (1.0 × until Dec 7, 2026)", () => {
     const p = touchProbability(100, 95, DEFAULT_VOL.SOL, 86_400);
     expect(p).toBeGreaterThan(0.05);
     expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400, seedMult(false))).toBe(Math.round(p * 1.3 * 10_000));
-    expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400, seedMult(true))).toBe(Math.round(p * 10_000));
+    expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400, seedMult(true))).toBe(Math.round(p * 1.05 * 10_000));
     expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400)).toBe(Math.round(p * 10_000));
   });
 
@@ -65,10 +66,10 @@ describe("§5 item 1: quote multiplier 1.3, seed clamp 300..9500 bps, floor 0.85
     expect(seedPriceBps(100, 99.9, DEFAULT_VOL.SOL, 86_400, seedMult(false, 3))).toBe(9500);
   });
 
-  it("the seed multiplier: PRICE_MULT × busy for live, 1 for demo; a busy multiplier under 1 or not a number counts as 1", () => {
+  it("the seed multiplier: PRICE_MULT × busy for live, 1.05 for demo whatever the busy side; a busy multiplier under 1 or not a number counts as 1", () => {
     expect(seedMult(false)).toBe(1.3);
-    expect(seedMult(true)).toBe(1);
-    expect(seedMult(true, 3)).toBe(1);
+    expect(seedMult(true)).toBe(1.05);
+    expect(seedMult(true, 3)).toBe(1.05);
     expect(seedMult(false, 2)).toBeCloseTo(2.6, 12);
     expect(seedMult(false, 0.5)).toBe(1.3);
     expect(seedMult(false, Number.NaN)).toBe(1.3);
@@ -336,10 +337,11 @@ describe("§5 item 5: busy = min(3, 1 + imbalance + 0.5 × towardMove60m%), the 
     expect(soldPayoutBySide(pools, events, "BTC")).toEqual({ long: 1000, short: 0 });
   });
 
-  it("prices a new live pool and lifts the live floor by the multiplier; demo stays at 1", () => {
+  it("prices a new live pool and lifts the live floor by the multiplier; demo stays at its own 1.05, floor 1", () => {
     const p = touchProbability(100, 95, DEFAULT_VOL.SOL, 86_400);
     expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400, seedMult(false, 2))).toBe(Math.round(p * 2.6 * 10_000));
-    expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400, seedMult(true, 2))).toBe(Math.round(p * 10_000));
+    expect(seedPriceBps(100, 95, DEFAULT_VOL.SOL, 86_400, seedMult(true, 2))).toBe(Math.round(p * 1.05 * 10_000));
+    expect(floorMult(true, 2)).toBe(1);
     // The busy side stops selling from a pool priced at the plain 1.3 × until it is back over the lifted floor.
     const a = { spot: 100, strike: 95, sigma: DEFAULT_VOL.SOL, secsLeft: 86_400 };
     expect(modelFloorRefusal({ ...a, poolPrice: p * 1.3, mult: floorMult(false, 1.5) })).toBe(MODEL_FLOOR_TEXT);

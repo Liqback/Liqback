@@ -20,7 +20,10 @@
  * on top: it lifts the floor instead, and the busy side stops selling until its pool price is back
  * over it. The quote breakdown shows it as "busy-side surcharge".
  *
- * `:D` demo pools are exempt: seed and floor multipliers are 1, as before.
+ * `:D` demo pools are exempt from all of the above (PRICE_MULT, the busy-side multiplier, a mode's
+ * premium). Their floor multiplier is 1, as before; their seed multiplier is SANDBOX_SEED_MULT (1.05,
+ * from Dec 7, 2026; 1 before), so a sandbox pool opens 5% over its own floor and a cent of drift
+ * between the seed and the buy does not have its buyer refused.
  */
 import type { Dir, PolicyEvent, Side, Sym } from "../types";
 import { RISK } from "./config";
@@ -103,16 +106,17 @@ export function busySide(a: { side: Side; sold: { long: number; short: number };
 }
 
 /**
- * A new pool's seed price multiplier: 1 for a demo pool, PRICE_MULT × busy for a live one, times the
- * risk mode's fast-market premium (`modeMult`, src/lib/risk/modes.ts `modePriceMult`: 1.15 in SURGE).
+ * A new pool's seed price multiplier: SANDBOX_SEED_MULT (1.05) for a demo pool, whatever the busy side
+ * or the mode; PRICE_MULT × busy for a live one, times the risk mode's fast-market premium (`modeMult`,
+ * src/lib/risk/modes.ts `modePriceMult`: 1.15 in SURGE).
  */
 export function seedMult(demo: boolean, busy = 1, modeMult = 1): number {
-  if (demo) return 1;
+  if (demo) return RISK.SANDBOX_SEED_MULT;
   return RISK.PRICE_MULT * Math.max(1, finite(busy) ? busy : 1) * Math.max(1, finite(modeMult) ? modeMult : 1);
 }
 
 /**
- * The model floor multiplier on p_model: 1 for a demo pool (as before), and for a live one
+ * The model floor multiplier on p_model: 1 for a demo pool (as before; its seed is 1.05 ×), and for a live one
  * MODEL_FLOOR_FRAC × PRICE_MULT × busy × the mode's premium (`modeMult`), never under 1 (the floor this
  * rule replaces). In SURGE that is 0.85 × the seed's 1.15 × 1.3 × busy (PAUSE_REDUCTION_SPEC §5.4).
  */

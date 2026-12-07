@@ -1100,9 +1100,10 @@ async function createPool(
   // Seeded at σ_eff over the pool's whole life (window and pad), so a new pool does not open under
   // the buy page's model floor (R-PRICE-2), which reads the time left to endTs. A live pool opens at
   // PRICE_MULT × the busy-side multiplier × p_model (REGIME_BACKTEST §5 items 1 and 5), × SURGE_PRICE_MULT in
-  // SURGE (RISK_MODES_V2); demo at p_model. At the spot that floor reads (the feed nearest the trigger,
-  // `openingPriceBps`), not the mark alone: a sandbox pool has no margin over its floor, and one seeded from
-  // the mark was refused by its own buyer whenever the oracle sat nearer the trigger (Dec 7).
+  // SURGE (RISK_MODES_V2); a sandbox pool at SANDBOX_SEED_MULT × p_model (1.05: 5% over its own floor, which
+  // is p_model itself). At the spot that floor reads (the feed nearest the trigger, `openingPriceBps`), not
+  // the mark alone: until Dec 7 a sandbox pool had no margin over its floor, and one seeded from the mark
+  // was refused by its own buyer whenever the oracle sat nearer the trigger.
   const busy = demo ? 1 : busyFor(symbol, side).mult;
   const priceBps = openingPriceBps({ dir: dirForSide(side), tick, strike, sigma: sigmaEffFor(symbol), secs: durationSecs, mult: seedMult(demo, busy, modePriceMult(mode, demo)) });
   const endTs = nowSecs() + durationSecs;
@@ -1121,7 +1122,7 @@ async function createPool(
   ];
   const signature = await client.sendIxs(ixs);
   rt.balances = null;
-  console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps${demo ? "" : ` (x${seedMult(false, busy, modePriceMult(mode)).toFixed(2)} model${mode === "SURGE" ? ", surge" : ""})`} (${signature})`);
+  console.log(`[keeper] created ${name} seed=${seed} mUSDC @ ${priceBps}bps${demo ? ` (x${seedMult(true).toFixed(2)} model, sandbox)` : ` (x${seedMult(false, busy, modePriceMult(mode)).toFixed(2)} model${mode === "SURGE" ? ", surge" : ""})`} (${signature})`);
 
   const stored = upsertMarket({
     pda: marketPda.toBase58(),

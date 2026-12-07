@@ -24,6 +24,7 @@ import type { ServerTick } from "../src/lib/adapters/price";
 import { seedPriceBps } from "../src/lib/engine/barrier";
 import { floorMultFrom, MODEL_FLOOR_TEXT, modelFloor, modelFloorRefusal, openingPriceBps, sigmaEffFrom, spotTowardStrike } from "../src/lib/engine/model-floor";
 import { CREATE_PAD_SECS, DURATION_SECS } from "../src/lib/engine/strikes";
+import { seedMult } from "../src/lib/risk/pricing";
 import type { Dir, Sym } from "../src/lib/types";
 
 const fake = vi.hoisted(() => ({
@@ -226,7 +227,8 @@ describe("the keeper's own sale path prices a 1-hour sandbox pool at the floor's
     expect(fromMark).toBeGreaterThan(300);
     // The case bites at the keeper's own σ too: the old price is under the floor.
     expect(await refusalAt(fromMark, "DN", r.strike)).toBe(MODEL_FLOOR_TEXT);
-    expect(r.seedBps).toBe(openingPriceBps({ dir: "DN", tick: fake.sol, strike: r.strike, sigma, secs: SECS }));
+    // A sandbox pool's own multiplier (1.05 from Dec 7; src/lib/risk/pricing.ts `seedMult`) is on top, at the floor's spot.
+    expect(r.seedBps).toBe(openingPriceBps({ dir: "DN", tick: fake.sol, strike: r.strike, sigma, secs: SECS, mult: seedMult(true) }));
     expect(r.seedBps).toBeGreaterThan(fromMark);
     expect(await refusalAt(r.seedBps, "DN", r.strike)).toBeNull();
   });
@@ -239,18 +241,18 @@ describe("the keeper's own sale path prices a 1-hour sandbox pool at the floor's
     const fromMark = seedPriceBps(61.1, r.strike, sigma, SECS);
     expect(fromMark).toBeGreaterThan(300);
     expect(await refusalAt(fromMark, "UP", r.strike)).toBe(MODEL_FLOOR_TEXT);
-    expect(r.seedBps).toBe(openingPriceBps({ dir: "UP", tick: fake.sol, strike: r.strike, sigma, secs: SECS }));
+    expect(r.seedBps).toBe(openingPriceBps({ dir: "UP", tick: fake.sol, strike: r.strike, sigma, secs: SECS, mult: seedMult(true) }));
     expect(await refusalAt(r.seedBps, "UP", r.strike)).toBeNull();
   });
 
-  it("mark and oracle equal: the keeper's price is the old one to the basis point", async () => {
+  it("mark and oracle equal: the keeper's price is the mark's own to the basis point (a sandbox pool's multiplier and nothing else)", async () => {
     fake.sol = { mark: 61.1, oracle: 61.1 };
     const sigma = sigmaEffFrom(await getState(), "SOL");
     const dn = await lookup("long", DN_LIQ);
     expect(dn.seedBps).toBeGreaterThan(300);
-    expect(dn.seedBps).toBe(seedPriceBps(61.1, dn.strike, sigma, SECS));
+    expect(dn.seedBps).toBe(seedPriceBps(61.1, dn.strike, sigma, SECS, seedMult(true)));
     const up = await lookup("short", UP_LIQ);
-    expect(up.seedBps).toBe(seedPriceBps(61.1, up.strike, sigma, SECS));
+    expect(up.seedBps).toBe(seedPriceBps(61.1, up.strike, sigma, SECS, seedMult(true)));
   });
 
   it("the pool the keeper opens carries the price it named, so the page's quote and the pool agree", async () => {
