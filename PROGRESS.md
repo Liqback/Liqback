@@ -1978,12 +1978,14 @@ between 6:58:38 and 7:00:23 (an e2e run's pages); the four after 6:59:30 are the
   1), and a second Fly keeper is scaling.
 
 **Gate** (ac6b7db + this branch, on the test keeper; e2e lock held 12:42–17:39 CST, then handed to Session
-A): tsc clean; lint clean; vitest 1364 passed / 4 skipped, with 2 files timing out under load (limits.test
-HTTP edges, hardening malformed address) that pass 98/98 alone; build ok; smoke GREEN (15:23–15:33, net
-241.51 as expected); refund ok. Playwright, first full runs: desktop 96 passed / 4 failed (14:45–15:17),
-phone 88 passed / 3 failed (15:50–16:00). After the fixes below: **desktop 99 passed / 1 failed**
-(16:17–16:46; Guardian, a devnet RPC 429 during its buy, passed alone on the rerun), **phone 90 passed / 1
-failed** (17:22–17:29; resilience:34, fixed after, then 6 of 6 repeated on desktop and phone). By owner:
+A). **No single full run was all green**; the coordinator approved the push on these results. tsc clean;
+lint clean; vitest 1364 passed / 4 skipped, with 2 files timing out under load (limits.test HTTP edges,
+hardening malformed address) that pass 98/98 alone; build ok; smoke GREEN (15:23–15:33, net 241.51 as
+expected; the commits after it change only e2e/ and PROGRESS.md); refund ok. Playwright, first full runs:
+desktop 96 passed / 4 failed (14:45–15:17), phone 88 passed / 3 failed (15:50–16:00). After the fixes
+below, the last full runs: **desktop 99 passed / 1 failed** (16:17–16:46; Guardian, a devnet RPC 429
+during its buy, passed alone on the rerun), **phone 90 passed / 1 failed** (17:22–17:29; resilience:34,
+its teardown, fixed after in c2b96ed, then 6 of 6 repeated on desktop and phone). By owner:
 - C2 (`e2e/risk-modes.spec.ts`, b49f705): `getByRole("button", { name: "5m" })` also matched the "15m"
   pill (strict mode; the pill reads "5m Fast"). Fixed in this branch at the coordinator's word, selectors
   only: the pills by their exact names ("5m Fast", "15m", "1h", "24h"), same assertions (92604d6). 4 of 4
@@ -2009,6 +2011,16 @@ transactions, all signed by the live keeper alone:
 The gate ran on localhost against the test keeper and signed nothing with the live key. The smoke's step
 7c still calls the hosted keeper's `/tick` twice (an existing check); those calls signed nothing. With test
 traffic off it, the live keeper spent 0.134 SOL in 4.5 h (about 0.7 SOL/day), under the 1.5 SOL/day target.
+
+**Live after the deploy** (71d94e8, keeper then site, 17:43 CST): keeper and site `/health` 200 on
+0.1.0+71d94e8, status amber (the runway warning, and standing pools closed by design until ~8:02 PM); Fly
+machine started, 1/1 checks. /safety reads "Runway: 3.3 days to the 1 SOL reserve · 3.593 SOL/day over
+23 h". **The SOL ledger is not reading yet**: its first live pass (18:03) asked the public devnet RPC for
+the keeper's last day back to back (about 500 transaction reads; it allows about 40 of one method per
+10 s), one read came back 429, and the pass kept nothing. With 693 keeper transactions in that day every
+pass would do the same, so /safety says "SOL spent (last day): not read yet". The fix (paced reads, at
+most 200 a pass, a refused read keeps the pass's progress, and /safety says "so far · catching up: read to
+…" until it has caught up) is on branch `claude/sol-ledger-pacing`, waiting for an e2e slot for its gate.
 
 **Keeper SOL, daily** (to Dec 15; `curl -s https://airbag-keeper.fly.dev/health` gives keeperSol and runway):
 - Dec 6, 08:37 CST: 13.570 SOL · 5.09 SOL/day · 2.5 days to the reserve (before this entry's deploy).
