@@ -25,6 +25,10 @@ import {
   type ConfirmEnv,
 } from "../keeper/confirm";
 import { FAKE_RPC_URL, fakeRpc, type FakeRpc } from "./support/fake-rpc";
+// Loaded with the file, not inside a test: a cold load of Anchor and the SDK behind keeper/chain.ts took
+// longer than a test's 5 s in a full run (train 4's first full vitest, Dec 7), and no test should time its imports.
+import { PacedProvider } from "../keeper/chain";
+import { keypairWallet } from "../src/lib/pmamm-kit/burner";
 
 const timerSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -353,8 +357,6 @@ describe("sendRawAndConfirm (every Anchor send of the keeper goes through it)", 
 
 describe("the keeper's Anchor provider (keeper/chain.ts PacedProvider)", () => {
   it("signs with the keeper's wallet, sends with Anchor's options, and confirms on the paced reader: web3.js's own confirm never runs", async () => {
-    const { PacedProvider } = await import("../keeper/chain");
-    const { keypairWallet } = await import("../src/lib/pmamm-kit/burner");
     const kp = Keypair.generate();
     const { d, connection } = double();
     const sent: { raw: Buffer; opts: unknown }[] = [];
