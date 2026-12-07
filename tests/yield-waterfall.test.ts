@@ -3,7 +3,8 @@
  * P-W1..P-W9 as fast-check properties, and T-GOLD parity with the reference backtest's golden file
  * (tests/fixtures/yield, copied verbatim from the docs).
  *
- * Property runs: YIELD_PROP_RUNS, default 10,000 per property (the spec's minimum).
+ * Property runs: YIELD_PROP_RUNS, default 10,000 per property (the spec's minimum). To replay a
+ * failure from a gate log, set YIELD_PROP_SEED to the seed fast-check printed.
  */
 import { createHash } from "node:crypto";
 import fc from "fast-check";
@@ -39,9 +40,12 @@ import {
   type Tranche,
   type WaterfallParams,
 } from "../src/lib/yield/waterfall";
+import pw3Regressions from "./fixtures/yield/pw3-seed-215176509.json";
 import golden from "./fixtures/yield/waterfall-golden.json";
 
 const RUNS = Number(process.env.YIELD_PROP_RUNS ?? 10_000);
+const SEED = process.env.YIELD_PROP_SEED ? Number(process.env.YIELD_PROP_SEED) : undefined;
+const RUN_OPTS = SEED === undefined ? { numRuns: RUNS } : { numRuns: RUNS, seed: SEED };
 const PROP_TIMEOUT = 600_000;
 const TRANCHES: Tranche[] = ["safe", "boost"];
 
@@ -232,6 +236,30 @@ describe("share accounting (§2.2, §2.5)", () => {
     expect(state.safe.nav).toBe(-1100); // the shortfall is recorded, not hidden
   });
 
+  it("sets a Safe NAV a float ulp below 0 to exactly 0, and keeps a real shortfall", () => {
+    const dust = close(house(0.3, 0), [pool("a", 0, 0.1 + 0.2)]); // 0.3 − 0.30000000000000004
+    expect(dust.record.totals.lossToSafe).toBe(0.1 + 0.2);
+    expect(Object.is(dust.state.safe.nav, 0)).toBe(true);
+    expect(close(house(0.3, 0), [pool("a", 0, 0.31)]).state.safe.nav).toBeCloseTo(-0.01, 12);
+  });
+
+  it("with deployedUsdc, pays withdrawals only from tranche money outside the pools", () => {
+    // 600 + 300 with 850 out in pools: 50 is free. Safe queued 100 at price 1; the 50% gate allows 300.
+    const req = requestWithdrawal(house(600, 300), { id: "w", tranche: "safe", owner: "house", shares: 100, ts: 1, openPools: [] });
+    const e1 = epochClose(req, [], [], DEFAULT_PARAMS, EPOCH_SECS, 850);
+    expect(e1.record.paid).toEqual([{ id: "w", tranche: "safe", owner: "house", shares: 50, amount: 50, price: 1, remainingShares: 50 }]);
+    expect(e1.record.deployedUsdc).toBe(850);
+    expect(e1.state.safe.nav + e1.state.boost.nav).toBe(850); // the pools can lose every cent and no NAV goes below 0
+    // Without it (the house ledger, whose withdrawals have already left the wallet) the close pays in full, as before.
+    const e0 = epochClose(req, [], [], DEFAULT_PARAMS, EPOCH_SECS);
+    expect(e0.record.paid[0]).toMatchObject({ shares: 100, amount: 100, remainingShares: 0 });
+    expect("deployedUsdc" in e0.record).toBe(false);
+    // Deposits activating now are free money too.
+    const dep = requestDeposit(req, { id: "d", tranche: "boost", owner: "ana", amount: 30, ts: 2, sig: null });
+    expect(epochClose(dep, [], [], DEFAULT_PARAMS, EPOCH_SECS, 850).record.paid[0].amount).toBe(80);
+    expect(() => epochClose(req, [], [], DEFAULT_PARAMS, EPOCH_SECS, -1)).toThrow(/deployedUsdc/);
+  });
+
   it("recapitalises a wiped Boost: old shares are cancelled, the new money starts at price 1", () => {
     const q = requestWithdrawal(house(600, 300), { id: "w", tranche: "boost", owner: "house", shares: 100, ts: 1, openPools: ["p"] });
     const wiped = close(q, [pool("a", 100, 500)]).state;
@@ -390,6 +418,8 @@ interface Close {
   settled: SettledPool[];
   created: CreatedPoolRent[];
   closeTs: number;
+  /** Seed in every pool open as the close began, plus this epoch's held rent: what it may not pay out. */
+  deployed: number;
   record: EpochRecord;
   output: BookState;
 }
@@ -425,7 +455,8 @@ interface OpenPool {
   settleAt: number;
 }
 
-function simulate(sc: Scenario): Trace {
+/** `guard: false` runs the closes without `deployedUsdc`, as before the payout guard, to show what it stops. */
+function simulate(sc: Scenario, guard = true): Trace {
   const params: WaterfallParams = { ...DEFAULT_PARAMS, rentPayer: sc.rentPayer };
   const genesis = house(sc.safe0, sc.boost0);
   const t: Trace = {
@@ -492,6 +523,8 @@ function simulate(sc: Scenario): Trace {
       rentHeld += bookRent;
       t.sumSeed += seed;
     });
+    let deployed = rentHeld; // the seed cap's own measure, as the close begins
+    for (const o of open.values()) deployed += o.seed;
     const settled: SettledPool[] = [];
     for (const [id, o] of open) {
       if (o.settleAt > e) continue;
@@ -502,8 +535,8 @@ function simulate(sc: Scenario): Trace {
       open.delete(id);
     }
     const closeTs = (e + 1) * EPOCH_SECS;
-    const out = epochClose(state, settled, created, params, closeTs);
-    t.closes.push({ input: state, settled, created, closeTs, record: out.record, output: out.state });
+    const out = epochClose(state, settled, created, params, closeTs, guard ? deployed : undefined);
+    t.closes.push({ input: state, settled, created, closeTs, deployed, record: out.record, output: out.state });
     state = out.state;
     t.states.push(state);
   });
@@ -514,8 +547,25 @@ const tol = (scale: number) => 1e-9 * Math.max(1, scale);
 const prop = (check: (t: Trace, sc: Scenario) => void) =>
   fc.assert(
     fc.property(scenarioArb, (sc) => check(simulate(sc), sc)),
-    { numRuns: RUNS },
+    RUN_OPTS,
   );
+
+/** P-W3: claims ≤ capital deployed + income, and S, J, R, Sdebt never below 0. */
+function checkBoundedPayouts(t: Trace): void {
+  const eps = tol(t.scale + t.sumSeed + t.sumInc);
+  ok(t.sumOwe <= t.sumSeed + t.sumInc + eps, () => `claims ${t.sumOwe} > seed ${t.sumSeed} + income ${t.sumInc}`);
+  for (const s of t.states) {
+    // Exactly 0 or more: a NAV a float ulp below 0 would show on a page as "-0.00".
+    ok(s.safe.nav >= 0 && s.boost.nav >= 0 && s.reserve >= 0 && s.safeDebt >= 0, () => `below 0: ${serializeState(s)}`);
+    for (const tr of TRANCHES) {
+      // Every share is someone's: free balances + queued = outstanding.
+      let held = 0;
+      for (const h of s.holders) held += h[tr];
+      for (const q of s.withdrawals) if (q.tranche === tr) held += q.shares;
+      ok(Math.abs(held - s[tr].shares) <= 1e-9 * Math.max(1, s[tr].shares), () => `${tr}: held ${held} vs outstanding ${s[tr].shares}`);
+    }
+  }
+}
 
 describe(`properties (YIELD_SPEC §5.2), ${RUNS} runs each`, () => {
   it(
@@ -546,25 +596,36 @@ describe(`properties (YIELD_SPEC §5.2), ${RUNS} runs each`, () => {
     PROP_TIMEOUT,
   );
 
-  it(
-    "P-W3 bounded payouts: claims ≤ capital deployed + income, and S, J, R, Sdebt never below 0",
-    () =>
-      prop((t) => {
-        const eps = tol(t.scale + t.sumSeed + t.sumInc);
-        ok(t.sumOwe <= t.sumSeed + t.sumInc + eps, () => `claims ${t.sumOwe} > seed ${t.sumSeed} + income ${t.sumInc}`);
-        for (const s of t.states) {
-          ok(s.safe.nav >= -eps && s.boost.nav >= -eps && s.reserve >= -eps && s.safeDebt >= -eps, () => `below 0: ${serializeState(s)}`);
-          for (const tr of TRANCHES) {
-            // Every share is someone's: free balances + queued = outstanding.
-            let held = 0;
-            for (const h of s.holders) held += h[tr];
-            for (const q of s.withdrawals) if (q.tranche === tr) held += q.shares;
-            ok(Math.abs(held - s[tr].shares) <= 1e-9 * Math.max(1, s[tr].shares), () => `${tr}: held ${held} vs outstanding ${s[tr].shares}`);
-          }
-        }
-      }),
-    PROP_TIMEOUT,
-  );
+  it("P-W3 bounded payouts: claims ≤ capital deployed + income, and S, J, R, Sdebt never below 0", () => prop(checkBoundedPayouts), PROP_TIMEOUT);
+
+  it("P-W3 regression, fast-check seed 215176509: a queued Safe withdrawal never takes seed still in an open pool", () => {
+    // `gate` is the run the nightly gate hit, `shrunk` fast-check's smallest form of it. In `gate`
+    // the house queues all its Safe at epoch 1, and the 50% payout gate pays half at close 2.
+    // Close 3 settles pools at a heavy loss to Boost and still pays Safe its coupon, so the queued
+    // half is worth 25,305 against 24,860 of tranche money outside the pools. Close 4's pools then
+    // lose their whole seed. Paid in full at close 3, Safe ends at −316.45; with the guard, close 3
+    // pays the 24,860 and rolls the rest, and close 4 leaves Safe above 0.
+    const cases = pw3Regressions as unknown as { seed: number; gate: Scenario; shrunk: Scenario };
+    expect(cases.seed).toBe(215176509);
+    for (const sc of [cases.gate, cases.shrunk]) {
+      checkBoundedPayouts(simulate(sc));
+      const unguarded = simulate(sc, false);
+      expect(Math.min(...unguarded.states.map((s) => s.safe.nav))).toBeLessThan(0);
+    }
+    const t = simulate(cases.gate);
+    const c3 = t.closes[2];
+    const free = c3.input.safe.nav + c3.input.boost.nav - c3.deployed;
+    expect(c3.record.paid).toHaveLength(1);
+    expect(c3.record.paid[0].tranche).toBe("safe");
+    expect(c3.record.paid[0].amount).toBeCloseTo(free, 6);
+    expect(c3.record.paid[0].amount).toBeLessThan(0.5 * c3.record.afterWaterfall.safe.nav); // the guard held it back, not the gate
+    expect(c3.record.paid[0].remainingShares).toBeGreaterThan(0);
+    expect(c3.record.deployedUsdc).toBe(c3.deployed);
+    const c4 = t.closes[3].record;
+    expect(c4.totals.lossToSafe).toBeGreaterThan(0);
+    expect(c4.after.safe.nav).toBeGreaterThan(0);
+    expect(Math.min(...simulate(cases.gate, false).states.map((s) => s.safe.nav))).toBeCloseTo(-316.447512580482, 6);
+  });
 
   it(
     "P-W4 monotonic: raising an owe_p never raises S or J; raising an inc_p never lowers them",
@@ -586,7 +647,7 @@ describe(`properties (YIELD_SPEC §5.2), ${RUNS} runs each`, () => {
               k !== j ? p : raiseOwe ? { ...p, pnl: p.pnl - delta } : { ...p, inc: p.inc + delta, pnl: p.pnl + delta },
             );
             const base = c.record;
-            const b = epochClose(c.input, bumped, c.created, t.params, c.closeTs).record;
+            const b = epochClose(c.input, bumped, c.created, t.params, c.closeTs, c.deployed).record;
             const eps = tol(t.scale + delta + base.totals.inc);
             for (const tr of TRANCHES) {
               for (const at of ["afterWaterfall", "after"] as const) {
@@ -596,7 +657,7 @@ describe(`properties (YIELD_SPEC §5.2), ${RUNS} runs each`, () => {
             }
           },
         ),
-        { numRuns: RUNS },
+        RUN_OPTS,
       ),
     PROP_TIMEOUT,
   );
@@ -721,7 +782,7 @@ describe(`properties (YIELD_SPEC §5.2), ${RUNS} runs each`, () => {
           }
           ok(got <= amount + 1e-9 * Math.max(1, amount), () => `deposited ${amount}, got back ${got}`);
         }),
-        { numRuns: RUNS },
+        RUN_OPTS,
       ),
     PROP_TIMEOUT,
   );

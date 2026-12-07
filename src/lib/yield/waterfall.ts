@@ -30,6 +30,12 @@ export type RentPayer = "project" | "lp";
 
 const TRANCHES: readonly Tranche[] = ["safe", "boost"];
 
+/**
+ * A Safe NAV less than this share of the close's money below 0 is float rounding, and is set to 0.
+ * Rounding in a close is around 1e-15 of its money, far below this; a real shortfall is far above.
+ */
+const NAV_DUST_REL = 1e-12;
+
 /** The rules one epoch close runs under. They go into the epoch record, so the log replays. */
 export interface WaterfallParams {
   /** Safe coupon: this share of Safe's pro-rata part of gross LP income (KAPPA). */
@@ -277,6 +283,12 @@ export interface EpochRecord {
   cancelledShares: { safe: number; boost: number };
   /** The book after deposits and withdrawals. */
   after: BookSnapshot;
+  /**
+   * The book's money out in pools when the close began, if the caller gave it (`epochClose`'s
+   * `deployedUsdc`): this close paid no withdrawal from it. Absent from closes run without it,
+   * which replay exactly as before.
+   */
+  deployedUsdc?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -593,6 +605,17 @@ export function applyRequest(state: BookState, req: LedgerRequest, params: Water
  *   2. Boost gets the residual and pays every claim and the book's rent share. Its surplus first
  *      repays Safe's impairment; a shortfall hits the reserve, then Boost, then Safe (recorded as
  *      Sdebt).
+ *
+ * `deployedUsdc` is the book's money out when the close begins: seed in every pool still open
+ * (those settling now included) plus the rent held for this epoch's pools, the number the seed
+ * cap uses. When given, withdrawals are paid only from tranche money outside the pools (S + J −
+ * deployed, plus the deposits activating now), and the rest rolls to the next close like the 50%
+ * gate. Without it a queued withdrawal can draw on seed still in an open pool: a Safe withdrawal
+ * is paid at a price that includes this close's coupon, which Boost pays out of capital backing
+ * open pools, and if those pools then lose their whole seed Safe's NAV goes below 0. The limit is
+ * set before the waterfall on purpose: what a withdrawal may take doesn't move with this close's
+ * results (P-W4 holds after payouts too), and cash the settling pools return is free next close.
+ * The house ledger leaves it out: its withdrawals are money that has already left the wallet.
  */
 export function epochClose(
   state: BookState,
@@ -600,9 +623,11 @@ export function epochClose(
   createdPoolsRent: readonly CreatedPoolRent[],
   params: WaterfallParams,
   closeTs: number,
+  deployedUsdc?: number,
 ): { state: BookState; record: EpochRecord } {
   validateParams(params);
   const ts = num(closeTs, "closeTs");
+  const deployed = deployedUsdc === undefined ? undefined : nonNeg(deployedUsdc, "deployedUsdc");
   if (state.lastCloseTs !== null && !(ts > state.lastCloseTs)) fail("closes must be in time order");
   if (state.journal.some((r) => r.ts > ts)) fail("a request is newer than this close");
 
@@ -627,6 +652,11 @@ export function epochClose(
   const OWE = sum(settled.map((p) => p.owe));
   const PROJ = sum(settled.map((p) => p.proj));
   const RENT = sum(created.map((c) => c.rent));
+  const closeScale = Math.max(1, Math.abs(state.safe.nav) + Math.abs(state.boost.nav) + Math.abs(state.reserve) + INC + Math.abs(OWE) + PROJ + RENT);
+  // Payout liquidity: tranche money outside the pools as the close begins, plus the deposits that
+  // activate now. Fixed before the waterfall (see above).
+  let liquid =
+    deployed === undefined ? Infinity : Math.max(0, state.safe.nav + state.boost.nav - deployed) + sum(state.pending.map((d) => d.amount));
 
   const before = snapshot(state.safe, state.boost, state.reserve, state.safeDebt);
   let S = state.safe.nav;
@@ -677,6 +707,9 @@ export function epochClose(
       S -= loss;
       Sdebt += loss;
       lossToSafe = loss;
+      // A loss that takes Safe to exactly 0 can land a few float ulps below it. That is rounding,
+      // not a claim on anyone, and no page may show it as a negative or "-0.00" NAV.
+      if (S < 0 && S > -NAV_DUST_REL * closeScale) S = 0;
     }
   }
 
@@ -762,7 +795,8 @@ export function epochClose(
     activated.push({ id: d.id, tranche: t, owner: d.owner, amount: d.amount, shares: minted, price: price[t], sig: d.sig });
   }
 
-  // Eligible withdrawals are paid, oldest first, within the per-close payout gate (§2.5.2, §2.5.5).
+  // Eligible withdrawals are paid, oldest first, within the per-close payout gate (§2.5.2, §2.5.5)
+  // and the money outside the pools.
   const nextQueue: QueuedWithdrawal[] = [];
   for (const q of queue) {
     if (q.liableFor.length > 0) {
@@ -773,14 +807,15 @@ export function epochClose(
     const b = book[t];
     const p = Math.max(0, price[t]); // a payout is never negative
     const value = q.shares * p;
+    const room = Math.min(budget[t], liquid);
     let burn: number;
     let amount: number;
-    if (value <= budget[t]) {
+    if (value <= room) {
       burn = q.shares;
       amount = value;
-    } else if (budget[t] > 0 && p > 0) {
-      burn = budget[t] / p;
-      amount = budget[t];
+    } else if (room > 0 && p > 0) {
+      burn = room / p;
+      amount = room;
     } else {
       nextQueue.push(q);
       continue;
@@ -791,6 +826,7 @@ export function epochClose(
       amount = Math.max(0, b.nav);
     }
     budget[t] -= amount;
+    liquid -= amount;
     const kept = b.shares - burn;
     if (kept > 0) {
       b.principal -= b.principal * (burn / b.shares);
@@ -838,6 +874,7 @@ export function epochClose(
     sweptToReserve,
     cancelledShares,
     after,
+    ...(deployed === undefined ? {} : { deployedUsdc: deployed }),
   };
   return { state: nextState, record };
 }
@@ -961,6 +998,7 @@ export function replayLedger(genesis: BookState, records: readonly EpochRecord[]
       rec.created,
       rec.params,
       rec.closeTs,
+      rec.deployedUsdc,
     );
     if (serializeRecord(out.record) !== serializeRecord(rec)) fail(`replay diverges at epoch ${rec.epoch}`);
     state = out.state;
