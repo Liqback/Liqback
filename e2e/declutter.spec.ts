@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { TOUR_STEPS } from "../src/components/tour/steps";
 import { DECLUTTER_V2 } from "../src/lib/config";
+import { SURGE_CHIP } from "../src/lib/risk/modes";
 import {
   activateKey,
   adjust,
@@ -31,6 +32,7 @@ import { blockFunding, calmState, CRISIS_TRIGGERS, editKeeperState } from "./fix
 const DEFAULT_SUMMARY = "5 min · pays at liquidation · covers 100% of margin · no auto-renew";
 const MONEY = /^\$\d[\d,]*\.\d{2}$/;
 const GROUPS = ["Cover window", "Cover trigger", "Cover size", "Auto-renew"];
+const ASSETS = ["SOL", "BTC", "ETH"] as const;
 
 const pay = (page: Page) => page.getByText("You pay", { exact: true }).locator("xpath=following-sibling::div[1]");
 const get = (page: Page) => page.getByText(YOU_GET, { exact: true }).locator("xpath=following-sibling::div[1]");
@@ -429,6 +431,81 @@ test.describe("DECLUTTER_SPEC B1 / RR2: a pause on another asset is a chip, not 
     const banner = page.locator("[data-part='crisis-banner']");
     await expect(banner).toBeVisible({ timeout: 45_000 });
     await expect(banner).toContainText("BTC");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  /**
+   * The chips are `.badge`s, which are one line. A chip that keeps its whole text (surge terms) is wider than
+   * a phone's cover card, so in the card a chip may wrap; the short calm chips must not be moved by that.
+   */
+  test("the cover card's chips stay inside the card on a phone: calm, the three sit on one row at 390; on surge terms each keeps its whole text and wraps inside the card, at 390 and at 320 @mobile-only", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await blockFunding(page);
+    let surge = false;
+    await editKeeperState(page, (body) => {
+      const calm = calmState(body);
+      if (!surge) return calm;
+      // Every asset on surge terms, as the keeper publishes it with RISK_MODES_V2 on (see risk-modes.spec.ts).
+      const now = Math.floor(Date.now() / 1000);
+      const risk = (calm.risk ?? {}) as Record<string, Record<string, unknown> | undefined>;
+      const out: Record<string, unknown> = {};
+      for (const s of ASSETS) {
+        const reason = `A ${s} price feed moved 1.7% within 5 minutes.`;
+        const mode = { mode: "SURGE", trigger: "move5", since: now - 60, calmAt: now + 10 * 60, crashGuard: false, dayRangePct: 3.1, reason, movePct: 1.7, windowMins: 5 };
+        out[s] = { ...(risk[s] ?? {}), regime: "ELEVATED", regimeReason: reason, feedAgeSecs: 1, mode };
+      }
+      return { ...calm, regime: "ELEVATED", risk: { ...risk, ...out } };
+    });
+    const heading = page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" });
+    const row = page.locator("#cover-quote [data-part='cover-asset-chips']");
+    const chips = row.locator("[data-regime]");
+    /** At this width: the row is inside the card, every chip is inside the row with its words inside it, and the page does not scroll sideways. */
+    const inside = async (what: string, width: number) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForFunction((w) => window.innerWidth === w, width);
+      await row.scrollIntoViewIfNeeded();
+      const m = await row.evaluate((el) => {
+        const box = (x: Element) => {
+          const r = x.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, height: r.height };
+        };
+        return {
+          card: box(document.getElementById("cover-quote")!),
+          row: box(el),
+          chips: Array.from(el.querySelectorAll<HTMLElement>("[data-regime]")).map((c) => ({ ...box(c), spill: c.scrollWidth - c.clientWidth })),
+        };
+      });
+      expect(m.chips, what).toHaveLength(3);
+      expect(m.row.left, `${what}: the row starts inside the card`).toBeGreaterThanOrEqual(m.card.left - 0.5);
+      expect(m.row.right, `${what}: the row ends inside the card`).toBeLessThanOrEqual(m.card.right + 0.5);
+      expect(m.card.right, `${what}: the card ends on the screen`).toBeLessThanOrEqual(width + 0.5);
+      for (const [i, c] of m.chips.entries()) {
+        expect(c.left, `${what}: ${ASSETS[i]} chip starts inside its row`).toBeGreaterThanOrEqual(m.row.left - 0.5);
+        expect(c.right, `${what}: ${ASSETS[i]} chip ends inside its row`).toBeLessThanOrEqual(m.row.right + 0.5);
+        expect(c.spill, `${what}: ${ASSETS[i]} chip's words are inside the chip`).toBeLessThanOrEqual(1);
+      }
+      await expectNoHorizontalOverflow(page);
+      return m.chips;
+    };
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?tour=0");
+    await expect(heading).toBeVisible({ timeout: 60_000 });
+    await expect(chips).toHaveText([/^SOL ● Open$/, /^BTC ● Open$/, /^ETH ● Open$/], { timeout: 45_000 });
+    const calm = await inside("calm, 390 wide", 390);
+    expect(new Set(calm.map((c) => Math.round(c.top))).size, "calm, 390 wide: SOL, BTC and ETH on one row").toBe(1);
+    expect(new Set(calm.map((c) => Math.round(c.height))).size, "calm, 390 wide: three chips of one line").toBe(1);
+    await shot(page, info, "declutter-chips-calm-390", { viewport: true });
+
+    surge = true;
+    await page.reload();
+    await expect(heading).toBeVisible({ timeout: 60_000 });
+    // The whole text, not its first words: cut, a surge chip would not say what the terms are.
+    await expect(chips).toHaveText(ASSETS.map((s) => `${s} ◐ ${SURGE_CHIP}`), { timeout: 45_000 });
+    for (const width of [390, 320]) {
+      await inside(`surge terms, ${width} wide`, width);
+      await shot(page, info, `declutter-chips-surge-${width}`, { viewport: true });
+    }
     expect(errors, "uncaught page errors").toEqual([]);
   });
 });

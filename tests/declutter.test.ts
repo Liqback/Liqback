@@ -139,6 +139,15 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
     const card = read("src/components/CoverCard.tsx");
     expect(card).toContain('<RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset"');
   });
+
+  it("a chip in the card may wrap: `.badge` is one line, and a chip that keeps its whole text is wider than a phone's card", () => {
+    expect(read("src/styles/globals.css")).toMatch(/\.badge \{[^}]*white-space: nowrap;/);
+    const chip = read("src/components/RegimeChip.tsx");
+    // Both sizes of chip say so themselves, and the row they sit in wraps.
+    expect(chip).toContain('const COMPACT_STYLE = { padding: "2px 7px", whiteSpace: "normal", borderRadius: 12 } as const;');
+    expect(chip).toContain('style={compact ? COMPACT_STYLE : { whiteSpace: "normal" }}');
+    expect(chip).toContain("className={`flex flex-wrap gap-1.5 ${className}`}");
+  });
 });
 
 describe("§2.1: the header is the status strip and one bar, no third row", () => {

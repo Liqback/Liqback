@@ -25,14 +25,19 @@ const GLYPH: Record<ChipTier, string> = {
   unavailable: "○",
 };
 
+const COMPACT_STYLE = { padding: "2px 7px", whiteSpace: "normal", borderRadius: 12 } as const;
+
 export function RegimeChip({ chip, compact = false }: { chip: RegimeChipView; compact?: boolean }) {
   // In the cover card (DECLUTTER_SPEC B1/RR2) a chip is its first words; the rest is its note.
   const short = compact ? compactChip(chip) : null;
   return (
-    // Long words wrap inside the chip on a phone instead of running off the screen.
+    // Long words wrap inside the chip on a phone instead of running off the screen. That holds for the compact
+    // chip too: one that keeps its whole text (surge terms, "Open · 24h cover paused") is wider than a phone's
+    // cover card. A short chip is never wider than its row, so it stays one line and the row keeps its chips
+    // side by side; the smaller corner keeps a chip of two lines a rounded box, and a chip of one line a pill.
     <span
       className={TIER_CLASS[chip.tier]}
-      style={compact ? { padding: "2px 7px" } : { whiteSpace: "normal" }}
+      style={compact ? COMPACT_STYLE : { whiteSpace: "normal" }}
       data-regime={chip.symbol}
       data-tier={chip.tier}
       title={short?.note}
