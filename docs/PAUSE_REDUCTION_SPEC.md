@@ -6,6 +6,7 @@ Written Sun Dec 6 2026, 7:20–7:40 AM CST, by Grok Bot for Nathan. Read-only ag
 > - **Live:** layer 1 only, the calibrated base σ (BTC 0.75, ETH 0.80, SOL 0.85; `src/lib/engine/barrier.ts`, commit `ecb128a`). The keeper reports those bases on `/api/keeper/state`.
 > - **Not live:** layers 2 and 3. The SURGE tier and its ×1.15 surge pricing, the looser hard-pause thresholds (2.5%/5 min, fresh 7%/60 min, 3× volatility), the 24-hour crash guard and the 45-minute standing hold are built behind the `RISK_MODES_V2` flag, which is **off** on `main` and on the deployed keeper. The live rule is still the strict one: a 1.5% move in 5 minutes, 4% in 60 minutes or volatility over 2× base pauses new cover.
 > - So every "recommended (P3e)" row and every pause share in §0 and §4 is a **simulated** result of the full design. With only layer 1 live, the site does not pause as rarely as those rows say.
+> - **"Today" in this document is not the live rule set either.** "Today's rules (e2ac717)" is the study's `current` set (`pause-study/rules.cjs`): the strict triggers at the **old** bases, BTC 0.55 and ETH 0.65. Every "today" pause share, and the "today" column of the 840-run LP grid in §4.4, was run at those bases, before `ecb128a`. The live rule set since Dec 6 is the study's `calOnly` (the same strict triggers at the calibrated bases): its 12-month hard-pause shares are SOL 4.27% / BTC 2.15% / ETH 4.18% (§3 and `pause-study/results-modes-final.tsv`). `calOnly` is **not** one of the two rule sets in the final LP grid: `pause-study/results-final-lp.txt` holds `current` and `P3e` only, 840 runs each.
 
 Nathan's ask: "not a huge fan of the cover paused … seems like it's on a lot." He's right. It is on a lot, and most of it is **not** a crash.
 
@@ -27,7 +28,7 @@ Nathan's ask: "not a huge fan of the cover paused … seems like it's on a lot."
 
 - **Why it's on so much:** 85–92% of BTC and ETH pause minutes, and 67% of SOL's, come from the *volatility* trigger, not a real move. A single 0.6% one-minute candle lifts BTC's 15-minute realized σ to about 1.1, which is over 2× BTC's 0.55 base, so BTC pauses for 20 minutes. BTC and ETH were never calibrated (see §2).
 - **The fix in three layers:** (1) calibrate BTC and ETH bases on real data (BTC 0.75, ETH 0.80); (2) add a **SURGE** tier between "normal" and "paused": cover stays on sale, but only 60-minute cover with strikes ≥4% away, a 2.5% pull zone, ×1.15 price and one-third size; (3) a hard pause only on a genuine crash: a 2.5%/5-minute range, a fresh 7%/60-minute range, or 3× normal volatility, plus a **24-hour crash guard** that brings back today's strict triggers whenever the day's range is ≥10%.
-- **LP safety holds:** across 840 simulated runs per rule set (5 periods × 3 assets × 2 tiers × 7 buyer flows × 4 seeds), there were **0 underfunded pools and 0 losses beyond seed**, the same as today. The worst LP result in any flow is −38.8% vs −40.3% today. Under honest flows the worst is **−8.4% vs −3.0%** today (FTX week), and that is the real cost. Details are in §5.
+- **LP safety holds:** across 840 simulated runs per rule set (5 periods × 3 assets × 2 tiers × 7 buyer flows × 4 seeds), there were **0 underfunded pools and 0 losses beyond seed**, the same as under e2ac717's rules ("today": the old bases, see the status note at the top). The worst LP result in any flow is −38.8% vs −40.3% today. Under honest flows the worst is **−8.4% vs −3.0%** today (FTX week), and that is the real cost. Details are in §5.
 - **Pull-on-touch, the 1% halt zone, the last-minute freeze, the minimum price, the stale-feed CRISIS and the kill switch are unchanged.** The halt zone gets *wider* (1.5%) while ELEVATED and 2.5% in SURGE.
 
 ---
@@ -126,7 +127,7 @@ The pause is already **per asset** in the keeper (`crisisBlock(symbol)`). But th
 
 ### 4.4 LP solvency (REGIME_BACKTEST REC engine, 840 runs per rule set = 5 periods × 3 assets × 2 tiers × 7 buyer flows × 4 seeds; `pause-study/results-final-lp.txt`)
 
-| | today (e2ac717) | **P3e** |
+| | today (e2ac717, old bases BTC 0.55 / ETH 0.65) | **P3e** |
 |---|---|---|
 | Underfunded pools (a claim not backed by its vault) | **0** | **0** |
 | Losses beyond a pool's seed | **0** | **0** |

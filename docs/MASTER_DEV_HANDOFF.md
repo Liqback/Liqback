@@ -118,7 +118,7 @@ This is Milo's finding 1: health is 503 red with 0 of 6 standing pools, live rig
 ### SESSION C — Pause reduction · C1 P0, C2–C4 P1 (replaces FINAL_SWEEP session C)
 This is Nathan's "cover paused is on a lot". Measured: over the last 12 months, BTC was hard-paused 5.3% of the time and ETH 7.0%. Over Dec 1–6, BTC was paused 51%. With the full design, that drops to BTC 0.9% and ETH 1.9% over 12 months, and BTC 30% for Dec 1–6 (simulated). There were 0 underfunded pools in 840 runs per rule set.
 
-**Status, Dec 6 (evening): only C1 is live** (the BTC 0.75 / ETH 0.80 bases). C2–C4 (the SURGE tier, surge pricing, the crash guard) are built behind `RISK_MODES_V2`, which is off on `main` and on the deployed keeper, so the "full design" figures above are proposed and simulated, not what the live site does.
+**Status, Dec 6 (evening): only C1 is live** (the BTC 0.75 / ETH 0.80 bases). C2–C4 (the SURGE tier, surge pricing, the crash guard) are built behind `RISK_MODES_V2`, which is off on `main` and on the deployed keeper, so the "full design" figures above are proposed and simulated, not what the live site does. The "measured" 5.3% / 7.0% / 51% are at the old bases (BTC 0.55, ETH 0.65); at the live bases the same study gives BTC 2.15% and ETH 4.18% over 12 months and BTC 34.5% for Dec 1–6 (`calOnly` in `docs/pause-study/results-modes-final.tsv`). The 840-run LP grid covers the old-base rules and the full design, 840 runs each; the live combination (strict rules at the new bases) was not run through it.
 ```
 Paste PAUSE_REDUCTION_SPEC §6 (steps P1–P5). C1 = P1 calibration alone (DEFAULT_VOL SOL 0.85 / BTC 0.75 / ETH 0.80)
 — ship first, by itself. C2 = risk modes (SURGE tier, fresh 60-min breach, 24h crash guard, 1.5% ELEVATED halt zone,
