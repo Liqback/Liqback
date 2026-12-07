@@ -54,6 +54,8 @@ import { liveRecycleChain } from "../keeper/recycle-chain";
 import { WICK_SHARED_POOL } from "../keeper/wick-guard";
 import { installStrayRejectionHandler, strayRejections } from "../keeper/stray";
 import { loadStore } from "../keeper/store";
+import { measuringBlock, regimeFor } from "../keeper/pull";
+import { fmtCstClock } from "../src/lib/format";
 import { keepToOwnPools, mayWrite, ownPoolsOnly } from "../keeper/scope";
 import { judgeWindow, windowMinutes } from "../keeper/coverage";
 import { fetchCandles } from "../keeper/watcher";
@@ -225,6 +227,22 @@ async function main() {
   console.log(`    ${m.name}  ${found.created ? "created" : "joined"}  ${m.pda}`);
   if (m.createSig) console.log(`    ${solscanTx(m.createSig)}`);
   check(found.created && Boolean(m.createSig), "a pool this run opened (it joins no other store's pool)");
+
+  // This process is a fresh keeper: its price log began this run, so realized volatility needs about 6
+  // minutes of prices. Until then the regime is "not measured", never NORMAL, and no live cover or live pool
+  // is sold; the sandbox pool above opened anyway. Read-only: nothing is sent.
+  step("3m", "Restart guard: a fresh keeper sells no live cover until volatility is measured; the sandbox pool above opened anyway");
+  {
+    const sol = regimeFor("SOL");
+    if (sol.regime == null) {
+      const until = sol.measuringUntil;
+      check(until != null && until > Math.floor(Date.now() / 1000), `SOL reads "not measured", not NORMAL, until ~${until != null ? fmtCstClock(until) : "?"}`);
+      const refused = measuringBlock("SOL");
+      check(refused != null && refused.startsWith("The keeper is still measuring SOL volatility"), `a live SOL pool is refused: "${refused}"`);
+    } else {
+      console.log(`    SOL volatility is already measured (${sol.regime}): the guard is no longer in force this run`);
+    }
+  }
 
   // /safety (F4): the ledger's own chain read on this pool, at each step.
   const ledgerClient = PmAmmClient.readOnly(connection, new PublicKey(env.programId), new PublicKey(env.usdcMint));
