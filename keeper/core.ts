@@ -131,6 +131,7 @@ import {
   type HoldReason,
   type StandingStatus,
 } from "./standing";
+import { statusReadHold } from "./confirm";
 import { crisisLog } from "./crisis";
 import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kill";
 import { recycleTick } from "./recycle";
@@ -606,6 +607,7 @@ function healthInput(
     // RISK_MODES_V2: each asset's mode on /health (PAUSE_REDUCTION_SPEC §6 P3).
     ...(riskModesOn() ? { modes: Object.fromEntries(SYMBOLS.map((s) => [s, assetModeNow(s)])) } : {}),
     testFunds: testFundsHealthInput(now, testFunds),
+    statusReadHold: statusReadHold(),
   };
 }
 

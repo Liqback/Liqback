@@ -187,6 +187,11 @@ export interface HealthInput {
   modes?: Partial<Record<string, AssetMode | null>>;
   /** The test-funds wallet and its balances (null where the read failed); absent where test funds are off. */
   testFunds?: { address: string; usdc: number | null; sol: number | null; claimsToday: number } | null;
+  /**
+   * The RPC is refusing the keeper's transaction-status reads (./confirm `statusReadHold`): how many it
+   * refused, since when (ms). A late pass then says so, instead of leaving the stale price to blame Phoenix.
+   */
+  statusReadHold?: { sinceMs: number; refused: number } | null;
 }
 
 /** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
@@ -359,10 +364,15 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   let redTick = false;
 
   if (!i.configured) page("keeper", "The keeper wallet is not configured.");
+  // A pass held up by the RPC's rate limit says so (Dec 7: the price went stale only because the pass was stuck).
+  const hold = i.statusReadHold;
+  const held = hold
+    ? ` The Solana RPC refused ${hold.refused} of the keeper's transaction-status reads in the last ${Math.max(1, Math.round((nowMs - hold.sinceMs) / 1000))} s (its rate limit): the pass is waiting on the RPC, not on Phoenix.`
+    : "";
   if (age == null) page("heartbeat", "The keeper has not completed a pass yet.");
-  else if (age > PAGE_TICK_SECS) page("heartbeat", `The last keeper pass was ${age} s ago.`);
+  else if (age > PAGE_TICK_SECS) page("heartbeat", `The last keeper pass was ${age} s ago.${held}`);
   else if (age > RED_TICK_SECS) {
-    warn("heartbeat", `The last keeper pass was ${age} s ago.`);
+    warn("heartbeat", `The last keeper pass was ${age} s ago.${held}`);
     redTick = true;
   }
 
