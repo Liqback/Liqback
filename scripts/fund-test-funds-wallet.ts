@@ -1,11 +1,14 @@
 /**
  * One-time funding of Airbag's test-funds wallet (keeper/test-funds-wallet.ts) from the live keeper, only
- * with a named approval. Two separate steps, each its own run:
+ * with a named approval. Two separate steps, each its own run, the SOL first:
  *
- *   usdc <whole mUSDC>  the claims' mUSDC (100 per claim). Refuses unless the live keeper keeps at least
+ *   sol <SOL>           the claims' fee SOL (at most 0.02204428 a claim; 100 claims need 2.2053 with the
+ *                       wallet's reserve). Refuses unless the live keeper stays above its runway warning
+ *                       line afterwards: at least RUNWAY_WARN_DAYS (5) days to its 1 SOL reserve at the burn
+ *                       its /api/health has measured, and at least LOW_SOL (2). A burn not measured yet is no
+ *                       figure: the step refuses until /api/health shows one.
+ *   usdc <whole mUSDC>  the claims' mUSDC (100 a claim). Refuses unless the live keeper keeps at least
  *                       LIVE_MIN_USDC of free mUSDC afterwards (its payout caps stay full).
- *   sol <SOL>           optional: the claims' fee SOL (up to 0.022045 per claim). Refuses unless the live
- *                       keeper keeps at least LOW_SOL afterwards (its /health stays green on SOL).
  *
  *   - The test-funds wallet is derived from the live keeper's key inside this process, as the keeper derives
  *     it; its address is public and printed, its key never is.
@@ -15,11 +18,15 @@
  *   - Prints both wallets' balances before and after and the signature, and checks that the amount moved
  *     exactly. Never prints a key or an RPC URL.
  *
- * Usage:
- *   npx tsx scripts/fund-test-funds-wallet.ts usdc 10000 --approved "<who, when>"
- *   npx tsx scripts/fund-test-funds-wallet.ts sol 2.5 --approved "<who, when>"
- * Nathan's Dec 6 pack approves 10,000 mUSDC. The SOL amount is not decided yet.
- * Runs once, after the deploy that ships the test-funds wallet, on the coordinator's word.
+ * Usage (once, after the deploy that ships the test-funds wallet, on the coordinator's word; the SOL first):
+ *   npx tsx scripts/fund-test-funds-wallet.ts sol 2.5 --approved "Nathan, Dec 6: Yes, from keeper"
+ *   npx tsx scripts/fund-test-funds-wallet.ts usdc 10000 --approved "Nathan's Dec 6 pack: 10,000 mUSDC"
+ *   (--site <url> reads another deployment's /api/health for the burn; read-only, never printed.)
+ *
+ * Approvals:
+ *   - 2.5 SOL: Nathan answered "Yes, from keeper" on Dec 6 to "Take 2.5 devnet SOL for the new test-funds
+ *     wallet from the live keeper?" (relayed by the coordinator). 2.5 SOL serves 113 claims; the mUSDC binds at 100.
+ *   - 10,000 mUSDC: Nathan's Dec 6 pack (DEV_PROMPT_TONIGHT Session 2), about 100 claims.
  */
 import "../keeper/load-env";
 import { Connection, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -29,8 +36,11 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import { keeperEnv } from "../keeper/env";
-import { LOW_SOL } from "../keeper/health";
+import { LOW_SOL, type KeeperHealth } from "../keeper/health";
+import { KEEPER_MIN_SOL } from "../keeper/limits";
+import { RUNWAY_WARN_DAYS } from "../keeper/runway";
 import { testFundsWallet } from "../keeper/test-funds-wallet";
+import { runwayDays } from "../src/lib/safety/runway";
 import { claimsLeft } from "../src/lib/test-funds";
 import { LIVE_KEEPER } from "./lib/test-keeper";
 
@@ -42,6 +52,27 @@ const UNIT = 1_000_000;
 const SELF_PAY_SOL = 0.003;
 
 const redact = (s: string) => s.replace(/https?:\/\/\S+/gi, "[url]");
+const arg = (name: string): string | null => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? (process.argv[at + 1] ?? "").trim() : null;
+};
+
+/**
+ * The live keeper's measured SOL burn per day, from the deployed site's /api/health (a read-only GET). Throws
+ * when it cannot be read, belongs to another keeper, or is not measured yet: no figure is never a safe one.
+ */
+async function liveBurnPerDay(): Promise<number> {
+  const site = (arg("site") || "https://airbag-seven.vercel.app").replace(/\/+$/, "");
+  const res = await fetch(`${site}/api/health`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+  const h = (await res.json().catch(() => null)) as Partial<KeeperHealth> | null;
+  if (!h || typeof h.status !== "string") throw new Error(`/api/health did not answer (HTTP ${res.status}): refusing, the keeper's burn is not known`);
+  if (h.keeperPubkey !== LIVE_KEEPER) throw new Error("/api/health reports another keeper: refusing");
+  const perDay = h.runway?.perDay;
+  if (typeof perDay !== "number" || !Number.isFinite(perDay) || perDay < 0) {
+    throw new Error("/api/health shows no measured SOL burn yet: refusing until it shows a runway");
+  }
+  return perDay;
+}
 const fmtUsdc = (raw: bigint) => (Number(raw) / UNIT).toLocaleString("en-US", { maximumFractionDigits: 6 });
 const fmtSol = (lamports: number) => (lamports / LAMPORTS_PER_SOL).toFixed(9);
 
@@ -123,6 +154,15 @@ async function main(): Promise<void> {
   const keeps = before.liveSol - lamports - 5_000;
   if (keeps < LOW_SOL * LAMPORTS_PER_SOL) {
     throw new Error(`the live keeper would keep ${fmtSol(keeps)} SOL, under ${LOW_SOL}: refusing`);
+  }
+  // The runway warning line: /api/health warns under RUNWAY_WARN_DAYS to the reserve at the measured burn.
+  const perDay = await liveBurnPerDay();
+  const daysNow = runwayDays(before.liveSol / LAMPORTS_PER_SOL, { perDay }, KEEPER_MIN_SOL);
+  const daysAfter = runwayDays(keeps / LAMPORTS_PER_SOL, { perDay }, KEEPER_MIN_SOL);
+  const days = (d: number | null) => (d == null ? "unknown" : Number.isFinite(d) ? `${d.toFixed(1)} days` : "no burn");
+  console.log(`runway        ${days(daysNow)} → ${days(daysAfter)} to the ${KEEPER_MIN_SOL} SOL reserve at ${perDay.toFixed(3)} SOL/day (warning line ${RUNWAY_WARN_DAYS} days)`);
+  if (daysAfter == null || daysAfter < RUNWAY_WARN_DAYS) {
+    throw new Error(`the live keeper's runway would be ${days(daysAfter)}, under its ${RUNWAY_WARN_DAYS}-day warning line: refusing`);
   }
   const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: live.publicKey, toPubkey: wallet.publicKey, lamports }));
   tx.feePayer = live.publicKey;
