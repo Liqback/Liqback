@@ -20,7 +20,8 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { errorText } from "./engine/guards";
 import { inFlightCount } from "./in-flight";
-import { DEVNET, getBalances, type Balances } from "./pmamm-kit/burner";
+import { DEVNET, type Balances } from "./pmamm-kit/burner";
+import { rereadBalances } from "./balances";
 import { topUp, type FaucetAnswer, type WalletStatus } from "./burner-wallet";
 import {
   adoptSigned,
@@ -260,8 +261,11 @@ export function useSolflare(rpc: string) {
     return PmAmmClient.fromProvider(anchor, DEVNET.programId, DEVNET.usdcMint);
   }, [connection, publicKey]);
 
+  /** Re-read balances (call after a trade). Never throws: a failed read keeps the last good balances. */
   const refresh = useCallback(async () => {
-    if (publicKey) setBalances(await getBalances(connection, publicKey));
+    if (!publicKey) return;
+    const b = await rereadBalances(connection, publicKey);
+    if (b) setBalances(b);
   }, [connection, publicKey]);
 
   /** Re-run the faucet check for the connected wallet. */

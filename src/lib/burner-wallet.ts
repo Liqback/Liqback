@@ -24,6 +24,7 @@ import {
   loadOrCreateBurner,
   resetBurner,
 } from "./pmamm-kit/burner";
+import { rereadBalances } from "./balances";
 
 /**
  * "unfunded": low on mUSDC or SOL and nobody has asked the faucet yet; `fund()` asks it.
@@ -163,9 +164,11 @@ export function useLazyBurner(opts: { storageKey: string; rpc: string }) {
       });
   }, [connection, keypair]);
 
-  /** Re-read balances (call after a trade). */
+  /** Re-read balances (call after a trade). Never throws: a failed read keeps the last good balances. */
   const refresh = useCallback(async () => {
-    if (keypair) setBalances(await getBalances(connection, keypair.publicKey));
+    if (!keypair) return;
+    const b = await rereadBalances(connection, keypair.publicKey);
+    if (b) setBalances(b);
   }, [connection, keypair]);
 
   // Keypair.publicKey is a getter that returns a new PublicKey on every access: memoize it, or every
