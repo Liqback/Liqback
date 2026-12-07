@@ -380,6 +380,7 @@ export async function ctaToInstrument(page: Page): Promise<Locator> {
     const card = page.locator("#cover-quote");
     await expect(card).toBeInViewport();
     await expect(card.locator(":focus"), "keyboard focus moved into the cover card").toHaveCount(1);
+    await expect(card.locator(":focus"), "what took the focus is on screen").toBeInViewport({ ratio: 1 });
     await instrument.scrollIntoViewIfNeeded();
   }
   await expect(instrument).toBeInViewport();

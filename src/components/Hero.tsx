@@ -21,16 +21,17 @@ const scrollTo = (id: string) => {
 
 /**
  * "Try it now": to the instrument. Where the cover card is beside the hero the card is already on screen,
- * so focus goes to its key (the page moves only if the card is partly off screen). Where the page is one
- * column, the page scrolls to the position card, and the cover card follows it.
+ * so focus goes to its key, and the page moves just far enough to show the key (the card is taller than a
+ * laptop screen leaves under the header). Where the page is one column, the page scrolls to the position
+ * card, and the cover card follows it.
  */
 const toCover = () => {
   if (!window.matchMedia(BESIDE).matches) return scrollTo("protect");
   const card = document.getElementById("cover-quote");
   if (!card) return scrollTo("protect");
-  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
   const target =
     card.querySelector<HTMLElement>("button.key-primary:not(:disabled)") ?? card.querySelector<HTMLElement>("button:not(:disabled), a, input");
+  (target ?? card).scrollIntoView({ behavior: "smooth", block: "nearest" });
   target?.focus({ preventScroll: true });
 };
 

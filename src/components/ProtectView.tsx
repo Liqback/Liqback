@@ -516,7 +516,9 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   return (
     <div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(400px,460px)] lg:gap-x-12 lg:gap-y-6">
-        {lead && <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:self-center">{lead}</div>}
+        {/* The hero sits at a set height beside the cover card, not at the card's middle: the card grows and
+            shrinks with its quote, and the headline must not move with it. */}
+        {lead && <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:self-start lg:pt-[clamp(24px,7vh,80px)]">{lead}</div>}
         {ticker && <div className="min-w-0 lg:col-span-2 lg:row-start-2">{ticker}</div>}
         {/* `#protect` is where "Try it now" lands on a one-column page: the position, with the cover card after it.
             On a phone the pinned bar carries the jump row too (D9): land the Cover jump clear of it. */}

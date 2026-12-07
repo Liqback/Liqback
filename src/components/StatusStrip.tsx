@@ -29,8 +29,9 @@ const TONE: Record<StripTone, string> = {
  * One row. On a narrow screen it scrolls sideways rather than wrap, and the release label leads so it is
  * on screen without a swipe; from `sm` up the label sits at the right end, and stays there when the row is
  * longer than the screen.
- * On a phone the row is as low as its words allow: with the bar and the row under it, the header at the
- * top of the page stays under 22% of the screen (e2e/visual-audit.spec.ts).
+ * The row is as low as its words allow: with the bar and the row under it, the header at the top of the
+ * page stays under 22% of a phone screen and 13% of a wide one (e2e/visual-audit.spec.ts). The badge's
+ * padding is set inline: `.badge` is plain CSS, which utilities do not override.
  */
 export function StatusStrip() {
   const { keeper, keeperUnreachable, now } = useApp();
@@ -40,10 +41,10 @@ export function StatusStrip() {
 
   return (
     <div className="border-b border-line bg-bone" data-part="control-strip">
-      <div className="scroll-x mono mx-auto flex max-w-[1240px] items-center gap-x-6 px-4 py-1 text-[11px] font-medium uppercase leading-[16px] tracking-[0.06em] text-ink-2 sm:gap-x-7 sm:px-6 sm:py-[7px]">
+      <div className="scroll-x mono mx-auto flex max-w-[1240px] items-center gap-x-6 px-4 py-1 text-[11px] font-medium uppercase leading-[16px] tracking-[0.06em] text-ink-2 sm:gap-x-7 sm:px-6">
         {/* The release label: what this is and what is next, with no date. */}
         <span className="flex shrink-0 items-center gap-2 sm:sticky sm:right-0 sm:order-last sm:ml-auto sm:bg-bone sm:pl-3" data-part="release">
-          <span className="badge badge-orange px-2 py-[2px] text-[9.5px] leading-none sm:py-[3px]" data-tour="beta">
+          <span className="badge badge-orange" style={{ padding: "2px 8px", lineHeight: 1 }} data-tour="beta">
             {RELEASE_LABEL}
           </span>
           <span className="text-[9.5px] normal-case leading-none tracking-normal text-ink-3">{RELEASE_NOTE}</span>

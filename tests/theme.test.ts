@@ -36,8 +36,11 @@ describe("theme boot script", () => {
     expect(layout).toMatch(/themeColor: THEME_COLOR\[DEFAULT_THEME\],\s*colorScheme: DEFAULT_THEME,/);
   });
 
-  it("applies light, and the light browser colour, only when light was picked", () => {
-    expect(boot("light")).toEqual({ theme: undefined, themeColor: THEME_COLOR.light, askedSystem: false });
+  it("applies light only when light was picked, and leaves the head's theme-color tag to the header switch (one tag, never two)", () => {
+    expect(boot("light")).toEqual({ theme: undefined, themeColor: THEME_COLOR.dark, askedSystem: false });
+    expect(THEME_BOOT).not.toContain("theme-color");
+    // The switch sets it once the page is running, for the theme in use.
+    expect(src("src", "components", "ThemeToggle.tsx")).toContain(`document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);`);
   });
 
   it("leaves the dark default alone otherwise, and never asks the system", () => {

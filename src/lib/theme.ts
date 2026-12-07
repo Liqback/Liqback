@@ -12,8 +12,13 @@ const THEME_EVENT = "airbag-theme";
 /** The browser chrome colour (meta theme-color) for each theme: the page background. */
 export const THEME_COLOR: Record<Theme, string> = { light: "#F4F1EA", dark: "#1C1B19" };
 
-/** Inline script for <head>: runs before the page paints, so a light choice never flashes dark. */
-export const THEME_BOOT = `try{if(localStorage.getItem(${JSON.stringify(THEME_KEY)})==="light"){delete document.documentElement.dataset.theme;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",${JSON.stringify(THEME_COLOR.light)})}}catch(e){}`;
+/**
+ * Inline script for <head>: runs before the page paints, so a light choice never flashes dark. It does not
+ * touch the head's theme-color tag: a tag changed before React takes the page over is not recognised as
+ * React's own, and React writes a second one. The header switch sets the tag once the page is running
+ * (ThemeToggle), so there is always exactly one.
+ */
+export const THEME_BOOT = `try{if(localStorage.getItem(${JSON.stringify(THEME_KEY)})==="light"){delete document.documentElement.dataset.theme}}catch(e){}`;
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";

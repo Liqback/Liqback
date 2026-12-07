@@ -93,7 +93,7 @@ export function WickTapeView({
   const mode: TapeMode = !list ? "stat" : stat ? "full" : "list";
 
   const label = (
-    <span className="badge badge-muted" data-part="wick-tape-label">
+    <span className="badge badge-muted" style={{ whiteSpace: "normal" }} data-part="wick-tape-label">
       {TAPE_LABEL}
     </span>
   );

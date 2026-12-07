@@ -344,14 +344,19 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     });
     expect(coverBesideHero(page), "a wide screen has the cover card beside the hero").toBe(wide);
     if (wide) {
-      // One row: the hero on the left, the real cover card on the right, its key on the first screen.
+      // One row: the hero on the left, the real cover card on the right. The real card (window, trigger,
+      // share, auto-renew, the quote, the key) is taller than a 900px screen leaves under the header, so the
+      // first screen holds the hero whole and the card down to its price; "Try it now" brings the key on
+      // screen (ctaToInstrument checks that).
       expect(c.x, "the cover card is to the right of the hero").toBeGreaterThanOrEqual(h.x + h.width);
       expect(Math.abs(c.x + c.width - content.right), "the cover card ends at the page's right edge").toBeLessThan(2);
       expect(h.y, "the hero is inside the cover card's row").toBeGreaterThanOrEqual(c.y - 1);
       expect(h.y + h.height, "the hero is inside the cover card's row").toBeLessThanOrEqual(c.y + c.height + 1);
       expect(Math.abs(m.y + m.height - (c.y + c.height)), "the cover card fills its cell: no empty band under it").toBeLessThan(2);
-      const key = await box(page.locator("#activate-key"));
-      expect(key.y + key.height, "the cover card's key is on the first 1440×900 screen").toBeLessThanOrEqual(page.viewportSize()!.height);
+      const screen = page.viewportSize()!.height;
+      expect(h.y + h.height, "the hero, with its call to action, is on the first 1440×900 screen").toBeLessThanOrEqual(screen);
+      const price = await box(page.locator("#cover-quote [data-part='quote-rows']"));
+      expect(price.y + price.height, "the cover card's price is on the first 1440×900 screen").toBeLessThanOrEqual(screen);
       // Then the tape, then the position and its chart across the whole page.
       expect(t.y, "the tape follows the hero's row").toBeGreaterThanOrEqual(c.y + c.height);
       expect(p.y, "the position card follows the tape").toBeGreaterThanOrEqual(t.y + t.height);
