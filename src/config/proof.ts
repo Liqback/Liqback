@@ -7,10 +7,22 @@
  * `lp-grid-rerun.json`: 210 rows × 4 seeds per rule set). tests/proof.test.ts reads the totals file
  * and fails if a number here differs from it.
  *
+ * WHICH RULES THE GRID COVERS (docs/pause-study/rules.cjs). Two rule sets, and neither is the one the
+ * keeper runs today:
+ *   current   "current e2ac717": the keeper's rules as of that build (the morning of Dec 6 2026), at
+ *             base volatility SOL 0.85 / BTC 0.55 / ETH 0.65 (`CUR_BASE`)
+ *   P3e       a planned rule set that is not shipped, at SOL 0.85 / BTC 0.75 / ETH 0.80 (`CAL_BASE`)
+ * The keeper moved to BTC 0.75 / ETH 0.80 later on Dec 6 (src/lib/engine/barrier.ts DEFAULT_VOL), and
+ * the grid has no run of today's rules at those bases. The page says so beside the result
+ * (`simScopeNote`), and tests/proof.test.ts fails if the bases here stop matching the study's or if
+ * a row's "live today" answer stops matching DEFAULT_VOL.
+ *
  * What the two counts mean in the simulator (`docs/pause-study/sim_pause.cjs`):
  *   breaches         a pool whose YES or NO claims were larger than its own vault ("underfunded")
  *   lossBeyondSeed   a pool whose LPs lost more than they had put in
  */
+import { DEFAULT_VOL } from "../lib/engine/barrier";
+import type { Sym } from "../lib/types";
 
 /** The grid: 5 × 3 × 2 × 7 × 4 = 840 runs for each rule set. */
 export const SIM_GRID = {
@@ -34,6 +46,10 @@ export interface SimRuleSet {
   id: "current" | "P3e";
   label: string;
   note: string;
+  /** The base volatility the runs used, per asset (`CUR_BASE` or `CAL_BASE` in rules.cjs). */
+  bases: Record<Sym, number>;
+  /** False for a plan: rules the keeper has never run. */
+  shipped: boolean;
   runs: number;
   /** Pools whose claims were larger than their own vault. */
   underfunded: number;
@@ -47,12 +63,14 @@ export interface SimRuleSet {
   worstPoolLossOverSeed: number;
 }
 
-/** In the files' order: the rules the keeper runs, then the planned set that is not shipped. */
+/** In the files' order: the keeper's rules as of build e2ac717, then the planned set that is not shipped. */
 export const SIM_RULE_SETS: readonly SimRuleSet[] = [
   {
     id: "current",
-    label: "Live rules",
-    note: "the pause rules the keeper runs today",
+    label: "Earlier rules (build e2ac717)",
+    note: "the keeper's rules on the morning of Dec 6 2026, before its BTC and ETH base volatility was raised",
+    bases: { SOL: 0.85, BTC: 0.55, ETH: 0.65 },
+    shipped: true,
     runs: 840,
     underfunded: 0,
     lossBeyondSeed: 0,
@@ -63,7 +81,9 @@ export const SIM_RULE_SETS: readonly SimRuleSet[] = [
   {
     id: "P3e",
     label: "Planned rules (P3e)",
-    note: "the pause-reduction plan, not shipped",
+    note: "a planned rule set from the same study; not shipped",
+    bases: { SOL: 0.85, BTC: 0.75, ETH: 0.8 },
+    shipped: false,
     runs: 840,
     underfunded: 0,
     lossBeyondSeed: 0,
@@ -88,4 +108,30 @@ export function simHeadline(sets: readonly SimRuleSet[] = SIM_RULE_SETS): string
   }
   const s = sets[0];
   return `${s.underfunded} underfunded pools, ${s.lossBeyondSeed} losses beyond seed in ${s.runs} runs per rule set`;
+}
+
+const SIM_ASSETS: readonly Sym[] = ["SOL", "BTC", "ETH"];
+
+/** "SOL 0.85 · BTC 0.75 · ETH 0.80". */
+export const fmtBases = (b: Record<Sym, number>): string => SIM_ASSETS.map((a) => `${a} ${b[a].toFixed(2)}`).join(" · ");
+
+/**
+ * Why a simulated rule set is not the one the keeper runs today, printed in the table row by row.
+ * A "yes" is never worked out here: matching bases alone would not prove the other rules match, so
+ * a rule set that passes both checks reads "Not confirmed" until the grid is rerun on the keeper's
+ * rules and this file is changed with it.
+ */
+export function simLiveToday(s: SimRuleSet, live: Record<Sym, number> = DEFAULT_VOL): string {
+  if (!s.shipped) return "No: a plan, not shipped";
+  if (!SIM_ASSETS.every((a) => s.bases[a] === live[a])) return "No: not the keeper's base volatility";
+  return "Not confirmed";
+}
+
+/** The line beside the headline that says which rules the figure is for, with the keeper's own bases read from DEFAULT_VOL. */
+export function simScopeNote(sets: readonly SimRuleSet[] = SIM_RULE_SETS, live: Record<Sym, number> = DEFAULT_VOL): string {
+  const keeper = `the keeper's current one (base volatility ${fmtBases(live)}, since Dec 6 2026)`;
+  if (sets.every((s) => simLiveToday(s, live).startsWith("No:"))) {
+    return `Not a test of the rules live today. The grid covers ${sets.length} rule sets, named in the table, and ${keeper} is not among them.`;
+  }
+  return `Not confirmed as a test of the rules live today. The grid covers ${sets.length} rule sets, named in the table; whether one of them is ${keeper} has not been checked.`;
 }

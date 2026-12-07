@@ -164,6 +164,11 @@ test.describe("Session 4: /proof and the /stats traction split", () => {
     await expect(sim.locator("[data-part='proof-sim-headline']")).toHaveText("0 underfunded pools, 0 losses beyond seed in 840 runs per rule set");
     await expect(sim).toContainText("Nothing in this block is read live.");
     await expect(sim.locator("[data-part='proof-sim-row']")).toHaveCount(2);
+    // Which rules the figure is for: said under the headline, and neither row is called today's rules.
+    await expect(sim.locator("[data-part='proof-sim-scope']")).toContainText("Not a test of the rules live today.");
+    await expect(sim.locator("[data-part='proof-sim-live-today']")).toHaveText([/^No: /, /^No: /]);
+    await expect(sim.locator("[data-part='proof-sim-bases']")).toHaveText(["SOL 0.85 · BTC 0.55 · ETH 0.65", "SOL 0.85 · BTC 0.75 · ETH 0.80"]);
+    await expect(sim).not.toContainText("Live rules");
     await expect(sim.locator("[data-part='proof-sim-doc']")).toContainText("docs/WHY_AIRBAG_WORKS.md");
     await expect(live).not.toContainText("840");
     const liveBox = (await live.boundingBox())!;

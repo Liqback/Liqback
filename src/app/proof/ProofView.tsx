@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import type { PublicStats } from "@keeper/stats";
 import { DemoTag, fmtLag, poolLabel, ProofLinks } from "@/components/ProofStrip";
 import { Skeleton } from "@/components/Skeleton";
-import { SIM_DATA, SIM_DOC, SIM_GRID, SIM_LABEL, SIM_RULE_SETS, SIM_RUNS_PER_RULE_SET, simHeadline } from "@/config/proof";
+import { fmtBases, SIM_DATA, SIM_DOC, SIM_GRID, SIM_LABEL, SIM_RULE_SETS, SIM_RUNS_PER_RULE_SET, simHeadline, simLiveToday, simScopeNote } from "@/config/proof";
 import { solscanAccount, solscanTx } from "@/lib/config";
 import { fmtAgo, fmtCstDateTime, fmtNum, fmtUsd, shortAddr } from "@/lib/format";
 import { keeperFigures, marketFigures, payoutFigures, pickLivePool, solvencyNow, underfundedText, type EventLinks } from "@/lib/proof/figures";
@@ -430,16 +430,22 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
           <p className="mono mt-4 text-[20px] font-semibold leading-snug text-ink" data-part="proof-sim-headline">
             {simHeadline()}
           </p>
+          {/* Which rules the figure is for: said right under it, never left to the table. */}
+          <p className="mt-2 max-w-[92ch] text-[14px] font-semibold leading-relaxed text-orange" data-part="proof-sim-scope">
+            {simScopeNote()}
+          </p>
           <p className="mt-2 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-2" data-part="proof-sim-grid">
             {SIM_RUNS_PER_RULE_SET} runs = {SIM_GRID.periods.length} price periods × {SIM_GRID.assets.length} assets ({SIM_GRID.assets.join(", ")}) ×{" "}
             {SIM_GRID.tiers.length} LP book sizes ({SIM_GRID.tiers.map((t) => fmtUsd(t.capitalUsd, 0)).join(" and ")}) × {SIM_GRID.flows.length} buyer
             flows × {SIM_GRID.seeds} random seeds. Periods: {SIM_GRID.periods.join("; ")}. Flows: {SIM_GRID.flows.join(", ")}.
           </p>
           <div className="mt-4 overflow-x-auto">
-            <table className="mono w-full min-w-[520px] border-collapse text-left text-[12px]" data-part="proof-sim-table">
+            <table className="mono w-full min-w-[760px] border-collapse text-left text-[12px]" data-part="proof-sim-table">
               <thead>
                 <tr className="border-b border-ink/25 text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
                   <th className="py-1.5 pr-3 font-medium">Rule set ({SIM_LABEL.toLowerCase()})</th>
+                  <th className="py-1.5 pr-3 font-medium">Base volatility in the runs</th>
+                  <th className="py-1.5 pr-3 font-medium">The keeper&apos;s rules today?</th>
                   <th className="py-1.5 pr-3 font-medium">Runs</th>
                   <th className="py-1.5 pr-3 font-medium">Underfunded pools</th>
                   <th className="py-1.5 pr-3 font-medium">Losses beyond seed</th>
@@ -455,6 +461,12 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
                       {r.label}
                       <span className="block text-[10.5px] text-ink-3">{r.note}</span>
                     </td>
+                    <td className="py-1.5 pr-3" data-part="proof-sim-bases">
+                      {fmtBases(r.bases)}
+                    </td>
+                    <td className="py-1.5 pr-3" data-part="proof-sim-live-today">
+                      {simLiveToday(r)}
+                    </td>
                     <td className="py-1.5 pr-3">{fmtNum(r.runs, 0)}</td>
                     <td className="py-1.5 pr-3 font-semibold">{r.underfunded}</td>
                     <td className="py-1.5 pr-3 font-semibold">{r.lossBeyondSeed}</td>
@@ -469,7 +481,7 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
           <p className="mt-3 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-2" data-part="proof-sim-caveat">
             {SIM_LABEL}, not a promise: demand was assumed, and LP books did lose money in the worst runs. &quot;Underfunded&quot; here is a simulated
             pool whose claims were larger than its own vault; &quot;loss beyond seed&quot; is an LP losing more than it put in. Neither happened in any
-            run. The live count above is a different thing, read from devnet.
+            run of either rule set. The live count above is a different thing, read from devnet.
           </p>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
             Where it comes from: <RepoPath path={SIM_DOC} sourceUrl={sourceUrl} part="proof-sim-doc" />
