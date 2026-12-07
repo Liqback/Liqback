@@ -14,7 +14,8 @@ coverage
 .env.*
 !.env.example
 *-wallet.json
-keeper-keypair.json
+*keypair*.json
+id.json
 
 tests
 scripts

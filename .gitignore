@@ -8,10 +8,11 @@ next-env.d.ts
 
 # secrets — never commit
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 *-wallet.json
-keeper-keypair.json
+*keypair*.json
+id.json
 
 # keeper runtime state
 .data/

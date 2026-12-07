@@ -6,10 +6,11 @@
 
 # secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 *-wallet.json
-keeper-keypair.json
+*keypair*.json
+id.json
 
 # test output and local tooling
 /test-results
