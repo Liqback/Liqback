@@ -231,12 +231,6 @@ body {
 .badge-green { background: var(--green-tint); color: var(--green); border-color: var(--green); }
 .badge-red { color: var(--red); border-color: var(--red); }
 
-/* Option D orange hatch: the CRISIS banner (no new colors: the rescue orange and its --hatch tint). */
-.hatch-orange {
-  border: 1.5px solid var(--orange);
-  background: repeating-linear-gradient(-45deg, var(--hatch) 0 7px, transparent 7px 14px), var(--card);
-}
-
 .label {
   font-family: var(--font-sans);
   font-size: 11px;
