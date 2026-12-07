@@ -236,7 +236,7 @@ const CSS = `@font-face{font-family:"Space Grotesk";src:url(/embed/fonts/space-g
 @font-face{font-family:Inter;src:url(/embed/fonts/inter.woff2) format("woff2");font-weight:400 600;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(/embed/fonts/jetbrains-mono.woff2) format("woff2");font-weight:500 700;font-display:swap}
 :root{--card:#FAF8F3;--ink:#111111;--ink-2:#525252;--ink-3:#6B645F;--orange:#FF4D00;--orange-hover:#E04300;--green:#059669;--on-orange:#111111}
-:root[data-theme=dark]{--card:#252420;--ink:#F4F1EA;--ink-2:#C8C2B6;--ink-3:#A8A196;--orange-hover:#FF6A26;--green:#34D399}
+:root[data-theme=dark]{--card:#252420;--ink:#F4F1EA;--ink-2:#C8C2B6;--ink-3:#A8A196;--orange-hover:#E04300;--green:#34D399}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:transparent}
 body{font:400 13px/1.35 Inter,ui-sans-serif,system-ui,sans-serif;color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}

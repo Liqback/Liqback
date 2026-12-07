@@ -176,6 +176,10 @@ describe("§6: #FF4D00 is the only accent, and it means what to do or where you 
     expect(css).not.toMatch(/#FF6A26/i);
     expect(css.match(/--orange-hover: #E04300;/g)).toHaveLength(2);
     expect(css.match(/--orange: #FF4D00;/g)).toHaveLength(1);
+    // The embed card has a stylesheet of its own: the same one hover in both of its themes.
+    const embed = read("src/lib/embed/card.ts");
+    expect(embed).not.toMatch(/FF6A26/i);
+    expect(embed.match(/--orange-hover:#E04300/g)).toHaveLength(2);
   });
 
   it("the release label, a paused or surge chip and the modelled labels are outlines, not orange fills", () => {
