@@ -70,7 +70,7 @@ describe("U8: regime machine", () => {
     expect(regimeOf({ ...base, feedAgeSecs: null })).toMatchObject({ regime: null, reason: null });
     // A fresh price and no σ yet (a keeper restart): "not measured", never NORMAL.
     expect(regimeOf({ ...base, feedAgeSecs: 2 })).toMatchObject({ regime: null, sigmaRatio: null, measuringUntil: null });
-    expect(regimeOf({ ...base, feedAgeSecs: 2 }).reason).toMatch(/^SOL volatility is still being measured/);
+    expect(regimeOf({ ...base, feedAgeSecs: 2 }).reason).toMatch(/^The keeper is still measuring SOL volatility, which takes about 6 minutes after it restarts\./);
     expect(regimeOf({ ...base, realized: BASE, feedAgeSecs: 2 })).toMatchObject({ regime: "NORMAL", reason: null, sigmaRatio: 1 });
     expect(regimeOf({ ...base, realized: BASE, feedAgeSecs: RISK.STALE_CRISIS_SECS })).toMatchObject({ regime: "NORMAL" });
     const stale = regimeOf({ ...base, feedAgeSecs: RISK.STALE_CRISIS_SECS + 1 });

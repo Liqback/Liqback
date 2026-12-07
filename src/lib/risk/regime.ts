@@ -129,7 +129,7 @@ export function regimeOf(a: {
   if (a.feedAgeSecs == null) return out(null, null);
   // σ not measured yet (a keeper restart): "not measured", never NORMAL. A CRISIS mark carries through it (above).
   if (a.realized == null || !Number.isFinite(a.realized)) {
-    return { ...out(null, `${a.symbol} volatility is still being measured: ${MEASURING_RULE}`), measuringUntil: a.measuringUntil ?? null };
+    return { ...out(null, measuringWords(a.symbol)), measuringUntil: a.measuringUntil ?? null };
   }
   if (a.vol?.level === "ELEVATED") {
     return out("ELEVATED", `${a.symbol} volatility is ${sigmaRatio != null ? `${sigmaRatio.toFixed(1)}x` : "above"} its usual level.`);
@@ -139,12 +139,22 @@ export function regimeOf(a: {
 
 export const SETTLE_AS_USUAL = "Covers already bought keep tracking and settle as usual.";
 
-/** The rule, in words: no live cover until σ is measured. */
-export const MEASURING_RULE = `after a restart the keeper needs about ${Math.round(VOL_WARMUP_SECS / 60)} minutes of prices before it sells live cover.`;
+/** How long the keeper needs after a restart, as the pages say it. */
+export const MEASURING_TAKES = `about ${Math.round(VOL_WARMUP_SECS / 60)} minutes`;
+
+/**
+ * The one sentence for a live asset the keeper has not measured: its refusal, /state's regime reason and halt
+ * reason, /health, and the cover card (the home page's cover card says the same words). `left`: how much of
+ * the wait is left, when /state gives the time (" (about 4 min left)").
+ */
+export function measuringWords(symbol: string, left = ""): string {
+  return `The keeper is still measuring ${symbol} volatility, which takes ${MEASURING_TAKES} after it restarts${left}. Live ${symbol} cover opens as soon as it is measured. ${SETTLE_AS_USUAL}`;
+}
 
 /**
  * The words a refused live buyer sees while the asset's volatility is still being measured (a keeper
- * restart: `measuringUntil` set), or null. The sandbox is not held: it sells test mUSDC on a simulated wick.
+ * restart: `measuringUntil` set), with how long is left, or null. The sandbox is not held: it sells test
+ * mUSDC on a simulated wick.
  */
 export function unmeasuredRefusal(
   symbol: string,
@@ -153,8 +163,8 @@ export function unmeasuredRefusal(
 ): string | null {
   if (view == null || view.regime != null || view.measuringUntil == null) return null;
   const left = view.measuringUntil - now;
-  const when = left > 60 ? ` (about ${Math.ceil(left / 60)} min more)` : left > 0 ? " (under a minute more)" : "";
-  return `Measuring ${symbol} volatility${when}: ${MEASURING_RULE} The sandbox runs as usual.`;
+  const when = left > 60 ? ` (about ${Math.ceil(left / 60)} min left)` : left > 0 ? " (under a minute left)" : "";
+  return measuringWords(symbol, when);
 }
 
 /**
@@ -165,7 +175,7 @@ export function unmeasuredRefusal(
  */
 export function unmeasuredLiveRefusal(symbol: string, view: { regime?: Regime | null; measuringUntil?: number | null }, now: number): string | null {
   if (view.regime != null) return null;
-  return unmeasuredRefusal(symbol, view, now) ?? `${symbol} volatility is not measured yet: no live cover is sold until it is. The sandbox runs as usual.`;
+  return unmeasuredRefusal(symbol, view, now) ?? measuringWords(symbol);
 }
 
 /** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */

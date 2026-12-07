@@ -12,7 +12,7 @@ import {
   standingStatus,
   type StandingStatus,
 } from "../keeper/standing";
-import { MEASURING_RULE, type RegimeView } from "../src/lib/risk/regime";
+import { measuringWords, type RegimeView } from "../src/lib/risk/regime";
 
 // Sun Dec 6 2026, 7:35 AM CST: SOL, BTC and ETH all in CRISIS, 0 of 6 standing pools open.
 const NOW = Date.UTC(2026, 11, 6, 13, 35) / 1000;
@@ -272,7 +272,7 @@ describe("after a keeper restart: volatility is measured again (about 6 minutes)
   const UNTIL = NOW + 300;
   const measuring = (s: string): RegimeView => ({
     regime: null,
-    reason: `${s} volatility is still being measured: ${MEASURING_RULE}`,
+    reason: measuringWords(s),
     since: null,
     feedAgeSecs: 1,
     sigmaRatio: null,
@@ -288,7 +288,10 @@ describe("after a keeper restart: volatility is measured again (about 6 minutes)
     expect(healthHttpStatus(h)).toBe(200);
     expect(h.alerts.every((a) => a.level === "warn" && a.byDesign)).toBe(true);
     expect(h.alerts.filter((a) => a.signal === "regime").map((a) => a.detail)).toEqual(
-      ["SOL", "BTC", "ETH"].map((s) => `Measuring ${s} volatility (about 5 min more): ${MEASURING_RULE} The sandbox runs as usual.`),
+      ["SOL", "BTC", "ETH"].map(
+        (s) =>
+          `The keeper is still measuring ${s} volatility, which takes about 6 minutes after it restarts (about 5 min left). Live ${s} cover opens as soon as it is measured. Covers already bought keep tracking and settle as usual.`,
+      ),
     );
     expect(h.alerts.find((a) => a.signal === "standing")?.detail).toBe(
       "Standing pools are closed on SOL, BTC and ETH by the restart rule (no live pool until volatility is measured again) until ~7:40 AM CST (by design).",

@@ -103,7 +103,7 @@ const { flushStore, loadStore, upsertMarket } = await import("../keeper/store");
 const { observePrices, regimeFor } = await import("../keeper/pull");
 const { measuringUntilOf, realizedSigma, recordSample, VOL_READY_STEP_SECS, VOL_READY_STEPS } = await import("../keeper/halt");
 const { VOL_WARMUP_SECS } = await import("../src/lib/risk/config");
-const { MEASURING_RULE } = await import("../src/lib/risk/regime");
+const { measuringWords } = await import("../src/lib/risk/regime");
 const { breakerView, regimeChips } = await import("../src/lib/risk/breaker");
 const { quoteClaims, signQuote } = await import("../src/lib/server/quote-token");
 type Req = Parameters<typeof findOrCreateMarket>[0];
@@ -274,7 +274,7 @@ describe("(2) until σ is measured again: 'not measured', no live cover, the san
     for (const s of SYMS) {
       const v = regimeFor(s);
       expect(v).toMatchObject({ regime: null, sigmaRatio: null });
-      expect(v.reason).toBe(`${s} volatility is still being measured: ${MEASURING_RULE}`);
+      expect(v.reason).toBe(measuringWords(s));
       expect(Math.abs(v.measuringUntil! - (Math.floor(t0 / 1000) + VOL_WARMUP_SECS))).toBeLessThanOrEqual(1);
     }
   });
@@ -288,7 +288,7 @@ describe("(2) until σ is measured again: 'not measured', no live cover, the san
       expect(s.risk?.[sym]).toMatchObject({ regime: null });
       expect(s.risk?.[sym]?.measuringUntil).toBeGreaterThan(nowSecs());
     }
-    expect(s.haltReason).toContain(`Measuring SOL volatility (about 6 min more): ${MEASURING_RULE} The sandbox runs as usual.`);
+    expect(s.haltReason).toContain(measuringWords("SOL", " (about 6 min left)"));
     const chips = regimeChips(s, false);
     expect(chips.map((c) => c.tier)).toEqual(["unmeasured", "unmeasured", "unmeasured"]);
     for (const c of chips) expect(c.text).toMatch(/^Measuring volatility · live cover ~\d{1,2}:\d{2} [AP]M C[SD]T$/);
@@ -297,7 +297,7 @@ describe("(2) until σ is measured again: 'not measured', no live cover, the san
     const h = await getHealth();
     expect(h.regimeByAsset).toEqual({ SOL: null, BTC: null, ETH: null });
     const regimeAlerts = h.alerts.filter((a) => a.signal === "regime");
-    expect(regimeAlerts.map((a) => a.detail)).toEqual(SYMS.map((sym) => expect.stringMatching(new RegExp(`^Measuring ${sym} volatility \\(about 6 min more\\): `))));
+    expect(regimeAlerts.map((a) => a.detail)).toEqual(SYMS.map((sym) => measuringWords(sym, " (about 6 min left)")));
     expect(regimeAlerts.every((a) => a.byDesign === true && a.level === "warn")).toBe(true);
   });
 
@@ -306,7 +306,12 @@ describe("(2) until σ is measured again: 'not measured', no live cover, the san
     await observePrices();
     const live = await findOrCreateMarket(sale(), caller);
     expect(live).toMatchObject({ ok: false, code: "uninsurable" });
-    if (!live.ok) expect(live.error).toBe(`Measuring SOL volatility (about 6 min more): ${MEASURING_RULE} The sandbox runs as usual.`);
+    if (!live.ok) {
+      expect(live.error).toBe(
+        "The keeper is still measuring SOL volatility, which takes about 6 minutes after it restarts (about 6 min left). " +
+          "Live SOL cover opens as soon as it is measured. Covers already bought keep tracking and settle as usual.",
+      );
+    }
     expect(fake.sends).toBe(0);
     // The sandbox (demo pools, test mUSDC) is not held: it gets the price a new demo pool would open at.
     const demo = await findOrCreateMarket(sandboxLookup, caller);
@@ -330,7 +335,7 @@ describe("(2) until σ is measured again: 'not measured', no live cover, the san
     expect(regimeFor("SOL")).toMatchObject({ regime: null, measuringUntil: null });
     const live = await findOrCreateMarket(sale(), caller);
     expect(live).toMatchObject({ ok: false, code: "uninsurable" });
-    if (!live.ok) expect(live.error).toBe("SOL volatility is not measured yet: no live cover is sold until it is. The sandbox runs as usual.");
+    if (!live.ok) expect(live.error).toBe(measuringWords("SOL"));
     expect(fake.sends).toBe(0);
     const demo = await findOrCreateMarket(sandboxLookup, caller);
     expect(demo).toMatchObject({ ok: false, code: "not-found" });

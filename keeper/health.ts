@@ -26,7 +26,7 @@
  * Public: the keeper's address and balances, never a key or an RPC URL.
  */
 import pkg from "../package.json";
-import { regimeRefusal, unmeasuredRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
+import { measuringWords, regimeRefusal, unmeasuredRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
 import type { AssetMode, KeeperMarket, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
 import { fmtCstClock } from "../src/lib/format";
 import { KEEPER_MIN_SOL } from "./limits";
@@ -400,7 +400,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     if (v?.regime == null && v?.measuringUntil != null) {
       // After a restart: not measured yet, so no live cover (by design). Never "NORMAL", never a crisis.
       measuring.push({ symbol: sym, until: v.measuringUntil });
-      byDesign("regime", unmeasuredRefusal(sym, v, i.now) ?? `Measuring ${sym} volatility.`);
+      byDesign("regime", unmeasuredRefusal(sym, v, i.now) ?? measuringWords(sym));
       continue;
     }
     if (v?.regime !== "CRISIS") continue;
