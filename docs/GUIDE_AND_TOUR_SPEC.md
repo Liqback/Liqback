@@ -460,7 +460,7 @@ test.describe('/guide', () => {
 Merge only with the whole suite green on desktop and phone, as before.
 
 ## 8. Screenshots (for the README and the guide)
-Retake into `docs/guide-shots/` after the market is NORMAL for an hour, at 1280×800 and 390×844, light theme:
+Retake into `docs/guide-shots/` after the market is NORMAL for an hour, at 1280×800 and 390×844, in the site's default theme (dark since Dec 6's direction B):
 `01-home`, `02-position`, `03-cover-card` (not paused), `04-armed`, `05-payout-locked` (demo), `06-policy-proof`, `07-earn`, `08-calculator`, `09-safety`, `10-replay-result`, `11-stats`, `12-paused-banner` (when it happens naturally; it's the best "system working" image), `13-tour-step4-desktop`, `14-tour-step4-mobile`. A tiny Playwright script (`scripts/guide-shots.ts`) with `?tour=0` keeps them reproducible. The set I captured today (in `docs/guide-shots/`) is a valid placeholder but shows the paused state.
 
 ## 9. Open items I could not settle from outside

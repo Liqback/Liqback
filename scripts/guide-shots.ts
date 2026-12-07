@@ -1,5 +1,5 @@
 /**
- * Retake the guide screenshots in docs/guide-shots/ (GUIDE_AND_TOUR_SPEC §8): light theme, 1280×800 and 390×844,
+ * Retake the guide screenshots in docs/guide-shots/ (GUIDE_AND_TOUR_SPEC §8): the site's default theme, 1280×800 and 390×844,
  * tour off (`?tour=0`). Reads pages only: it buys, deposits and simulates nothing, and it refuses both faucets, the
  * keeper's gas grant, pool opens and wicks, so no wallet is funded and no keeper SOL is spent.
  *

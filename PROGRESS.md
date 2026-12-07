@@ -2254,3 +2254,62 @@ the keeper's receipt) and one 429 surfaced as an unhandled rejection. Smoke gree
 count as pre-flights only.
 
 **Deployed**: not yet; waits for the coordinator's go-ahead, then keeper first, then site.
+
+### 2026-12-07 13:06 CST — Train 4: the keeper's paced transaction-status reader, the sponsor line that follows the keeper's RPC, new pools priced at the spot the buyer's floor reads, four e2e test repairs, the guide shots retaken in calm
+
+One train, one deploy (keeper first: the status reader, the sponsor name on /health and /state and the pool price
+are keeper changes). 13 commits on train 3's tip 0146566, in this order; the tip is this entry's commit.
+
+- **The paced status reader** (`2eaa478`, `80420ae`): every keeper confirmation in flight shares one
+  getSignatureStatuses call, at most 6 in any 10 s, with web3.js's 429 retries off on that reader; a refused read waits
+  out the RPC's retry-after; a confirmation ends 30 s after it began. Its cause: on Dec 7 at 05:47 CST the pull's own
+  400 ms polls, each retried under 429, kept the public RPC's limit full and no keeper pass ran for 12+ minutes.
+  /health's heartbeat alert says when a late pass is waiting on that rate limit. `0fd8e5a`: the Anchor provider's unit
+  test loads keeper/chain.ts outside its timed body (test only).
+- **The sponsor line** (`efb89bf`, from 2ef49ad): /health and /state carry `chainProvider` ("Helius", "OrbitFlare" or
+  null), read from the RPC's host alone, never the URL or its key; the site's sponsor line follows it, and claims
+  neither sponsor until the keeper's answer is in. The mainnet-RPC refusal names the host only.
+- **New pools priced at the floor's spot** (`e9cc7ad`, from 1fbc67a): `openingPriceBps` beside the model floor prices
+  the lookup's quote, a sale's pool and the standing pools at the feed nearest the trigger (the spot the buyer's floor
+  reads), never under the price from the mark, the same to the basis point when mark and oracle agree. Its cause:
+  train 4's second desktop run (09:12, on 0fd8e5a) saw a fresh 1-hour sandbox pool, 1023 bps from mark 61.10, refused by
+  the Guardian's own floor, 1041.8 bps at oracle 61.09 (guardian.spec.ts:33). No multiplier, tolerance or cap changed.
+  `tests/seed-floor.test.ts`, 10 tests.
+- **Four e2e test repairs** found by that run and its phone run (131 passed, 2 failed), test only, no assertion
+  removed, skipped or loosened: `f0ead8a` the fold opener looks and taps in one step in the page, so a row the page has
+  just opened on a pause is not closed again (risk-rules.spec.ts:51); `fe2e171` the sideways-swipe check scrolls the row
+  onto the screen first, as the circuit breaker's banner can push the tape below a phone's first screen
+  (home-control-room.spec.ts:271); `3442532` the layout test reads the cover card, the position card and the hero in
+  one read once the layout holds still (home-control-room.spec.ts:513); `805d6e6` the Solflare cover test waits 5 s and
+  taps the page's own Try again, at most 3 times, when the page says "Devnet RPC is rate-limiting" (solflare.spec.ts:137).
+  Each passed alone; 513, 271 and risk-rules:51 also with every asset paused and the banner on screen, and
+  solflare:137 with ten 429s forced on the browser's blockhash reads.
+- **Found by the final gate** (`353ce90`): the SURGE card test read "fast-market premium ×1.15" in the quote's text,
+  but since `bd1fce6` (DECLUTTER_V2) the pool's numbers sit behind "See the math"; the branch had been skipped while the
+  fixture trader's BTC had no quote. The test now opens the tip and checks the same text there.
+- **Guide shots** (`27d67aa`, `cf2b2ab`): retaken from the live site after Session E logged SOL, BTC and ETH NORMAL
+  from 11:23 to 12:23 CST, with every faucet, the gas grant, pool opens and wicks refused; 18 shots in the site's default
+  dark theme. The script waits for the tour's visible "STEP 4 OF 7" exactly (train 3 added a screen-reader "Step 4 of
+  7"). `policy-d.png` and `replay-result-d.png` are not taken by the script and are still the Dec 6 light shots. This
+  entry's commit also says "the site's default theme" where the spec and the script's header said "light theme".
+
+**Gate** (on e9cc7ad, the test keeper, the public devnet RPC; nothing on the live keeper): tsc 0, lint 0; vitest 109
+files / 1764 tests, no timeout; build OK. Smoke green (expected net 241.45, got 241.45; 78 checks; 0 stray rejections;
+the Predict faucet at its daily cap, so Airbag's test-fund fallback). Playwright desktop 143 passed, 1 failed in 40.0
+min; phone 132 passed, 1 failed in 9.3 min; the failure on both was risk-modes.spec.ts:104, a test fault fixed by
+`353ce90` above (alone on a fresh server: passed on desktop and phone with the branch exercised; the old check failed
+there). guardian.spec.ts:33 passed, but its pool opened at the 300 bps minimum with SOL calm, so the mark/oracle gap is
+covered by the unit tests, not by this run. The server log carried a wall-clock time on every line: 378 web3.js 429
+retry lines during desktop (worst minute 11:55, 99) and 109 during phone; 0 "sent but not confirmed"; /api/health
+unreadable in two separate minutes (11:24, 11:55), no lockout; one "pull not landed" alert at 12:33:06 whose pull
+landed 1.5 s later. A second smoke, alone, with the test keeper reading through Helius's devnet RPC (host
+devnet.helius-rpc.com, public RPC as its fallback; the URL loaded into that run's environment only and cut from every
+log line): green (expected net 241.55, got 241.55; 78 checks; 0 429 retries). The test keeper went from 3.7361 to
+3.3520 SOL over the gate, both smokes and the repair checks.
+
+The commits after e9cc7ad (`27d67aa`, `cf2b2ab`, `353ce90` and this entry) are test, script, docs and screenshots only.
+On this tip they were checked by tsc, lint, the full vitest and the whole risk-modes.spec.ts on desktop and on phone
+against a fresh e2e server, not by a second full run.
+
+**Deployed**: after this entry, on the coordinator's go-ahead: keeper first, then site. The live keeper stays on the
+public RPC; HELIUS_RPC_URL is set on Fly by Nathan, not by this train.
