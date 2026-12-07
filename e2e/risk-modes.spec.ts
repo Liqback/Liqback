@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 import { CTA, expectNoHorizontalOverflow, pills, shot, trackPageErrors } from "./helpers";
+import { fetchUnlessEnded } from "./fixtures";
 
 /**
  * PAUSE_REDUCTION_SPEC §5.5 (RISK_MODES_V2): the buy page and /safety in each risk mode, from fixtures:
@@ -54,7 +55,8 @@ function assetIn(sym: Sym, mode: Mode, base: Json | undefined, now: number): Jso
 /** Pass `/api/keeper/state` through with these assets' modes set (the others as the keeper says). */
 async function keeperInModes(page: Page, modes: Partial<Record<Sym, Mode>>) {
   await page.route("**/api/keeper/state", async (route) => {
-    const res = await route.fetch();
+    const res = await fetchUnlessEnded(route);
+    if (!res) return;
     const body = (await res.json().catch(() => null)) as Json | null;
     if (!res.ok() || !body) return route.fulfill({ response: res });
     const now = Math.floor(Date.now() / 1000);
@@ -189,7 +191,8 @@ test.describe("/safety: the Risk modes row", () => {
     let real: Json | null = null;
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
     await page.route("**/api/safety", async (route) => {
-      const res = await route.fetch();
+      const res = await fetchUnlessEnded(route);
+      if (!res) return;
       const body = (await res.json().catch(() => null)) as Json | null;
       if (!res.ok() || !body || body.ok !== true) return route.fulfill({ response: res });
       real = body;
