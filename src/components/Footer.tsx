@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { BRAND, CLUSTER_LABEL, config, DECLUTTER_N2, FUNDS_DISCLOSURE } from "@/lib/config";
 import { TRUST_NOTE, TRUST_ROW_LABEL } from "@/lib/folds";
@@ -29,9 +30,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
         {DECLUTTER_N2 ? (
           <details className="group mt-2 max-w-[92ch]" data-part="trust-note" open={trustOpen}>
             <summary className="flex min-h-[44px] w-fit cursor-pointer list-none items-center gap-1.5 text-[12px] font-semibold text-ink-2 lg:min-h-[30px] [&::-webkit-details-marker]:hidden">
-              <span aria-hidden className="text-[10px] transition-transform group-open:rotate-90">
-                ▸
-              </span>
+              <ChevronRight aria-hidden size={13} strokeWidth={2.5} className="shrink-0 text-ink-3 transition-transform group-open:rotate-90" />
               <span className="underline decoration-ink/30 underline-offset-2">{TRUST_ROW_LABEL}</span>
             </summary>
             <p className="text-[12px] leading-relaxed text-ink-3" data-part="trust-note-text">

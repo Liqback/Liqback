@@ -225,7 +225,9 @@ describe("Ft4: the footer's trust note", () => {
     const note = closed.match(/<details([^>]*data-part="trust-note"[^>]*)>([\s\S]*?)<\/details>/);
     expect(note).not.toBeNull();
     expect(note![1]).not.toMatch(/\bopen\b/);
-    expect(text(note![2])).toBe(`▸ Trust note ${TRUST_NOTE}`);
+    // The arrow is an icon, not a character: the row's own text is its label and nothing else.
+    expect(note![2]).toMatch(/<summary[^>]*>\s*<svg[^>]*aria-hidden="true"/);
+    expect(text(note![2])).toBe(`Trust note ${TRUST_NOTE}`);
     expect(count(closed, "the Airbag keeper is the market authority")).toBe(1);
     const open = renderToStaticMarkup(createElement(Footer, { trustOpen: true }));
     expect(open).toMatch(/<details[^>]*data-part="trust-note"[^>]* open=""/);
