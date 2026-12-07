@@ -8,9 +8,8 @@ It is a launcher. The cover itself is bought on the Airbag site, on Solana devne
 
 ## What it does
 
-- **Toolbar popup.** A field for a Phoenix wallet address, a SOL / BTC / ETH picker, a place for the live
-  Airbag cover card for that wallet (switched off today, see "The live card" below), and one key,
-  **Open in Airbag**. The key opens
+- **Toolbar popup.** A field for a Phoenix wallet address, a SOL / BTC / ETH picker, the live Airbag cover
+  card for that wallet (see "The live card" below), and one key, **Open in Airbag**. The key opens
   `https://airbag-seven.vercel.app/?wallet=<address>&symbol=<SOL|BTC|ETH>&autostart=1` in a new tab: Airbag on
   that wallet's position, read-only, with the quote on screen. Nothing is bought by the link; you still tap
   the key on Airbag.
@@ -20,26 +19,27 @@ It is a launcher. The cover itself is bought on the Airbag site, on Solana devne
 - **No position?** A quiet link opens Airbag's sandbox: a simulated position on test funds.
 
 If the price touches the line just before your liquidation price, the payout locks at the touch and is
-claimable when the window ends. What cover costs for your position is quoted on Airbag.
+claimable when the window ends.
 
-## The live card (off today)
+## The live card
 
-The popup was built to frame the site's own embeddable card (`/embed?wallet=…&symbol=…&theme=dark`) above
-the key. Loaded in Chromium on 2026-12-07, the card was refused: the site answers `/embed` with
-`Content-Security-Policy: frame-ancestors *`, and Chrome does not count a `chrome-extension://` page under
-that `*` ("'*' matches only URLs with network schemes"). The refusal cannot be seen from the popup (the
-frame "loads" either way, onto Chrome's own error page), so the extension does not guess: one constant,
-`CARD_IN_EXTENSION_PAGES` in `lib/airbag.js`, says whether a frame is made at all.
+The popup frames the site's own embeddable card (`/embed?wallet=…&symbol=…&theme=dark`) above the key. Its
+price is an **estimate** for 100% liquidation cover over a 1h window; the final quote is on Airbag. The card
+speaks for itself in every state: no open position on that market, no Phoenix account for the address,
+liquidation too far or too close for cover, Phoenix busy or unreadable (the card reloads itself), and too
+many card loads from one connection (it reloads itself after the wait).
 
-- **`false` (as shipped).** No frame, no request to Airbag until you press the key. The popup says "Your
-  quote is on Airbag" and the key opens it.
-- **`true`.** For when the site's policy reads `frame-ancestors * chrome-extension:` (in `next.config.ts`,
-  `EMBED_CSP`; three tests pin the old string). With that header put in by a test browser, the card showed
-  in the popup and in the panel on Phoenix, for every example wallet tried. The card's price is an
-  **estimate** for 100% liquidation cover over a 1h window; the final quote is on Airbag. The card speaks
-  for itself in every state: no open position on that market, no Phoenix account for the address,
-  liquidation too far or too close for cover, Phoenix busy or unreadable (the card reloads itself), and too
-  many card loads from one connection (it reloads itself after the wait).
+The card needs the site to allow it. Chrome does not count a `chrome-extension://` page under
+`frame-ancestors *` ("'*' matches only URLs with network schemes"), so the site answers `/embed` with
+`Content-Security-Policy: frame-ancestors * chrome-extension:` (`next.config.ts`, `EMBED_CSP`). Against a
+deployment that still sends the older `frame-ancestors *`, the card area shows Chrome's own "refused to
+connect" page (seen in Chromium on 2026-12-07) and the key still works. The popup cannot see that refusal
+(the frame "loads" either way), so there is one switch, `CARD_IN_EXTENSION_PAGES` in `lib/airbag.js`:
+
+- **`true` (as shipped).** The card is framed. With the new header put in by a test browser, it showed in
+  the popup and in the panel on Phoenix for every example wallet tried.
+- **`false`.** No frame, and no request to Airbag until you press the key. The popup says "Your quote is on
+  Airbag" and the key opens it. Checked loaded in Chromium against the live site.
 
 ## Load it unpacked
 
@@ -63,7 +63,7 @@ supported. Needs Chrome 102 or newer.
 | `storage` | Remembers the address you pasted and the market you picked, in the extension's own storage on this device (`chrome.storage.local`). Nothing is synced. |
 | Content script on `https://www.phoenix.trade/*` | Draws the pill on Phoenix's trading app. This is the only site the extension runs on. Chrome words this as "read and change your data on www.phoenix.trade"; what the script reads is listed below. |
 | `popup.html` web-accessible to `https://www.phoenix.trade/*` | Lets the pill show the extension's own panel in a frame on that page. No other site can load it. |
-| Content policy: `frame-src https://airbag-seven.vercel.app`, everything else `'none'` or `'self'` | The popup may frame the Airbag card and nothing else (no frame is made while the live card is off). `connect-src 'none'`: the extension's pages cannot make a network request of their own. |
+| Content policy: `frame-src https://airbag-seven.vercel.app`, everything else `'none'` or `'self'` | The popup may frame the Airbag card and nothing else. `connect-src 'none'`: the extension's pages cannot make a network request of their own. |
 
 No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote code, no analytics.
 
@@ -76,8 +76,8 @@ No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote
   Phoenix's cookies, its stored data, its page content, your positions or your address. It listens to no
   keys; while the panel is open it listens for a click outside it, to close it.
 - It never reads keys or seed phrases, and never asks for one. An address is public; that is all it takes.
-- It sends your address to one place only: the Airbag site, in the cover link when you press the key (and
-  in the card's URL, when the live card is on). Airbag reads the position from Phoenix mainnet, read-only.
+- It sends your address to one place only: the Airbag site, in the card's URL and in the cover link. Airbag
+  reads the position from Phoenix mainnet, read-only.
 - It does not fill in the address for you. Phoenix's app could not be checked with a connected wallet when
   this was built, so reading an address from its page would be a guess. You paste it once and it is
   remembered; **Forget** removes it.
@@ -89,16 +89,19 @@ No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote
   developer-mode notice while it is loaded.
 - **Devnet, test money.** Cover is bought on the Airbag site with a devnet wallet the site manages, in test
   mUSDC. Phoenix prices and positions are mainnet and read-only. No real funds move anywhere.
-- **No live card yet.** The site does not let an extension page frame its card (see "The live card"), so
-  the popup shows no price; the key opens the quote on Airbag.
-- **When the card is on, its price is an estimate** for a 1h window at 100% cover; the final quote, other
-  windows and sizes are on Airbag.
+- **The card depends on the site's header.** It shows once the deployed site sends
+  `frame-ancestors * chrome-extension:` on `/embed` (see "The live card"). Until that deployment is live the
+  card area shows Chrome's refusal page; the key works either way.
+- **The card's price is an estimate** for a 1h window at 100% cover; the final quote, other windows and
+  sizes are on Airbag.
 - **Checked in one browser.** Loaded unpacked in Chromium 156 (the popup page, and the pill and panel on
-  `www.phoenix.trade`, `/SOL`, `/BTC`, `/ETH`). Not run in Chrome's stable channel, Edge or Brave, and the
-  popup was opened as a page, not from the toolbar button.
+  `www.phoenix.trade`, `/SOL`, `/BTC`, `/ETH`). The card was seen with the new header put in by the test
+  browser, not yet against a deployed site that sends it. Not seen: a priced card (no example wallet was
+  near enough to liquidation), the popup opened from the toolbar button (it was opened as a page), Chrome's
+  stable channel, Edge and Brave.
 - **SOL, BTC and ETH only**, as on Airbag.
-- **Rate limit (card on).** The site serves 30 uncached card loads a minute per connection. Past that the
-  card says so and reloads itself.
+- **Rate limit.** The site serves 30 uncached card loads a minute per connection. Past that the card says
+  so and reloads itself.
 - **The pill is fixed** to the bottom-left corner of Phoenix's app and cannot be moved, only hidden.
 - The address you paste is the one your Phoenix account trades from. If you sign in to Phoenix without a
   browser wallet, copy that account's address from Phoenix.

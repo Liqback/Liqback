@@ -218,9 +218,9 @@ describe("the shipped files keep the promises in the README", () => {
     }
   });
 
-  it("makes no frame while the site refuses extension pages, and has words for both cases", () => {
-    // Off until the site's /embed policy names extension pages (README, "The live card").
-    expect(CARD_IN_EXTENSION_PAGES).toBe(false);
+  it("frames the card behind one switch, and has words for both cases", () => {
+    // On since the site's /embed policy names extension pages (README, "The live card").
+    expect(CARD_IN_EXTENSION_PAGES).toBe(true);
     const js = read("popup.js");
     // One place makes the frame, and the switch is read before it.
     expect(js.match(/createElement\("iframe"\)/g)).toHaveLength(1);

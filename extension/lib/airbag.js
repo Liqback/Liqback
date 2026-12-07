@@ -28,14 +28,17 @@ export const CARD = Object.freeze({ width: 360, height: 220 });
 /**
  * Whether the Airbag site lets an extension page frame the card.
  *
- * Not today (checked in Chromium with the extension loaded, 2026-12-07): /embed answers with
- * `frame-ancestors *`, and Chrome does not count a chrome-extension:// page under that `*`, so the
- * frame is refused in the popup and in the panel on Phoenix alike. While this is false the extension
- * makes no frame at all and the popup says the quote is on Airbag. Set it to true once the site's
- * policy reads `frame-ancestors * chrome-extension:` (the card then shows; checked the same day with
- * that header in a test browser).
+ * It does when /embed answers with `frame-ancestors * chrome-extension:` (next.config.ts, EMBED_CSP):
+ * Chrome does not count a chrome-extension:// page under `*` alone. With the older `frame-ancestors *`
+ * the frame was refused in the popup and in the panel on Phoenix alike (seen in Chromium with the
+ * extension loaded, 2026-12-07); with the scheme named, the card showed (same day, that header put in
+ * by a test browser).
+ *
+ * The switch stays so the card can be turned off again: against a site that does not send that header
+ * the popup cannot see the refusal (the frame "loads" either way, onto Chrome's own error page). While
+ * this is false the extension makes no frame at all and the popup says the quote is on Airbag.
  */
-export const CARD_IN_EXTENSION_PAGES = false;
+export const CARD_IN_EXTENSION_PAGES = true;
 
 /** Where the saved address and market live in chrome.storage.local, and their shape's version. */
 export const STORAGE_KEY = "airbag";
