@@ -1,11 +1,15 @@
 /**
  * MASTER_DEV_HANDOFF §2 B4: every change to the keeper's SOL is recorded, one move per transaction,
  * read from the keeper's own signatures (keeper/sol-ledger.ts). The Dec 6 gap (0.048 SOL between
- * 6:59 and 7:08 AM CST, no event) was four 0.012 SOL fee grants; the ledger names them. Pure: the RPC
- * is a fake that returns recorded shapes.
+ * 6:59 and 7:08 AM CST, no event) was four 0.012 SOL fee grants; the ledger names them. The RPC is a
+ * fake that returns recorded shapes, except in the last block, where a local HTTP server that answers
+ * 429 stands in for it, to run the ledger's own connection config (nothing leaves the machine).
  */
-import { describe, expect, it } from "vitest";
-import { PublicKey, type Connection, type ParsedTransactionWithMeta } from "@solana/web3.js";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
+import { LEDGER_RPC_CONFIG } from "../keeper/sol-log";
 import {
   addSolMoves,
   moveKind,
@@ -312,5 +316,91 @@ describe("reading the keeper's transactions", () => {
     expect(solSpend(moves, now, { behind: { readTo: now - 80_000, waiting: 380 } }).behind).toEqual({ readTo: now - 80_000, waiting: 380 });
     expect(solSpend(moves, now, { behind: null }).behind).toBeUndefined();
     expect(solSpend(moves, now).behind).toBeUndefined();
+  });
+});
+
+describe("the ledger's own connection on an RPC that refuses reads (Dec 6, 18:03 CST)", () => {
+  // The live keeper's first ledger pass met the public devnet RPC's per-method limit; web3.js retried each
+  // refused read for ~8 s against the budget the resolver and indexer share. With LEDGER_RPC_CONFIG the
+  // first 429 ends the pass: no retry, and what was read before it is kept.
+  const SIG_A = "5wS3TAUnMHm1kQCbxpSddPXARXNM8kSNAfqtJXtiQNAKGZLAjS9eB6Z2QcAnjLPF5BHZtarjAjtNMCdnuvMMqU4F";
+  const SIG_B = "4FF5HpK67CzjrSE3W5jGPpJEwSeMUHHEj3YyHR6A7SEEcV23LzXwihMWY14zb138UUfSa74HHxbZRagH3vawxuXU";
+  const SIG_C = "2EmQXNfVo9a9HTAQ9M4f1Z7qyufC1vPPGgxNKqzn799TtHb3Peo5g9onpDPPQ4jA4cNRAhD8g6pSuwgXZjSFbbku";
+  const now = cst(18, 3);
+  const calls: { method: string; sig?: string }[] = [];
+  let server: http.Server;
+  let url = "";
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const { id, method, params } = JSON.parse(body) as { id: string | number; method: string; params: unknown[] };
+        calls.push({ method, sig: method === "getTransaction" ? String(params[0]) : undefined });
+        res.setHeader("content-type", "application/json");
+        const ok = (result: unknown) => res.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+        if (method === "getSignaturesForAddress") {
+          // Newest first, as the RPC returns them.
+          const sig = (signature: string, blockTime: number) => ({ signature, slot: 1, err: null, memo: null, blockTime, confirmationStatus: "confirmed" });
+          return ok([sig(SIG_C, now - 100), sig(SIG_B, now - 200), sig(SIG_A, now - 300)]);
+        }
+        if (method === "getTransaction" && params[0] === SIG_A) {
+          return ok({
+            slot: 1,
+            blockTime: now - 300,
+            meta: {
+              err: null,
+              fee: 5000,
+              preBalances: [10e9],
+              postBalances: [10e9 - 5000],
+              innerInstructions: [],
+              logMessages: pmLogs("ResolveMarket"),
+              preTokenBalances: [],
+              postTokenBalances: [],
+              loadedAddresses: { writable: [], readonly: [] },
+              rewards: [],
+              status: { Ok: null },
+            },
+            transaction: {
+              signatures: [SIG_A],
+              message: { accountKeys: [{ pubkey: KEEPER, signer: true, writable: true, source: "transaction" }], instructions: [], recentBlockhash: "11111111111111111111111111111111" },
+            },
+          });
+        }
+        res.statusCode = 429;
+        res.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: 429, message: "Too many requests for a specific RPC call" } }));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  it("the ledger's connection turns web3.js's own 429 retries off", () => {
+    expect(LEDGER_RPC_CONFIG.disableRetryOnRateLimit).toBe(true);
+  });
+
+  it("a refused read ends the pass at once, asked once and not retried, and keeps what it read before", async () => {
+    calls.length = 0;
+    const started = Date.now();
+    const r = await readSolMoves({
+      connection: new Connection(url, LEDGER_RPC_CONFIG),
+      keeper: new PublicKey(KEEPER),
+      pmAmm: PM_AMM,
+      cursor: null,
+      now,
+      granted: none,
+      pause: noPause,
+    });
+    // Oldest first: A is read, B is refused once and the pass stops there; C is left for the next pass.
+    expect(calls).toEqual([{ method: "getSignaturesForAddress" }, { method: "getTransaction", sig: SIG_A }, { method: "getTransaction", sig: SIG_B }]);
+    expect(r.moves.map((m) => [m.sig, m.kind, m.sol])).toEqual([[SIG_A, "resolve", -0.000005]]);
+    expect(r.cursor).toBe(SIG_A);
+    expect(r.readTo).toBe(now - 300);
+    expect(r.waiting).toBe(2);
+    expect(r.refused).toMatch(/429/);
+    // web3.js's own retries would have waited 0.5 s, then 1, 2 and 4 s, before giving up.
+    expect(Date.now() - started).toBeLessThan(400);
   });
 });

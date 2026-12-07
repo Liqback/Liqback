@@ -9,9 +9,9 @@
  * After each sample, the same timer reads the keeper's new transactions and
  * records where its SOL went (./sol-ledger), so every outflow is listed.
  */
-import { LAMPORTS_PER_SOL } from "@solana/web3.js";
+import { Connection, LAMPORTS_PER_SOL, type ConnectionConfig } from "@solana/web3.js";
 import { addSolSample, solSampleDueInMs } from "../src/lib/safety/runway";
-import { keeperPubkey, withRpc } from "./chain";
+import { chain, keeperPubkey, withRpc } from "./chain";
 import { keeperEnv } from "./env";
 import { addSolMoves, readSolMoves } from "./sol-ledger";
 import { flushStore, loadStore, markDirty } from "./store";
@@ -31,6 +31,23 @@ export async function sampleKeeperSol(): Promise<void> {
   }
 }
 
+let ledgerRpc: { url: string; connection: Connection } | null = null;
+
+/**
+ * The ledger's own connection to the keeper's current RPC, with web3.js's automatic 429 retries off. The
+ * keeper's resolver and indexer read transactions with the same method on the same per-IP budget (the live
+ * keeper has only the public devnet RPC), so a refused ledger read ends its pass at once, keeping what it
+ * read, instead of retrying for ~8 s and having the whole pass run again (Dec 6, 18:03 CST: 27 s of 429s,
+ * with another keeper read backed off among them).
+ */
+export function ledgerConnection(): Connection {
+  const url = chain().rpcUrl;
+  if (ledgerRpc?.url !== url) ledgerRpc = { url, connection: new Connection(url, LEDGER_RPC_CONFIG) };
+  return ledgerRpc.connection;
+}
+
+export const LEDGER_RPC_CONFIG: ConnectionConfig = { commitment: "confirmed", disableRetryOnRateLimit: true };
+
 /** Record the keeper's SOL moves since the last pass (./sol-ledger). A failed read waits for the next pass. */
 export async function recordSolMoves(): Promise<void> {
   const pk = keeperPubkey();
@@ -39,9 +56,14 @@ export async function recordSolMoves(): Promise<void> {
     const d = loadStore();
     const granted = new Set([...Object.keys(d.gas ?? {}), ...Object.keys(d.gasLifetime ?? {})]);
     const now = Math.floor(Date.now() / 1000);
-    const r = await withRpc(({ connection }) =>
-      readSolMoves({ connection, keeper: pk, pmAmm: keeperEnv().programId, cursor: d.solMovesCursor ?? null, now, granted: (w) => granted.has(w) }),
-    );
+    const r = await readSolMoves({
+      connection: ledgerConnection(),
+      keeper: pk,
+      pmAmm: keeperEnv().programId,
+      cursor: d.solMovesCursor ?? null,
+      now,
+      granted: (w) => granted.has(w),
+    });
     const fresh = loadStore();
     fresh.solMoves = addSolMoves(fresh.solMoves, r.moves, now);
     fresh.solMovesCursor = r.cursor;

@@ -65,12 +65,13 @@ export const SOL_LEDGER_MAX_PAGES = 5;
 /** The first pass, with no cursor yet, reads back this far. */
 export const SOL_LEDGER_FIRST_SECS = 24 * 3600;
 /**
- * Transactions read per pass, and the pause between two reads: about 2 calls a second, half of what the
- * public devnet RPC allows one method (40 per 10 s), which the keeper's indexer and resolver share. A
- * 20-minute pass of the Dec 6 keeper is a few dozen reads; a backlog takes a few passes.
+ * Transactions read per pass, and the pause between two reads: under 2 calls a second (about 15 per 10 s),
+ * well under half of what the public devnet RPC allows one method (40 per 10 s), which the keeper's
+ * indexer and resolver share. A 20-minute pass of the Dec 6 keeper is a few dozen reads; a backlog takes a
+ * few passes (200 reads is about 2 minutes).
  */
 export const SOL_LEDGER_MAX_READS = 200;
-export const SOL_LEDGER_READ_GAP_MS = 300;
+export const SOL_LEDGER_READ_GAP_MS = 500;
 
 const LAMPORTS = 1e9;
 const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
