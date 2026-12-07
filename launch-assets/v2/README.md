@@ -1,6 +1,6 @@
 # Airbag launch kit v2 (Public Beta · Devnet)
 
-Six cards and one silent clip, drawn in the look of the site as it is now: the dark "control room" home page, one price / one payout / one key, `#FF4D00` as the only accent. Built Mon Dec 7, 2026. Nothing has been posted. The first kit (`launch-assets/*.png`, the light "bone" look) is untouched.
+Six cards and one silent clip (MP4 and WebM), drawn in the look of the site as it is now: the dark "control room" home page, one price / one payout / one key, `#FF4D00` as the only accent. Built Mon Dec 7, 2026. Nothing has been posted. The first kit (`launch-assets/*.png`, the light "bone" look) is untouched.
 
 Every card and every frame of the clip carries **Public Beta · Devnet** and **Test money**.
 
@@ -16,8 +16,9 @@ Each PNG also exists at `@2x` (same name + `@2x`). A light ("bone") set with the
 | `04-try-it-1200x675.png` | 1200×675 | Tester call to action | Try it in a minute. Free test money. | "Try it in a minute. Free test money." with the site address and four steps: open the site and tap Try it now; tap Activate Airbag; run the simulated wick; claim when the window ends. | Try it in a minute, no wallet to install: airbag-seven.vercel.app. Free test mUSDC on devnet; the wick in the sandbox is simulated and labelled so. |
 | `05-proof-1200x675.png` | 1200×675 | Judges: proof by numbers | Check it yourself. | Two blocks kept apart. Live, read from Solana devnet with the read time: pm-AMM markets created, settled on-chain, average settle lag, outside wallets and policies (0 · 0), Phoenix liquidation fills in 24 hours. Simulated: 0 underfunded pools and 0 losses beyond seed in 840 runs per rule set, marked "not a test of the rules live today". Where to verify: /proof, /stats, /safety. | For judges: live numbers and simulated numbers, kept apart, each with where to check it. airbag-seven.vercel.app/proof |
 | `06-promise-square-1080x1080.png` | 1080×1080 | Square placements (the strongest card, 01) | Liquidated by a wick? Airbag pays you. | Same as card 01, square. | Same as card 01. |
-| `airbag-clip-1920x1080.webm` | 1920×1080, 26 s, 30 fps, VP9 WebM, no audio | Thread post 2 or the pinned post (convert to MP4 first, below) | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at airbag-seven.vercel.app |
-| `airbag-clip-1080x1080.webm` | 1080×1080, 26 s, 30 fps, VP9 WebM, no audio | Square placements | Same captions | Same as above, square. | Same as above. |
+| `airbag-clip-1920x1080.mp4` | 1920×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.5 MB | Thread post 2 or the pinned post on X | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at airbag-seven.vercel.app |
+| `airbag-clip-1080x1080.mp4` | 1080×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.2 MB | Square placements on X | Same captions | Same as above, square. | Same as above. |
+| `airbag-clip-1920x1080.webm`, `airbag-clip-1080x1080.webm` | The same two clips as VP9 WebM, 1.8 MB and 1.6 MB | The recordings the MP4s are made from; for a web page that plays WebM | Same captions | Same as above. | Same as above. |
 
 The X handle and display name are in one place: `src/config.json` (`handle`, `displayName`, `siteUrl`). Change it and render again; every card and the clip pick it up.
 
@@ -73,15 +74,19 @@ node launch-assets/v2/src/record.mjs
 
 It is an illustration with the worked example, labelled "Illustration · example values" on screen for the whole animation; it shows no live data and no real product footage.
 
-**MP4 for X** (this machine has no full ffmpeg; once one is installed, from `launch-assets/v2/`):
+**MP4 for X.** `src/mp4.mjs` makes the two MP4s from the two WebMs with a full ffmpeg (give it the path to `ffmpeg.exe`, or leave it off when ffmpeg is on PATH), one encode at a time, and prints what ffprobe reads from each file:
 
 ```powershell
-ffmpeg -i airbag-clip-1920x1080.webm -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -r 30 -movflags +faststart -an airbag-clip-1920x1080.mp4
+node launch-assets/v2/src/mp4.mjs "E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
 ```
 
+The MP4s are H.264 High, yuv420p, a constant 30 fps (780 frames, 26.00 s), with faststart and no audio track. The script also takes care of colour: the WebM holds BT.601 colour (the recorder feeds it JPEG screenshots), so the script marks each WebM as BT.601 without re-encoding it and converts to BT.709 for the MP4, which is what players expect of HD video. Without that step the orange plays slightly yellow (#FE5800 for #FF4D00). What it runs for each clip, should you need it by hand:
+
 ```powershell
-ffmpeg -i airbag-clip-1080x1080.webm -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -r 30 -movflags +faststart -an airbag-clip-1080x1080.mp4
+ffmpeg -i airbag-clip-1920x1080.webm -an -vf "scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv" -c:v libx264 -preset slow -crf 18 -profile:v high -level:v 4.2 -r 30 -fps_mode cfr -movflags +faststart airbag-clip-1920x1080.mp4
 ```
+
+After a new recording (`record.mjs`), run `mp4.mjs` again.
 
 ## What the kit does not claim
 
@@ -99,11 +104,13 @@ ffmpeg -i airbag-clip-1080x1080.webm -c:v libx264 -preset slow -crf 18 -pix_fmt 
 launch-assets/v2/
   01..06 *.png, *@2x.png        the dark set (post these)
   light/                         the same six on the light theme
-  airbag-clip-1920x1080.webm, airbag-clip-1080x1080.webm
+  airbag-clip-1920x1080.mp4, airbag-clip-1080x1080.mp4     the clip for X (H.264)
+  airbag-clip-1920x1080.webm, airbag-clip-1080x1080.webm   the recordings (VP9)
   src/
     config.json                  the X handle, display name, site address
     render.mjs                   the one render command (cards)
-    record.mjs                   the clip recorder
+    record.mjs                   the clip recorder (WebM)
+    mp4.mjs                      WebM to H.264 MP4, with a full ffmpeg
     lib.mjs                      builds data/data.js: config + site colours + repo data + live read
     repo-data.ts                 words, logo, candles, simulated result and the worked example, from the repo's code
     base.css, common.js          the shared look and the chart
