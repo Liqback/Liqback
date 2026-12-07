@@ -150,6 +150,20 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
   });
 });
 
+describe("§1.1: beside the hero the card's spare height is under its name, not above the key", () => {
+  it("the spare height comes after the chips and before the price; the key's block follows Adjust and is not pushed down", () => {
+    const card = read("src/components/CoverCard.tsx");
+    const v2 = card.slice(card.indexOf("{DECLUTTER_V2 ? ("), card.indexOf('<span className="label">Activate Airbag</span>'));
+    const spare = v2.indexOf('<div aria-hidden className="flex-1" data-part="card-spare" />');
+    expect(spare).toBeGreaterThan(v2.indexOf("{assetChips}"));
+    expect(v2.indexOf("{quoteArea(")).toBeGreaterThan(spare);
+    expect(v2).toContain('<div className="px-3 pt-3" data-part="key-block"> {activateKey}');
+    expect(v2.indexOf('data-part="key-block"')).toBeGreaterThan(v2.indexOf('data-part="adjust-block"'));
+    // One place takes the spare height: nothing in the new layout is pushed to the foot by an auto margin.
+    expect(v2).not.toContain("mt-auto");
+  });
+});
+
 describe("§2.1: the header is the status strip and one bar, no third row", () => {
   const bar = read("src/components/TopBar.tsx");
 

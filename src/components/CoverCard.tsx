@@ -469,6 +469,11 @@ function QuotePanel(p: Props & AdjustState) {
             {sandboxBadge}
           </header>
           {assetChips}
+          {/* Beside the hero the card is as tall as the hero, which is taller than what the card holds while
+              Adjust is closed. The spare height goes here, under the card's name, so the price, its line and the
+              key stay together at the card's foot, and nothing looks missing above the key. In one column, and
+              with Adjust open, there is no spare height and this is nothing. */}
+          <div aria-hidden className="flex-1" data-part="card-spare" />
           {surgeNote && <div className="mt-4 px-3">{surgeNote}</div>}
 
           {quoteArea(
@@ -579,7 +584,7 @@ function QuotePanel(p: Props & AdjustState) {
             </div>
           </div>
 
-          <div className="mt-auto px-3 pt-3">
+          <div className="px-3 pt-3" data-part="key-block">
             {activateKey}
             {keyNotices}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

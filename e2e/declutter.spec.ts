@@ -71,6 +71,16 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(card.getByText("Activate Airbag", { exact: true }), "the label over the title is gone: only the key says it").toHaveCount(1);
     await expect(card.locator(".pill:visible"), "no choice is on the card's face").toHaveCount(0);
     await expect(card).not.toContainText(/pool price|avg fill|x payout|of margin \(|parametric|A stop-loss closes/);
+    // No hole above the key. Beside the hero the card is as tall as the hero; what it does not need is under
+    // the card's name, so the key follows the Adjust row, and the card still ends where the hero's row ends.
+    const adjustBox = (await card.locator("[data-part='adjust-block']").boundingBox())!;
+    const keyBox = (await key.boundingBox())!;
+    const gap = keyBox.y - (adjustBox.y + adjustBox.height);
+    expect(gap, "the key follows the Adjust row").toBeGreaterThanOrEqual(0);
+    expect(gap, "the key follows the Adjust row").toBeLessThanOrEqual(16);
+    const cardBox = (await card.boundingBox())!;
+    const heroBox = (await page.locator("[data-part='hero']").boundingBox())!;
+    expect(cardBox.y + cardBox.height, "the card is at least as tall as the hero beside it").toBeGreaterThanOrEqual(heroBox.y + heroBox.height - 1);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "declutter-first-screen", { viewport: true });
     expect(errors, "uncaught page errors").toEqual([]);
