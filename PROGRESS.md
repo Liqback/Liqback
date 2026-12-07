@@ -2189,3 +2189,68 @@ live with train 2's single deploy (keeper first, then site). The site must not g
 button needs the keeper's POST /faucet. The live F1 spoof check and the guide screenshots follow that deploy.
 Follow-up on its own branch (`claude/balance-reread`): a failed balance read is read again, reads only, and the
 wallet says "unavailable" until one succeeds (the phone failure above).
+
+### 2026-12-07 07:12 CST — Train 3: Airbag's test funds from a separate wallet, the accuracy fixes (S1), "Why Airbag works" and the README top (S4), /proof and the /stats outside-wallets split (S4), repo ignore rules (S5), the yield NAV floor, the declutter (S3: N1, N2, N3) and its gate fixes
+
+One train, one deploy (keeper first: the test-funds wallet is a keeper change). 46 commits on train 2's tip 988e339,
+in this order; the tip is c4c876d.
+
+- **Session 2, Airbag's test funds** (`a975d6c`, `78c0e3e`, `e2146d7`): a separate test-funds wallet the keeper derives
+  from its own key (`keeper/test-funds-wallet.ts`), never the keeper's wallet; 100 test mUSDC + 0.02 SOL a claim; one
+  claim per wallet per 24 hours, 15 per network (a salted hash of the IP, kept 24 h), 40 in all per 24 hours; a short
+  wallet refuses and never falls back to keeper funds. The wallet is excluded from traction with the derived test
+  family. `/health` reports its address, mUSDC, SOL and claims left (amber under 20; a failed read is unavailable).
+  `scripts/fund-test-funds-wallet.ts` (not run in this train): SOL step first, 2.5 SOL on Nathan's Dec 6 "Yes, from
+  keeper", refused below the live keeper's 5-day runway line; then 10,000 mUSDC. The guide, its spec, the wallet menu
+  and the README name the claim the same way.
+- **Session D, the smoke** (`707d935`): step 4's fallback claims Airbag's test funds as a visitor does, one claim from
+  the test-funds wallet. **Session B** (`a78bd92`): `scripts/recover-smoke-pools.ts` resolves and recycles the pools a
+  stopped smoke run left in its own store, signing as the test keeper only.
+- **Yield NAV floor** (`f70fd08`): a queued withdrawal is paid only from money outside the pools, so Safe's NAV can't go
+  below 0 (P-W3, fast-check seed 215176509).
+- **S5 repo readiness** (`934767c`): every `.env.*` except `.env.example`, `*keypair*.json` and `id.json` ignored in
+  `.gitignore`, `.vercelignore` and `.dockerignore`.
+- **S1 accuracy fixes** (`0e4ca5f`, `4ff91f3`, `d9a9952`, `a444e4f`, `873e8ab`, `6167353`, `5ff4840`): 3,360 → 840
+  runs per rule set; Guardian's cap reads $60 from the first paint on devnet; the faucet copy names Predict's shared
+  daily cap; Safe "never below principal" → what the backtest shows, with its assumptions (582 runs of a fixed book, no
+  deposits or withdrawals, older crisis rule); the pause-reduction design labelled proposed, not live (only the BTC
+  0.75 / ETH 0.80 bases are live).
+- **S4 docs** (`d14d03e`, `9b945f8`, `8a4bfe0`, `c9f7536`): "Why Airbag works (math + proof)" proofread against the code,
+  with its charts and verify data, the Safe sentence's assumption and the calibrated bases' checked 90-day figures; the
+  README opens with the pitch, live links, a 3-step try-it and a Solvency section;
+  `/guide#judges` links the doc, served as text at `/why-airbag-works.md`.
+- **S4 /proof and /stats** (`b905a25`, `5e334c2`, `58144b5`, `d905e42`): `/proof` with live figures, each with its source
+  and time, the simulated 840-run result in its own block naming the rule set it is for; `/stats` shows outside wallets
+  beside all pm-AMM activity. No keeper change.
+- **Found by train 2's desktop run** (`39e5ba1`): a tap to trade during the wallet's first balance read waits for that
+  read, then funds only if the wallet is low; "Balance unavailable" if every read is refused; a second tap joins the
+  wait (one read, one faucet ask).
+- **S3 declutter, N1** (`806bf80`, `03fbbca`, `6702767`, `698f287`, `132ec22`, `4499a54`, `bd1fce6`, `d5df90d`,
+  `0dcad9b`, `d0f6b80`, `1027f78`): one key name, `Activate Airbag`; "Simulated" once per section; the breaker banner only
+  for the asset on screen; the header is the status strip and one bar; orange only for what to do or where you are; the
+  cover card shows one price, one payout and one key, with the choices behind Adjust; the tour never starts by itself (a
+  dismissible chip instead); "Get test funds from Airbag" is an outline key; the embed's dark hover matches the site;
+  the acceptance checks as e2e on desktop and phone.
+- **S3 declutter, N3** (`afd9465`, `d031994`, `4e9f532`): /earn and the direct pool deposit take any amount (one field,
+  $50 $100 $250 and Max, Safe | Boost, a live estimate with its max loss; "Safe is full" when Safe has no room); /earn
+  says one thing at a time.
+- **S3 declutter, N2** (`976d74c`, `0a9b626`, `82115ff`, `7bce221`, `658317c`, `849d83d`): its own switch,
+  `DECLUTTER_N2` (on); the demo position's side is Adjust's fifth row; the real trader's note is one line; Guardian,
+  the safety rules and "What is real here" are rows that open on a tap; a bought cover's card says one thing per moment
+  (Arm, Wick, Paid); the footer's Trust note row uses the chevron icon.
+- **Gate fixes from S3** (`c347b7f`, `c7153d7`, `c4c876d`): the phone check that one tap shows Activate Airbag looks at
+  the quick bar's key, whole on screen; a cover card chip wraps inside the card (surge terms ran off a 390 px phone);
+  beside the hero the card's spare height sits under its name, so the key follows Adjust.
+
+**Gate** (on c4c876d, the test keeper; nothing on the live keeper): tsc 0, lint 0; vitest 104 files / 1717 tests; build
+OK. Playwright desktop 143 passed, 1 failed in 45.6 min: solflare.spec.ts:137, the public devnet RPC answered 429 (10
+calls refused in 11 s at 06:43; the card said "Devnet RPC is rate-limiting"), so the blank-signature step never got
+its message; it passed alone in 1.0 min. Phone 133 passed in 17.4 min. The test keeper went from 4.6704 to 4.3672 SOL
+over both runs (topped up from 1.6704 with 3 SOL from the live keeper on Nathan's "Yes, move 3 SOL"). The keeper
+logged 567 RPC 429 lines during the runs; two touch memos failed on 429 (both pools still pulled and resolved from
+the keeper's receipt) and one 429 surfaced as an unhandled rejection. Smoke green on 849d83d (expected net 241.53, got
+241.53; the second claim refused; 0 stray rejections); nothing it loads changed since. Pre-flights on 658317c
+(desktop) and 849d83d (phone) found what `849d83d`, `c347b7f` and `c7153d7` fix, and the test keeper's low SOL; they
+count as pre-flights only.
+
+**Deployed**: not yet; waits for the coordinator's go-ahead, then keeper first, then site.
