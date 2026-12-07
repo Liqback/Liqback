@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { CTA, ORANGE, shot, trackPageErrors } from "./helpers";
+import { DECLUTTER_V2 } from "../src/lib/config";
+import { CTA, infoTip, ORANGE, SETTLEMENT_LINE, shot, trackPageErrors } from "./helpers";
 
 /**
  * P0-3 (DEV_POLISH_ROUND): the "Risk rules" panel, the circuit-breaker banner (FINAL_SWEEP J2) and the
@@ -11,6 +12,8 @@ import { CTA, ORANGE, shot, trackPageErrors } from "./helpers";
  */
 
 const PARAMETRIC_LINE = "Airbag pays on a price touch (parametric), not on your account's liquidation event.";
+/** The same fact as the trigger sentence's info tap says it (DECLUTTER_SPEC §4.2). */
+const PARAMETRIC_SHORT = "Airbag pays when price touches the line. It does not check your account or your liquidation.";
 const BANNER_TITLE = "Circuit breaker on — Airbag's safety system is working";
 const RED = ["rgb(220, 38, 38)", "rgb(248, 113, 113)"];
 const CRISIS_REASON = "A SOL price feed moved 3.1% within 5 minutes.";
@@ -156,16 +159,47 @@ test.describe("risk rules (P0-3)", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("the parametric line sits by Activate, and the simulated preset is badged as exempt", async ({ page }) => {
+  test("the parametric line is one tap from the trigger sentence, and the simulated preset says no margin check is run on it", async ({ page }) => {
     const errors = trackPageErrors(page);
     await page.goto("/");
     await page.getByRole("button", { name: CTA }).click();
     const instrument = page.locator("#instrument");
     await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     const line = page.locator("[data-part='parametric-line']");
+    const exempt = page.locator("[data-part='margin-exempt']");
+    if (!DECLUTTER_V2) {
+      // The old layout: both on the card's face, by Activate.
+      await expect(line).toBeVisible();
+      await expect(line).toContainText(PARAMETRIC_LINE);
+      await expect(exempt).toHaveText("Simulated · demo · no margin check");
+      expect(errors, "uncaught page errors").toEqual([]);
+      return;
+    }
+    // DECLUTTER_SPEC R10, §4.2: the line is in the info tap beside "Pays if SOL touches …", with the settlement
+    // line; closed, neither is on the page.
+    await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    await expect(line).toHaveCount(0);
+    const trigger = infoTip(page, "tip-trigger");
+    await expect(trigger.key).toHaveAccessibleName("More about when this cover pays");
+    await expect(trigger.key).toHaveAttribute("aria-expanded", "false");
+    await trigger.key.click();
+    await expect(trigger.key).toHaveAttribute("aria-expanded", "true");
     await expect(line).toBeVisible();
-    await expect(line).toContainText(PARAMETRIC_LINE);
-    await expect(page.locator("[data-part='margin-exempt']")).toHaveText("Simulated · demo · no margin check");
+    await expect(line).toHaveText(PARAMETRIC_SHORT);
+    await expect(trigger.panel).toContainText(SETTLEMENT_LINE);
+    // Esc closes it and the key keeps the focus.
+    await page.keyboard.press("Escape");
+    await expect(trigger.panel).toHaveCount(0);
+    await expect(trigger.key).toBeFocused();
+    // "No margin check" is said where "Simulated" is: the tap beside the position's one label.
+    await expect(exempt).toHaveCount(0);
+    const simulated = infoTip(page, "tip-simulated");
+    await simulated.key.click();
+    await expect(simulated.panel).toContainText("A made-up 25x long, priced against the live SOL price, with test money. Nothing real is at risk.");
+    await expect(exempt).toHaveText("No margin check is run on it.");
+    // A tap outside closes it.
+    await instrument.getByRole("heading", { name: "25x Long SOL" }).click();
+    await expect(simulated.panel).toHaveCount(0);
     expect(errors, "uncaught page errors").toEqual([]);
   });
 });

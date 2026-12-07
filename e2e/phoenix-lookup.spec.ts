@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
-import { activate, expectNoHorizontalOverflow, pills, positionStat, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { activate, expectNoHorizontalOverflow, openAdjust, pills, positionStat, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
 
 const BAD_ADDRESS = "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader.";
 
@@ -85,6 +85,8 @@ test.describe("live Phoenix wallet lookup", () => {
         description: (first.marginShared ?? 1) > 1 ? `shared by ${first.marginShared} positions, account ${first.accountLeverage?.toFixed(2) ?? "?"}x` : "own collateral",
       });
       const liqUsable = first.liqPrice != null && first.distanceToLiqPct != null && first.distanceToLiqPct > 0 && first.distanceToLiqPct <= 15;
+      // The trigger and size choices sit behind Adjust (DECLUTTER_SPEC §1.1).
+      await openAdjust(page);
       const liquidation = pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" });
       const sizeLabel = page.locator("[data-part='cover-size-label']");
       if (liqUsable) {
@@ -158,6 +160,7 @@ test.describe("live Phoenix wallet lookup", () => {
     await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible();
 
     // The smallest cover on the first position: shortest window, half the loss.
+    await openAdjust(page);
     await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
     await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
     const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");

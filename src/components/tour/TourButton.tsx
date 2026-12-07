@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { closeInfoTips } from "../InfoTip";
 import { TOUR_STEPS, TOUR_STORAGE_KEY, tourRecord } from "./steps";
 import { Tour } from "./Tour";
 
@@ -33,6 +34,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
   const start = useCallback(() => {
+    // The tour and an info tap never show together (DECLUTTER_SPEC §4.7).
+    closeInfoTips();
     setStep(0);
     setOpen(true);
   }, []);

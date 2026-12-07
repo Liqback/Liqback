@@ -1,10 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { DECLUTTER_V2, PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import {
+  adjustChanged,
+  adjustLabel,
+  adjustSummary,
+  ESTIMATE_WORD,
+  PARAMETRIC_SHORT,
+  sizeTipBody,
+  TIPS,
+  triggerSentence,
+  triggerTip,
+  UNDER_KEY_LINE,
+  YOU_GET_LABEL,
+} from "@/lib/cover-face";
 import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
@@ -23,6 +36,7 @@ import { AirbagLogo } from "./AirbagLogo";
 import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
+import { InfoTip, TIP_LINK } from "./InfoTip";
 import { PreviewCycle } from "./PreviewCycle";
 import { RegimeChips } from "./RegimeChip";
 import { SolflareReconnect } from "./SolflareReconnect";
@@ -98,8 +112,16 @@ export const SANDBOX_CRISIS_BADGE = "SANDBOX · runs during the circuit breaker 
 export const SANDBOX_PRICE_LINE = "Sandbox price (model, no live liquidity)";
 export const PAUSED_BY_BREAKER = "Paused by circuit breaker";
 
+/** Adjust, open or closed: kept by the card, so it is still as the user left it after a policy comes and goes. */
+interface AdjustState {
+  adjustOpen: boolean;
+  onAdjustOpen: (open: boolean) => void;
+}
+
 export function CoverCard(p: Props) {
   const { keeperUnreachable, refreshKeeper } = useApp();
+  // DECLUTTER_SPEC §1.1: closed on first load.
+  const [adjustOpen, setAdjustOpen] = useState(false);
   return (
     <Card className="flex w-full flex-1 flex-col p-5 sm:p-7">
       {keeperUnreachable && (
@@ -114,12 +136,12 @@ export function CoverCard(p: Props) {
           The page keeps its last state and asks again every 3 seconds. A new cover pool can only be opened once it answers.
         </CalmNotice>
       )}
-      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} />}
+      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} adjustOpen={adjustOpen} onAdjustOpen={setAdjustOpen} />}
     </Card>
   );
 }
 
-function QuotePanel(p: Props) {
+function QuotePanel(p: Props & AdjustState) {
   const { position, cover, duration, coverPct, trigger } = p;
   const surge = p.mode === "SURGE";
   const surgeWhy = `Surge terms: the trigger must sit at least ${RISK_MODES.SURGE_MIN_STRIKE_PCT}% from the price right now.`;
@@ -191,269 +213,444 @@ function QuotePanel(p: Props) {
     ? cover.pool.endTs
     : Math.floor(Date.now() / 1000) + { "5m": 300, "15m": 900, "1h": 3600, "24h": 86_400 }[duration];
 
+  // ---- the pieces both layouts are made of (DECLUTTER_V2 only decides where each one sits) ----------
+  const sandboxBadge = position?.source === "simulated" && (
+    // The simulated position buys on a sandbox pool: said on the card before anything is bought.
+    <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
+      SANDBOX
+    </span>
+  );
+  // DECLUTTER_SPEC B1/RR2: each asset's cover right now, said here whichever position is on screen (the
+  // banner above the position is for this position's asset only). Nothing until the keeper's first answer.
+  const assetChips = (keeper != null || keeperUnreachable) && (
+    <RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset" className="mt-3 px-3" />
+  );
+  const surgeNote = surge && (
+    <p className="rounded-lg border border-orange px-3 py-2 text-[12.5px] leading-snug text-ink" data-part="surge-terms">
+      {SURGE_CARD_COPY}{" "}
+      <Link href="/guide#why-paused" className="underline decoration-orange underline-offset-2" data-part="surge-why">
+        Why?
+      </Link>
+    </p>
+  );
+  const windowPills = <Pills label="Cover window" options={durationOpts} value={duration} onChange={onDuration} disabled={busy} />;
+  const triggerPills = (
+    // Six choices: one row where they fit, else two even rows of three (never one left alone).
+    <div className="@container">
+      <Pills label="Cover trigger" options={triggerOpts} value={trigger} onChange={onTrigger} disabled={busy} className="pill-six" />
+    </div>
+  );
+  const sizePills = <Pills label="Cover size" options={COVER_OPTS} value={coverPct} onChange={onCoverPct} disabled={busy} />;
+  const renewPills = (
+    <Pills
+      label="Auto-renew"
+      options={RENEW_OPTS.some((o) => o.value === p.renewLeft) ? RENEW_OPTS : [...RENEW_OPTS, { value: p.renewLeft, label: `${p.renewLeft} left` }]}
+      value={p.renewLeft}
+      onChange={onRenew}
+      disabled={busy}
+    />
+  );
+  const renewHelp = p.renewLeft > 0 && (
+    <p className="mt-2 text-[12px] leading-snug text-ink-3">
+      Rebuys this cover each time a window closes untouched, while this tab is open. Never pays more than 1.5x the first
+      premium.
+    </p>
+  );
+  const renewStopped = p.renewNote && (
+    <p className="mt-2 text-[12.5px] leading-snug text-ink-2" data-part="renew-note">
+      {p.renewNote}
+    </p>
+  );
+  // The pool's own numbers behind the price: on the face in the old layout, behind "See the math" in the new one.
+  const mathLine = q && (
+    <>
+      pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
+      {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
+      {busySurchargeText(cover.busyMult) ? ` · ${busySurchargeText(cover.busyMult)}` : ""}
+      {surge ? ` · fast-market premium ×${RISK_MODES.SURGE_PRICE_MULT}` : ""}
+      {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
+      {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
+    </>
+  );
+  // "% of margin" only where the margin is the position's own.
+  const priceShare =
+    q && (cover.coverBaseKind === "margin" ? `${fmtPct(q.premiumPctOfMargin, 1)} of margin` : `hedges a ${fmtUsd(q.coverBaseUsdc, q.coverBaseUsdc >= 1000 ? 0 : 2)} loss`);
+  // What the quote has to say about itself: these are states, so they stay on the face in both layouts.
+  const quoteNotes = q && (
+    <>
+      {cover.sandboxInCrisis && (
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] leading-snug text-ink-2">
+          <span className="badge badge-strong" style={{ whiteSpace: "normal" }} data-part="sandbox-crisis">
+            {SANDBOX_CRISIS_BADGE}
+          </span>
+          <span className="mono" data-part="sandbox-price">
+            {SANDBOX_PRICE_LINE}
+          </span>
+        </p>
+      )}
+      {q.clamped && (
+        <p className="mt-2 rounded-lg border border-ink/25 px-3 py-2 text-[12px] leading-snug text-ink-2">
+          {q.depthLimited ? (
+            <>
+              You asked for {fmtUsd(q.requestedUsdc, 0)}. This pool is shallow, so Airbag sells{" "}
+              <span className="mono font-medium text-ink">{fmtUsd(q.payoutUsdc, 0)}</span> at a fair price instead of the
+              full amount at a poor one. More underwriter liquidity lifts the cap.
+            </>
+          ) : (
+            <>
+              {surge
+                ? `On surge terms one cover pays at most ${fmtUsd(q.payoutUsdc, 0)}, a third of the usual cap.`
+                : `Cover is capped at ${fmtUsd(q.payoutUsdc, 0)} per policy on this deployment.`}
+            </>
+          )}
+        </p>
+      )}
+      {cover.requote && (
+        <p className="mt-2 rounded-lg border border-orange bg-bone px-3 py-2 text-[12.5px] leading-snug text-ink">
+          The live pool priced higher than the estimate. This is the real quote — tap again to accept it.
+        </p>
+      )}
+    </>
+  );
+  /** Everything the quote area says when there is no quote to show; `quote` is the layout's own rows. */
+  const quoteArea = (quote: ReactNode) => (
+    <div className="mt-5 min-h-[168px] px-3" aria-live="polite">
+      {!position ? (
+        <p className="text-[14px] text-ink-2">Cover is priced as soon as a position is loaded.</p>
+      ) : cover.pausedByBreaker ? (
+        // FINAL_SWEEP J4: live cover on this asset is paused. What it would cost once it resumes (a model
+        // figure, never on a stale input), and the sandbox, which keeps running.
+        <div data-part="breaker-paused">
+          <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
+          {cover.openAssets && (
+            <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
+              {cover.openAssets}
+            </p>
+          )}
+          {cover.indicativePaused && (
+            <p className="mono mt-3 rounded-lg border border-ink/20 px-3 py-2 text-[12px] leading-snug text-ink-3" data-part="indicative-paused">
+              {cover.indicativePaused}
+            </p>
+          )}
+          {p.onSandbox && (
+            <a
+              href={SANDBOX_HREF}
+              onClick={(e) => {
+                e.preventDefault();
+                p.onSandbox?.();
+              }}
+              className="mt-3 inline-block text-[13px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[3px]"
+              data-part="breaker-sandbox-link"
+            >
+              {BREAKER_SANDBOX} <span aria-hidden>→</span>
+            </a>
+          )}
+        </div>
+      ) : cover.previewWhy ? (
+        // J3's fallback: the sandbox cannot run right now, so a cycle the keeper already ran, labelled as such.
+        <PreviewCycle why={cover.previewWhy} />
+      ) : cover.blocker ? (
+        <>
+          <p className="text-[14px] leading-snug text-ink-2" data-part="cover-blocker">
+            {cover.blocker}
+          </p>
+          {cover.openAssets && (
+            <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
+              {cover.openAssets}
+            </p>
+          )}
+        </>
+      ) : !q ? (
+        <p className="mono text-[12.5px] text-ink-3">{cover.loading ? "Finding a cover pool…" : "Pricing on pm-AMM…"}</p>
+      ) : (
+        quote
+      )}
+    </div>
+  );
+  const activateKey = (
+    <button type="button" className="key key-primary w-full py-4 text-[16px]" id="activate-key" onClick={onActivate} disabled={blocked}>
+      <AirbagLogo size={22} title="" />
+      {cover.pausedByBreaker && !busy
+        ? PAUSED_BY_BREAKER
+        : funding
+          ? GETTING_FUNDS
+          : cover.requote && !busy
+            ? acceptLabel(fmtUsd(q?.premiumUsdc))
+            : STAGE_LABEL[cover.stage]}
+    </button>
+  );
+  // What went wrong with the tap or the wallet, right under the key in both layouts.
+  const keyNotices = (
+    <>
+      {cover.error &&
+        (retryableError(cover.error) ? (
+          // A rate-limited or slow devnet: nothing to fix but the timing, so a calm line and the same tap again.
+          <CalmNotice title={cover.error} onRetry={onActivate} busy={busy} alert part="activate-retry" className="mt-3" />
+        ) : (
+          <p role="alert" className="mt-3 text-[13px] leading-snug text-red">
+            {cover.error}
+          </p>
+        ))}
+      {keeperDown && (
+        <p className="mt-3 text-[12.5px] leading-snug text-ink-2">
+          The keeper wallet is not configured on this deployment, so cover pools cannot be opened yet.
+        </p>
+      )}
+      {fund.notice ? (
+        <FundingNotice part="wallet-funding" className="mt-3" retry />
+      ) : burner.status === "funding" ? (
+        <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="wallet-funding-progress">
+          Getting free test funds for this devnet wallet…
+        </p>
+      ) : (
+        burner.status === "error" &&
+        !keeperDown && (
+          <CalmNotice
+            title={`The wallet is not ready: ${(burner.error ?? "funding did not complete").replace(/\.$/, "")}.`}
+            onRetry={retryFunding}
+            retryLabel="Retry funding"
+            part="wallet-not-ready"
+            className="mt-3"
+          >
+            Open the wallet pill to retry.
+          </CalmNotice>
+        )
+      )}
+      <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" />
+    </>
+  );
+  // Airbag and a stop-loss, by what this cover is a share of.
+  const stopLossLine = (
+    <>
+      {coverPaysLine(cover.coverBaseKind)}
+      priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.
+    </>
+  );
+
+  const changed = adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });
+  const tip = position ? triggerTip({ symbol: position.symbol, side: position.side, simulated: position.source === "simulated", trigger, strike: cover.strike, liqPrice: position.liqPrice ?? null, markPrice: position.markPrice }) : null;
+  /** One choice inside Adjust: its name, what it is (one tap), its pills. The tap is beside the name, never inside it. */
+  const choice = (name: ReactNode, about: { topic: string; title: string }, body: string, pills: ReactNode, after?: ReactNode) => (
+    <div>
+      <div className="mb-2 flex items-center gap-2">
+        {name}
+        <InfoTip topic={about.topic} title={about.title}>
+          <span>{body}</span>
+        </InfoTip>
+      </div>
+      {pills}
+      {after}
+    </div>
+  );
+
   return (
     <>
-      <header className="flex items-start justify-between gap-3 px-3">
-        <div>
-          <span className="label">Activate Airbag</span>
-          <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
-        </div>
-        {position?.source === "simulated" && (
-          // The simulated position buys on a sandbox pool: said on the card before anything is bought.
-          <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
-            SANDBOX
-          </span>
-        )}
-      </header>
+      {DECLUTTER_V2 ? (
+        <>
+          {/* DECLUTTER_SPEC §1.1, R1–R13: one price, one payout, one key. The choices are behind Adjust, with
+              the line above it saying what they are; the math and the fine print are one tap away each. */}
+          <header className="flex items-start justify-between gap-3 px-3">
+            <h2 className="font-display text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
+            {sandboxBadge}
+          </header>
+          {assetChips}
+          {surgeNote && <div className="mt-4 px-3">{surgeNote}</div>}
 
-      {/* DECLUTTER_SPEC B1/RR2: each asset's cover right now, said here whichever position is on screen (the
-          banner above the position is for this position's asset only). Nothing until the keeper's first answer. */}
-      {(keeper != null || keeperUnreachable) && (
-        <RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset" className="mt-3 px-3" />
-      )}
-
-      <div className="mt-5 flex flex-col gap-4 px-3">
-        <div>
-          <div className="label mb-2">Window</div>
-          <Pills label="Cover window" options={durationOpts} value={duration} onChange={onDuration} disabled={busy} />
-        </div>
-        {surge && (
-          <p className="rounded-lg border border-orange px-3 py-2 text-[12.5px] leading-snug text-ink" data-part="surge-terms">
-            {SURGE_CARD_COPY}{" "}
-            <Link href="/guide#why-paused" className="underline decoration-orange underline-offset-2" data-part="surge-why">
-              Why?
-            </Link>
-          </p>
-        )}
-        <div>
-          <div className="label mb-2">Pays when price hits</div>
-          {/* Six choices: one row where they fit, else two even rows of three (never one left alone). */}
-          <div className="@container">
-            <Pills label="Cover trigger" options={triggerOpts} value={trigger} onChange={onTrigger} disabled={busy} className="pill-six" />
-          </div>
-        </div>
-        <div>
-          <div className="label mb-2" data-part="cover-size-label">
-            {coverSizeLabel(cover.coverBaseKind, sign, move)}
-          </div>
-          <Pills label="Cover size" options={COVER_OPTS} value={coverPct} onChange={onCoverPct} disabled={busy} />
-        </div>
-        <div>
-          <div className="label mb-2">Stay covered — auto-renew</div>
-          <Pills
-            label="Auto-renew"
-            options={
-              RENEW_OPTS.some((o) => o.value === p.renewLeft)
-                ? RENEW_OPTS
-                : [...RENEW_OPTS, { value: p.renewLeft, label: `${p.renewLeft} left` }]
-            }
-            value={p.renewLeft}
-            onChange={onRenew}
-            disabled={busy}
-          />
-          {p.renewLeft > 0 && (
-            <p className="mt-2 text-[12px] leading-snug text-ink-3">
-              Rebuys this cover each time a window closes untouched, while this tab is open. Never pays more than 1.5x
-              the first premium.
-            </p>
-          )}
-          {p.renewNote && <p className="mt-2 text-[12.5px] leading-snug text-ink-2">{p.renewNote}</p>}
-        </div>
-      </div>
-
-      <hr className="rule mx-3 mt-5" />
-
-      <div className="mt-5 min-h-[168px] px-3" aria-live="polite">
-        {!position ? (
-          <p className="text-[14px] text-ink-2">Cover is priced as soon as a position is loaded.</p>
-        ) : cover.pausedByBreaker ? (
-          // FINAL_SWEEP J4: live cover on this asset is paused. What it would cost once it resumes (a model
-          // figure, never on a stale input), and the sandbox, which keeps running.
-          <div data-part="breaker-paused">
-            <p className="text-[14px] leading-snug text-ink-2">{cover.blocker}</p>
-            {cover.openAssets && (
-              <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
-                {cover.openAssets}
-              </p>
-            )}
-            {cover.indicativePaused && (
-              <p className="mono mt-3 rounded-lg border border-ink/20 px-3 py-2 text-[12px] leading-snug text-ink-3" data-part="indicative-paused">
-                {cover.indicativePaused}
-              </p>
-            )}
-            {p.onSandbox && (
-              <a
-                href={SANDBOX_HREF}
-                onClick={(e) => {
-                  e.preventDefault();
-                  p.onSandbox?.();
-                }}
-                className="mt-3 inline-block text-[13px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[3px]"
-                data-part="breaker-sandbox-link"
-              >
-                {BREAKER_SANDBOX} <span aria-hidden>→</span>
-              </a>
-            )}
-          </div>
-        ) : cover.previewWhy ? (
-          // J3's fallback: the sandbox cannot run right now, so a cycle the keeper already ran, labelled as such.
-          <PreviewCycle why={cover.previewWhy} />
-        ) : cover.blocker ? (
-          <>
-            <p className="text-[14px] leading-snug text-ink-2" data-part="cover-blocker">
-              {cover.blocker}
-            </p>
-            {cover.openAssets && (
-              <p className="mt-2 text-[13px] leading-snug text-ink" data-part="open-assets">
-                {cover.openAssets}
-              </p>
-            )}
-          </>
-        ) : !q ? (
-          <p className="mono text-[12.5px] text-ink-3">{cover.loading ? "Finding a cover pool…" : "Pricing on pm-AMM…"}</p>
-        ) : (
-          <>
-            {/* The quote as rows: what a touch pays, then the price (the larger figure, last, over the key). */}
-            <div className="flex flex-col" data-part="quote-rows">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-3">
-                <div className="text-[15px] text-ink-2">You receive if touched</div>
-                <div className="mono text-[20px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
-                <div className="mono mt-1.5 w-full text-right text-[12px] text-ink-2">{q.payoutMultiple.toFixed(1)}x payout</div>
-              </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-edge pt-4">
-                <div className="text-[15px] font-semibold text-ink">You pay</div>
-                <div className="mono text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
-                <div className="mono mt-1.5 w-full text-right text-[12px] text-ink-2">
-                  {/* "% of margin" only where the margin is the position's own. */}
-                  {cover.coverBaseKind === "margin"
-                    ? `${fmtPct(q.premiumPctOfMargin, 1)} of margin`
-                    : `hedges a ${fmtUsd(q.coverBaseUsdc, q.coverBaseUsdc >= 1000 ? 0 : 2)} loss`}
+          {quoteArea(
+            position && q && (
+              <>
+                {/* The quote as rows: what a touch pays, then the price (the larger figure, last, over the key). */}
+                <div className="flex flex-col" data-part="quote-rows">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-3">
+                    <div className="text-[15px] text-ink-2">{YOU_GET_LABEL}</div>
+                    <div className="mono text-[20px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-edge pt-4">
+                    <div className="text-[15px] font-semibold text-ink">You pay</div>
+                    <div className="mono text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
+                    <div className="mt-1.5 flex w-full items-center justify-end gap-2">
+                      {/* Until the live pool is read the price is an estimate, and says so in one word. */}
+                      {cover.indicative && (
+                        <span className="badge badge-muted" data-part="estimate" title={cover.pool ? "The pool just opened and is being read." : "The pool opens when you activate; the price is then read from it."}>
+                          {ESTIMATE_WORD}
+                        </span>
+                      )}
+                      <InfoTip topic={TIPS.price.topic} title={TIPS.price.title} part="tip-price">
+                        <span>{TIPS.price.body}</span>
+                        <span className="mono text-[12px] text-ink" data-part="price-share">
+                          {priceShare} · {q.payoutMultiple.toFixed(1)}x payout
+                        </span>
+                      </InfoTip>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-            <p className="mt-4 text-[13.5px] leading-snug text-ink">
-              Pays if <span className="mono font-medium">{position.symbol}</span> touches{" "}
-              <span className="mono font-bold text-ink">{fmtPrice(position.symbol, cover.strike)}</span>
-              {cover.strike != null && position.markPrice > 0 && (
-                <span className="mono text-ink-2">
-                  {" "}
-                  ({sign}
-                  {fmtPct((Math.abs(cover.strike - position.markPrice) / position.markPrice) * 100, 2)} from here)
-                </span>
-              )}{" "}
-              before <span className="mono font-medium">{fmtClock(endsAt)}</span>.
-              {move != null && " Your position stays open."}
-            </p>
-            <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">
-              pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
-              {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
-              {busySurchargeText(cover.busyMult) ? ` · ${busySurchargeText(cover.busyMult)}` : ""}
-              {surge ? ` · fast-market premium ×${RISK_MODES.SURGE_PRICE_MULT}` : ""}
-              {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
-              {!cover.indicative && readAge != null ? ` · live pool, read ${readAge < 2 ? "just now" : `${readAge}s ago`}` : ""}
-            </p>
-            {cover.sandboxInCrisis && (
-              <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] leading-snug text-ink-2">
-                <span className="badge badge-strong" style={{ whiteSpace: "normal" }} data-part="sandbox-crisis">
-                  {SANDBOX_CRISIS_BADGE}
-                </span>
-                <span className="mono" data-part="sandbox-price">
-                  {SANDBOX_PRICE_LINE}
-                </span>
-              </p>
-            )}
-            {q.clamped && (
-              <p className="mt-2 rounded-lg border border-ink/25 px-3 py-2 text-[12px] leading-snug text-ink-2">
-                {q.depthLimited ? (
-                  <>
-                    You asked for {fmtUsd(q.requestedUsdc, 0)}. This pool is shallow, so Airbag sells{" "}
-                    <span className="mono font-medium text-ink">{fmtUsd(q.payoutUsdc, 0)}</span> at a fair price instead
-                    of the full amount at a poor one. More underwriter liquidity lifts the cap.
-                  </>
-                ) : (
-                  <>
-                    {surge
-                      ? `On surge terms one cover pays at most ${fmtUsd(q.payoutUsdc, 0)}, a third of the usual cap.`
-                      : `Cover is capped at ${fmtUsd(q.payoutUsdc, 0)} per policy on this deployment.`}
-                  </>
-                )}
-              </p>
-            )}
-            {cover.requote && (
-              <p className="mt-2 rounded-lg border border-orange bg-bone px-3 py-2 text-[12.5px] leading-snug text-ink">
-                The live pool priced higher than the estimate. This is the real quote — tap again to accept it.
-              </p>
-            )}
-          </>
-        )}
-      </div>
-
-      <div className="mt-auto px-3 pt-4">
-        <p className="mb-1 text-[12.5px] font-medium text-ink-2">{SETTLEMENT_LINE}</p>
-        <p className="mb-3 text-[12.5px] leading-snug text-ink-2" data-part="parametric-line">
-          {PARAMETRIC_LINE}
-          {cover.marginExempt && (
-            <span className="badge badge-muted ml-2 align-middle" data-part="margin-exempt">
-              Simulated · demo · no margin check
-            </span>
+                <p className="mt-4 text-[13.5px] font-medium leading-snug text-ink" data-part="trigger-line">
+                  <span data-part="trigger-sentence">{triggerSentence({ symbol: position.symbol, side: position.side, trigger, strike: cover.strike }, endsAt)}</span>{" "}
+                  {tip && (
+                    <InfoTip topic="when this cover pays" title={tip.title} part="tip-trigger">
+                      {tip.body.map((line) => (
+                        <span key={line}>{line}</span>
+                      ))}
+                      <span data-part="parametric-line">{PARAMETRIC_SHORT}</span>
+                      <span>{SETTLEMENT_LINE}</span>
+                      {tip.far && (
+                        <span className="mono text-[12px] text-ink-3" data-part="trigger-far">
+                          {fmtPrice(position.symbol, cover.strike)} is {tip.far}
+                        </span>
+                      )}
+                    </InfoTip>
+                  )}
+                </p>
+                {quoteNotes}
+              </>
+            ),
           )}
-        </p>
-        <button
-          type="button"
-          className="key key-primary w-full py-4 text-[16px]"
-          id="activate-key"
-          onClick={onActivate}
-          disabled={blocked}
-        >
-          <AirbagLogo size={22} title="" />
-          {cover.pausedByBreaker && !busy
-            ? PAUSED_BY_BREAKER
-            : funding
-              ? GETTING_FUNDS
-              : cover.requote && !busy
-                ? acceptLabel(fmtUsd(q?.premiumUsdc))
-                : STAGE_LABEL[cover.stage]}
-        </button>
-        {cover.error &&
-          (retryableError(cover.error) ? (
-            // A rate-limited or slow devnet: nothing to fix but the timing, so a calm line and the same tap again.
-            <CalmNotice title={cover.error} onRetry={onActivate} busy={busy} alert part="activate-retry" className="mt-3" />
-          ) : (
-            <p role="alert" className="mt-3 text-[13px] leading-snug text-red">
-              {cover.error}
+
+          <div className="relative mt-3 px-3" data-part="adjust-block">
+            <p className={`text-[12.5px] leading-snug ${changed ? "font-bold text-ink" : "text-ink-2"}`} data-part="adjust-summary">
+              {adjustSummary({ duration, trigger, coverPct, renewLeft: p.renewLeft, side: position?.side ?? null, coverBaseKind: cover.coverBaseKind })}
             </p>
-          ))}
-        {keeperDown && (
-          <p className="mt-3 text-[12.5px] leading-snug text-ink-2">
-            The keeper wallet is not configured on this deployment, so cover pools cannot be opened yet.
-          </p>
-        )}
-        {fund.notice ? (
-          <FundingNotice part="wallet-funding" className="mt-3" retry />
-        ) : burner.status === "funding" ? (
-          <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="wallet-funding-progress">
-            Getting free test funds for this devnet wallet…
-          </p>
-        ) : (
-          burner.status === "error" &&
-          !keeperDown && (
-            <CalmNotice
-              title={`The wallet is not ready: ${(burner.error ?? "funding did not complete").replace(/\.$/, "")}.`}
-              onRetry={retryFunding}
-              retryLabel="Retry funding"
-              part="wallet-not-ready"
-              className="mt-3"
-            >
-              Open the wallet pill to retry.
-            </CalmNotice>
-          )
-        )}
-        <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" />
-        <p className="mt-4 text-[12px] leading-snug text-ink-3">
-          {coverPaysLine(cover.coverBaseKind)}
-          priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.
-        </p>
-      </div>
+            {renewStopped}
+            <div className="relative">
+              <details data-part="adjust" open={p.adjustOpen} onToggle={(e) => p.onAdjustOpen(e.currentTarget.open)}>
+                <summary className="flex min-h-[44px] w-fit cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-semibold text-ink lg:min-h-[34px] [&::-webkit-details-marker]:hidden">
+                  <span className="underline decoration-orange decoration-2 underline-offset-[3px]" data-part="adjust-label">
+                    {adjustLabel(changed)}
+                  </span>
+                  <span aria-hidden className={`text-[11px] text-ink-2 transition-transform ${p.adjustOpen ? "rotate-180" : ""}`}>
+                    ▾
+                  </span>
+                </summary>
+                <div className="mt-2 flex flex-col gap-4 pb-2" data-part="adjust-choices">
+                  {choice(<div className="label">Window</div>, TIPS.window, TIPS.window.body, windowPills)}
+                  {choice(<div className="label">Pay when price hits</div>, TIPS.trigger, TIPS.trigger.body, triggerPills)}
+                  {choice(
+                    <div className="label" data-part="cover-size-label">
+                      {coverSizeLabel(cover.coverBaseKind, sign, move)}
+                    </div>,
+                    TIPS.size,
+                    sizeTipBody(cover.coverBaseKind),
+                    sizePills,
+                  )}
+                  {choice(<div className="label">Auto-renew</div>, TIPS.renew, TIPS.renew.body, renewPills, renewHelp)}
+                </div>
+              </details>
+              {q && (
+                <span className="absolute right-0 top-0 flex h-[44px] items-center lg:h-[34px]">
+                  <InfoTip topic={TIPS.math.topic} label={TIPS.math.label} title={TIPS.math.title} part="tip-math">
+                    <span>{TIPS.math.body}</span>
+                    <span className="mono text-[11px] leading-relaxed text-ink-3" data-part="math-line">
+                      {mathLine}
+                    </span>
+                    <Link href={TIPS.math.link.href} className={TIP_LINK}>
+                      {TIPS.math.link.label}
+                    </Link>
+                  </InfoTip>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-auto px-3 pt-3">
+            {activateKey}
+            {keyNotices}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <p className="text-[12.5px] leading-snug text-ink-2" data-part="under-key">
+                {UNDER_KEY_LINE}
+              </p>
+              <InfoTip topic={TIPS.stopLoss.topic} label={TIPS.stopLoss.label} title={TIPS.stopLoss.title} part="tip-stop-loss">
+                <span data-part="stop-loss-line">{stopLossLine}</span>
+              </InfoTip>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <header className="flex items-start justify-between gap-3 px-3">
+            <div>
+              <span className="label">Activate Airbag</span>
+              <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
+            </div>
+            {sandboxBadge}
+          </header>
+          {assetChips}
+
+          <div className="mt-5 flex flex-col gap-4 px-3">
+            <div>
+              <div className="label mb-2">Window</div>
+              {windowPills}
+            </div>
+            {surgeNote}
+            <div>
+              <div className="label mb-2">Pays when price hits</div>
+              {triggerPills}
+            </div>
+            <div>
+              <div className="label mb-2" data-part="cover-size-label">
+                {coverSizeLabel(cover.coverBaseKind, sign, move)}
+              </div>
+              {sizePills}
+            </div>
+            <div>
+              <div className="label mb-2">Stay covered — auto-renew</div>
+              {renewPills}
+              {renewHelp}
+              {renewStopped}
+            </div>
+          </div>
+
+          <hr className="rule mx-3 mt-5" />
+
+          {quoteArea(
+            position && q && (
+              <>
+                {/* The quote as rows: what a touch pays, then the price (the larger figure, last, over the key). */}
+                <div className="flex flex-col" data-part="quote-rows">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-3">
+                    <div className="text-[15px] text-ink-2">You receive if touched</div>
+                    <div className="mono text-[20px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
+                    <div className="mono mt-1.5 w-full text-right text-[12px] text-ink-2">{q.payoutMultiple.toFixed(1)}x payout</div>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-edge pt-4">
+                    <div className="text-[15px] font-semibold text-ink">You pay</div>
+                    <div className="mono text-[30px] font-bold leading-none text-ink">{fmtUsd(q.premiumUsdc)}</div>
+                    <div className="mono mt-1.5 w-full text-right text-[12px] text-ink-2">{priceShare}</div>
+                  </div>
+                </div>
+                <p className="mt-4 text-[13.5px] leading-snug text-ink">
+                  Pays if <span className="mono font-medium">{position.symbol}</span> touches{" "}
+                  <span className="mono font-bold text-ink">{fmtPrice(position.symbol, cover.strike)}</span>
+                  {cover.strike != null && position.markPrice > 0 && (
+                    <span className="mono text-ink-2">
+                      {" "}
+                      ({sign}
+                      {fmtPct((Math.abs(cover.strike - position.markPrice) / position.markPrice) * 100, 2)} from here)
+                    </span>
+                  )}{" "}
+                  before <span className="mono font-medium">{fmtClock(endsAt)}</span>.{move != null && " Your position stays open."}
+                </p>
+                <p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">{mathLine}</p>
+                {quoteNotes}
+              </>
+            ),
+          )}
+
+          <div className="mt-auto px-3 pt-4">
+            <p className="mb-1 text-[12.5px] font-medium text-ink-2">{SETTLEMENT_LINE}</p>
+            <p className="mb-3 text-[12.5px] leading-snug text-ink-2" data-part="parametric-line">
+              {PARAMETRIC_LINE}
+              {cover.marginExempt && (
+                <span className="badge badge-muted ml-2 align-middle" data-part="margin-exempt">
+                  Simulated · demo · no margin check
+                </span>
+              )}
+            </p>
+            {activateKey}
+            {keyNotices}
+            <p className="mt-4 text-[12px] leading-snug text-ink-3">{stopLossLine}</p>
+          </div>
+        </>
+      )}
 
       {/* Phone: the key above sits a screen and a half below the chart. Keep the one tap within thumb reach. */}
       {quickBar && position && q && !cover.blocker && (

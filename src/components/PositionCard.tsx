@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useApp } from "@/lib/app-context";
+import { DECLUTTER_V2 } from "@/lib/config";
+import { NO_MARGIN_CHECK, practiceBody, TIPS } from "@/lib/cover-face";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
 import { CalmNotice } from "./CalmNotice";
+import { InfoTip } from "./InfoTip";
 import { PriceChart, type WickView } from "./PriceChart";
 import type { PositionMode, RealTraderNote } from "./ProtectView";
 import { Card, Stat } from "./ui";
@@ -143,9 +146,18 @@ export function PositionCard(p: Props) {
             <span className="label">Position</span>
             {pos?.source === "simulated" ? (
               // The one label of this card (DECLUTTER_SPEC §5.3), only while the demo position is on it.
-              <span className="badge" data-part="simulated-label">
-                {SIMULATED_LABEL}
-              </span>
+              <>
+                <span className="badge" data-part="simulated-label">
+                  {SIMULATED_LABEL}
+                </span>
+                {/* What "Simulated" means, one tap away (DECLUTTER_SPEC §4.3, R10): it is where "no margin check" is said now. */}
+                {DECLUTTER_V2 && (
+                  <InfoTip topic={TIPS.simulated.topic} title={TIPS.simulated.title} part="tip-simulated">
+                    <span>{practiceBody(pos.side)}</span>
+                    <span data-part="margin-exempt">{NO_MARGIN_CHECK}</span>
+                  </InfoTip>
+                )}
+              </>
             ) : pos?.recorded ? (
               // Not a live read: the position as the policy's receipt recorded it.
               <span className="badge" data-part="position-recorded">Phoenix · as covered</span>

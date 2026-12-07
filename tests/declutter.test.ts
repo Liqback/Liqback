@@ -42,7 +42,7 @@ describe("§5.3: simulated is said once per section", () => {
   it("the position card carries one label, Simulated, and only for the demo position", () => {
     const pos = read("src/components/PositionCard.tsx");
     expect(pos).toContain('export const SIMULATED_LABEL = "Simulated";');
-    expect(pos).toMatch(/pos\?\.source === "simulated" \? \( \/\/[^<]*<span className="badge" data-part="simulated-label"> \{SIMULATED_LABEL\} <\/span>/);
+    expect(pos).toMatch(/pos\?\.source === "simulated" \? \( \/\/[^<]*(?:<> )?<span className="badge" data-part="simulated-label"> \{SIMULATED_LABEL\} <\/span>/);
     expect(pos).not.toContain("Simulated · Demo");
     // A position read from Phoenix keeps its own label.
     expect(pos).toContain("On-chain · Mainnet read");

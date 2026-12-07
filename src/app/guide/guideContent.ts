@@ -78,7 +78,7 @@ export const JUDGE_STOPS: JudgeStop[] = [
     at: "0:50",
     page: "Get Covered",
     href: "/",
-    todo: "Tap “Try it now — no wallet needed”, pick 5m Fast, tap Activate Airbag, then simulate a wick on the demo position.",
+    todo: "Tap “Try it now — no wallet needed”, then “Activate Airbag”, then simulate a wick on the demo position.",
     see: "AIRBAG ARMED, then PAYOUT LOCKED, labelled SIMULATED · DEMO. The claim opens when the 5-minute window ends.",
     buys: true,
   },

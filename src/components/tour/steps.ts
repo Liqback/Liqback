@@ -52,7 +52,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: "cover",
     anchors: ["cover"],
     title: "Choose your cover, then tap Activate.",
-    body: "Pick a window (5m to 24h), where it pays (down to your liquidation price), and how much of your margin to cover. The premium is a live quote.",
+    body: "Here is your price and your payout. Tap Activate Airbag. Want to change the window or trigger? Open Adjust.",
     note: "Airbag pays when price touches your line (parametric), not when your account is liquidated.",
   },
   {

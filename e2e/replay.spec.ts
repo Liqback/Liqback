@@ -8,6 +8,7 @@ import {
   expectDefaultTheme,
   expectNoHorizontalOverflow,
   expectOptionD,
+  openAdjust,
   themeToggle,
   pngPixels,
   pngSize,
@@ -124,9 +125,12 @@ test.describe("Airbag Replay", () => {
     const errors = trackPageErrors(page);
     const windows = page.getByRole("group", { name: "Cover window" });
     await page.goto("/?window=1h");
+    // The window pills sit behind Adjust (DECLUTTER_SPEC §1.1), closed on each load.
+    await openAdjust(page);
     await expect(windows.getByRole("button", { name: "1h", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(windows.getByRole("button", { name: "5m Fast" })).toHaveAttribute("aria-pressed", "false");
     await page.goto("/");
+    await openAdjust(page);
     await expect(windows.getByRole("button", { name: "5m Fast" })).toHaveAttribute("aria-pressed", "true");
     expect(errors, "uncaught page errors").toEqual([]);
   });

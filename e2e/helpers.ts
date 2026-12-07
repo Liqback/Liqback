@@ -1,12 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { DECLUTTER_V2 } from "../src/lib/config";
 import type { KeeperMarket, Sym } from "../src/lib/types";
 import { SCREENSHOT_DIR } from "./paths";
 
 export const HEADLINE = "One tap and your liquidation pays you.";
 export const CTA = "Try it now — no wallet needed";
-export const HONEST_LINE = "Payout locks in on touch, claimable at settlement.";
+/** The one sentence by the key that buys cover (DECLUTTER_SPEC R9: under it; before, the settlement line over it). */
+export const HONEST_LINE = DECLUTTER_V2 ? "Test money. You claim your payout when the window ends." : "Payout locks in on touch, claimable at settlement.";
+/** The settlement line: since DECLUTTER_SPEC R9, one tap from the trigger sentence (its info tap). */
+export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
+/** The payout row's name (DECLUTTER_SPEC R6). */
+export const YOU_GET = DECLUTTER_V2 ? "You get if touched" : "You receive if touched";
 export const CLUSTER_LABEL = "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
 export const FOOTER = "AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT";
 export const RELEASE_LABEL = "Public Beta · Devnet";
@@ -393,15 +399,39 @@ export async function ctaToInstrument(page: Page): Promise<Locator> {
   return instrument;
 }
 
+/** The cover card's Adjust (DECLUTTER_SPEC §1.1): window, trigger, cover size and auto-renew sit inside it. */
+export const adjust = (page: Page): Locator => page.locator("#cover-quote details[data-part='adjust']");
+
+/**
+ * Opens Adjust, if it is closed. Call it before a test touches or reads the Cover window, Cover trigger,
+ * Cover size or Auto-renew pills: inside a closed Adjust they are in the page but not on screen. With the
+ * DECLUTTER_V2 flag off there is no Adjust (the pills are on the card's face) and this does nothing.
+ */
+export async function openAdjust(page: Page): Promise<void> {
+  if (!DECLUTTER_V2) return;
+  const details = adjust(page);
+  await expect(details).toHaveCount(1, { timeout: 30_000 });
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await details.locator("summary").click();
+  await expect(details).toHaveJSProperty("open", true);
+  await expect(pills(page, "Cover window")).toBeVisible();
+}
+
+/** One of the card's info taps, by its `data-part` ("tip-trigger", "tip-price", "tip-math", "tip-stop-loss", "tip-simulated"). */
+export const infoTip = (page: Page, part: string) => {
+  const wrap = page.locator(`[data-part='${part}']`);
+  return { key: wrap.locator("[data-part='info-tip-key']"), panel: wrap.locator("[data-part='info-tip-panel']") };
+};
+
 /** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */
 export async function pickCheapestCover(page: Page) {
+  await openAdjust(page);
   await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
   await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
   await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
   await expect(pills(page, "Cover size").getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");
   // A real quoteSwap quote: a dollar premium and a dollar payout, never NaN.
   const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
-  const receive = page.getByText("You receive if touched").locator("xpath=following-sibling::div[1]");
+  const receive = page.getByText(YOU_GET).locator("xpath=following-sibling::div[1]");
   await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 });
   await expect(receive).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
   await expect(receive).toHaveCSS("color", await themeGreen(page));

@@ -4,6 +4,7 @@ import {
   GETTING_FUNDS,
   activateKey,
   expectNoHorizontalOverflow,
+  openAdjust,
   goToEarnYield,
   goToGetCovered,
   openDirectPools,
@@ -13,6 +14,7 @@ import {
   tractionBar,
   waitForFundedWallet,
   walletBalance,
+  YOU_GET,
 } from "./helpers";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 
@@ -29,6 +31,8 @@ const rpcMethod = (r: Request, method: string) => isRpc(r) && (r.postData() ?? "
 async function openQuote(page: Page) {
   await page.goto("/");
   await waitForFundedWallet(page);
+  // DECLUTTER_SPEC §1.1: the choices sit behind Adjust, which stays open for the rest of the test.
+  await openAdjust(page);
   await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
   await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
   await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
@@ -144,7 +148,7 @@ test.describe("resilience", () => {
     }
 
     const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
-    const receive = page.getByText("You receive if touched").locator("xpath=following-sibling::div[1]");
+    const receive = page.getByText(YOU_GET).locator("xpath=following-sibling::div[1]");
     await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/, { timeout: 60_000 });
     const margin = Number(((await page.locator("#instrument").getByText("Margin", { exact: true }).locator("xpath=following-sibling::div[1]").textContent()) ?? "").replace(/[$,]/g, ""));
     expect(margin).toBeGreaterThan(0);
@@ -162,7 +166,8 @@ test.describe("resilience", () => {
       .toBe(true);
     const card = page.locator("section.card").filter({ hasText: "Crash cover" });
     await expect(card).not.toContainText(/NaN|Infinity|undefined|null/);
-    await expect(card.getByText(/before \d{1,2}:\d{2}/)).toBeVisible();
+    // The window's end, on the trigger sentence ("by 09:26"; "before 09:26:19" in the old layout).
+    await expect(card.getByText(/(by|before) \d{1,2}:\d{2}/)).toBeVisible();
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
@@ -641,6 +646,7 @@ test.describe("resilience", () => {
     });
 
     await page.goto("/");
+    await openAdjust(page);
     await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
     await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
     const reason = page.getByText("Price is already at the liquidation buffer.");

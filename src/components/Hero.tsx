@@ -29,8 +29,12 @@ const toCover = () => {
   if (!window.matchMedia(BESIDE).matches) return scrollTo("protect");
   const card = document.getElementById("cover-quote");
   if (!card) return scrollTo("protect");
+  // The key; while it waits (no quote yet, funds on the way), the card's first control a keyboard can reach:
+  // Adjust (DECLUTTER_SPEC §1.1: the pills inside it are not on screen while it is closed), else the first pill.
   const target =
-    card.querySelector<HTMLElement>("button.key-primary:not(:disabled)") ?? card.querySelector<HTMLElement>("button:not(:disabled), a, input");
+    card.querySelector<HTMLElement>("button.key-primary:not(:disabled)") ??
+    card.querySelector<HTMLElement>("details[data-part='adjust'] > summary") ??
+    card.querySelector<HTMLElement>("button:not(:disabled), a, input");
   (target ?? card).scrollIntoView({ behavior: "smooth", block: "nearest" });
   target?.focus({ preventScroll: true });
 };

@@ -5,7 +5,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 import { DEVNET_USDC_MINT } from "../src/lib/config";
 import { TEST_FUNDS_COPY } from "../src/lib/test-funds";
-import { activateKey, pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { activateKey, openAdjust, pills, shot, trackPageErrors, waitForFundedWallet } from "./helpers";
 import { BURNER_STATE } from "./paths";
 
 /**
@@ -98,6 +98,7 @@ test.describe("faucet fallback (D1)", () => {
 
     // Step 1 of the tester card: "Try it now" is the tap that asks for test funds.
     await page.getByRole("button", { name: /Try it now/ }).click();
+    await openAdjust(page);
     await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
     const card = page.locator("[data-part='wallet-funding']");
     await expect(card).toContainText("Predict's test-money faucet is busy.", { timeout: 60_000 });

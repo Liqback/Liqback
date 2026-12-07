@@ -19,6 +19,7 @@ import {
   goToEarnYield,
   goToGetCovered,
   mainNav,
+  openAdjust,
   shot,
   themeToggle,
   trackPageErrors,
@@ -378,7 +379,8 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     }
     await instrument.scrollIntoViewIfNeeded();
 
-    // Six trigger choices: every row holds at least two, and none spills out of the card.
+    // Six trigger choices (behind Adjust): every row holds at least two, and none spills out of the card.
+    await openAdjust(page);
     const trigger = page.getByRole("group", { name: "Cover trigger" });
     const rows = await trigger.locator("button").evaluateAll((els) => {
       const byTop = new Map<number, number>();

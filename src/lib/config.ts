@@ -95,6 +95,13 @@ export const BRAND_LINE = "liquidation cover priced by pm-AMM";
 export const RELEASE_LABEL = "Public Beta · Devnet";
 /** The small note under the release label. No date. */
 export const RELEASE_NOTE = "Mainnet coming soon";
+/**
+ * DECLUTTER_SPEC N2: the cover card shows one price, one payout and one key; window, trigger, cover size and
+ * auto-renew sit behind Adjust, and the math and the fine print behind an info tap each. `false` puts the
+ * card back as it was (every choice and line on its face): a one-line rollback, nothing else reads it.
+ */
+export const DECLUTTER_V2: boolean = true;
+
 /** The one-line money disclosure in the footer. */
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";

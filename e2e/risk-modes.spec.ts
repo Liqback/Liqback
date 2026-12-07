@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
-import { CTA, expectNoHorizontalOverflow, pills, shot, trackPageErrors } from "./helpers";
+import { CTA, expectNoHorizontalOverflow, openAdjust, pills, shot, trackPageErrors } from "./helpers";
 import { fetchUnlessEnded } from "./fixtures";
 
 /**
@@ -111,6 +111,8 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     await page.reload();
     await loadTrader(page);
 
+    // The surge terms are on the card's face; the windows and triggers they limit sit behind Adjust.
+    await openAdjust(page);
     const windows = pills(page, "Cover window");
     await expect(windows.getByRole("button", { name: "1h", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
     for (const w of ["5m Fast", "15m", "24h"]) {
@@ -144,6 +146,7 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     await page.goto("/");
     await page.getByRole("button", { name: CTA }).click();
     await expect(page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
+    await openAdjust(page);
     const windows = pills(page, "Cover window");
     for (const w of ["5m Fast", "15m", "1h", "24h"]) await expect(windows.getByRole("button", { name: w, exact: true })).toBeEnabled();
     await expect(page.locator("[data-part='surge-terms']")).toHaveCount(0);
