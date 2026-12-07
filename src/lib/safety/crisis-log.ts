@@ -39,8 +39,13 @@ export function poolsWords(e: Pick<CrisisLogEntry, "pools">): string {
   return `${plural(e.pools.length, "pool")}${parts.length > 1 ? ` (${parts.join(", ")})` : parts.length === 1 && halt ? ` (${parts[0]})` : ""}`;
 }
 
-/** "first withdraw 1 s after detection, all 4 in 36 s". */
+/**
+ * "first withdraw 1 s after detection, all 4 in 36 s". An event that pulled no pool (none was open on the
+ * paused asset) has nothing to wait for, so it never reads "yet".
+ */
+export const NO_POOL_PULLED = "no pool was pulled";
 export function latencyWords(e: Pick<CrisisLogEntry, "firstWithdrawSecs" | "allWithdrawnSecs" | "pools">): string {
+  if (e.pools.length === 0) return `none: ${NO_POOL_PULLED}`;
   if (e.firstWithdrawSecs == null) return "no withdraw has landed yet";
   const landed = e.pools.filter((p) => p.landedAt != null).length;
   const first = `first withdraw ${Math.round(e.firstWithdrawSecs)} s after detection`;
@@ -51,6 +56,8 @@ export function latencyWords(e: Pick<CrisisLogEntry, "firstWithdrawSecs" | "allW
 
 /** The mUSDC the keeper took back: known pools only, and it says when some are not known yet. */
 export function withdrawnWords(e: Pick<CrisisLogEntry, "withdrawnUsdc" | "pools">): string {
+  // No pool pulled: zero, shown as zero (the keeper records no amount, as there was none to take back).
+  if (e.pools.length === 0) return `${fmtUsd(0)} mUSDC (${NO_POOL_PULLED})`;
   if (e.withdrawnUsdc == null) return "not recorded yet";
   const known = e.pools.filter((p) => p.withdrawnUsdc != null).length;
   const amount = `${fmtUsd(e.withdrawnUsdc)} mUSDC`;

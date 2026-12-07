@@ -76,6 +76,18 @@ describe("a crisis-log entry in words", () => {
     expect(pausedWords(entry({ ongoing: false, endedAt: null }), T0631 + 600)).toBe("end not on record");
     expect(buysWords(1)).toBe("1 buy on live pools after their pull");
   });
+
+  it("an event that pulled no pool (Dec 6, 4:42 PM CST, BTC): nothing was waited for, and zero reads as zero", () => {
+    // As the keeper records it: no pools, so no latency and no amount on file.
+    const e = entry({ pools: [], firstWithdrawSecs: null, allWithdrawnSecs: null, withdrawnUsdc: null, endedAt: T0631 + 3600 });
+    expect(poolsWords(e)).toBe("0 pools");
+    expect(latencyWords(e)).toBe("none: no pool was pulled");
+    expect(withdrawnWords(e)).toBe("$0.00 mUSDC (no pool was pulled)");
+    expect(pausedWords(e, T0631 + 7200)).toBe("paused 60 min, resumed 7:31 AM CST");
+    // A pool pulled but not yet withdrawn still says so.
+    expect(latencyWords(entry({ pools: [pool({ landedAt: null, state: "pending" })], firstWithdrawSecs: null, allWithdrawnSecs: null }))).toBe("no withdraw has landed yet");
+    expect(withdrawnWords(entry({ pools: [pool({ withdrawnUsdc: null })], withdrawnUsdc: null }))).toBe("not recorded yet");
+  });
 });
 
 describe("B7: the line above a ledger of pulled pools", () => {

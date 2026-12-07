@@ -167,7 +167,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
     else {
       const first = log.locator("[data-part='crisis-entry']").first();
       await expect(log.locator("[data-part='crisis-entry']")).toHaveCount(entries.length);
-      await expect(first.locator("[data-part='crisis-latency']")).toHaveText(/^(first withdraw \d+ s after detection(, (all \d+|\d+ of \d+) in \d+ s)?|no withdraw has landed yet)$/);
+      await expect(first.locator("[data-part='crisis-latency']")).toHaveText(/^(first withdraw \d+ s after detection(, (all \d+|\d+ of \d+) in \d+ s)?|no withdraw has landed yet|none: no pool was pulled)$/);
       await expect(first.locator("[data-part='crisis-pools']")).toHaveText(/^\d+ pools?/);
       const sigs = entries[0].pools.filter((p) => p.withdrawSig).length;
       await expect(first.locator("[data-part='crisis-withdraw-tx']")).toHaveCount(sigs);
