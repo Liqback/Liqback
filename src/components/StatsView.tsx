@@ -111,6 +111,13 @@ export function StatsView() {
           >
             Solvency ledger →
           </Link>
+          <Link
+            href="/proof"
+            className="ml-3 font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange"
+            data-part="proof-stats-link"
+          >
+            Proof →
+          </Link>
         </p>
         {s?.scope === "recent" && (
           <p className="mono mt-2 max-w-[80ch] text-[11.5px] text-orange" data-part="stats-scope">

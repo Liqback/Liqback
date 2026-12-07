@@ -32,6 +32,14 @@ export function Footer({ sponsors = true }: { sponsors?: boolean }) {
             AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT
           </span>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {/* The judge-facing proof page: live figures with their sources, simulated results apart. */}
+            <Link
+              href="/proof"
+              data-part="proof-footer-link"
+              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+            >
+              PROOF
+            </Link>
             {/* Public stats live here: the phone's nav has no room for a third item. */}
             <Link
               href="/stats"
