@@ -120,7 +120,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expectEstimate(1000, "boost", "typical");
     await pills(page, "Tranche").getByRole("button", { name: "Safe" }).click();
     await expect(calc.locator("[data-part='calc-max-loss']")).toHaveText(
-      "Up to your whole deposit, but only after Boost is wiped. Never happened in 582 backtest runs.",
+      "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.",
     );
     // The amount: typed, and on the slider (to its top end by keyboard).
     const typed = calc.getByRole("spinbutton");

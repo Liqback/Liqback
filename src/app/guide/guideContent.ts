@@ -231,7 +231,7 @@ export function earnParagraphs(n: GuideNumbers): { lead: string; body: string }[
     {
       lead: "Estimates, not promises.",
       body: y
-        ? `The numbers on Earn Yield are backtest estimates on real SOL prices with assumed trader demand: ${y.safeTypical} for Safe and ${y.boostTypical} for Boost in the typical case. The honest range is wider: Safe ${y.safeRange}, Boost ${y.boostRange}. They are not a forecast.`
+        ? `The numbers on Earn Yield are backtest estimates on real SOL prices with assumed trader demand: ${y.safeTypical} for Safe and ${y.boostTypical} for Boost in the typical case. The honest range is wider: Safe ${y.safeRange}, Boost ${y.boostRange}. The backtest used an older crisis rule than the live keeper's. They are not a forecast.`
         : "The numbers on Earn Yield are backtest estimates on real SOL prices with assumed trader demand. They are not a forecast.",
     },
     {

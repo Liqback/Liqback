@@ -37,7 +37,8 @@ The only fixed date is **submission: Tue Dec 8, 3 PM CST**. Anything in the "Dec
    | Full 2025, **fast bots** (1-min perfect foresight on every pool, an upper bound) | +37.5% | **−100% (wiped)** | −20.6% |
    | Jan 2023 – Oct 2026, fast bots | +7.4%/yr | **−100% (wiped)** | −9.6%/yr |
 
-   - **Safe never went below its principal at any point in 582 runs**: 9 regime windows and 2 multi-year runs, × honest and bot flows, × 4–6 seeds, × 3 book/rent views. Its worst window was +1.3%. That's a backtest fact, not a guarantee.
+   - **Safe ended every simulated run above principal; it dipped up to 3.1% within a run.** That is 582 runs: 9 regime windows and 2 multi-year runs, × honest and bot flows, × 4–6 seeds, × 3 book/rent views. Its worst window ended at +1.3%. The 3.1% dip (measured from Safe's high point within the run) was in the Oct 2023 window under bots with a 2-minute oracle lag, after Boost was wiped (`docs/yield/tranche.md`, `docs/yield/yield-backtest.json`). That's a backtest fact, not a guarantee. *(Corrected Dec 6: this line used to say Safe never went below its principal at any point, which was wrong.)*
+   - **The yield backtest used an older crisis rule.** Its `FIX_ALL` rule set pulls on a 2.5% move in 5 minutes (§1.1). The live keeper's rule is stricter: a 1.5% move in 5 minutes, a 4% move in 60 minutes, or volatility over 2× its base (`src/lib/risk/config.ts`). The yield figures have not been re-run on the live rule.
    - **Boost** was never wiped with honest buyers. The worst honest window was **−50.8%** (Aug 5, 2024 crash, worst seed, gross of rent). With rent charged to a $5k book, honest Boost fell **−98%** over 2023–26, which is why §2.4 sets a $20k minimum book. Boost was wiped in **15 of 16** year-plus runs with fast bots, and in 11 of 108 bot runs over short windows.
    - **These yields are high because the quotes charge several times the real touch rate** (REGIME_BACKTEST T2). Competition and NO-side sellers will compress them. Never show them as an APY badge.
 5. **What can ship for Dec 8 (devnet):**
@@ -54,7 +55,7 @@ The only fixed date is **submission: Tue Dec 8, 3 PM CST**. Anything in the "Dec
 ### 1.1 What was modelled
 
 - **Engine:** `regime-backtest/adversarial.cjs`, reused verbatim. `tranche.cjs` loads it and instruments `settle()` to emit per-pool events (LP income, claims paid, the project's fee share), plus each pool creation for rent.
-- **Rules:** `FIX_ALL` = pull on touch + 1% halt/pull zone + 40% side cap + 60% global cap + 0.85× model floor + crisis pull (2.5% move in 5 min) + windowed candles. This is the "critical fixes in" case Nathan asked for.
+- **Rules:** `FIX_ALL` = pull on touch + 1% halt/pull zone + 40% side cap + 60% global cap + 0.85× model floor + crisis pull (2.5% move in 5 min; an older, simpler crisis rule than the live keeper's 1.5% in 5 min / 4% in 60 min / 2× volatility) + windowed candles. This is the "critical fixes in" case Nathan asked for.
 - **Book:** Tier B, $1,000 ($250 seed, $25 max cover). Percent results scale with book size because seeds and cover caps scale with it. **Pool rent does not scale**, so rent is modelled separately at $5k and $20k.
 - **Fees:**
   - The pm-AMM fee is 2%: 1% to the protocol and 1% to the market creator (the keeper).
@@ -171,7 +172,7 @@ Worst case over all 162 regime runs and all 32 long runs. Full table: `tranche.m
 | Losses | **Last**: only after the reserve and **all** of Boost are gone | **First**, after the reserve |
 | Target size | ⅔ of the book | ⅓ of the book (Boost = 50% of Safe) |
 | Hard limit | Safe deposits close when Boost < 50% of Safe | Boost < 25% of the book ⇒ the keeper shrinks new exposure (§2.4) |
-| Backtest (launch pace, honest) | about +39%/yr; never below principal in 582 runs | about +83%/yr gross, +54%/yr at a $20k book after rent; −100% under fast bots |
+| Backtest (launch pace, honest; older crisis rule, see §0) | about +39%/yr; ended every simulated run above principal, dipped up to 3.1% within a run | about +83%/yr gross, +54%/yr at a $20k book after rent; −100% under fast bots |
 
 ### 2.2 The exact waterfall (per epoch)
 
@@ -395,7 +396,7 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
   | Output | Typical | Stress |
   |---|---|---|
   | Estimated USDC in 12 months (range) | `amount × [worstSeedApr, meanApr]` from `full2025_launch_honest` and `jan2023_oct2026_launch_honest`. Show the lower of the two lows and the higher of the two highs. | Same, from `*_launch_bots` |
-  | Max loss | **Safe:** "Up to your whole deposit, but only after Boost is wiped. Never happened in 582 backtest runs." **Boost:** "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests." | Same |
+  | Max loss | **Safe:** "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run." **Boost:** "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests." | Same |
   | Backtest worst case | Safe: +1.3% window (worst of 194). Boost: −50.8% (Aug 5 2024, honest) or −100% under bots. | Same |
   | Token boost | "Coming with token launch" (no number before launch) | Same |
 
@@ -452,7 +453,7 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
 ### 5.5 Backtest gate
 
 Re-run `tranche.cjs` + `tranche_waterfall.cjs` after any pricing or rule change. Merge only if:
-- Safe has 0 runs below principal, and
+- Safe has 0 runs ending below principal, and
 - honest-flow Boost has 0 wipes.
 
 ---
@@ -474,7 +475,7 @@ Re-run `tranche.cjs` + `tranche_waterfall.cjs` after any pricing or rule change.
 - Live realized-yield display once there are 4+ weeks of real flow.
 
 **README line (judge-facing):**
-> "Two-tranche underwriting: Safe is paid first and loses last; Boost earns more and takes the first loss. In our backtest on real SOL prices through FTX and the 2024 flash crash, Safe never dipped below principal in 582 runs. Backtest on assumed demand, not a promise."
+> "Two-tranche underwriting: Safe is paid first and loses last; Boost earns more and takes the first loss. In our backtest on real SOL prices through FTX and the 2024 flash crash, Safe ended every simulated run above principal; it dipped up to 3.1% within a run. Backtest on assumed demand and an older crisis rule, not a promise."
 
 ---
 

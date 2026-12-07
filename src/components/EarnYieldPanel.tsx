@@ -7,6 +7,7 @@ import { ArrowDown, Lock } from "lucide-react";
 import raw from "../../public/yield/backtest.json";
 import { RELEASE_LABEL, RELEASE_NOTE, solscanTx } from "@/lib/config";
 import { fmtPct, fmtUsd } from "@/lib/format";
+import { RISK } from "@/lib/risk/config";
 import {
   AMOUNT_MAX,
   AMOUNT_MIN,
@@ -42,12 +43,18 @@ export const EARN_COPY = {
   boost: "Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything.",
   disclaimer:
     "Backtest estimate on real SOL prices (Nov 2022 – Dec 2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit.",
+  /**
+   * The backtest's rule set (FIX_ALL, YIELD_SPEC §1.1) pulls on a 2.5% move in 5 minutes; the live keeper's
+   * figure is RISK.CRISIS_MOVE_5M_PCT. Shown beside the disclaimer, so the figures are not read as the live rules'.
+   */
+  crisisRule: `The yield backtest used an older crisis rule (cover pulled on a 2.5% move in 5 minutes). The live rule is stricter (${RISK.CRISIS_MOVE_5M_PCT}% in 5 minutes), and the figures have not been re-run on it.`,
   withdrawals:
     "Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open.",
   token: "Token boost: not live.",
   split:
     "Safe is paid first: 40% of what its share of the book would earn. Boost gets everything else and pays every claim. If Boost runs out, Safe pays, and Boost's future income repays Safe before Boost earns again.",
-  maxLossSafe: "Up to your whole deposit, but only after Boost is wiped. Never happened in 582 backtest runs.",
+  // The 3.1% is the file's largest Safe drawdown (Oct 2023, bots with a 2-minute oracle lag); tests hold the two together.
+  maxLossSafe: "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.",
   maxLossBoost: "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.",
   /** The calculator's Lock and Token boost rows: short on the page; the token row above is their tooltip. */
   tokenNotLive: "Not live",
@@ -135,6 +142,7 @@ function PanelBody({ bt }: { bt: Backtest }) {
         <p data-part="backtest-disclaimer" className="font-medium text-ink">
           {EARN_COPY.disclaimer}
         </p>
+        <p data-part="backtest-crisis-rule">{EARN_COPY.crisisRule}</p>
         <p data-part="withdrawals">{EARN_COPY.withdrawals}</p>
         <p className="text-[12.5px] text-ink-3">
           Backtest est.: full 2025 at launch pace (about 5 covers a day), honest buyers, from pool rent charged to a $20k book

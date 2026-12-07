@@ -30,6 +30,7 @@ import {
   type Tranche,
 } from "@/lib/yield/backtest";
 import { fmtEpochClose, parseYieldState } from "@/lib/yield/house-book";
+import { RISK } from "@/lib/risk/config";
 import { KAPPA, LP_FEE_SHARE } from "@/lib/yield/params";
 import type { YieldState } from "@/lib/yield/state-types";
 
@@ -315,6 +316,46 @@ describe("panel copy (§4.3)", () => {
     expect(EARN_COPY.heading).toBe("Earn Yield");
     // The copy's 40% is the coupon the waterfall pays.
     expect(`${KAPPA * 100}%`).toBe("40%");
+  });
+
+  it("Safe's max-loss line says what the backtest file says: every run ended above principal, with a dip of up to 3.1% within a run", () => {
+    expect(EARN_COPY.maxLossSafe).toBe(
+      "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.",
+    );
+    type Cell = { safe: { worstSeedPct: number }; safeMaxDDPct: number };
+    const windows = Object.values(RAW.regimes as Record<string, Record<string, Cell | string | number>>).flatMap((r) =>
+      Object.values(r).filter((v): v is Cell => typeof v === "object"),
+    );
+    const longRuns = Object.values(RAW.annual as Record<string, Record<string, { safeWorstSeedAprPct: number; safeMaxDDPct: number }>>).flatMap((v) =>
+      Object.values(v),
+    );
+    expect(windows).toHaveLength(27);
+    expect(longRuns).toHaveLength(24);
+    // "ended every simulated run above principal": the worst seed of every window and of every long run is a gain.
+    expect(Math.min(...windows.map((w) => w.safe.worstSeedPct))).toBe(1.3);
+    expect(Math.min(...longRuns.map((r) => r.safeWorstSeedAprPct))).toBeGreaterThan(0);
+    // "dipped up to 3.1% within a run": the largest Safe drawdown anywhere in the file.
+    const dips = [...windows, ...longRuns].map((r) => r.safeMaxDDPct);
+    expect(Math.max(...dips)).toBe(3.1);
+    expect(RAW.regimes.oct23["bots + 2m oracle lag"].safeMaxDDPct).toBe(3.1);
+    expect(EARN_COPY.maxLossSafe).toContain(`dipped up to ${Math.max(...dips)}% within a run`);
+    // So "never below principal" (and "never happened") is not said anywhere on the panel or in its source.
+    const wrong = /never\s+(went\s+|dipped\s+)?below\s+(its\s+)?principal|never\s+happened/i;
+    expect(text).not.toMatch(wrong);
+    for (const f of ["src/components/EarnYieldPanel.tsx", "src/lib/yield/backtest.ts", "src/lib/yield/params.ts", "src/app/guide/guideContent.ts", "README.md", "docs/YIELD_SPEC.md"]) {
+      expect(read(f).replace(/\*\(Corrected Dec 6:[^)]*\)\*/g, ""), f).not.toMatch(wrong);
+    }
+  });
+
+  it("the backtest's older crisis rule is named beside the disclaimer, with the live rule's own figure", () => {
+    expect(RISK.CRISIS_MOVE_5M_PCT).toBe(1.5);
+    expect(EARN_COPY.crisisRule).toBe(
+      "The yield backtest used an older crisis rule (cover pulled on a 2.5% move in 5 minutes). The live rule is stricter (1.5% in 5 minutes), and the figures have not been re-run on it.",
+    );
+    // The backtest's own rule set, as YIELD_SPEC §1.1 and the data file name it.
+    expect(RAW.source).toContain("FIX_ALL rules");
+    expect(read("docs/YIELD_SPEC.md")).toMatch(/`FIX_ALL`\s+=[^\n]*crisis\s+pull\s+\(2\.5%\s+move\s+in\s+5\s+min/);
+    expect(html).toMatch(/data-part="backtest-disclaimer"[\s\S]*data-part="backtest-crisis-rule"[\s\S]*data-part="withdrawals"/);
   });
 
   it("every piece of that copy is on the rendered panel", () => {

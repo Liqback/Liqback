@@ -1,7 +1,7 @@
 /**
  * Safe/Boost tranche settings (YIELD_SPEC §0.3, §2.4). One place for the waterfall (Y1), the
  * house-book ledger (Y2) and the Earn panel (Y3). Changing any of these needs the §5.5 backtest
- * gate re-run: Safe 0 runs below principal, honest-flow Boost 0 wipes.
+ * gate re-run: Safe 0 runs ending below principal, honest-flow Boost 0 wipes.
  */
 
 /** Safe coupon: Safe is paid first, this share of its pro-rata part of gross LP income. */
