@@ -160,13 +160,36 @@ test.describe("Solflare wallet", () => {
 
     const key = activateKey(page);
     const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();
-    /** Tap the cover button; if the live pool priced above the estimate, accept the real number; stop at `outcome`. */
+    // The page's own answer when the devnet RPC turns the tap away (src/lib/engine/guards.ts), under the key with
+    // its Try again key (CoverCard's "activate-retry" notice). The test shares one IP with the e2e keeper, which
+    // opens the pool in the same seconds.
+    const rpcBusy = page.locator("[data-part='activate-retry']").filter({ hasText: "Devnet RPC is rate-limiting. Wait a few seconds and tap again." });
+    const retryKey = rpcBusy.getByRole("button", { name: "Try again", exact: true });
+    const RPC_RETRIES = 3;
+    /**
+     * Tap the cover button; if the live pool priced above the estimate, accept the real number (at most 3 times);
+     * if the devnet RPC turned the tap away, wait as the page asks and tap Try again (at most RPC_RETRIES times);
+     * stop at `outcome`. Anything else on the page, or more of either, fails.
+     */
     const tapUntil = async (outcome: Locator) => {
       await key.or(accept).first().click();
-      for (let i = 0; i < 3; i++) {
-        await expect(outcome.or(accept).first()).toBeVisible({ timeout: 150_000 });
+      let accepts = 0;
+      let retries = 0;
+      while (accepts < 3) {
+        await expect(outcome.or(accept).or(retryKey).first()).toBeVisible({ timeout: 150_000 });
         if (await outcome.isVisible()) return;
-        await accept.click();
+        if (await accept.isVisible()) {
+          accepts += 1;
+          await accept.click();
+          continue;
+        }
+        if (retries >= RPC_RETRIES) break;
+        retries += 1;
+        info.annotations.push({ type: "devnet RPC rate-limited the tap", description: `Try again ${retries} of ${RPC_RETRIES}` });
+        await page.waitForTimeout(5_000);
+        await retryKey.click();
+        // The tap clears the notice as it starts again; a second refusal brings a new one.
+        await expect(retryKey).toBeHidden({ timeout: 15_000 });
       }
       await expect(outcome).toBeVisible({ timeout: 150_000 });
     };
