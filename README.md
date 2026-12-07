@@ -388,7 +388,7 @@ the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`
 - **The keeper's memory is bounded.** It keeps about 400 pools and the last 2,000 events. Past that the counts on the
   site undercount; the pools, memos and resolutions stay on-chain.
 - **Price sources.** The public beta's keeper runs without a Pyth key, so its touches come from the Phoenix mark
-  alone, and it uses the public devnet RPC.
+  alone. The keeper reads through Helius's devnet RPC; the site and visitors' browsers use the public devnet RPC.
 
 ## What's next
 
@@ -517,8 +517,9 @@ The three fonts are files in the repo (`src/assets/webfonts`), so the build down
 - **[Pyth](https://pyth.network)** — optional third price source via Hermes. The public beta's keeper runs without
   a Hermes key, so today its touches come from the Phoenix mark alone.
 - **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. The app
-  marks one of them "live" only when its RPC URL actually points there; the public beta currently runs on the public
-  devnet endpoint.
+  marks one of them "live" only where it is wired. On the public beta the keeper reads through Helius's devnet RPC
+  (the site says "keeper RPC · live", from the keeper's own report); the site and visitors' browsers use the public
+  devnet RPC, and OrbitFlare is not in use.
 - **Solana Spark** — the PREDICT bounty.
 
 On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint
