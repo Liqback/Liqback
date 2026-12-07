@@ -127,8 +127,15 @@ export interface PriceSample {
   /** Milliseconds. */
   t: number;
   mark: number;
-  oracle: number;
+  /** Absent on a candle close: Phoenix's candles carry the mark only. */
+  oracle?: number;
   pyth?: number;
+  /**
+   * A 1-minute mark close read from Phoenix's candles at start-up (`candleCloses`, keeper/pull.ts
+   * `backfillPriceLog`), not a price the keeper saw. It counts for the move rules (5 and 60 minutes) and the
+   * busy-side move, and never for realized σ, its start-up rule, `measuringUntilOf` or the feed's age.
+   */
+  candle?: true;
 }
 
 /** Append a sample (ignored if it is not newer than the last), and drop what is older than LOG_KEEP_SECS. */
@@ -155,6 +162,8 @@ export function recordSample(log: PriceSample[], s: PriceSample, keepSecs: numbe
  * with no sample is skipped (the next return spans the gap, and Σ Δt counts it), and so is a close
  * less than half a step after the one before, so no return is much shorter than a step.
  * Null with fewer than VOL_MIN_RETURNS returns, or before the start-up rule (VOL_READY_STEPS) is met.
+ * Candle closes from a start-up backfill are not read: σ comes from prices the keeper saw itself, so it
+ * takes as long to measure after a restart with a backfill as without one.
  *
  * `stepSecs` is for tests and the calibration script; the keeper uses VOL_STEP_SECS.
  */
@@ -169,7 +178,7 @@ export function realizedSigma(
   const start = end - windowSecs * 1000;
   const closes: PriceSample[] = [];
   for (const s of log) {
-    if (s.t <= start - stepMs || s.t > end || !usable(s.mark)) continue;
+    if (s.t <= start - stepMs || s.t > end || !usable(s.mark) || s.candle) continue;
     const last = closes[closes.length - 1];
     if (last && Math.ceil(last.t / stepMs) === Math.ceil(s.t / stepMs)) closes[closes.length - 1] = s;
     else closes.push(s);
@@ -195,7 +204,7 @@ export function realizedSigma(
   let steps = 0;
   let lastT: number | null = null;
   for (const s of log) {
-    if (s.t < from || s.t > nowMs || !usable(s.mark)) continue;
+    if (s.t < from || s.t > nowMs || !usable(s.mark) || s.candle) continue;
     if (lastT != null && s.t - lastT < VOL_READY_STEP_SECS * 1000) continue;
     if (lastT != null) steps++;
     lastT = s.t;
@@ -206,12 +215,56 @@ export function realizedSigma(
 
 /**
  * While realized σ is not measured (`realizedSigma` null, as after a restart): when it should be, in unix
- * seconds, the first price in the σ window + VOL_WARMUP_SECS. Null with no price in the window.
+ * seconds, the first price the keeper saw in the σ window + VOL_WARMUP_SECS (a candle close does not count).
+ * Null with no such price in the window.
  */
 export function measuringUntilOf(log: PriceSample[], nowMs: number, windowSecs: number = VOL_WINDOW_SECS): number | null {
   const from = nowMs - windowSecs * 1000;
-  const first = log.find((s) => s.t >= from && s.t <= nowMs && usable(s.mark));
+  const first = log.find((s) => s.t >= from && s.t <= nowMs && usable(s.mark) && !s.candle);
   return first ? Math.floor(first.t / 1000) + VOL_WARMUP_SECS : null;
+}
+
+/**
+ * Phoenix's 1-minute mark candles as the keeper's log would have kept them, for a start-up backfill: one
+ * sample per complete minute, stamped at the minute's last millisecond, with the minute's close. Closes only:
+ * no high or low, no oracle and nothing finer than the minute. A candle still open at `endSec`, or one with
+ * no usable close, is left out.
+ */
+export function candleCloses(rows: readonly { time: number; markClose?: number }[], endSec: number): PriceSample[] {
+  const out: PriceSample[] = [];
+  for (const c of rows) {
+    const startMs = Number(c?.time);
+    const close = Number(c?.markClose);
+    if (!Number.isFinite(startMs) || !usable(close) || startMs / 1000 + 60 > endSec) continue;
+    out.push({ t: startMs + 59_999, mark: close, candle: true });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * Put candle closes in front of the log the keeper has been filling since it started. Only closes older
+ * than its first sample go in, so a minute the keeper priced itself is never doubled, and none older than
+ * `keepSecs` before the newest price. Returns how many went in.
+ */
+export function prependCloses(log: PriceSample[], closes: readonly PriceSample[], keepSecs: number = LOG_KEEP_SECS): number {
+  const first = log[0]?.t ?? Infinity;
+  const newest = Math.max(log[log.length - 1]?.t ?? -Infinity, closes[closes.length - 1]?.t ?? -Infinity);
+  const add = closes.filter((s) => s.t < first && s.t >= newest - keepSecs * 1000);
+  if (add.length > 0) log.unshift(...add);
+  return add.length;
+}
+
+/**
+ * How many minutes back the 60-minute move rule can see: from now to the oldest price in its window (a
+ * candle close stands for its whole minute), up to 60. Short after a restart whose candle backfill failed
+ * or came back short, until the keeper has an hour of its own prices.
+ */
+export function move60SeenMins(log: PriceSample[], nowMs: number, windowSecs: number = CRISIS_LONG_WINDOW_SECS): number {
+  const from = nowMs - windowSecs * 1000;
+  const oldest = log.find((s) => s.t >= from && s.t <= nowMs);
+  if (!oldest) return 0;
+  const start = oldest.candle ? oldest.t - 59_999 : oldest.t;
+  return Math.min(Math.round(windowSecs / 60), Math.round((nowMs - start) / 60_000));
 }
 
 /** σ_eff = max(base σ, SIGMA_EFF_MULT × realized σ). */

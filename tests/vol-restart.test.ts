@@ -7,6 +7,9 @@
  *       that pause too
  *   (2) until realized σ is measured again the regime is "not measured", never NORMAL: no live sale and no
  *       live pool, the sandbox sells as usual; /state, /health and the chips say "measuring volatility"
+ *   (3) the 60-minute move rule sees the hour before the restart: at start-up the log is backfilled from
+ *       Phoenix's 1-minute candle closes, which never count towards σ; a failed backfill starts clean and
+ *       /state says how many minutes the rule can see
  *   VOL_WARMUP_SECS is how long σ takes from an empty log at the keeper's 2-second tick, measured here
  *
  * The chain, the price feed and the Phoenix read are fakes; nothing here touches the network.
@@ -100,14 +103,17 @@ delete (globalThis as { __airbagStore?: unknown }).__airbagStore;
 
 const { findOrCreateMarket, getHealth, getState } = await import("../keeper/core");
 const { flushStore, loadStore, upsertMarket } = await import("../keeper/store");
-const { observePrices, regimeFor } = await import("../keeper/pull");
-const { measuringUntilOf, realizedSigma, recordSample, VOL_READY_STEP_SECS, VOL_READY_STEPS } = await import("../keeper/halt");
+const { backfillPriceLog, crisisBlock, measuringBlock, observePrices, regimeFor } = await import("../keeper/pull");
+const { candleCloses, measuringUntilOf, move60SeenMins, prependCloses, realizedSigma, recordSample, VOL_READY_STEP_SECS, VOL_READY_STEPS } =
+  await import("../keeper/halt");
 const { VOL_WARMUP_SECS } = await import("../src/lib/risk/config");
 const { measuringWords } = await import("../src/lib/risk/regime");
 const { breakerView, regimeChips } = await import("../src/lib/risk/breaker");
+const { modeNow } = await import("../keeper/modes");
 const { quoteClaims, signQuote } = await import("../src/lib/server/quote-token");
 type Req = Parameters<typeof findOrCreateMarket>[0];
 type PriceSample = import("../keeper/halt").PriceSample;
+type CloseSource = import("../keeper/pull").CloseSource;
 
 const SYMS: Sym[] = ["SOL", "BTC", "ETH"];
 const g = globalThis as { __airbagPriceLog?: Partial<Record<Sym, PriceSample[]>>; __airbagStore?: unknown };
@@ -366,5 +372,155 @@ describe("VOL_WARMUP_SECS", () => {
     }
     // The estimate is not loose either: some start in the minute takes within 30 s of it.
     expect(Math.max(...took)).toBeGreaterThan(VOL_WARMUP_SECS - 30);
+  });
+});
+
+describe("(3) the 60-minute move rule sees the hour before the restart", () => {
+  /** Phoenix's 1-minute candles over the window asked for, every minute: `closeAt(symbol, minute start in s)`. */
+  const candlesOf =
+    (closeAt: (s: Sym, minuteSec: number) => number): CloseSource =>
+    async (s, startSec, endSec) => {
+      const rows: { time: number; markClose: number }[] = [];
+      for (let m = Math.floor(startSec / 60) * 60; m <= endSec; m += 60) rows.push({ time: m * 1000, markClose: closeAt(s, m) });
+      return rows;
+    };
+
+  /** The keeper's own SOL prices since its start at `t0`, one every 10 s up to 2 s ago, climbing straight from `a` to `b`. */
+  function pricedSince(t0: number, a: number, b: number): void {
+    const log = (g.__airbagPriceLog!.SOL ??= []);
+    const end = Date.now() - 2000;
+    for (let t = t0; t <= end; t += 10_000) {
+      const mark = a + ((b - a) * (t - t0)) / (end - t0);
+      recordSample(log, { t, mark, oracle: mark });
+    }
+  }
+
+  it("2.5% in the hour before the restart and 2% after trips it: the keeper pauses SOL as it would have without the restart", async () => {
+    const say = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const shout = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      restart();
+      const t0 = Date.now() - 600_000;
+      // Before the restart SOL sat at 100, then climbed to 102.5 over its last 45 minutes; BTC and ETH were flat.
+      const before = candlesOf((s, m) => (s === "SOL" ? 100 + 2.5 * Math.min(1, Math.max(0, 1 - (t0 / 1000 - (m + 60)) / 60 / 45)) : PX[s]));
+      expect(await backfillPriceLog(t0, before)).toEqual({ SOL: 60, BTC: 60, ETH: 60 });
+      expect(say).toHaveBeenCalledWith("[keeper] price log: the hour before start-up read from Phoenix candles (SOL 60, BTC 60, ETH 60 min)");
+      // Ten minutes since: 2% more, never 1.5% within 5 minutes.
+      pricedSince(t0, 102.5, 104.55);
+      PX.SOL = 104.55;
+      await observePrices();
+
+      expect(loadStore().crisis?.SOL).toMatchObject({ feed: "mark", windowMins: 60 });
+      expect(loadStore().crisis!.SOL!.movePct).toBeCloseTo(4.55, 1);
+      expect(crisisBlock("SOL")).toMatch(/^Cover on SOL is paused: a price feed moved 4\.\d% within 60 minutes\./);
+      expect(shout).toHaveBeenCalledWith(expect.stringMatching(/^\[keeper\] CRISIS SOL: mark moved 4\.\d+% within 60 minutes; pulling every SOL pool$/));
+      const s = await getState();
+      expect(s.risk?.SOL).toMatchObject({ move60SeenMins: 60, crisis: { feed: "mark", windowMins: 60 } });
+      expect(loadStore().crisisHistory?.find((r) => r.symbol === "SOL" && r.kind !== "volatility" && r.endedAt == null)).toBeTruthy();
+      expect(loadStore().crisis?.BTC).toBeUndefined();
+    } finally {
+      PX.SOL = 100;
+      say.mockRestore();
+      shout.mockRestore();
+    }
+  });
+
+  it("a failed backfill starts clean: one line in the log, the same prices trip nothing, and /state says the rule sees 10 minutes", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      restart();
+      const t0 = Date.now() - 600_000;
+      const down: CloseSource = async () => {
+        throw new Error("Phoenix 503");
+      };
+      expect(await backfillPriceLog(t0, down)).toEqual({ SOL: 0, BTC: 0, ETH: 0 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/^\[keeper\] price log: the candle backfill came back short \(/);
+      for (const sym of SYMS) expect(warn.mock.calls[0][0]).toContain(`${sym}: Phoenix 503`);
+      expect(warn.mock.calls[0][0]).toMatch(/; the 60-minute move rule sees SOL 0, BTC 0, ETH 0 min until the keeper has logged the hour$/);
+      expect(g.__airbagPriceLog?.SOL ?? []).toEqual([]);
+
+      pricedSince(t0, 102.5, 104.55);
+      PX.SOL = 104.55;
+      await observePrices();
+      expect(loadStore().crisis?.SOL).toBeUndefined();
+      expect(crisisBlock("SOL")).toBeNull();
+      const s = await getState();
+      expect(s.risk?.SOL?.move60SeenMins).toBe(10);
+      expect(s.risk?.BTC?.move60SeenMins).toBe(0);
+    } finally {
+      PX.SOL = 100;
+      warn.mockRestore();
+    }
+  });
+
+  it("the closes never count towards σ or the feed's age: volatility stays 'not measured' for its usual minutes", async () => {
+    const say = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      restart();
+      const t0 = Date.now();
+      // A 0.5% swing every minute before the restart: σ far over 2× base, if the closes were read for it.
+      await backfillPriceLog(t0, candlesOf((s, m) => PX[s] * ((m / 60) % 2 === 1 ? 1.005 : 1)));
+      const log = g.__airbagPriceLog!.SOL!;
+      expect(log.length).toBeGreaterThanOrEqual(60);
+      expect(log.every((x) => x.candle === true && x.oracle === undefined)).toBe(true);
+      // Before the keeper's own first price: as with an empty log, not a stale feed, not measured, no time to give; live cover refused.
+      const pre = regimeFor("SOL", t0);
+      expect(pre).toMatchObject({ regime: null, feedAgeSecs: null });
+      expect(pre.measuringUntil ?? null).toBeNull();
+      expect(measuringBlock("SOL", t0)).toBe(measuringWords("SOL"));
+      // RISK_MODES_V2 reads the same log: no mode is published from the closes alone (not a stale-feed HARD).
+      process.env.RISK_MODES_V2 = "true";
+      try {
+        expect(modeNow("SOL", log, t0)).toBeNull();
+      } finally {
+        delete process.env.RISK_MODES_V2;
+      }
+
+      await observePrices();
+      const now = Date.now();
+      expect(realizedSigma(log, now)).toBeNull();
+      const v = regimeFor("SOL", now);
+      expect(v).toMatchObject({ regime: null, feedAgeSecs: 0, sigmaRatio: null });
+      expect(Math.abs(v.measuringUntil! - (Math.floor(now / 1000) + VOL_WARMUP_SECS))).toBeLessThanOrEqual(1);
+      expect(loadStore().volMarks ?? {}).toEqual({});
+      expect(move60SeenMins(log, now)).toBe(60);
+    } finally {
+      say.mockRestore();
+    }
+  });
+
+  it("σ reads only the keeper's own prices: candle closes add neither 1-minute returns nor start-up steps", () => {
+    const m0 = 1_765_000_020_000 - (1_765_000_020_000 % 60_000);
+    const at = (mins: number, secs = 0) => m0 + mins * 60_000 + secs * 1000;
+    // 15 minutes of closes before the start, swinging 0.5% a minute.
+    const closes: PriceSample[] = Array.from({ length: 15 }, (_, i) => ({ t: at(i, 59.999), mark: i % 2 ? 100.5 : 100, candle: true }));
+    const own = (everySecs: number, untilMins: number, untilSecs: number) => {
+      const out: PriceSample[] = [];
+      for (let t = at(15, 1); t <= at(untilMins, untilSecs); t += everySecs * 1000) out.push({ t, mark: 100, oracle: 100 });
+      return out;
+    };
+    const asPrices = (log: PriceSample[]) => log.map(({ candle: _c, ...s }) => s);
+    // 5 minutes of its own prices every 10 s: the 30 start-up steps, but only 4 returns of its own.
+    const a = [...closes, ...own(10, 20, 1)];
+    expect(realizedSigma(a, at(20, 1))).toBeNull();
+    expect(realizedSigma(asPrices(a), at(20, 1))).not.toBeNull();
+    // 6.5 minutes every 15 s: 5 returns of its own, but 26 start-up steps.
+    const b = [...closes, ...own(15, 21, 31)];
+    expect(realizedSigma(b, at(21, 31))).toBeNull();
+    expect(realizedSigma(asPrices(b), at(21, 31))).not.toBeNull();
+  });
+
+  it("closes only, one per complete minute, and never over a minute the keeper priced itself", () => {
+    const m0 = 1_765_000_020_000 - (1_765_000_020_000 % 60_000);
+    const rows = [0, 1, 2, 3].map((i) => ({ time: m0 + i * 60_000, markClose: 100 + i, markHigh: 120, markLow: 80 }));
+    // The fourth minute is still open when the candles are read.
+    const closes = candleCloses(rows, (m0 + 3 * 60_000 + 30_000) / 1000);
+    expect(closes).toEqual([0, 1, 2].map((i) => ({ t: m0 + i * 60_000 + 59_999, mark: 100 + i, candle: true })));
+    // The keeper's own first price came 20 s into the third minute: that minute's close is not added.
+    const log: PriceSample[] = [{ t: m0 + 2 * 60_000 + 20_000, mark: 102, oracle: 102 }];
+    expect(prependCloses(log, closes)).toBe(2);
+    expect(log.map((x) => x.t)).toEqual([m0 + 59_999, m0 + 60_000 + 59_999, m0 + 2 * 60_000 + 20_000]);
+    expect(move60SeenMins(log, m0 + 3 * 60_000)).toBe(3);
   });
 });

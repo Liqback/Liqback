@@ -26,6 +26,7 @@
 import { ComputeBudgetProgram, PublicKey, Transaction, type Connection, type TransactionInstruction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError } from "@pm-amm/sdk";
+import { fetchCandleWindow, type PhoenixCandle } from "../src/lib/adapters/phoenix";
 import { getTicksTogether, type ServerTick } from "../src/lib/adapters/price";
 import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { RISK } from "../src/lib/risk/config";
@@ -39,6 +40,7 @@ import { keeperEnv } from "./env";
 import { sandboxRunsInCrisis } from "./profile";
 import {
   assetRisk,
+  candleCloses,
   CRISIS_CALM_SECS,
   CRISIS_LONG_WINDOW_SECS,
   crisisRefusal,
@@ -46,7 +48,10 @@ import {
   haltPctFromEnv,
   inCrisis,
   largestMove,
+  LOG_KEEP_SECS,
   measuringUntilOf,
+  move60SeenMins,
+  prependCloses,
   realizedSigma,
   recordSample,
   riskModesOn,
@@ -55,6 +60,7 @@ import {
   type PriceSample,
 } from "./halt";
 import { backfillShortRings, countModeMinutes, modeNow, noteModePrice, updateMode } from "./modes";
+import { redactError } from "./public";
 import { adoptedEmpty } from "./adopt";
 import { mayWrite, refuseForeign } from "./scope";
 import { flushStore, loadStore, markDirty, type StoredMarket, type StoredPull } from "./store";
@@ -455,6 +461,43 @@ const volMarkOf = (s: Sym): VolMark | null => loadStore().volMarks?.[s] ?? null;
 const sameVolMark = (a: VolMark | null | undefined, b: VolMark | null | undefined): boolean =>
   (a?.level ?? null) === (b?.level ?? null) && (a?.since ?? null) === (b?.since ?? null) && (a?.calmSince ?? null) === (b?.calmSince ?? null);
 
+/** Phoenix's 1-minute candles over [startSec, endSec] (its HTTP API, not the Solana RPC); tests pass their own. */
+export type CloseSource = (symbol: Sym, startSec: number, endSec: number) => Promise<Pick<PhoenixCandle, "time" | "markClose">[]>;
+const phoenixCloses: CloseSource = (symbol, startSec, endSec) => fetchCandleWindow(keeperEnv().phoenixUrl, symbol, startSec, endSec);
+
+/**
+ * At start-up (keeper/index.ts): the hour before it, from Phoenix's 1-minute mark candles, put in front of
+ * each asset's price log, so the 60-minute move rule sees what the market did before the restart (the log
+ * is in memory). One try per asset, in the background: the keeper does not wait for it. A failed or short
+ * read leaves the log as it is (the rule sees only the time since the start, and /state's `move60SeenMins`
+ * says how much) and logs one line. The closes never count towards realized σ (./halt `realizedSigma`), so
+ * volatility stays "not measured" for its usual minutes. A move over a crisis line inside the hour read is
+ * a crisis: the next tick pauses the asset and pulls its pools, as it would have without the restart.
+ */
+export async function backfillPriceLog(nowMs: number = Date.now(), candles: CloseSource = phoenixCloses): Promise<Partial<Record<Sym, number>>> {
+  const end = Math.floor(nowMs / 1000);
+  const seen: Partial<Record<Sym, number>> = {};
+  const failed: string[] = [];
+  await Promise.all(
+    SYMBOLS.map(async (s) => {
+      try {
+        prependCloses(logFor(s), candleCloses(await candles(s, end - LOG_KEEP_SECS, end), end));
+      } catch (e) {
+        failed.push(`${s}: ${redactError(e instanceof Error ? e.message : String(e))}`);
+      }
+      seen[s] = move60SeenMins(logFor(s), nowMs);
+    }),
+  );
+  const mins = SYMBOLS.map((s) => `${s} ${seen[s]}`).join(", ");
+  const hour = Math.round(CRISIS_LONG_WINDOW_SECS / 60);
+  if (SYMBOLS.every((s) => seen[s] === hour)) console.log(`[keeper] price log: the hour before start-up read from Phoenix candles (${mins} min)`);
+  else {
+    const why = failed.length > 0 ? ` (${failed.join("; ")})` : "";
+    console.warn(`[keeper] price log: the candle backfill came back short${why}; the 60-minute move rule sees ${mins} min until the keeper has logged the hour`);
+  }
+  return seen;
+}
+
 /**
  * Read all three assets in one Phoenix request, add them to the keeper's price log, and update
  * each asset's crisis mark. Runs first in every tick; the touch watcher then reads the same
@@ -664,7 +707,8 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
   const c = loadStore().crisis?.[symbol];
   const crisis = c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed, windowMins: c.windowMins ?? 5 } : null;
   const realized = realizedSigma(log, nowMs);
-  const feedAgeSecs = last ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null;
+  // A candle close from the start-up backfill is not a price the keeper read: with no price of its own yet, there is no feed age.
+  const feedAgeSecs = last && !last.candle ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null;
   if (riskModesOn() && !crisis) {
     const mode = assetModeNow(symbol, nowMs);
     return {
@@ -783,6 +827,8 @@ export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetR
       feedAgeSecs: r.feedAgeSecs,
       // While σ is still being measured (a restart): when it should be. The page says "measuring volatility".
       measuringUntil: r.measuringUntil ?? null,
+      // How many minutes back the 60-minute move rule sees: under 60 after a restart whose candle backfill failed.
+      move60SeenMins: move60SeenMins(logFor(s), nowMs),
       busy: { long: busyFor(s, "long", nowMs), short: busyFor(s, "short", nowMs) },
       // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4): the asset's mode, trigger and calmAt. Absent with the flag off.
       ...(mode ? { mode } : {}),

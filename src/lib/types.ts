@@ -182,6 +182,12 @@ export interface AssetRisk {
    * it should be (unix seconds). No live cover is sold until then; the sandbox runs. Absent on older keepers.
    */
   measuringUntil?: number | null;
+  /**
+   * How many minutes back the keeper's 60-minute move rule (RISK.CRISIS_MOVE_60M_PCT) can see, up to 60. Under
+   * 60 after a keeper restart whose candle backfill failed or came back short, until it has logged the hour.
+   * Absent on older keepers.
+   */
+  move60SeenMins?: number;
   /** Busy-side pricing per side (REGIME_BACKTEST §5 item 5, src/lib/risk/pricing.ts). Absent on older keepers. */
   busy?: { long: BusySide; short: BusySide };
   /**

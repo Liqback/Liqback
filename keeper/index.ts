@@ -7,6 +7,7 @@
  */
 import "./load-env";
 import { tick, getState } from "./core";
+import { backfillPriceLog } from "./pull";
 import { keeperEnv } from "./env";
 import { leaseFile, leaseSelf, releaseLease } from "./lease";
 import { flushStore } from "./store";
@@ -31,6 +32,8 @@ async function main() {
   console.log(`[keeper] lease    ${leaseFile()} as ${leaseSelf().id} (one keeper ticks at a time)`);
 
   startServer(Number(process.env.PORT || process.env.KEEPER_PORT || 8787));
+  // The hour before this start, from Phoenix's candles, for the 60-minute move rule (in the background; never fails the start).
+  void backfillPriceLog().catch(() => undefined);
   const stopTape = startTapeLoop(); // Wick Tape: Phoenix liquidation fills, every 10 min
   const stopSolLog = startSolLog(); // /safety: keeper SOL every 20 min, for its runway
 

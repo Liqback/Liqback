@@ -236,7 +236,9 @@ function sigmaRatioNow(symbol: Sym, log: PriceSample[], nowMs: number): number |
  */
 export function modeNow(symbol: Sym, log: PriceSample[], nowMs: number): AssetMode | null {
   if (!riskModesOn()) return null;
-  const last = log[log.length - 1];
+  // A candle close from the start-up backfill (keeper/pull.ts `backfillPriceLog`) is not a price the keeper read.
+  const newest = log[log.length - 1];
+  const last = newest && !newest.candle ? newest : undefined;
   const view = modeFor(symbol, {
     mark: loadStore().modes?.[symbol] ?? null,
     nowSecs: Math.floor(nowMs / 1000),
