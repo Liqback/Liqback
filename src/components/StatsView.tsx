@@ -7,6 +7,7 @@ import { useApp } from "@/lib/app-context";
 import { config, solscanAccount, solscanTx } from "@/lib/config";
 import { fmtAgo, fmtNum, fmtUsd, shortAddr } from "@/lib/format";
 import { useStats } from "@/lib/use-stats";
+import { ActivitySplit } from "./ActivitySplit";
 import { DemoTag, poolLabel, ProofLinks, proofFigures } from "./ProofStrip";
 import { Skeleton } from "./Skeleton";
 
@@ -242,7 +243,7 @@ export function StatsView() {
             pm-AMM program ↗
           </a>
         </Stat>
-        <Stat id="pm-swaps" label="Swaps" value={v(count(s?.pmAmm.swaps))} sub="counted as traction above">
+        <Stat id="pm-swaps" label="Swaps" value={v(count(s?.pmAmm.swaps))} sub="by outside wallets on live pools: the swaps traction counts">
           {s && <LinkList list={s.lists.swaps} now={now} />}
         </Stat>
         <Stat id="pm-volume" label="Swap volume" value={v(usd(s?.pmAmm.volumeUsd))}>
@@ -260,16 +261,8 @@ export function StatsView() {
             </a>
           )}
         </Stat>
-        <div className="min-w-0 min-[420px]:col-span-2 lg:col-span-4" data-part="stats-all-swaps">
-          <dt className="label text-[10.5px]">Everything, nothing left out (not traction)</dt>
-          <dd className="mono mt-1 text-[12px] leading-relaxed text-ink-2">
-            {s
-              ? `${fmtNum(s.pmAmm.allSwaps, 0)} swaps in these markets, our own tests and demo pools included: ${fmtUsd(s.pmAmm.allVolumeUsd, 2)} volume, ${fmtUsd(s.pmAmm.allFeesUsd, 2)} fees.`
-              : unavailable
-                ? "unavailable"
-                : <Skeleton w="24em" />}
-          </dd>
-        </div>
+        {/* Total activity beside what outside wallets did, each figure saying what it counts (src/lib/stats/split.ts). */}
+        <ActivitySplit stats={s} unavailable={unavailable} />
       </Section>
     </div>
   );
