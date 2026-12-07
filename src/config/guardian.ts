@@ -3,6 +3,7 @@
  * Every number Guardian obeys, in one place. It runs in the browser, with the burner's devnet
  * test funds, and only while the tab stays open.
  */
+import { config } from "@/lib/config";
 import type { CoverPct, DurationPreset } from "@/lib/types";
 
 /**
@@ -13,12 +14,17 @@ import type { CoverPct, DurationPreset } from "@/lib/types";
 export const GUARDIAN_MAX_PREMIUM_USD_DAY = Object.freeze({ devnet: 60, "mainnet-beta": 25 } as const);
 
 /**
- * The daily premium cap for the profile the keeper reports (`profile` on /api/keeper/state). Only a keeper
- * that says "devnet" gets the devnet cap: mainnet-beta, an older keeper that does not say, or no answer
- * yet all get the stricter mainnet-beta one.
+ * The daily premium cap for the profile the keeper reports (`profile` on /api/keeper/state). A keeper
+ * that says "devnet" gets the devnet cap; one that says anything else gets the stricter mainnet-beta one.
+ *
+ * Until the keeper has said (the server render and the first paint, or a keeper that does not report a
+ * profile) the cap is the one of the cluster this site was built for (`config.cluster`), so a devnet
+ * build shows $60 from its first paint and not the mainnet-beta $25. A build for any other cluster
+ * falls back to the stricter cap.
  */
-export function guardianMaxPremiumUsdDay(profile: string | null | undefined): number {
-  return profile === "devnet" ? GUARDIAN_MAX_PREMIUM_USD_DAY.devnet : GUARDIAN_MAX_PREMIUM_USD_DAY["mainnet-beta"];
+export function guardianMaxPremiumUsdDay(profile: string | null | undefined, buildCluster: string = config.cluster): number {
+  const said = profile ?? buildCluster;
+  return said === "devnet" ? GUARDIAN_MAX_PREMIUM_USD_DAY.devnet : GUARDIAN_MAX_PREMIUM_USD_DAY["mainnet-beta"];
 }
 
 export const GUARDIAN = Object.freeze({

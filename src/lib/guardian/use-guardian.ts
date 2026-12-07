@@ -191,6 +191,7 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
   const balanceUsd = burner.balances?.usdc ?? null;
   const risk = guardianRisk(keeper);
   // The daily premium cap of the profile the keeper reports (decision a): devnet's, or the stricter one.
+  // Before the keeper has answered (first paint) it is the cap of the cluster this site was built for.
   const maxPremiumUsdDay = guardianMaxPremiumUsdDay(keeper?.profile);
   const hold = on ? holdReason({ wallet, balanceUsd, risk, spent: spend(state, wallet ?? "", nowMs), maxPremiumUsdDay }) : null;
 

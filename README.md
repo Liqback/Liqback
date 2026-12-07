@@ -121,9 +121,9 @@ back to the pool in two steps. After a touch the pool stops trading, so there is
 per YES at expiry.
 
 **Guardian.** Reads the card's positions every 15 seconds while the tab is open. It arms a 1-hour, 80% cover
-on a position that is new or within 5% of its liquidation price, at most 3 an hour, 5 a day and $25 of premium a day.
-It stops after 24 hours, and a later cover never costs more than 1.5x the first. It buys with a signed quote, through
-the same pool lookup and checks as **Activate Airbag**.
+on a position that is new or within 5% of its liquidation price, at most 3 an hour, 5 a day and $60 of premium a day
+(the devnet cap). It stops after 24 hours, and a later cover never costs more than 1.5x the first. It buys with a
+signed quote, through the same pool lookup and checks as **Activate Airbag**.
 
 ## Why a pm-AMM, not a CPMM or an order book
 

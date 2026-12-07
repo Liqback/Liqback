@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GUARDIAN, GUARDIAN_MAX_PREMIUM_USD_DAY, guardianMaxPremiumUsdDay } from "@/config/guardian";
+import { config } from "@/lib/config";
 import { readRiskSignals, type RiskSignals } from "@/lib/engine/cover-value";
 import { demoPosition } from "@/lib/engine/liq";
 import {
@@ -153,7 +154,7 @@ describe("what Guardian covers (idempotent by positionKey)", () => {
 
 describe("caps and stop conditions", () => {
   /** The stricter cap (mainnet-beta, or a keeper that does not say its profile); devnet's is tested on its own below. */
-  const CAP = guardianMaxPremiumUsdDay(undefined);
+  const CAP = guardianMaxPremiumUsdDay("mainnet-beta");
   const spent = (s: GuardianState, at = T0) => spend(s, WALLET, at);
   const hold = (s: GuardianState, over: Partial<Parameters<typeof holdReason>[0]> = {}) =>
     holdReason({ wallet: WALLET, balanceUsd: 1000, risk: NORMAL, spent: spent(s), maxPremiumUsdDay: CAP, ...over });
@@ -184,14 +185,32 @@ describe("caps and stop conditions", () => {
     expect(hold(s)).toMatch(/daily cap/);
   });
 
-  it("the daily premium cap follows the keeper's profile: $60 on devnet, $25 on mainnet-beta and whenever the profile is not known", () => {
+  it("the daily premium cap follows the keeper's profile: $60 on devnet, $25 on mainnet-beta and on any profile that is not devnet", () => {
     expect(GUARDIAN_MAX_PREMIUM_USD_DAY).toEqual({ devnet: 60, "mainnet-beta": 25 });
     expect(guardianMaxPremiumUsdDay("devnet")).toBe(60);
-    for (const p of ["mainnet-beta", undefined, null, "", "DEVNET", "testnet"]) expect(guardianMaxPremiumUsdDay(p), String(p)).toBe(25);
+    // What the keeper says wins over the build's cluster, both ways.
+    for (const cluster of ["devnet", "mainnet-beta"]) {
+      expect(guardianMaxPremiumUsdDay("devnet", cluster), cluster).toBe(60);
+      for (const p of ["mainnet-beta", "", "DEVNET", "testnet"]) expect(guardianMaxPremiumUsdDay(p, cluster), `${p} on ${cluster}`).toBe(25);
+    }
     // The cover itself does not change with the profile (decision a): 80%, 1 hour, NORMAL only.
     expect(GUARDIAN.COVER_PCT).toBe(80);
     expect(GUARDIAN.DURATION).toBe("1h");
     expect(riskHold({ regime: "ELEVATED", salesHalted: false, haltReason: null })).toMatch(/Guardian buys only in NORMAL/);
+  });
+
+  it("before the keeper has said its profile (first paint) the cap is the build cluster's: $60 on a devnet build, $25 on mainnet-beta", () => {
+    for (const none of [null, undefined]) {
+      expect(guardianMaxPremiumUsdDay(none, "devnet"), String(none)).toBe(60);
+      expect(guardianMaxPremiumUsdDay(none, "mainnet-beta"), String(none)).toBe(25);
+      // A cluster this table does not know gets the stricter cap.
+      expect(guardianMaxPremiumUsdDay(none, "testnet"), String(none)).toBe(25);
+      // With no cluster passed it is this build's own (src/lib/config.ts), never a number written here.
+      expect(guardianMaxPremiumUsdDay(none)).toBe(guardianMaxPremiumUsdDay(none, config.cluster));
+    }
+    // This build is devnet-only (assertDevnet), so its first paint reads $60.
+    expect(config.cluster).toBe("devnet");
+    expect(guardianMaxPremiumUsdDay(null)).toBe(60);
   });
 
   it("holds once $25 of premium was spent in 24 hours under mainnet-beta, and refuses a quote that would pass it", () => {
