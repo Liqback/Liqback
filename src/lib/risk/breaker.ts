@@ -97,6 +97,28 @@ export function regimeChips(keeper: KeeperState | null | undefined, unreachable:
   });
 }
 
+/**
+ * DECLUTTER_SPEC §2.2 B1: on a page that shows one position, the banner is for that position's asset.
+ * `asset` undefined: the page has no position on it (Earn, Safety, Stats), so the banner shows while any
+ * asset is paused, as before. A symbol: only while that asset is paused. Null: the page shows positions but
+ * none is on screen yet, so no banner. The other assets' pauses are not hidden: the cover card carries a chip
+ * per asset (`compactChip`), and the status strip and the Risk rules panel say the same.
+ */
+export function breakerShownFor(view: BreakerView | null, asset: Sym | null | undefined): boolean {
+  if (!view) return false;
+  if (asset === undefined) return true;
+  return asset !== null && view.assets.includes(asset);
+}
+
+/**
+ * A chip in the cover card: the first words of the full chip ("Paused", "Measuring volatility"), with the
+ * whole of it as the note a pointer or a long press shows. A chip that is one phrase stays whole, and so
+ * does "Open · 24h cover paused": cut to "Open" it would say more than is true.
+ */
+export function compactChip(chip: RegimeChipView): { text: string; note: string } {
+  return { text: chip.tier === "elevated" ? chip.text : chip.text.split(" · ")[0], note: `${chip.symbol}: ${chip.text}` };
+}
+
 /** "SOL", "SOL and BTC", "SOL, BTC and ETH". */
 export function andList(xs: readonly string[]): string {
   if (xs.length <= 1) return xs.join("");

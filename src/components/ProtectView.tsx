@@ -9,7 +9,7 @@ import { isRetrying, nextReadMs, positionsInHand, READ_EVERY_MS, type KeptRead, 
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import { modeDuration, modeLiqOk, modeMoveChoices } from "@/lib/risk/modes";
-import type { CoverPct, DurationPreset, PerpPosition, Side } from "@/lib/types";
+import type { CoverPct, DurationPreset, PerpPosition, Side, Sym } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
 import { usePolicy } from "@/lib/use-policy";
@@ -60,8 +60,12 @@ const readJson = <T,>(key: string): T | null => {
  * The instrument, and on the home page the first screen around it. From `lg` up: the hero (`lead`) with
  * the cover card beside it, then the one-row tape (`ticker`), then the position and its chart across the
  * page. Below `lg` it is one column in reading order: hero, tape, position, cover.
+ *
+ * `ticker` may be a function of the asset on screen (the position's; SOL for the demo position before its
+ * first price; null while a wallet lookup has nothing selected), so the circuit-breaker banner in it shows
+ * for that asset only (DECLUTTER_SPEC B1).
  */
-export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: ReactNode } = {}) {
+export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: ReactNode | ((asset: Sym | null) => ReactNode) } = {}) {
   const { prices, policies, setHistorySymbol, now, burner, keeper, funding } = useApp();
   const requestFunds = funding.request;
   const [mode, setMode] = useState<PositionMode>("demo");
@@ -511,6 +515,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   }, [policy, policyView.touch, policyView.status, wickStart, lockAt, clock, now, position?.markPrice]);
 
   const strike = policy ? policy.strike : cover.strike;
+  const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : null);
+  const tickerRow = typeof ticker === "function" ? ticker(assetOnScreen) : ticker;
   const showShare = Boolean(policy && wick && wick.phase === 3 && (!animating || (lockAt != null && clock - lockAt > 1700)));
 
   return (
@@ -519,7 +525,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
         {/* The hero sits at a set height beside the cover card, not at the card's middle: the card grows and
             shrinks with its quote, and the headline must not move with it. */}
         {lead && <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:self-start lg:pt-[clamp(24px,7vh,80px)]">{lead}</div>}
-        {ticker && <div className="min-w-0 lg:col-span-2 lg:row-start-2">{ticker}</div>}
+        {ticker && <div className="min-w-0 lg:col-span-2 lg:row-start-2">{tickerRow}</div>}
         {/* `#protect` is where "Try it now" lands on a one-column page: the position, with the cover card after it.
             On a phone the pinned bar carries the jump row too (D9): land the Cover jump clear of it. */}
         <div id="protect" className={`flex min-w-0 lg:col-span-2 ${ticker ? "lg:row-start-3" : "lg:row-start-2"}`} data-tour="position">

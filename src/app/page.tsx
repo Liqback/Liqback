@@ -32,13 +32,15 @@ export default function Home() {
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:pt-9">
         <ProtectView
           lead={<Hero />}
-          ticker={
+          ticker={(asset) => (
             <>
-              {/* FINAL_SWEEP J2: under the hero, right above the position its sandbox button leads to. */}
-              <CircuitBreakerBanner className="mb-4 mt-0!" />
+              {/* FINAL_SWEEP J2: under the hero, right above the position its sandbox button leads to.
+                  DECLUTTER_SPEC B1: only while the asset of the position on screen is paused; the other
+                  assets are chips in the cover card. */}
+              <CircuitBreakerBanner className="mb-4 mt-0!" asset={asset} />
               <LiquidationTape />
             </>
-          }
+          )}
         />
         <PayoutStory className="mt-5" />
         <ProofStrip className="mt-4">

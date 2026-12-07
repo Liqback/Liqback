@@ -4,7 +4,19 @@ import { useState } from "react";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { andList, BREAKER_LOG, BREAKER_SANDBOX, BREAKER_TITLE, BREAKER_VIDEO, BREAKER_VIDEO_URL, breakerView, CRISIS_LOG_HREF, SANDBOX_HREF } from "@/lib/risk/breaker";
+import {
+  andList,
+  BREAKER_LOG,
+  BREAKER_SANDBOX,
+  BREAKER_TITLE,
+  BREAKER_VIDEO,
+  BREAKER_VIDEO_URL,
+  breakerShownFor,
+  breakerView,
+  CRISIS_LOG_HREF,
+  SANDBOX_HREF,
+} from "@/lib/risk/breaker";
+import type { Sym } from "@/lib/types";
 import { RegimeChips } from "./RegimeChip";
 
 /**
@@ -15,12 +27,16 @@ import { RegimeChips } from "./RegimeChip";
  *
  * On a phone it opens as two lines (the title, and which assets are paused) with a Details button, so
  * the page's own first screen stays in sight; from `sm` up everything is shown.
+ *
+ * `asset` (Get Covered, DECLUTTER_SPEC B1): the asset of the position on screen. The banner then shows only
+ * while that asset is paused, and says what it always says; a pause on another asset is a chip in the
+ * cover card instead. Left out, the banner shows while any asset is paused.
  */
-export function CircuitBreakerBanner({ className = "" }: { className?: string }) {
+export function CircuitBreakerBanner({ className = "", asset }: { className?: string; asset?: Sym | null }) {
   const { keeper, keeperUnreachable } = useApp();
   const [open, setOpen] = useState(false);
   const v = breakerView(keeper, keeperUnreachable);
-  if (!v) return null;
+  if (!v || !breakerShownFor(v, asset)) return null;
   return (
     <section
       role="status"

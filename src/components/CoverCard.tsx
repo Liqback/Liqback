@@ -11,7 +11,7 @@ import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
-import { BREAKER_SANDBOX, SANDBOX_HREF } from "@/lib/risk/breaker";
+import { BREAKER_SANDBOX, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
 import { RISK, RISK_MODES } from "@/lib/risk/config";
 import { modeDuration, SURGE_CARD_COPY } from "@/lib/risk/modes";
 import { busySurchargeText } from "@/lib/risk/pricing";
@@ -24,6 +24,7 @@ import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
 import { PreviewCycle } from "./PreviewCycle";
+import { RegimeChips } from "./RegimeChip";
 import { SolflareReconnect } from "./SolflareReconnect";
 import { TestFundsOffer } from "./TestFundsOffer";
 import { Card, Pills, TxLink } from "./ui";
@@ -126,7 +127,7 @@ function QuotePanel(p: Props) {
   const durationOpts = DURATION_OPTS.map((o) =>
     surge && modeDuration(o.value, p.mode) !== o.value ? { ...o, disabled: true, title: "Surge terms: 1-hour cover only right now." } : o,
   );
-  const { burner, keeper, now, retryFunding, funding: fund } = useApp();
+  const { burner, keeper, keeperUnreachable, now, retryFunding, funding: fund } = useApp();
   // Funding is lazy: the first pick or tap here asks for test funds, not the page load (FINAL_SWEEP P2-3).
   const wantTo =
     <T,>(f: (v: T) => void) =>
@@ -204,6 +205,12 @@ function QuotePanel(p: Props) {
           </span>
         )}
       </header>
+
+      {/* DECLUTTER_SPEC B1/RR2: each asset's cover right now, said here whichever position is on screen (the
+          banner above the position is for this position's asset only). Nothing until the keeper's first answer. */}
+      {(keeper != null || keeperUnreachable) && (
+        <RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset" className="mt-3 px-3" />
+      )}
 
       <div className="mt-5 flex flex-col gap-4 px-3">
         <div>

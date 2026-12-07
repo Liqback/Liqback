@@ -5,6 +5,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { breakerShownFor, breakerView, compactChip, regimeChips } from "@/lib/risk/breaker";
+import { SURGE_CHIP } from "@/lib/risk/modes";
+import type { AssetCrisis, KeeperState, Regime, Sym } from "@/lib/types";
 
 const ROOT = join(__dirname, "..");
 /** A source file on one line: the repo is checked out with CRLF, so nothing here matches a line break. */
@@ -67,5 +70,73 @@ describe("§5.3: simulated is said once per section", () => {
     expect(strip).toContain('export const PROOF_SANDBOX = "sandbox pool";');
     expect(strip).toContain('{proof.demo && ( <span className="mono text-[11px] text-ink-3" data-part="proof-sandbox"> {PROOF_SANDBOX} </span> )}');
     expect(strip).not.toContain("{proof.demo && <DemoTag />}");
+  });
+});
+
+describe("B1 / RR2: the pause banner is for the asset on screen; the others are chips in the cover card", () => {
+  /** 6:31:59 AM CST, Dec 6 2026. */
+  const T0631 = 1796560319;
+  const keeperWith = (regimes: Partial<Record<Sym, Regime | null>>, crisis: Partial<Record<Sym, AssetCrisis | null>> = {}, extra: Record<string, unknown> = {}): KeeperState =>
+    ({
+      configured: true,
+      now: T0631 + 600,
+      demoSimEnabled: true,
+      risk: Object.fromEntries(Object.entries(regimes).map(([s, r]) => [s, { regime: r, regimeReason: null, ...((extra[s] as object | undefined) ?? {}) }])),
+      crisis,
+    }) as unknown as KeeperState;
+  const btcMove: AssetCrisis = { since: T0631, trigger: { kind: "move", movePct: 5.4, windowMins: 60 }, poolsPulled: 3, pullLatencySecs: 36, earliestResumeTs: T0631 + 80 * 60 };
+  const btcPaused = keeperWith({ SOL: "NORMAL", BTC: "CRISIS", ETH: "ELEVATED" }, { BTC: btcMove });
+
+  it("BTC paused: a SOL or ETH position on screen shows no banner, a BTC one does, and its words are unchanged", () => {
+    const v = breakerView(btcPaused, false);
+    expect(v?.assets).toEqual(["BTC"]);
+    expect(breakerShownFor(v, "SOL")).toBe(false);
+    expect(breakerShownFor(v, "ETH")).toBe(false);
+    expect(breakerShownFor(v, "BTC")).toBe(true);
+    // The rule decides when, never what: the view is the same object either way.
+    expect(v?.body.join(" ")).toContain("BTC moved 5.4% in 60 min at 6:31 AM CST.");
+  });
+
+  it("a page with no position on it shows the banner while any asset is paused; a lookup with nothing selected shows none", () => {
+    const v = breakerView(btcPaused, false);
+    expect(breakerShownFor(v, undefined)).toBe(true);
+    expect(breakerShownFor(v, null)).toBe(false);
+  });
+
+  it("nothing paused, or the keeper not read: no banner for any asset", () => {
+    for (const asset of ["SOL", "BTC", "ETH", undefined, null] as const) {
+      expect(breakerShownFor(breakerView(keeperWith({ SOL: "NORMAL", BTC: "ELEVATED", ETH: null }), false), asset)).toBe(false);
+      expect(breakerShownFor(breakerView(btcPaused, true), asset)).toBe(false);
+      expect(breakerShownFor(null, asset)).toBe(false);
+    }
+  });
+
+  it("every asset paused: the banner shows whichever position is on screen", () => {
+    const all = breakerView(keeperWith({ SOL: "CRISIS", BTC: "CRISIS", ETH: "CRISIS" }), false);
+    for (const asset of ["SOL", "BTC", "ETH"] as const) expect(breakerShownFor(all, asset)).toBe(true);
+  });
+
+  it("the card's chips: the first words on the chip, the whole of it in the note, and no state made to look open", () => {
+    const chips = regimeChips(btcPaused, false).map(compactChip);
+    expect(chips).toEqual([
+      { text: "Open", note: "SOL: Open" },
+      { text: "Paused", note: "BTC: Paused · price move · resumes ~7:51 AM CST if calm" },
+      // Cut to "Open" this one would hide that 24h cover is paused: it stays whole.
+      { text: "Open · 24h cover paused", note: "ETH: Open · 24h cover paused" },
+    ]);
+    // Measuring, not measured, unavailable and surge keep their own words.
+    const until = T0631 + 900;
+    const odd = keeperWith({ SOL: null, BTC: null, ETH: "NORMAL" }, {}, { SOL: { measuringUntil: until }, ETH: { mode: { mode: "SURGE" } } });
+    expect(regimeChips(odd, false).map((c) => compactChip(c).text)).toEqual(["Measuring volatility", "not measured", SURGE_CHIP]);
+    expect(compactChip(regimeChips(odd, false)[0]).note).toMatch(/^SOL: Measuring volatility · live cover ~\d{1,2}:\d{2} AM CST$/);
+    expect(regimeChips(null, true).map((c) => compactChip(c).text)).toEqual(["unavailable", "unavailable", "unavailable"]);
+  });
+
+  it("Get Covered gives the banner the asset on screen; the other pages do not", () => {
+    expect(read("src/app/page.tsx")).toContain('<CircuitBreakerBanner className="mb-4 mt-0!" asset={asset} />');
+    expect(read("src/components/ProtectView.tsx")).toContain('const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : null);');
+    expect(read("src/components/TopBar.tsx")).toContain("<CircuitBreakerBanner />");
+    const card = read("src/components/CoverCard.tsx");
+    expect(card).toContain('<RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset"');
   });
 });
