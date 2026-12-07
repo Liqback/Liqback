@@ -98,6 +98,14 @@ export const RISK = Object.freeze({
 export const CRISIS_CLEAR_SECS = RISK.VOL_CALM_SECS + RISK.CRISIS_COOLDOWN_MIN * 60;
 
 /**
+ * About how long realized σ takes to be measured from an empty price log, as after a keeper restart:
+ * keeper/halt.ts `realizedSigma` wants 30 steps of at least 10 s and 5 one-minute returns (6 closes), so
+ * about 6 minutes of prices (tests/vol-restart.test.ts measures it). Until then the regime is "not
+ * measured" and no live cover is sold (src/lib/risk/regime.ts `unmeasuredRefusal`); the sandbox runs.
+ */
+export const VOL_WARMUP_SECS = 360;
+
+/**
  * Risk modes (PAUSE_REDUCTION_SPEC §4.2, design P3e; flag RISK_MODES_V2, keeper/halt.ts `riskModesOn`).
  * The single CRISIS line becomes four modes per asset:
  *

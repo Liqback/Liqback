@@ -15,7 +15,7 @@ import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import { indicativeWhilePaused } from "./engine/indicative";
 import { verifyMargin } from "./risk/margin";
-import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker } from "./risk/regime";
+import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker, unmeasuredRefusal } from "./risk/regime";
 import { modePayoutCap, openAssetsLine, surgeWindowBlocker } from "./risk/modes";
 import { saleQuote } from "./engine/sale-quote";
 import type {
@@ -157,9 +157,13 @@ export function useCover(
   const sandboxInCrisis = demo && regime === "CRISIS" && keeper?.demoSimEnabled === true && keeper?.demoInCrisis === true;
   // The circuit breaker's own refusal (CRISIS), apart from the other holds, so the card can tell it apart.
   const crisisHold = position ? regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) : null;
+  // After a keeper restart, while the asset's volatility is measured again: no live cover (the sandbox sells).
+  const measuringHold =
+    position && !demo ? unmeasuredRefusal(position.symbol, keeper?.risk?.[position.symbol], Math.floor(Date.now() / 1000)) : null;
   const saleHold = position
     ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
       (sandboxInCrisis ? null : crisisHold) ??
+      measuringHold ??
       dayCoverBlocker(position.symbol, duration, demo, regime) ??
       surgeWindowBlocker(position.symbol, assetMode, duration, demo))
     : null;

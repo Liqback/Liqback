@@ -277,6 +277,20 @@ describe("caps and stop conditions", () => {
     expect(guardianRisk(older, "SOL")).toEqual(readRiskSignals(older, "SOL"));
   });
 
+  it("after a keeper restart, while an asset's volatility is measured again: live positions wait, the sandbox's do not", () => {
+    const now = 1_765_000_000;
+    const keeper = {
+      regime: null,
+      risk: {
+        SOL: { sigmaEff: 0.85, realizedSigma: null, crisis: null, regime: null, regimeReason: "SOL volatility is still being measured.", measuringUntil: now + 200 },
+        BTC: { sigmaEff: 0.9, realizedSigma: 0.7, crisis: null, regime: "NORMAL", regimeReason: null },
+      },
+    };
+    expect(riskHold(guardianRisk(keeper, "SOL", { nowSecs: now }))).toMatch(/^New cover is paused \(Measuring SOL volatility \(about 4 min more\): /);
+    expect(riskHold(guardianRisk(keeper, "SOL", { simulated: true, nowSecs: now }))).toBeNull();
+    expect(riskHold(guardianRisk(keeper, "BTC", { nowSecs: now }))).toBeNull();
+  });
+
   it("premium quotes of zero or less are refused", () => {
     expect(premiumAllowed(0, { key: "k", s: on(), spent: spend(on(), WALLET, T0), maxPremiumUsdDay: CAP })).toMatch(/no premium/);
   });

@@ -177,6 +177,11 @@ export interface AssetRisk {
   regimeReason?: string | null;
   /** Seconds since the keeper last had a fresh price for the asset; null when it never had one. */
   feedAgeSecs?: number | null;
+  /**
+   * Set while the asset's volatility is still being measured after a keeper restart (`regime` null): when
+   * it should be (unix seconds). No live cover is sold until then; the sandbox runs. Absent on older keepers.
+   */
+  measuringUntil?: number | null;
   /** Busy-side pricing per side (REGIME_BACKTEST §5 item 5, src/lib/risk/pricing.ts). Absent on older keepers. */
   busy?: { long: BusySide; short: BusySide };
   /**

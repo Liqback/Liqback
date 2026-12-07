@@ -60,10 +60,20 @@ const symOrder = (s: Sym) => SYMBOLS.indexOf(s);
 /**
  * Fold this tick's crisis state on `symbol` into the records: open a record when a move crisis or a
  * volatility CRISIS starts, keep its largest move or highest σ ratio, and close it when the keeper no
- * longer holds the asset paused for that reason. A restart that forgets the volatility mark (kept in
- * memory) closes its record then, which is when the keeper stopped enforcing it. Returns true when
+ * longer holds the asset paused for that reason. The volatility mark is on disk (store `volMarks`), so a
+ * restart neither forgets it nor closes its record (see `openVolatilityMark`). Returns true when
  * anything changed.
  */
+/**
+ * The volatility mark an open volatility record stands for: a CRISIS since the record began. For a store
+ * with a record open and no mark on disk (written before the marks were kept there), so the first
+ * restart after that does not end a pause the keeper is still in. Null with no open record.
+ */
+export function openVolatilityMark(history: readonly CrisisRecord[] | undefined, symbol: Sym): VolMark | null {
+  const r = history?.find((x) => x.symbol === symbol && x.kind === "volatility" && x.endedAt == null);
+  return r ? { level: "CRISIS", since: r.since, calmSince: null } : null;
+}
+
 export function noteCrisisHistory(
   history: CrisisRecord[],
   symbol: Sym,

@@ -6,7 +6,8 @@
  * A pause is the safety system working, so nothing here is red. Nothing is hidden or made up either:
  *
  *   a failed read shows no banner (the header already says the keeper is unreachable) and
- *   "unavailable" chips; a regime the keeper did not measure says "not measured"
+ *   "unavailable" chips; a regime the keeper did not measure says "not measured", and while it is
+ *   measuring volatility again after a restart, "Measuring volatility" (no live cover yet; no banner)
  *   the trigger, the pull count and the pull time are the keeper's own (`/state` crisis, J2);
  *   a keeper older than that shows its regime reason instead, and claims no count or time
  *   "resumes ~7:52 AM CST" only when the keeper published that time; while a trigger is still
@@ -65,6 +66,11 @@ const regimeOf = (keeper: KeeperState | null, s: Sym): Regime | null | undefined
   const r = keeper?.risk?.[s];
   return r && "regime" in r ? (r.regime ?? null) : undefined;
 };
+/** While the asset's volatility is being measured again after a keeper restart: when it should be (unix seconds). */
+export const measuringUntilOf = (keeper: KeeperState | null | undefined, s: Sym): number | null => {
+  const r = keeper?.risk?.[s];
+  return r && r.regime == null && typeof r.measuringUntil === "number" ? r.measuringUntil : null;
+};
 const crisisOf = (keeper: KeeperState | null, s: Sym): AssetCrisis | null => {
   const c = keeper?.crisis?.[s];
   return c && typeof c.since === "number" && c.trigger ? c : null;
@@ -76,7 +82,12 @@ export function regimeChips(keeper: KeeperState | null | undefined, unreachable:
   return SYMBOLS.map((symbol): RegimeChipView => {
     const regime = read ? regimeOf(read, symbol) : undefined;
     if (regime === undefined) return { symbol, tier: "unavailable", text: "unavailable" };
-    if (regime === null) return { symbol, tier: "unmeasured", text: "not measured" };
+    if (regime === null) {
+      const until = measuringUntilOf(read, symbol);
+      return until == null
+        ? { symbol, tier: "unmeasured", text: "not measured" }
+        : { symbol, tier: "unmeasured", text: `Measuring volatility · live cover ~${fmtCstClock(until)}` };
+    }
     // RISK_MODES_V2 SURGE: cover still sells, on surge terms. A paused asset (CRISIS) stays paused.
     if (regime !== "CRISIS" && read?.risk?.[symbol]?.mode?.mode === "SURGE") return { symbol, tier: "surge", text: SURGE_CHIP };
     if (regime === "NORMAL") return { symbol, tier: "open", text: "Open" };

@@ -9,7 +9,10 @@
  *             over CRISIS_X (2.0) × base σ
  *   ELEVATED  realized σ over ELEVATED_X × base σ: no live 24h cover is sold (§5 item 4)
  *   NORMAL    otherwise, with a fresh price
- *   null      not measured: the keeper has no price for the asset yet
+ *   null      not measured: the keeper has no price for the asset yet, or (with `measuringUntil`) its
+ *             realized σ is still being measured, about VOL_WARMUP_SECS of prices after a keeper
+ *             restart. No live cover is sold then: calling an unmeasured market NORMAL would sell
+ *             cover at calm prices into whatever it is doing. The sandbox runs as usual.
  *
  * CRISIS sells nothing and opens no pool, and on a market move (volatility or a price move) the
  * keeper pulls its liquidity from the asset's open pools; covers already sold keep tracking and
@@ -22,7 +25,7 @@
  * before a pool's end.
  */
 import type { Regime } from "../types";
-import { CRISIS_CLEAR_SECS, RISK } from "./config";
+import { CRISIS_CLEAR_SECS, RISK, VOL_WARMUP_SECS } from "./config";
 
 export type { Regime };
 
@@ -80,6 +83,11 @@ export interface RegimeView {
   feedAgeSecs: number | null;
   /** 15-minute realized σ over the asset's base σ; null until measured. */
   sigmaRatio: number | null;
+  /**
+   * While realized σ is still being measured (after a keeper restart), the unix seconds it should be
+   * measured by, and the regime is null ("not measured"); null otherwise.
+   */
+  measuringUntil?: number | null;
 }
 
 export function regimeOf(a: {
@@ -90,6 +98,8 @@ export function regimeOf(a: {
   realized: number | null;
   base: number;
   feedAgeSecs: number | null;
+  /** While σ is not measured: the unix seconds it should be (the keeper's first price in its σ window + VOL_WARMUP_SECS). */
+  measuringUntil?: number | null;
 }): RegimeView {
   const sigmaRatio = a.realized != null && Number.isFinite(a.realized) && a.base > 0 ? Math.round((a.realized / a.base) * 100) / 100 : null;
   const out = (regime: Regime | null, reason: string | null): RegimeView => ({
@@ -117,6 +127,10 @@ export function regimeOf(a: {
     return out("CRISIS", `${a.symbol} volatility is ${x} its usual level.`);
   }
   if (a.feedAgeSecs == null) return out(null, null);
+  // σ not measured yet (a keeper restart): "not measured", never NORMAL. A CRISIS mark carries through it (above).
+  if (a.realized == null || !Number.isFinite(a.realized)) {
+    return { ...out(null, `${a.symbol} volatility is still being measured: ${MEASURING_RULE}`), measuringUntil: a.measuringUntil ?? null };
+  }
   if (a.vol?.level === "ELEVATED") {
     return out("ELEVATED", `${a.symbol} volatility is ${sigmaRatio != null ? `${sigmaRatio.toFixed(1)}x` : "above"} its usual level.`);
   }
@@ -124,6 +138,24 @@ export function regimeOf(a: {
 }
 
 export const SETTLE_AS_USUAL = "Covers already bought keep tracking and settle as usual.";
+
+/** The rule, in words: no live cover until σ is measured. */
+export const MEASURING_RULE = `after a restart the keeper needs about ${Math.round(VOL_WARMUP_SECS / 60)} minutes of prices before it sells live cover.`;
+
+/**
+ * The words a refused live buyer sees while the asset's volatility is still being measured (a keeper
+ * restart: `measuringUntil` set), or null. The sandbox is not held: it sells test mUSDC on a simulated wick.
+ */
+export function unmeasuredRefusal(
+  symbol: string,
+  view: { regime?: Regime | null; measuringUntil?: number | null } | null | undefined,
+  now: number,
+): string | null {
+  if (view == null || view.regime != null || view.measuringUntil == null) return null;
+  const left = view.measuringUntil - now;
+  const when = left > 60 ? ` (about ${Math.ceil(left / 60)} min more)` : left > 0 ? " (under a minute more)" : "";
+  return `Measuring ${symbol} volatility${when}: ${MEASURING_RULE} The sandbox runs as usual.`;
+}
 
 /** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */
 export function regimeRefusal(symbol: string, view: Pick<RegimeView, "regime" | "reason"> | null | undefined): string | null {

@@ -134,12 +134,13 @@ export function slotPool(slot: StandingSlot, pools: PoolCandidate[], spot: numbe
  * Why a standing slot is held closed by design (FINAL_SWEEP B1): `crisis` is a crisis pause, the
  * CRISIS regime or the STANDING_CRISIS_HOLD_SECS hold after a crisis pull; `elevated` is REGIME_BACKTEST
  * §5 item 4's "no live 24h pool while ELEVATED"; `room` is the standing share (standingHasRoom) filled
- * by pools that sell nothing more (pulled in a crisis or at their halt zone) until they end.
+ * by pools that sell nothing more (pulled in a crisis or at their halt zone) until they end; `measuring`
+ * is the minutes after a keeper restart while the asset's volatility is measured again (no live pool).
  */
-export type HoldReason = "crisis" | "elevated" | "room";
+export type HoldReason = "crisis" | "measuring" | "elevated" | "room";
 
 /** The order hold reasons are told in. */
-export const HOLD_REASONS: readonly HoldReason[] = ["crisis", "elevated", "room"];
+export const HOLD_REASONS: readonly HoldReason[] = ["crisis", "measuring", "elevated", "room"];
 
 /**
  * After the last hold on the standing set ends, the keeper has this long to open a pool again before

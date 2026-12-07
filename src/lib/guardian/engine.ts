@@ -11,7 +11,7 @@
 import { GUARDIAN } from "@/config/guardian";
 import { readRiskSignals, type RiskSignals } from "@/lib/engine/cover-value";
 import { liqDistance } from "@/lib/engine/strikes";
-import { regimeRefusal } from "@/lib/risk/regime";
+import { regimeRefusal, unmeasuredRefusal } from "@/lib/risk/regime";
 import type { PerpPosition, PolicyReceipt, Regime } from "@/lib/types";
 
 export interface SimPosition {
@@ -152,9 +152,10 @@ const rec = (x: unknown): Record<string, unknown> | null => (x && typeof x === "
  * its keeper-wide `regime` is the worst asset and its `haltReason` every asset's pause put together.
  * Guardian reads the position's own asset, as Activate does, so a BTC pause never holds a SOL cover.
  * Keeper-wide (no symbol) only the kill switch holds: it stops every sale. A keeper with no regime
- * per asset is read as before (readRiskSignals).
+ * per asset is read as before (readRiskSignals). `simulated`: the position is the sandbox's, which is not
+ * held while the asset's volatility is still being measured after a keeper restart (live cover is).
  */
-export function guardianRisk(keeper: unknown, symbol?: string): RiskSignals {
+export function guardianRisk(keeper: unknown, symbol?: string, opts: { simulated?: boolean; nowSecs?: number } = {}): RiskSignals {
   const o = rec(keeper) ?? {};
   const perAsset = rec(o.risk);
   const hasRegimes = perAsset != null && Object.values(perAsset).some((v) => rec(v) != null && "regime" in rec(v)!);
@@ -169,7 +170,11 @@ export function guardianRisk(keeper: unknown, symbol?: string): RiskSignals {
   const reason = typeof a.regimeReason === "string" && a.regimeReason.trim() ? a.regimeReason.trim() : null;
   // The asset's CRISIS (its reason alone: riskHold says "New cover is paused"), else pull-halt's crisis pause on it.
   const crisis = regimeRefusal(symbol, { regime, reason }) ? (reason ?? `${symbol} is in a crisis pause`) : null;
-  const haltReason = crisis ?? readRiskSignals({ risk: { [symbol]: a } }, symbol).haltReason;
+  const measuringUntil = typeof a.measuringUntil === "number" ? a.measuringUntil : null;
+  const measuring = opts.simulated
+    ? null
+    : unmeasuredRefusal(symbol, { regime, measuringUntil }, opts.nowSecs ?? Math.floor(Date.now() / 1000));
+  const haltReason = crisis ?? measuring ?? readRiskSignals({ risk: { [symbol]: a } }, symbol).haltReason;
   return { regime, salesHalted: haltReason != null, haltReason };
 }
 

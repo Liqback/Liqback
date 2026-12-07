@@ -91,6 +91,7 @@ import {
   crisisNow,
   guardOpenPools,
   keeperLiquidityIn,
+  measuringBlock,
   observePrices,
   pullKeeperLiquidity,
   pullThenPublish,
@@ -502,6 +503,8 @@ async function maintainStanding(now: number): Promise<void> {
   const live = (sym: Sym): boolean => crisisBlock(sym) != null || regimeBlock(sym) != null;
   const held = (sym: Sym): HoldReason | null => {
     if (live(sym) || crisisHoldUntil(sym, stored, now) != null) return "crisis";
+    // After a restart: no live pool until the asset's volatility is measured again (about 6 minutes).
+    if (measuringBlock(sym) != null) return "measuring";
     if (dayCoverBlocker(sym, "24h", false, regimeFor(sym).regime)) return "elevated";
     return roomNow ? null : "room";
   };
@@ -511,6 +514,7 @@ async function maintainStanding(now: number): Promise<void> {
   const heldUntil = (sym: Sym): number | null => {
     const reason = held(sym);
     if (reason === "room") return roomAt;
+    if (reason === "measuring") return regimeFor(sym).measuringUntil ?? null;
     if (reason !== "crisis") return null;
     const hold = crisisHoldUntil(sym, stored, now);
     let until: number | null = hold;
@@ -993,6 +997,9 @@ async function createPool(
   // sandbox pool while the sandbox runs during a circuit breaker (FINAL_SWEEP J3, devnet only).
   const paused = crisisBlock(symbol) ?? regimeBlock(symbol);
   if (paused && !(demo && sandboxRunsInCrisis(keeperEnv()))) throw new Error(paused);
+  // Nor a live pool while the asset's volatility is still being measured (a restart); the sandbox opens.
+  const measuring = demo ? null : measuringBlock(symbol);
+  if (measuring) throw new Error(measuring);
   // RISK_MODES_V2 SURGE: a live pool opens only for 1-hour cover, its strike at least 4% from spot, at
   // the fast-market premium (PAUSE_REDUCTION_SPEC §4.2). Null with the flag off.
   const mode = assetModeNow(symbol)?.mode ?? null;
@@ -1181,6 +1188,10 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // The CRISIS regime (P0-3: a stale price, or volatility far over its usual level) sells nothing either.
   const volatile = regimeBlock(req.symbol);
   if (volatile && !sandbox) return { ok: false, code: "uninsurable", error: volatile, spot };
+  // Nor any live cover while the asset's volatility is still being measured (after a keeper restart): an
+  // unmeasured market is not a calm one. The sandbox (demo pools, test mUSDC) is not held.
+  const measuring = demo ? null : measuringBlock(req.symbol);
+  if (measuring) return { ok: false, code: "uninsurable", error: measuring, spot };
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   const dayPaused = dayCoverBlocker(req.symbol, req.duration, demo, regimeFor(req.symbol).regime);
   if (dayPaused) return { ok: false, code: "uninsurable", error: dayPaused, spot };

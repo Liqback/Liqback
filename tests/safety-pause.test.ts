@@ -12,7 +12,7 @@ import {
   standingStatus,
   type StandingStatus,
 } from "../keeper/standing";
-import type { RegimeView } from "../src/lib/risk/regime";
+import { MEASURING_RULE, type RegimeView } from "../src/lib/risk/regime";
 
 // Sun Dec 6 2026, 7:35 AM CST: SOL, BTC and ETH all in CRISIS, 0 of 6 standing pools open.
 const NOW = Date.UTC(2026, 11, 6, 13, 35) / 1000;
@@ -265,5 +265,46 @@ describe("the pool cap after a big crisis pull: slots wait for the pulled pools 
 
   it("low SOL with the slots held by the cap is still red", () => {
     expect(healthOf(input({ sol: 0.9, standing: roomStatus(), regimes: { ...ALL_CRISIS, SOL: sol } })).status).toBe("red");
+  });
+});
+
+describe("after a keeper restart: volatility is measured again (about 6 minutes), by design", () => {
+  const UNTIL = NOW + 300;
+  const measuring = (s: string): RegimeView => ({
+    regime: null,
+    reason: `${s} volatility is still being measured: ${MEASURING_RULE}`,
+    since: null,
+    feedAgeSecs: 1,
+    sigmaRatio: null,
+    measuringUntil: UNTIL,
+  });
+  const regimes = { SOL: measuring("SOL"), BTC: measuring("BTC"), ETH: measuring("ETH") };
+  const standing = standingStatus(13.79, [], SPOTS, NOW, () => "measuring", () => UNTIL);
+
+  it("amber safety-pause and HTTP 200, never NORMAL and never a crisis; every line says measuring", () => {
+    expect(standing).toMatchObject({ heldEmpty: 6, heldBy: ["measuring"], heldOn: { SOL: "measuring", BTC: "measuring", ETH: "measuring" }, heldUntil: UNTIL });
+    const h = healthOf(input({ standing, regimes }));
+    expect(h).toMatchObject({ status: "amber", mode: "safety-pause", regime: null, regimeByAsset: { SOL: null, BTC: null, ETH: null } });
+    expect(healthHttpStatus(h)).toBe(200);
+    expect(h.alerts.every((a) => a.level === "warn" && a.byDesign)).toBe(true);
+    expect(h.alerts.filter((a) => a.signal === "regime").map((a) => a.detail)).toEqual(
+      ["SOL", "BTC", "ETH"].map((s) => `Measuring ${s} volatility (about 5 min more): ${MEASURING_RULE} The sandbox runs as usual.`),
+    );
+    expect(h.alerts.find((a) => a.signal === "standing")?.detail).toBe(
+      "Standing pools are closed on SOL, BTC and ETH by the restart rule (no live pool until volatility is measured again) until ~7:40 AM CST (by design).",
+    );
+    expect(h.haltReason).toBe(
+      "Safety pause: measuring volatility after a keeper restart: no live SOL, BTC and ETH cover until it is measured (~7:40 AM CST). " +
+        "The sandbox runs as usual. Standing pools on SOL, BTC and ETH reopen once volatility is measured again (~7:40 AM CST).",
+    );
+  });
+
+  it("with an asset in CRISIS too, both are told, the crisis first", () => {
+    const h = healthOf(input({ standing: null, standingEnabled: false, regimes: { ...regimes, BTC: ALL_CRISIS.BTC } }));
+    expect(h).toMatchObject({ status: "amber", mode: "safety-pause" });
+    expect(h.haltReason).toBe(
+      "Safety pause: new cover is paused on BTC because the market moved too fast. Open covers keep tracking and settle as usual. " +
+        "Measuring volatility after a keeper restart: no live SOL and ETH cover until it is measured (~7:40 AM CST). The sandbox runs as usual.",
+    );
   });
 });

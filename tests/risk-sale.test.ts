@@ -119,9 +119,26 @@ type Req = Parameters<typeof findOrCreateMarket>[0];
 
 const g = globalThis as {
   __airbagPriceLog?: Partial<Record<Sym, { t: number; mark: number; oracle: number }[]>>;
-  __airbagVolMarks?: Partial<Record<Sym, { level: string; since: number; calmSince: number | null }>>;
 };
 const nowSecs = () => Math.floor(Date.now() / 1000);
+const PX: Record<Sym, number> = { SOL: 100, BTC: 90_000, ETH: 3_000 };
+/**
+ * 15 calm minutes of prices, one every 10 s, up to `endMs`: what the keeper has after running a while, so
+ * realized σ is measured (a cold log is "not measured" and sells no live cover; tests/vol-restart.test.ts).
+ */
+const warm = (s: Sym, endMs: number = Date.now()) => {
+  g.__airbagPriceLog ??= {};
+  const log: { t: number; mark: number; oracle: number }[] = [];
+  for (let t = endMs - 900_000; t <= endMs; t += 10_000) log.push({ t, mark: PX[s], oracle: PX[s] });
+  g.__airbagPriceLog[s] = log;
+};
+/** The asset's volatility mark, on disk as the keeper keeps it. */
+const setVolMark = (s: Sym, mark: { level: "CRISIS" | "ELEVATED"; since: number; calmSince: number | null } | null) => {
+  const d = loadStore();
+  d.volMarks ??= {};
+  if (mark) d.volMarks[s] = mark;
+  else delete d.volMarks[s];
+};
 const caller = { ipKey: "test", operator: true };
 
 /** A live SOL long, 2.5% above its liquidation price at a $100 mark. */
@@ -202,7 +219,8 @@ beforeEach(() => {
   fake.tickAgeMs = 0;
   fake.positions = [position];
   fake.reads = 0;
-  delete g.__airbagVolMarks?.SOL;
+  for (const s of ["SOL", "BTC", "ETH"] as const) warm(s);
+  setVolMark("SOL", null);
 });
 
 afterAll(() => {
@@ -256,8 +274,7 @@ describe("P0-3 at POST /market", () => {
   });
 
   it("R-VOL-1: an asset in the CRISIS regime sells nothing; /state says why", async () => {
-    g.__airbagVolMarks ??= {};
-    g.__airbagVolMarks.SOL = { level: "CRISIS", since: nowSecs() - 60, calmSince: null };
+    setVolMark("SOL", { level: "CRISIS", since: nowSecs() - 60, calmSince: null });
     const r = await findOrCreateMarket(sale(), caller);
     expect(r).toMatchObject({ ok: false, code: "uninsurable" });
     if (!r.ok) expect(r.error).toMatch(/^New SOL cover is paused \(market volatility\)/);
@@ -268,8 +285,7 @@ describe("P0-3 at POST /market", () => {
   });
 
   it("FINAL_SWEEP J3: in the CRISIS regime the sandbox still prices (devnet, DEMO_IN_CRISIS); live cover stays paused", async () => {
-    g.__airbagVolMarks ??= {};
-    g.__airbagVolMarks.SOL = { level: "CRISIS", since: nowSecs() - 60, calmSince: null };
+    setVolMark("SOL", { level: "CRISIS", since: nowSecs() - 60, calmSince: null });
     const live = await findOrCreateMarket(sale(), caller);
     expect(live).toMatchObject({ ok: false, code: "uninsurable" });
     if (!live.ok) expect(live.error).toMatch(/^New SOL cover is paused \(market volatility\)/);
@@ -290,8 +306,7 @@ describe("P0-3 at POST /market", () => {
   });
 
   it("the stale-feed CRISIS: a log 40 s old is CRISIS, and a sale that reads a fresh price clears it", async () => {
-    g.__airbagPriceLog ??= {};
-    g.__airbagPriceLog.SOL = [{ t: Date.now() - 40_000, mark: 100, oracle: 100 }];
+    warm("SOL", Date.now() - 40_000);
     expect(regimeFor("SOL")).toMatchObject({ regime: "CRISIS", feedAgeSecs: 40 });
     expect(regimeFor("SOL").reason).toMatch(/40 s old/);
     const r = await findOrCreateMarket(sale(), caller);

@@ -18,6 +18,7 @@ import type { TapeSnapshot } from "../src/lib/tape/tape";
 import type { GasLog } from "./gas";
 import type { FaucetLog } from "./faucet";
 import type { CrisisMark, ModeMark } from "./halt";
+import type { VolMark } from "../src/lib/risk/regime";
 import type { ModeDay } from "./modes";
 import type { KillStore } from "./kill";
 import type { RateLog, SaleRecord } from "./limits";
@@ -103,6 +104,11 @@ export interface StoreData {
   crisis?: Partial<Record<Sym, CrisisMark>>;
   /** Each crisis start and end the keeper saw, from Dec 6 (./crisis): /safety's crisis log. */
   crisisHistory?: CrisisRecord[];
+  /**
+   * Each asset's volatility mark (src/lib/risk/regime.ts `nextVolMark`), on disk like `crisis`: a restart
+   * keeps a volatility CRISIS, its 20-minute calm clock and its open crisis-log record (./pull).
+   */
+  volMarks?: Partial<Record<Sym, VolMark>>;
   /** Wick Tape: the last good 24h Phoenix liquidation snapshot (see ./tape). Absent until the job has run. */
   tape?: TapeSnapshot;
   tapeJob?: TapeJobState;

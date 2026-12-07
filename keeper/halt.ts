@@ -28,7 +28,7 @@
  * under the touch probability at σ_eff (src/lib/engine/model-floor.ts).
  */
 import { DEFAULT_VOL, SECONDS_PER_YEAR } from "../src/lib/engine/barrier";
-import { CRISIS_CLEAR_SECS, RISK, RISK_MODES } from "../src/lib/risk/config";
+import { CRISIS_CLEAR_SECS, RISK, RISK_MODES, VOL_WARMUP_SECS } from "../src/lib/risk/config";
 import type { AssetMode, AssetRisk, Dir, RiskMode, Sym } from "../src/lib/types";
 
 /** Default halt distance, % of the strike (env HALT_PCT): REGIME_BACKTEST §5 item 2's 1.0%. */
@@ -202,6 +202,16 @@ export function realizedSigma(
   }
   if (steps < VOL_READY_STEPS) return null;
   return Math.sqrt((sumSq / sumDt) * SECONDS_PER_YEAR);
+}
+
+/**
+ * While realized σ is not measured (`realizedSigma` null, as after a restart): when it should be, in unix
+ * seconds, the first price in the σ window + VOL_WARMUP_SECS. Null with no price in the window.
+ */
+export function measuringUntilOf(log: PriceSample[], nowMs: number, windowSecs: number = VOL_WINDOW_SECS): number | null {
+  const from = nowMs - windowSecs * 1000;
+  const first = log.find((s) => s.t >= from && s.t <= nowMs && usable(s.mark));
+  return first ? Math.floor(first.t / 1000) + VOL_WARMUP_SECS : null;
 }
 
 /** σ_eff = max(base σ, SIGMA_EFF_MULT × realized σ). */

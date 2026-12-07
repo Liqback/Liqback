@@ -26,7 +26,7 @@
  * Public: the keeper's address and balances, never a key or an RPC URL.
  */
 import pkg from "../package.json";
-import { regimeRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
+import { regimeRefusal, unmeasuredRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
 import type { AssetMode, KeeperMarket, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
 import { fmtCstClock } from "../src/lib/format";
 import { KEEPER_MIN_SOL } from "./limits";
@@ -187,12 +187,17 @@ export function utilizationOf(deployed: { seededOpenUsdc: number; capUsdc: numbe
 
 /**
  * Why new cover is paused right now, one sentence per cause, or null while it sells: an asset in the
- * CRISIS regime (no sale, no new pool on it), and a keeper under its SOL reserve (no new pool).
+ * CRISIS regime (no sale, no new pool on it), an asset whose volatility is still being measured after a
+ * restart (no live sale; `now` in unix seconds), and a keeper under its SOL reserve (no new pool).
  */
-export function pauseReason(a: { regimes?: Partial<Record<string, Pick<RegimeView, "regime" | "reason">>>; keeperSol?: number | null }): string | null {
+export function pauseReason(a: {
+  regimes?: Partial<Record<string, Pick<RegimeView, "regime" | "reason" | "measuringUntil">>>;
+  keeperSol?: number | null;
+  now?: number;
+}): string | null {
   const out: string[] = [];
   for (const [sym, v] of Object.entries(a.regimes ?? {})) {
-    const r = regimeRefusal(sym, v);
+    const r = regimeRefusal(sym, v) ?? unmeasuredRefusal(sym, v, a.now ?? Math.floor(Date.now() / 1000));
     if (r) out.push(r);
   }
   if (a.keeperSol != null && a.keeperSol < KEEPER_MIN_SOL) {
@@ -206,6 +211,7 @@ const listWords = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join("
 
 const RULE_WORDS: Record<HoldReason, string> = {
   crisis: "the crisis rule",
+  measuring: "the restart rule (no live pool until volatility is measured again)",
   elevated: "the no-24h-cover-while-volatile rule",
   room: "the pool cap (open pools, pulled ones included, keep their place until they end)",
 };
@@ -231,7 +237,13 @@ function holdGroups(s: HeldShape): { reason: HoldReason; assets: string[]; until
 }
 
 const untilWords = (until: number | null, reason: HoldReason | null): string =>
-  until != null ? ` until ~${fmtCstClock(until)}` : reason === "room" ? " until enough open pools have ended" : " until the market calms";
+  until != null
+    ? ` until ~${fmtCstClock(until)}`
+    : reason === "room"
+      ? " until enough open pools have ended"
+      : reason === "measuring"
+        ? " until volatility is measured again"
+        : " until the market calms";
 
 /**
  * The calm warn for standing slots held closed on purpose (FINAL_SWEEP B1): "Standing pools are closed
@@ -252,17 +264,31 @@ export function standingHeldWords(s: HeldShape): string {
 
 /**
  * FINAL_SWEEP J1's halt reason while the safety system has paused cover on purpose: the assets in the
- * CRISIS regime, and when the standing pools reopen. Null when nothing is paused by design.
+ * CRISIS regime, the assets whose volatility is still being measured after a keeper restart (`measuring`,
+ * with when it should be), and when the standing pools reopen. Null when nothing is paused by design.
  */
-export function safetyPauseWords(a: { crisisAssets: readonly string[]; standing: StandingStatus | null }): string | null {
+export function safetyPauseWords(a: {
+  crisisAssets: readonly string[];
+  measuring?: readonly { symbol: string; until: number | null }[];
+  standing: StandingStatus | null;
+}): string | null {
   const held = (a.standing?.heldEmpty ?? 0) > 0 ? a.standing : null;
-  if (a.crisisAssets.length === 0 && !held) return null;
+  const measuring = a.measuring ?? [];
+  if (a.crisisAssets.length === 0 && measuring.length === 0 && !held) return null;
   const out: string[] = [];
   if (a.crisisAssets.length > 0) {
     out.push(
       `Safety pause: new cover is paused on ${listWords(a.crisisAssets)} because the market moved too fast. Open covers keep tracking and settle as usual.`,
     );
-  } else {
+  }
+  if (measuring.length > 0) {
+    const ends = measuring.map((m) => m.until);
+    const until = ends.every((t): t is number => t != null) ? Math.max(...ends) : null;
+    out.push(
+      `${a.crisisAssets.length > 0 ? "Measuring" : "Safety pause: measuring"} volatility after a keeper restart: no live ${listWords(measuring.map((m) => m.symbol))} cover until it is measured${until != null ? ` (~${fmtCstClock(until)})` : ""}. The sandbox runs as usual.`,
+    );
+  }
+  if (a.crisisAssets.length === 0 && measuring.length === 0) {
     out.push("Safety pause: new cover is on sale; some standing pools stay closed for now.");
   }
   if (held) {
@@ -278,6 +304,9 @@ export function safetyPauseWords(a: { crisisAssets: readonly string[]; standing:
     }
     for (const g of groups) {
       if (g.reason === "elevated") out.push(`Standing 24-hour pools${on(g.assets)} stay closed while volatility is elevated.`);
+      else if (g.reason === "measuring") {
+        out.push(`Standing pools${on(g.assets)} reopen once volatility is measured again${g.until != null ? ` (~${fmtCstClock(g.until)})` : ""}.`);
+      }
       else if (g.reason === "room") {
         out.push(
           g.until != null
@@ -366,7 +395,14 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     if (d != null && d > FEED_DIVERGENCE_WARN) warn("feeds", `${sym} mark and oracle are ${(d * 100).toFixed(2)}% apart.`);
   }
   const crisisAssets: string[] = [];
+  const measuring: { symbol: string; until: number | null }[] = [];
   for (const [sym, v] of Object.entries(i.regimes ?? {})) {
+    if (v?.regime == null && v?.measuringUntil != null) {
+      // After a restart: not measured yet, so no live cover (by design). Never "NORMAL", never a crisis.
+      measuring.push({ symbol: sym, until: v.measuringUntil });
+      byDesign("regime", unmeasuredRefusal(sym, v, i.now) ?? `Measuring ${sym} volatility.`);
+      continue;
+    }
     if (v?.regime !== "CRISIS") continue;
     crisisAssets.push(sym);
     byDesign("regime", `${sym} is in the CRISIS regime: ${v.reason ?? "market volatility"} New ${sym} cover is paused.`);
@@ -376,7 +412,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   const status: HealthColor = pages.length > 0 || redTick ? "red" : alerts.length > 0 ? "amber" : "green";
   const mode: HealthMode = status === "amber" && alerts.every((a) => a.byDesign) ? "safety-pause" : "normal";
   const red = redTick ? [...pages, ...alerts.filter((a) => a.signal === "heartbeat")] : pages;
-  const paused = mode === "safety-pause" ? safetyPauseWords({ crisisAssets, standing: s }) : pauseReason({ regimes: i.regimes });
+  const paused = mode === "safety-pause" ? safetyPauseWords({ crisisAssets, measuring, standing: s }) : pauseReason({ regimes: i.regimes, now: i.now });
   const regimeByAsset = i.regimes ? Object.fromEntries(Object.entries(i.regimes).map(([s, v]) => [s, v?.regime ?? null])) : null;
   return {
     status,

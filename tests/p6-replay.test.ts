@@ -87,6 +87,8 @@ vi.mock("../keeper/store", async (importOriginal) => {
 import { MEMO_PROGRAM_ID } from "../keeper/chain";
 import { openDistancePct } from "../keeper/halt";
 import { tick } from "../keeper/core";
+import { regimeFor } from "../keeper/pull";
+import { STANDING_EVERY_MS } from "../keeper/standing";
 import { keeperEnv } from "../keeper/env";
 import { killActive } from "../keeper/kill";
 import { resetSweepPacing } from "../keeper/recycle";
@@ -596,17 +598,26 @@ interface RunReport {
   crisisPulls: number;
   /** How those pulls read on disk (a landed withdraw whose answer was lost can read "none" or "expired"). */
   pullStates: Record<string, number>;
+  /** The run ended with every asset's volatility measured again since the last restart (the standing job may open pools). */
+  measured: boolean;
 }
 
-async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunReport> {
+/**
+ * `measured`: after the crashes stop, run on until every asset's volatility has been measured again (a restart
+ * empties the price log, and no live pool opens until σ is back, about VOL_WARMUP_SECS) and the standing job has
+ * had two of its turns since, so a standing pool that does not open was held by something else.
+ * `calm`: the same seeded path at a twentieth of the minute-to-minute moves and with no wicks, a market the
+ * keeper measures as NORMAL (the default path runs at about 3× SOL's base σ, a volatility CRISIS once measured).
+ */
+async function run(seed: number, opts: { kill?: boolean; measured?: boolean; calm?: boolean } = {}): Promise<RunReport> {
   const rng = mulberry32(seed);
   const t0 = 1_796_320_020 - (1_796_320_020 % 60) + 60 * Math.floor(rng() * 1000);
   const firstMinute = t0 / 60 - 10;
   const prices: number[] = [100];
   for (let i = 1; i < 240; i++) {
-    const shock = (rng() + rng() + rng() - 1.5) * 0.008; // ~0.4% a minute
+    const shock = (rng() + rng() + rng() - 1.5) * 0.008 * (opts.calm ? 0.05 : 1); // ~0.4% a minute (calm: ~0.02%)
     const [wick, down, size] = [rng(), rng(), rng()];
-    const jump = wick < 0.06 ? (down < 0.5 ? -1 : 1) * (0.015 + size * 0.015) : 0; // a 1.5-3% wick, ~6% of minutes
+    const jump = wick < 0.06 && !opts.calm ? (down < 0.5 ? -1 : 1) * (0.015 + size * 0.015) : 0; // a 1.5-3% wick, ~6% of minutes
     prices.push(Number((prices[i - 1] * (1 + shock + jump)).toFixed(4)));
   }
   const w = new World(mulberry32(seed ^ 0x9e3779b9), 0.03, 0.25, keeper.publicKey, programId, firstMinute, prices);
@@ -651,11 +662,14 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
       return m?.resolved?.sig && (m.resolved.side === "no" || m.touch?.memoSig) && m.residualsClaimed;
     });
 
+  let measuredSince: number | null = null;
   for (let step = 0; step < 1500; step++) {
     // Crashes for the first 15 minutes after the last expiry; then the process stays up and catches up.
     const crashing = Date.now() / 1000 < lastEnd + 900;
     Object.assign(w, { pointP: crashing ? 0.03 : 0, sendP: crashing ? 0.25 : 0 });
     await tick();
+    const measuring = (["SOL", "BTC", "ETH"] as const).some((s) => regimeFor(s).measuringUntil != null);
+    measuredSince = crashing || measuring || w.crashed ? null : (measuredSince ?? Date.now());
     if (opts.kill) expect(killActive(), "the switch stays on across restarts").toBe(true);
 
     // What a restart would find on disk.
@@ -686,14 +700,25 @@ async function run(seed: number, opts: { kill?: boolean } = {}): Promise<RunRepo
       restart(w);
       vi.setSystemTime(Date.now() + Math.floor(w.rng() * 240_000)); // down for up to four minutes
     } else {
-      if (!crashing && settled(disk)) break;
+      const warm = !opts.measured || (measuredSince != null && Date.now() - measuredSince >= 2 * STANDING_EVERY_MS);
+      if (!crashing && settled(disk) && warm) break;
       vi.setSystemTime(Date.now() + 3_000 + Math.floor(w.rng() * 22_000));
     }
   }
 
   // The end state, as a restart would find it.
   const disk = readDisk();
-  const report: RunReport = { ...w.stats, yes: 0, no: 0, adopted: 0, pulled: 0, touchPulls: 0, crisisPulls: 0, pullStates: {} };
+  const report: RunReport = {
+    ...w.stats,
+    yes: 0,
+    no: 0,
+    adopted: 0,
+    pulled: 0,
+    touchPulls: 0,
+    crisisPulls: 0,
+    pullStates: {},
+    measured: measuredSince != null && Date.now() - measuredSince >= 2 * STANDING_EVERY_MS,
+  };
   for (const p of w.pools.values()) {
     const m = disk.markets[p.pda];
     const truth = w.touched(p) ? "yes" : "no";
@@ -762,6 +787,7 @@ describe("P6: SIGKILL at random points of a tick, restart, replay", () => {
     let crashes = 0;
     let pulled = 0;
     let creates = 0;
+    let measured = 0;
     // As the live keeper runs (fly.toml KEEPER_STANDING_POOLS): the standing job is on.
     const env = keeperEnv();
     const standing = env.standingPools;
@@ -770,24 +796,30 @@ describe("P6: SIGKILL at random points of a tick, restart, replay", () => {
     let source: string | undefined;
     try {
       for (let seed = 101; seed <= 110; seed++) {
-        const r = await run(seed, { kill: true });
+        // A calm market, run on until volatility is measured again after the last restart: nothing but the
+        // switch holds the standing job then (before σ is measured, or in a volatility CRISIS, no live pool
+        // opens anyway, so "no create" would not show the switch at work).
+        const r = await run(seed, { kill: true, measured: true, calm: true });
         crashes += r.crashes;
+        if (r.measured) measured++;
         pulled += r.pulled;
         creates += r.createAttempts;
       }
       source = readDisk().kill?.switch?.source;
-      control = await run(111);
+      control = await run(111, { measured: true, calm: true });
     } finally {
       Object.assign(env, { standingPools: standing });
     }
-    process.stdout.write(`[p6 kill] ${JSON.stringify({ crashes, pulled, creates, controlCreates: control.createAttempts })}\n`);
+    process.stdout.write(`[p6 kill] ${JSON.stringify({ crashes, pulled, creates, measured, controlCreates: control.createAttempts })}\n`);
     expect(source).toBe("admin");
     expect(crashes).toBeGreaterThan(20);
     // The switch's own pulls (./kill, through block C's pull): nearly every pool's keeper liquidity is
     // out before it expires, deaths and four-minute outages notwithstanding.
     expect(pulled).toBeGreaterThanOrEqual(30);
     // The switch stops the standing job too; the same job with the switch off does try to open a pool.
+    expect(measured).toBe(10);
     expect(creates).toBe(0);
+    expect(control.measured).toBe(true);
     expect(control.createAttempts).toBeGreaterThan(0);
   }, 300_000);
 });

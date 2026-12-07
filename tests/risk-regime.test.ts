@@ -68,8 +68,11 @@ describe("U8: regime machine", () => {
   it("CRISIS from Block C's 5-minute move, from a price older than 30 s, or from volatility; null when there is no price", () => {
     const base = { symbol: "SOL", crisis: null, vol: null, realized: null, base: BASE };
     expect(regimeOf({ ...base, feedAgeSecs: null })).toMatchObject({ regime: null, reason: null });
-    expect(regimeOf({ ...base, feedAgeSecs: 2 })).toMatchObject({ regime: "NORMAL", reason: null, sigmaRatio: null });
-    expect(regimeOf({ ...base, feedAgeSecs: RISK.STALE_CRISIS_SECS })).toMatchObject({ regime: "NORMAL" });
+    // A fresh price and no σ yet (a keeper restart): "not measured", never NORMAL.
+    expect(regimeOf({ ...base, feedAgeSecs: 2 })).toMatchObject({ regime: null, sigmaRatio: null, measuringUntil: null });
+    expect(regimeOf({ ...base, feedAgeSecs: 2 }).reason).toMatch(/^SOL volatility is still being measured/);
+    expect(regimeOf({ ...base, realized: BASE, feedAgeSecs: 2 })).toMatchObject({ regime: "NORMAL", reason: null, sigmaRatio: 1 });
+    expect(regimeOf({ ...base, realized: BASE, feedAgeSecs: RISK.STALE_CRISIS_SECS })).toMatchObject({ regime: "NORMAL" });
     const stale = regimeOf({ ...base, feedAgeSecs: RISK.STALE_CRISIS_SECS + 1 });
     expect(stale.regime).toBe("CRISIS");
     expect(stale.reason).toMatch(/31 s old/);

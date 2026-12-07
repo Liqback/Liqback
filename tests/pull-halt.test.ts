@@ -619,7 +619,8 @@ describe("RISK_MODES_V2 HARD while the sandbox runs during a circuit breaker (FI
 
 describe("volatility CRISIS (REGIME_BACKTEST §5 item 3)", () => {
   it("pulls the keeper's liquidity from the asset's open live pools, and leaves its demo pools alone", async () => {
-    const g = globalThis as { __airbagVolMarks?: Partial<Record<Sym, { level: string; since: number; calmSince: number | null }>> };
+    // The keeper's volatility mark is on disk (store `volMarks`), like the crisis mark.
+    const d = loadStore();
     const live = openPool(15, { symbol: "ETH", strike: 2_700, openDistPct: 10 });
     const demo = openPool(16, { symbol: "ETH", strike: 2_700, openDistPct: 10, demo: true });
     try {
@@ -627,7 +628,7 @@ describe("volatility CRISIS (REGIME_BACKTEST §5 item 3)", () => {
       expect(live.pull).toBeUndefined();
       // 15-minute realized σ over 2.0× base: the regime is CRISIS (a flat ETH price keeps it there
       // for the 20 calm minutes it takes to clear).
-      g.__airbagVolMarks!.ETH = { level: "CRISIS", since: nowSecs(), calmSince: null };
+      (d.volMarks ??= {}).ETH = { level: "CRISIS", since: nowSecs(), calmSince: null };
       await tick();
       expect(live.pull).toMatchObject({ state: "landed", reason: "crisis" });
       expect(kinds(live.pda)).toEqual(["withdraw", "redeem"]);
@@ -636,7 +637,9 @@ describe("volatility CRISIS (REGIME_BACKTEST §5 item 3)", () => {
       expect(riskView().ETH?.regime).toBe("CRISIS");
       expect(poolClosedText(toPublic(live))).toMatch(/^Pool closed to new cover: ETH volatility/);
     } finally {
-      delete g.__airbagVolMarks!.ETH;
+      // The mark and its open crisis-log record: an open record alone would be read as the mark again.
+      delete d.volMarks?.ETH;
+      d.crisisHistory = d.crisisHistory?.filter((r) => !(r.symbol === "ETH" && r.kind === "volatility"));
     }
   });
 });

@@ -31,10 +31,10 @@ import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { RISK } from "../src/lib/risk/config";
 import { modeHaltPct, regimeOfMode } from "../src/lib/risk/modes";
 import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
-import { nextVolMark, regimeOf, regimeRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
+import { nextVolMark, regimeOf, regimeRefusal, unmeasuredRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
 import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
-import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory } from "./crisis";
+import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory, openVolatilityMark } from "./crisis";
 import { keeperEnv } from "./env";
 import { sandboxRunsInCrisis } from "./profile";
 import {
@@ -46,6 +46,7 @@ import {
   haltPctFromEnv,
   inCrisis,
   largestMove,
+  measuringUntilOf,
   realizedSigma,
   recordSample,
   riskModesOn,
@@ -139,7 +140,6 @@ const g = globalThis as unknown as {
   __airbagPriceLog?: Partial<Record<Sym, PriceSample[]>>;
   __airbagPrepared?: Map<string, PreparedPull>;
   __airbagBlockhash?: CachedBlockhash;
-  __airbagVolMarks?: Partial<Record<Sym, VolMark>>;
 };
 const inflight = (g.__airbagPulls ??= new Map());
 const prepared = (g.__airbagPrepared ??= new Map());
@@ -450,7 +450,10 @@ export async function pullThenPublish(
 
 const priceLog = (g.__airbagPriceLog ??= {});
 const logFor = (s: Sym): PriceSample[] => (priceLog[s] ??= []);
-const volMarks = (g.__airbagVolMarks ??= {});
+/** Each asset's volatility mark, on disk (store `volMarks`): a restart keeps a CRISIS, its calm clock and its record. */
+const volMarkOf = (s: Sym): VolMark | null => loadStore().volMarks?.[s] ?? null;
+const sameVolMark = (a: VolMark | null | undefined, b: VolMark | null | undefined): boolean =>
+  (a?.level ?? null) === (b?.level ?? null) && (a?.since ?? null) === (b?.since ?? null) && (a?.calmSince ?? null) === (b?.calmSince ?? null);
 
 /**
  * Read all three assets in one Phoenix request, add them to the keeper's price log, and update
@@ -474,7 +477,10 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
       // volatility regime. A crisis mark from before the flag is no longer updated: it runs out on its own.
       noteModePrice(sym, sample);
       updateMode(sym, logFor(sym), nowMs);
-      delete volMarks[sym];
+      if (d.volMarks?.[sym]) {
+        delete d.volMarks[sym];
+        markDirty();
+      }
       // FINAL_SWEEP J5: the crisis record (./crisis) from the HARD mode, and any Block C mark still running.
       const legacy = d.crisis?.[sym] ?? null;
       const state = crisisStateOfMode(assetModeNow(sym, nowMs), legacy && inCrisis(legacy, now) ? legacy : null, d.modes?.[sym]?.hard?.feed);
@@ -486,19 +492,26 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
     const next = updateCrisis(prev, largestMove(logFor(sym), nowMs), now, largestMove(logFor(sym), nowMs, CRISIS_LONG_WINDOW_SECS));
     // The volatility regime (P0-3, src/lib/risk/regime.ts): σ against base σ, with its calm spell.
     const realized = realizedSigma(logFor(sym), nowMs);
-    const vol = nextVolMark(volMarks[sym], volLevel(realized, DEFAULT_VOL[sym]), now);
     // FINAL_SWEEP J5: the keeper's own record of each crisis start and end (./crisis), for /safety's log.
     const history = (d.crisisHistory ??= []);
+    // The mark on disk. A record left open with no mark (a store from before the marks were kept on disk)
+    // is a CRISIS still on: a restart must not end it. While σ is not measured, a CRISIS mark holds.
+    const prevVol = d.volMarks?.[sym] ?? openVolatilityMark(history, sym);
+    const vol = nextVolMark(prevVol, volLevel(realized, DEFAULT_VOL[sym]), now);
     const sigmaRatio = realized != null ? realized / DEFAULT_VOL[sym] : null;
     if (noteCrisisHistory(history, sym, { move: next && inCrisis(next, now) ? next : null, volCrisis: vol?.level === "CRISIS", sigmaRatio }, now)) {
       markDirty();
     }
-    if (vol?.level !== volMarks[sym]?.level) {
+    if (vol?.level !== prevVol?.level) {
       if (vol?.level === "CRISIS") console.error(`[keeper] REGIME ${sym} CRISIS: realized volatility over ${DEFAULT_VOL[sym]} base`);
-      else if (vol && volMarks[sym]) console.log(`[keeper] regime ${sym} ${vol.level}`);
+      else if (vol && prevVol) console.log(`[keeper] regime ${sym} ${vol.level}`);
     }
-    if (vol) volMarks[sym] = vol;
-    else delete volMarks[sym];
+    if (!sameVolMark(vol, d.volMarks?.[sym])) {
+      d.volMarks ??= {};
+      if (vol) d.volMarks[sym] = vol;
+      else delete d.volMarks[sym];
+      markDirty();
+    }
     if (next?.lastBreach !== prev?.lastBreach || (next == null) !== (prev == null)) {
       d.crisis ??= {};
       if (next) d.crisis[sym] = next;
@@ -577,7 +590,7 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
       fresh.push(m.name);
       continue;
     }
-    if (!m.demo && volMarks[m.symbol]?.level === "CRISIS") {
+    if (!m.demo && volMarkOf(m.symbol)?.level === "CRISIS") {
       const realized = realizedSigma(logFor(m.symbol), Date.now());
       const ratio = realized != null ? round2(realized / DEFAULT_VOL[m.symbol]) : undefined;
       console.error(`[keeper] CRISIS pull ${m.name}: ${m.symbol} volatility${ratio != null ? ` ${ratio}x` : ""} over ${RISK.CRISIS_X}x base`);
@@ -662,7 +675,15 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
       sigmaRatio: realized != null ? round2(realized / DEFAULT_VOL[symbol]) : null,
     };
   }
-  return regimeOf({ symbol, crisis, vol: volMarks[symbol] ?? null, realized, base: DEFAULT_VOL[symbol], feedAgeSecs });
+  return regimeOf({
+    symbol,
+    crisis,
+    vol: volMarkOf(symbol),
+    realized,
+    base: DEFAULT_VOL[symbol],
+    feedAgeSecs,
+    measuringUntil: realized == null ? measuringUntilOf(log, nowMs) : null,
+  });
 }
 
 /**
@@ -689,7 +710,7 @@ export function crisisNow(symbol: Sym, nowMs: number = Date.now()): AssetCrisis 
     symbol,
     regime: regimeFor(symbol, nowMs),
     move: c && inCrisis(c, now) ? c : null,
-    vol: volMarks[symbol] ?? null,
+    vol: volMarkOf(symbol),
     pools: Object.values(d.markets),
     now,
     // RISK_MODES_V2: the HARD mode is the pause (null with the flag off).
@@ -711,6 +732,14 @@ export function regimesNow(nowMs: number = Date.now()): Partial<Record<Sym, Regi
 
 /** The words for a refused sale or pool while the asset is in the CRISIS regime, or null. */
 export const regimeBlock = (symbol: Sym, nowMs: number = Date.now()): string | null => regimeRefusal(symbol, regimeFor(symbol, nowMs));
+
+/**
+ * The words for a refused live sale or live pool while the asset's volatility is still being measured
+ * (after a restart `regimeFor` says "not measured", never NORMAL), or null. The sandbox is not held:
+ * callers skip it for demo pools.
+ */
+export const measuringBlock = (symbol: Sym, nowMs: number = Date.now()): string | null =>
+  unmeasuredRefusal(symbol, regimeFor(symbol, nowMs), Math.floor(nowMs / 1000));
 
 /**
  * The mark at the start of the busy-side window (BUSY_MOVE_WINDOW_SECS, an hour) and now, from the
@@ -752,6 +781,8 @@ export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetR
       regime: r.regime,
       regimeReason: r.reason,
       feedAgeSecs: r.feedAgeSecs,
+      // While σ is still being measured (a restart): when it should be. The page says "measuring volatility".
+      measuringUntil: r.measuringUntil ?? null,
       busy: { long: busyFor(s, "long", nowMs), short: busyFor(s, "short", nowMs) },
       // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4): the asset's mode, trigger and calmAt. Absent with the flag off.
       ...(mode ? { mode } : {}),

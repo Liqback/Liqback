@@ -234,8 +234,9 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
           if (watch([t.position], s, at, live$.current.coveredKeys)[0]?.covered) continue;
           const label = positionLabel(t.position);
           const base = { id: `${at.toString(36)}-${t.key}`, wallet: c.wallet, positionKey: t.key, label, simulated: t.simulated };
-          // A crisis pause on this position's asset (pull-halt): skip it, and look again in 5 minutes.
-          const paused = riskHold(guardianRisk(live$.current.keeper, t.position.symbol));
+          // A crisis pause on this position's asset (pull-halt), or its volatility still being measured after
+          // a keeper restart (live positions only): skip it, and look again in 5 minutes.
+          const paused = riskHold(guardianRisk(live$.current.keeper, t.position.symbol, { simulated: t.simulated }));
           if (paused) {
             setState(update((cur) => withAction(cur, { ...base, ts: Date.now(), kind: "skipped", reason: paused })));
             continue;
