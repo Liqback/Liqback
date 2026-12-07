@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airbag launch kit: real product footage, framed and captioned</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* The frame around the footage. The footage itself is the page as the browser drew it, shown 1:1 in the
+     wide cut (1280x900) and scaled to fit in the square one; nothing is drawn inside it but the tap ring. */
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
+  .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; }
+  .top .badges { display: flex; gap: 10px; align-items: center; }
+  .screen { position: absolute; left: 40px; top: 90px; width: 1280px; height: 900px; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--bone); }
+  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .ring i { position: absolute; left: 50%; top: 50%; border: 3px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+  .cutcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bone); text-align: center; }
+  .cutcard[hidden] { display: none; }
+  .cutcard .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
+  .cutcard .small { font-size: 24px; font-weight: 500; color: var(--ink-2); max-width: 22em; line-height: 1.35; }
+  .side { position: absolute; left: 1360px; right: 40px; top: 90px; height: 900px; display: flex; flex-direction: column; }
+  .side .what { align-self: flex-start; }
+  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 50px; line-height: 1.04; letter-spacing: -0.03em; color: var(--ink); margin-top: 26px; min-height: 4.2em; text-wrap: balance; }
+  .cap .orange { color: var(--orange); }
+  .steps { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .step { display: flex; align-items: center; gap: 12px; border: 1px solid var(--edge); border-radius: 999px; padding: 9px 16px; font-family: "JetBrains Mono", monospace; font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+  .step.on { background: var(--orange); border-color: var(--orange); color: #111; }
+  .step.done { color: var(--ink); }
+  .clock { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .clock .v { font-family: "JetBrains Mono", monospace; font-size: 44px; font-weight: 700; color: var(--ink); line-height: 1; font-variant-numeric: tabular-nums; }
+  .clock .k { margin-top: 8px; }
+  .facts { margin-top: auto; font-family: "JetBrains Mono", monospace; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+  .facts b { color: var(--ink); font-weight: 700; }
+  .bottom { position: absolute; left: 40px; right: 40px; bottom: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 30px; font-family: "JetBrains Mono", monospace; font-size: 15px; color: var(--ink-2); }
+  .bottom .who b { color: var(--ink); }
+  .bottom .note { text-align: right; font-size: 13.5px; }
+
+  /* The square cut: the footage scaled to the width, the caption under it. */
+  @media (max-aspect-ratio: 5/4) {
+    .top { left: 30px; right: 30px; height: 76px; }
+    .screen { left: 30px; top: 76px; width: 1020px; height: 717px; }
+    .side { left: 30px; right: 30px; top: 805px; height: 215px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; column-gap: 24px; }
+    .side .what { grid-column: 1; grid-row: 1; justify-self: start; }
+    .cap { grid-column: 1; grid-row: 2; font-size: 46px; margin-top: 14px; min-height: 0; }
+    .steps { display: none; }
+    .clock { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; border-top: 0; padding-top: 0; text-align: right; align-self: start; }
+    .clock .v { font-size: 34px; }
+    .facts { display: none; }
+    .bottom { left: 30px; right: 30px; height: 56px; font-size: 13px; }
+    .bottom .note { font-size: 12px; max-width: 560px; }
+    .bottom .who { white-space: nowrap; }
+    .cutcard .big { font-size: 68px; }
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="top">
+    <div data-lockup></div>
+    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
+  </div>
+  <div class="screen" id="screen">
+    <img id="shot" alt="">
+    <div class="ring" id="ring"><i></i></div>
+    <div class="cutcard" id="cutcard" hidden><div class="big" id="cut-big"></div><div class="small" id="cut-small"></div></div>
+  </div>
+  <div class="side">
+    <span class="badge badge-orange what">Real product footage</span>
+    <div class="cap" id="cap"></div>
+    <div class="steps" id="steps"></div>
+    <div class="clock"><div class="v" id="clock">00:00</div><div class="label k">Take clock · real time</div></div>
+    <div class="facts" id="facts"></div>
+  </div>
+  <div class="bottom">
+    <div class="who" id="who"></div>
+    <div class="note" id="note"></div>
+  </div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  // window.__CUT__ is written by product-cut.mjs before this script runs: { dir, frames, taps, edit, viewport }.
+  const CUT = window.__CUT__;
+  const $ = (id) => document.getElementById(id);
+  // Opened by hand there is no take to show: the page only works through product-cut.mjs.
+  if (!CUT) {
+    document.body.textContent = "This page is driven by product-cut.mjs, which gives it a take to show.";
+    throw new Error("no take: run product-cut.mjs");
+  }
+  document.querySelector("[data-lockup]").innerHTML = AB.lockup(44);
+  $("who").innerHTML = `<b>${AB.D.config.handle}</b> &nbsp;·&nbsp; ${AB.D.config.siteUrl}`;
+  $("note").textContent = CUT.edit.note;
+  $("facts").innerHTML = CUT.edit.facts.map((f) => `<div>${f}</div>`).join("");
+  $("steps").innerHTML = CUT.edit.steps.map((s, i) => `<div class="step" data-i="${i}">${s.label}</div>`).join("");
+
+  // The edit: pieces of the take in order, each shown at the speed it was recorded, and title cards between.
+  let total = 0;
+  const pieces = CUT.edit.segments.map((s) => {
+    const secs = s.card ? s.secs : s.to - s.from;
+    const piece = { ...s, at: total, secs };
+    total += secs;
+    return piece;
+  });
+  const times = CUT.frames.map((f) => f[1]);
+  const frameAt = (ts) => {
+    let lo = 0, hi = times.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (times[mid] <= ts) lo = mid; else hi = mid - 1;
+    }
+    return CUT.frames[lo][0];
+  };
+  const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const latest = (list, ts) => list.filter((c) => c.at <= ts).pop();
+  const img = $("shot");
+  let shown = "";
+
+  async function draw(t) {
+    const piece = pieces.find((p) => t < p.at + p.secs) ?? pieces[pieces.length - 1];
+    const card = Boolean(piece.card);
+    $("cutcard").hidden = !card;
+    // Where the take's clock stands: inside a piece it runs with the footage; on a card it shows where the next piece starts.
+    const ts = card ? piece.resumeAt : Math.min(piece.to, piece.from + (t - piece.at));
+    if (card) {
+      $("cut-big").textContent = piece.card;
+      $("cut-small").textContent = piece.sub ?? "";
+    } else {
+      const name = frameAt(ts);
+      if (name !== shown) {
+        img.src = `${CUT.dir}/${name}`;
+        await img.decode();
+        shown = name;
+      }
+    }
+    const tap = card ? null : CUT.taps.filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
+    const ring = $("ring");
+    ring.style.display = tap ? "block" : "none";
+    if (tap) {
+      const k = (ts - tap.t) / 0.75;
+      const scale = $("screen").clientWidth / CUT.viewport.width;
+      ring.style.left = `${tap.x * scale}px`;
+      ring.style.top = `${tap.y * scale}px`;
+      const d = 18 + 46 * k;
+      ring.firstElementChild.style.width = ring.firstElementChild.style.height = `${d}px`;
+      ring.firstElementChild.style.opacity = String(1 - k * k);
+    }
+    const cap = card ? { text: piece.caption ?? "" } : latest(CUT.edit.captions, ts);
+    $("cap").innerHTML = cap ? cap.text : "";
+    const step = latest(CUT.edit.steps, card ? piece.resumeAt : ts);
+    const on = step ? CUT.edit.steps.indexOf(step) : -1;
+    document.querySelectorAll(".step").forEach((el, i) => {
+      el.classList.toggle("on", i === on);
+      el.classList.toggle("done", i < on);
+    });
+    $("clock").textContent = mmss(Math.max(0, ts - CUT.edit.clockZero));
+  }
+
+  window.__cut = { total, draw, ready: document.fonts.ready.then(() => draw(0)) };
+</script>
+</body>
+</html>

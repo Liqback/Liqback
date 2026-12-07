@@ -88,6 +88,27 @@ ffmpeg -i airbag-clip-1920x1080.webm -an -vf "scale=in_color_matrix=bt601:out_co
 
 After a new recording (`record.mjs`), run `mp4.mjs` again.
 
+## Real product footage (not recorded yet)
+
+The kit has no footage of the product itself yet. The scripts for it are here and have been run only on a stand-in take, so their first real run needs a look at every step:
+
+1. A local e2e build on port 3100, running as the test keeper (never the live site, never the live keeper), with the suite's burner funded by the suite's own setup project (`playwright test --project=setup`). This needs the e2e lock.
+2. The take, on that build:
+
+```powershell
+node launch-assets/v2/src/product-take.mjs --state=.data/e2e/burner.json --keeper=<test keeper address> --out=E:/Claude/scratch/airbag-product-take
+```
+
+It refuses any address but `http://localhost:3100` and any keeper but the one named. It opens the sandbox position, taps Activate Airbag, sends the simulated wick, waits for "AIRBAG DEPLOYED — PAYOUT LOCKED", waits out the 5-minute window and claims: real devnet transactions with test mUSDC. It records the page as the browser drew it, in real time, and draws nothing onto it.
+
+3. The cut, which needs no server:
+
+```powershell
+node launch-assets/v2/src/product-cut.mjs --take=E:/Claude/scratch/airbag-product-take --ffmpeg="E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
+```
+
+It writes `airbag-product-1920x1080.mp4` and `airbag-product-1080x1080.mp4` (H.264, the same settings and colour handling as `mp4.mjs`): the footage inside the kit's frame with "Real product footage", "Public Beta · Devnet" and "Test money", captions, a ring on each tap and the take's clock. Every piece plays at the speed it was recorded; the wait for the window is cut, and the cut is a card that says how long was skipped. The page's own "SANDBOX", "Simulated" and "Simulated wick" labels stay in frame because the browser window is shown whole, never cropped. The edit is written to `src/data/product-edit.json` and the take's marks, figures and transaction links to `src/data/product-take.json`; add both, the MP4s and a row in the table above when the footage exists.
+
 ## What the kit does not claim
 
 - No users, volume or traction: the live site counts 0 outside wallets and 0 policies, and card 05 prints both zeros. The 373 markets are the system's own activity (sandbox pools and our tests), and the card says so.
@@ -96,7 +117,7 @@ After a new recording (`record.mjs`), run `mp4.mjs` again.
 - "Airbag pays you" means the payout locks when price touches your line and is claimable when the window ends. The cards say "locks" and "claim when the window ends", and card 03's footer says Airbag pays on a price touch.
 - "Try it in a minute" covers arming cover and seeing the payout lock in the sandbox; the claim opens when the 5-minute window ends, and card 04's step 4 says so.
 - Words not used anywhere: token, airdrop, reward, "money is safe", instant, guaranteed, risk-free, insurance. No personal names.
-- No real product footage. Footage of an activation and a simulated wick needs the local test server; none was started.
+- No real product footage. Footage of an activation and a simulated wick needs the local test server; none was started (see "Real product footage" above).
 
 ## Files
 
@@ -111,6 +132,8 @@ launch-assets/v2/
     render.mjs                   the one render command (cards)
     record.mjs                   the clip recorder (WebM)
     mp4.mjs                      WebM to H.264 MP4, with a full ffmpeg
+    product-take.mjs             one take of the real product on the local e2e build (not run yet)
+    product-cut.mjs, product.html  the take framed, captioned and encoded as H.264 MP4
     lib.mjs                      builds data/data.js: config + site colours + repo data + live read
     repo-data.ts                 words, logo, candles, simulated result and the worked example, from the repo's code
     base.css, common.js          the shared look and the chart
