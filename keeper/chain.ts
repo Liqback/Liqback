@@ -9,11 +9,16 @@ import {
   PublicKey,
   SystemProgram,
   TransactionInstruction,
+  type ConfirmOptions,
+  type Signer,
+  type Transaction,
+  type VersionedTransaction,
 } from "@solana/web3.js";
 import { AnchorProvider } from "@anchor-lang/core";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { PmAmmClient, type MarketAccount } from "@pm-amm/sdk";
 import { keypairWallet } from "../src/lib/pmamm-kit/burner";
+import { sendRawAndConfirm } from "./confirm";
 import { keeperEnv } from "./env";
 
 export const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
@@ -29,6 +34,46 @@ interface Chain {
 
 const g = globalThis as unknown as { __airbagChain?: Chain };
 
+/**
+ * The Anchor provider behind every keeper send (`client.sendIxs`, `client.send.*`). It signs and sends
+ * as AnchorProvider does, with the same options, and then waits for the confirmation on the keeper's
+ * one paced status reader (./confirm) instead of web3.js's own confirm. That confirm made a
+ * getSignatureStatus read per transaction that nothing awaited and that web3.js retried four times on a
+ * 429 (see ./stray): refused calls the public RPC counts against the same 10-per-window limit the
+ * pull's confirmations need. The outcomes are the ones callers already handle: a signature, the send's
+ * own error, the transaction's error, or "not confirmed in 30 s" (web3.js's `TransactionExpiredTimeoutError`).
+ */
+export class PacedProvider extends AnchorProvider {
+  constructor(
+    connection: Connection,
+    wallet: ConstructorParameters<typeof AnchorProvider>[1],
+    opts: ConfirmOptions,
+    private readonly rpcUrl: string,
+  ) {
+    super(connection, wallet, opts);
+  }
+
+  override async sendAndConfirm(tx: Transaction | VersionedTransaction, signers?: Signer[], opts?: ConfirmOptions): Promise<string> {
+    const o = opts ?? this.opts;
+    if ("version" in tx) {
+      if (signers) tx.sign(signers);
+    } else {
+      tx.feePayer = tx.feePayer ?? this.wallet.publicKey;
+      if (!tx.recentBlockhash || tx.recentBlockhash === "11111111111111111111111111111111") {
+        tx.recentBlockhash = (await this.connection.getLatestBlockhash(o.preflightCommitment)).blockhash;
+      }
+      for (const s of signers ?? []) tx.partialSign(s);
+    }
+    const signed = await this.wallet.signTransaction(tx);
+    return sendRawAndConfirm({ chain: () => ({ connection: this.connection, rpcUrl: this.rpcUrl }), sleep }, signed.serialize(), {
+      skipPreflight: o.skipPreflight,
+      preflightCommitment: o.preflightCommitment || o.commitment,
+      maxRetries: o.maxRetries,
+      minContextSlot: o.minContextSlot,
+    });
+  }
+}
+
 function build(rpcIndex: number): Chain {
   const env = keeperEnv();
   const urls = [env.rpcUrl, ...env.rpcFallbacks];
@@ -38,7 +83,7 @@ function build(rpcIndex: number): Chain {
   const mint = new PublicKey(env.usdcMint);
   const client = env.keypair
     ? PmAmmClient.fromProvider(
-        new AnchorProvider(connection, keypairWallet(env.keypair), { commitment: "confirmed" }),
+        new PacedProvider(connection, keypairWallet(env.keypair), { commitment: "confirmed" }, rpcUrl),
         programId,
         mint,
       )

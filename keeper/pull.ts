@@ -23,7 +23,7 @@
  *   observePrices() / guardOpenPools()   every tick: price log, crisis marks, halt zone, retries
  *   recycleSteps(market)                 what recycleSeed still has to claim after a pull
  */
-import { ComputeBudgetProgram, PublicKey, Transaction, type Connection, type TransactionInstruction } from "@solana/web3.js";
+import { ComputeBudgetProgram, PublicKey, Transaction, TransactionExpiredTimeoutError, type Connection, type TransactionInstruction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError } from "@pm-amm/sdk";
 import { fetchCandleWindow, type PhoenixCandle } from "../src/lib/adapters/phoenix";
@@ -35,6 +35,7 @@ import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/prici
 import { nextVolMark, regimeOf, regimeRefusal, unmeasuredLiveRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
 import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
+import { CONFIRM_DEADLINE_MS, confirmSignature, TransactionFailedError } from "./confirm";
 import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory, openVolatilityMark } from "./crisis";
 import { keeperEnv } from "./env";
 import { sandboxRunsInCrisis } from "./profile";
@@ -80,9 +81,6 @@ const BLOCKHASH_REFRESH_MS = 20_000;
 const BLOCKHASH_MAX_AGE_MS = 45_000;
 /** Open pools whose withdraw is prepared per tick (one LP-position read each, once per pool). */
 const PREPARE_PER_TICK = 4;
-/** A sent withdraw is polled this many times, this far apart (about 30 s), before the tick retries the pull. */
-const CONFIRM_POLLS = 75;
-const CONFIRM_POLL_MS = 400;
 /** A pull that has not landed this long after its touch (or request) is logged as an ALERT. */
 export const PULL_ALERT_SECS = 10;
 /** Pools pulled at once (a crisis can pull every pool on an asset). */
@@ -272,18 +270,23 @@ async function sendPrepared(m: StoredMarket): Promise<string | null> {
   }
 }
 
-/** Poll a sent withdraw (no websocket) until it is confirmed; throw on a transaction error or a timeout. */
+/**
+ * Wait for a sent withdraw to be confirmed, on the keeper's one paced status reader (./confirm): every
+ * pull confirming at once shares its reads, a refused read waits out the RPC's retry-after, and the
+ * wait ends CONFIRM_DEADLINE_MS after the send whatever the RPC does. Throws on a transaction error
+ * or when that time is up; the caller then reads the keeper's shares, which tells a withdraw that
+ * landed from one that did not. (Until Dec 7 this polled each withdraw every 400 ms by itself, each
+ * poll retried by web3.js and by withRpc: under a 429 the "30 s" of polling ran for 20 minutes and
+ * kept the RPC's limit full.)
+ */
 async function confirmSent(sig: string): Promise<void> {
-  for (let i = 0; i < CONFIRM_POLLS; i++) {
-    await sleep(CONFIRM_POLL_MS);
-    const st = await withRpc(({ connection }) => connection.getSignatureStatuses([sig]))
-      .then((r) => r.value[0])
-      .catch(() => null);
-    if (!st) continue;
-    if (st.err) throw new Error(txErrText(st.err));
-    if (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized") return;
+  try {
+    await confirmSignature({ chain, sleep }, sig);
+  } catch (e) {
+    if (e instanceof TransactionFailedError) throw new Error(txErrText(e.err));
+    if (e instanceof TransactionExpiredTimeoutError) throw new Error(`withdraw ${sig} sent but not confirmed after ${Math.round(CONFIRM_DEADLINE_MS / 1000)} s`);
+    throw e;
   }
-  throw new Error(`withdraw ${sig} sent but not confirmed after ${Math.round((CONFIRM_POLLS * CONFIRM_POLL_MS) / 1000)} s of polling`);
 }
 
 /**

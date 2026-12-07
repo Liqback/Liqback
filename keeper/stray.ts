@@ -8,6 +8,10 @@
  * keeper mid-pass the same way. Going on is the safer choice: the pass that sent the transaction gets
  * its own result (its confirm settles on its own path), and every keeper step is idempotent over a
  * durable store, so nothing is decided by the stray read.
+ *
+ * From Dec 7 the keeper's own sends (the Anchor client, the pull) confirm on ./confirm's paced reader and
+ * make no such read. web3.js's confirm is left on the fee grant and the test-funds claim (./core), which
+ * answer a request and hold no pass.
  */
 
 export interface StrayRejections {
