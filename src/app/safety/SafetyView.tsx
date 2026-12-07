@@ -15,8 +15,10 @@ import { BACKTEST, CRASH_LABEL, DUST_CAUSE, REGIME_RULES_SHIPPED, SHOCK_SECS, SH
 import { KEEPER_FLOOR_SOL } from "@/lib/engine/keeper-status";
 import { crashPools, crashTest, type CrashResult } from "@/lib/safety/crash";
 import { fmtGap, type Badge, type LedgerPool } from "@/lib/safety/ledger";
+import { bringIntoView } from "@/lib/viewport";
 
 export { crashPools } from "@/lib/safety/crash";
+import { useEffect } from "react";
 import type { SafetyReport } from "@/lib/safety/report";
 import type { AssetMode, ModeShare, RiskMode, Sym } from "@/lib/types";
 
@@ -627,6 +629,11 @@ function PulledPool({ p }: { p: CrisisLogEntry["pools"][number] }) {
 }
 
 function CrisisLogPanel({ log, now }: { log: CrisisLogEntry[] | null; now: number }) {
+  // The banner's "See what happened" opens /safety#crisis-log. This card renders only once the report has
+  // loaded, after the browser has already looked for the anchor and found nothing, so it goes there itself.
+  useEffect(() => {
+    if (window.location.hash === "#crisis-log") bringIntoView(document.getElementById("crisis-log"), { jump: true });
+  }, []);
   return (
     <Card className="mt-5 scroll-mt-28 p-5" crosshairs={false} id="crisis-log" part="crisis-log">
       <div className="label">Crisis log</div>
