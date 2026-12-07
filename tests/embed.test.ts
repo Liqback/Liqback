@@ -76,9 +76,10 @@ async function headersFor(pathname: string): Promise<Record<string, string>> {
 }
 
 describe("framing headers", () => {
-  it("/embed may be framed from anywhere and runs no script", async () => {
+  it("/embed may be framed from anywhere, an extension page included, and runs no script", async () => {
     const h = await headersFor("/embed");
-    expect(h["content-security-policy"]).toMatch(/(^|;\s*)frame-ancestors \*(;|$)/);
+    // Chrome does not count a chrome-extension:// page under `*`, so the scheme is named beside it.
+    expect(h["content-security-policy"]).toMatch(/(^|;\s*)frame-ancestors \* chrome-extension:(;|$)/);
     expect(h["content-security-policy"]).toMatch(/script-src 'none'/);
     expect(h["x-frame-options"]).toBeUndefined();
   });
@@ -128,7 +129,7 @@ describe("security headers (review P1): nosniff, referrer policy, a report-only 
     }
     const embed = await headersFor("/embed");
     expect(embed["content-security-policy-report-only"]).toBeUndefined();
-    expect(embed["content-security-policy"]).toBe("frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'");
+    expect(embed["content-security-policy"]).toBe("frame-ancestors * chrome-extension:; script-src 'none'; object-src 'none'; base-uri 'none'");
   });
 
   it("the report-only policy names the browser RPC by origin only (https + its websocket), never its path or key", () => {

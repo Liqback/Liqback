@@ -186,7 +186,7 @@ test.describe("F6 cover link + embed", () => {
   test("only /embed may be framed: the app and the embed docs refuse", async ({ page }) => {
     const origin = await siteOrigin(page);
     const embed = await page.request.get("/embed?wallet=not-a-wallet");
-    expect(embed.headers()["content-security-policy"]).toMatch(/(^|;\s*)frame-ancestors \*(;|$)/);
+    expect(embed.headers()["content-security-policy"]).toMatch(/(^|;\s*)frame-ancestors \* chrome-extension:(;|$)/);
     expect(embed.headers()["content-security-policy"]).toContain("script-src 'none'");
     expect(embed.headers()["x-frame-options"]).toBeUndefined();
     for (const p of ["/", "/embed/docs", "/replay"]) {

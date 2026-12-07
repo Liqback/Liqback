@@ -13,8 +13,9 @@ export const dynamic = "force-dynamic";
  * GET /embed?wallet=<Phoenix wallet>&symbol=SOL[&theme=dark]: the embeddable cover card, 360×220.
  *
  * A route handler, not a page, so the card is a document of its own: no app layout, no wallet app,
- * no script. Framing it is allowed from anywhere (next.config.ts gives `/embed` alone
- * `frame-ancestors *`). Read-only: Phoenix is read through the shared reader, 30 s per wallet, and
+ * no script. Framing it is allowed from anywhere, a browser extension's page included (next.config.ts
+ * gives `/embed` alone `frame-ancestors * chrome-extension:`; Chrome does not count an extension page
+ * under `*`). Read-only: Phoenix is read through the shared reader, 30 s per wallet, and
  * each visitor may load 30 uncached cards a minute.
  */
 export async function GET(req: Request) {

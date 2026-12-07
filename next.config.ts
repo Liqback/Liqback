@@ -21,8 +21,14 @@ function buildSha(): string {
   }
 }
 
-/** /embed: framable from anywhere, and a document that may not run script, load objects or rebase. */
-const EMBED_CSP = "frame-ancestors *; script-src 'none'; object-src 'none'; base-uri 'none'";
+/**
+ * /embed: framable from anywhere, and a document that may not run script, load objects or rebase.
+ * `chrome-extension:` is named because Chrome does not count an extension page under `*` (it covers
+ * network schemes only), and the Airbag for Phoenix extension (extension/) frames the card in its popup.
+ * The card is read-only, runs no script and was already framable by any website, so this widens
+ * nothing that matters.
+ */
+const EMBED_CSP = "frame-ancestors * chrome-extension:; script-src 'none'; object-src 'none'; base-uri 'none'";
 
 /** Everything else: a full policy in report-only mode (./src/config/headers), from the RPC and faucet this build ships with. */
 const APP_CSP_REPORT_ONLY = reportOnlyCsp({
