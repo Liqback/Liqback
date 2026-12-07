@@ -355,6 +355,12 @@ body {
   transition: background-color 250ms, color 250ms;
   white-space: nowrap;
 }
+/* The narrowest phones (320px): the three steps stay on one row, 244px of the panel's 254px. */
+@media (max-width: 359px) {
+  .step-pill {
+    padding: 0 10px;
+  }
+}
 .step-pill[aria-pressed="true"] {
   background: var(--orange);
   border-color: var(--orange);
