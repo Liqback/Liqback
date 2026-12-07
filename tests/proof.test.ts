@@ -507,6 +507,12 @@ describe("the /proof page", () => {
     expect(src).not.toMatch(/airdrop|reward|guarantee|risk-free|money is safe|funds are safe/i);
     // Nothing that is not live is named as a feature: no risk-mode tiers, no Pyth settlement, no private RPC.
     expect(src).not.toMatch(/\bSURGE\b|\bHARD\b|Pyth|\bRPC\b/);
+    // No small orange text: a warning line is ink with an orange underline (orange text is for the big headlines).
+    const view = read("src/app/proof/ProofView.tsx");
+    expect(view.match(/(?<!hover:)\btext-orange\b/g) ?? []).toEqual([]);
+    for (const part of ["proof-scope", "proof-sim-scope"]) {
+      expect(view, part).toMatch(new RegExp(`text-ink underline decoration-orange decoration-2 underline-offset-\\[3px\\]"\\s+data-part="${part}"`));
+    }
     const colours = src.match(/#[0-9a-fA-F]{6}\b/g) ?? [];
     expect(colours.filter((c) => c.toUpperCase() !== "#FF4D00")).toEqual([]);
   });

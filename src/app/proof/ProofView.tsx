@@ -201,7 +201,8 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
           note={<AsOf id="stats" source="the keeper's on-chain index, GET /stats, through /api/stats" asOf={m?.asOf} now={now} src={sSrc} />}
         >
           {m?.scope === "recent" && (
-            <p className="mono mt-2 max-w-[80ch] text-[11.5px] text-orange" data-part="proof-scope">
+            // A small warning is ink with an orange underline: orange text is kept for the big headlines.
+            <p className="mono mt-2 max-w-[80ch] text-[11.5px] text-ink underline decoration-orange decoration-2 underline-offset-[3px]" data-part="proof-scope">
               This keeper build only shares its recent window: settlement and swaps below are over its last {int(m.counted) ?? "few"} pools, not all
               time. Markets created is all time.
             </p>
@@ -431,7 +432,10 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
             {simHeadline()}
           </p>
           {/* Which rules the figure is for: said right under it, never left to the table. */}
-          <p className="mt-2 max-w-[92ch] text-[14px] font-semibold leading-relaxed text-orange" data-part="proof-sim-scope">
+          <p
+            className="mt-2 max-w-[92ch] text-[14px] font-semibold leading-relaxed text-ink underline decoration-orange decoration-2 underline-offset-[3px]"
+            data-part="proof-sim-scope"
+          >
             {simScopeNote()}
           </p>
           <p className="mt-2 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-2" data-part="proof-sim-grid">
