@@ -4,6 +4,8 @@
  * completes if the worker host sleeps.
  */
 import {
+  type Connection,
+  type Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
   sendAndConfirmTransaction,
@@ -41,7 +43,9 @@ import { keeperEnv } from "./env";
 import { sandboxRunsInCrisis } from "./profile";
 import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
-import { cleanFaucetLog, FAUCET_FUNDED_USDC, FAUCET_GRANT_SOL, FAUCET_USDC, faucetRefusal, faucetSolCost } from "./faucet";
+import { claimsToday, cleanTestFundsLog, forgetClaim, netHash, reserveClaim, settleClaim, testFundsRefusal } from "./test-funds";
+import { testFundsIpSalt, testFundsWallet } from "./test-funds-wallet";
+import { claimSolCost, TEST_FUNDS_COPY, TEST_FUNDS_FUNDED_USDC, TEST_FUNDS_RESERVE_SOL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "../src/lib/test-funds";
 import { haltCheck, haltPctFromEnv, openDistancePct, riskModesOn } from "./halt";
 import {
   capShrink,
@@ -563,7 +567,11 @@ async function maintainStanding(now: number): Promise<void> {
 }
 
 /** What the health answer is computed from, as this process sees it now. */
-function healthInput(now: number, b: { at: number; sol: number; usdc: number } | null): HealthInput {
+function healthInput(
+  now: number,
+  b: { at: number; sol: number; usdc: number } | null,
+  testFunds: { sol: number; usdc: number } | null = testFundsRead?.value ?? null,
+): HealthInput {
   const env = keeperEnv();
   const d = loadStore();
   const markets = Object.values(d.markets);
@@ -597,6 +605,7 @@ function healthInput(now: number, b: { at: number; sol: number; usdc: number } |
     regimes: regimesNow(),
     // RISK_MODES_V2: each asset's mode on /health (PAUSE_REDUCTION_SPEC §6 P3).
     ...(riskModesOn() ? { modes: Object.fromEntries(SYMBOLS.map((s) => [s, assetModeNow(s)])) } : {}),
+    testFunds: testFundsHealthInput(now, testFunds),
   };
 }
 
@@ -616,13 +625,14 @@ function deployedNow(b: { at: number; usdc: number } | null): { seededOpenUsdc: 
 export async function getHealth(): Promise<KeeperHealth> {
   const env = keeperEnv();
   const b = env.keypair ? await balances() : null;
+  const tf = env.keypair && env.burnersEnabled ? await testFundsBalances() : null;
   const feedDivergence: Partial<Record<Sym, number>> = {};
   for (const sym of ["SOL", "BTC", "ETH"] as Sym[]) {
     const t = await getTick(sym).catch(() => null);
     if (t && t.mark > 0 && t.oracle > 0) feedDivergence[sym] = Math.abs(t.mark - t.oracle) / t.mark;
   }
   const now = nowSecs();
-  return { ...healthOf({ ...healthInput(now, b), feedDivergence }), tape: tapeHealth(loadStore().tape ?? null, now) };
+  return { ...healthOf({ ...healthInput(now, b, tf), feedDivergence }), tape: tapeHealth(loadStore().tape ?? null, now) };
 }
 
 /** The alert path: a log line each time the set of alerts changes (red on stderr). */
@@ -1475,23 +1485,78 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
   }
 }
 
-// ---- test-fund fallback (FINAL_SWEEP B6) --------------------------------------
+// ---- Airbag's test funds (DEV_PROMPT_TONIGHT Session 2) ------------------------
 
 export type TestFundsResponse =
-  | { ok: true; sent: boolean; usdc: number; sol: number; sig?: string }
+  /** `usdc`/`sol`: the wallet's balances after the claim; `grant`: what the claim sent. */
+  | { ok: true; sent: boolean; usdc: number; sol: number; grant: { usdc: number; sol: number }; sig?: string }
   | { ok: false; status: number; error: string; retryAfter?: number };
 
+/** The test-funds wallet derived from the keeper's key (./test-funds-wallet), once per key; null without one. */
+let testFundsKey: { keeper: string; wallet: Keypair; salt: string } | null = null;
+function testFundsSigner(): { wallet: Keypair; salt: string } | null {
+  const kp = keeperEnv().keypair;
+  if (!kp) return null;
+  const keeper = kp.publicKey.toBase58();
+  if (testFundsKey?.keeper !== keeper) {
+    testFundsKey = { keeper, wallet: testFundsWallet(kp.secretKey), salt: testFundsIpSalt(kp.secretKey) };
+  }
+  return testFundsKey;
+}
+
+/** The test-funds wallet's address, or null where the keeper has no key (./indexer leaves it out of traction). */
+export function testFundsAddress(): string | null {
+  return testFundsSigner()?.wallet.publicKey.toBase58() ?? null;
+}
+
+/** A wallet's SOL and test mUSDC. No token account is 0 mUSDC; a failed read throws, never 0. */
+async function walletBalances(connection: Connection, owner: PublicKey): Promise<{ sol: number; usdc: number; hasTokenAccount: boolean }> {
+  const ata = getAssociatedTokenAddressSync(new PublicKey(keeperEnv().usdcMint), owner);
+  const [lamports, info] = await Promise.all([connection.getBalance(owner), connection.getAccountInfo(ata)]);
+  const usdc = info ? Number((await connection.getTokenAccountBalance(ata)).value.uiAmount ?? 0) : 0;
+  return { sol: lamports / LAMPORTS_PER_SOL, usdc, hasTokenAccount: info != null };
+}
+
+const TEST_FUNDS_TTL_MS = 30_000;
+/** After a failed read, read again on the next ask after this long. */
+const TEST_FUNDS_FAILED_TTL_MS = 10_000;
+/** The test-funds wallet's last balance read for /health: null when it failed. */
+let testFundsRead: { at: number; value: { sol: number; usdc: number } | null } | null = null;
+
+/** The test-funds wallet's balances for /health, read at most every 30 s; null when the read failed (never 0). */
+async function testFundsBalances(): Promise<{ sol: number; usdc: number } | null> {
+  const signer = testFundsSigner();
+  if (!signer) return null;
+  const fresh = testFundsRead && Date.now() - testFundsRead.at < (testFundsRead.value ? TEST_FUNDS_TTL_MS : TEST_FUNDS_FAILED_TTL_MS);
+  if (fresh) return testFundsRead!.value;
+  try {
+    const b = await withRpc(({ connection }) => walletBalances(connection, signer.wallet.publicKey));
+    testFundsRead = { at: Date.now(), value: { sol: b.sol, usdc: b.usdc } };
+  } catch {
+    testFundsRead = { at: Date.now(), value: null };
+  }
+  return testFundsRead.value;
+}
+
+/** `/health`'s test-funds block input (keeper/health.ts): null where test funds are off or the keeper has no key. */
+function testFundsHealthInput(now: number, b: { sol: number; usdc: number } | null): HealthInput["testFunds"] {
+  const address = keeperEnv().burnersEnabled ? testFundsAddress() : null;
+  if (!address) return null;
+  return { address, usdc: b?.usdc ?? null, sol: b?.sol ?? null, claimsToday: claimsToday(cleanTestFundsLog(loadStore().testFunds, now), now) };
+}
+
 /**
- * Airbag's own test funds, for a visitor whose wallet Predict's devnet faucet would not fund (it
- * rate-limits): FAUCET_USDC test mUSDC from the keeper plus the usual fee grant, in one transaction.
- * Devnet burners only (the mainnet-beta profile turns burners off); once per wallet, capped per hour
- * and by a daily keeper-SOL budget (./faucet); never below the keeper's SOL floor or one pool's seed
- * of mUSDC. A wallet that already holds mUSDC gets nothing.
+ * Airbag's test funds, for a visitor whose wallet holds less than one cover costs: TEST_FUNDS_USDC test
+ * mUSDC, and TEST_FUNDS_SOL for fees to a wallet holding less, in one transaction out of the test-funds
+ * wallet (./test-funds-wallet). Never out of the keeper's wallet: when the test-funds wallet is short the
+ * claim is refused. Devnet burners only (the mainnet-beta profile turns burners off). The limits (one per
+ * wallet per 24 hours, per network, a global daily cap) are ./test-funds; `caller` is who asked.
  */
-export async function sendTestFunds(wallet: string): Promise<TestFundsResponse> {
+export async function sendTestFunds(wallet: string, caller: Caller): Promise<TestFundsResponse> {
   const env = keeperEnv();
-  if (!env.burnersEnabled) return { ok: false, status: 403, error: "Airbag's test funds are for devnet wallets, which are off on this deployment." };
-  if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
+  if (!env.burnersEnabled) return { ok: false, status: 403, error: TEST_FUNDS_COPY.off };
+  const signer = testFundsSigner();
+  if (!env.keypair || !signer) return { ok: false, status: 503, error: TEST_FUNDS_COPY.notConfigured };
   let to: PublicKey;
   try {
     to = new PublicKey(wallet);
@@ -1499,73 +1564,59 @@ export async function sendTestFunds(wallet: string): Promise<TestFundsResponse> 
     return { ok: false, status: 400, error: "Not a Solana address." };
   }
   if (!PublicKey.isOnCurve(to.toBytes())) return { ok: false, status: 400, error: "Not a wallet address." };
-  if (to.equals(env.keypair.publicKey)) return { ok: false, status: 400, error: "That is the keeper's own wallet." };
+  const from = signer.wallet.publicKey;
+  if (to.equals(env.keypair.publicKey) || to.equals(from)) return { ok: false, status: 400, error: TEST_FUNDS_COPY.ownWallet };
 
-  const { connection } = chain();
-  const mint = new PublicKey(env.usdcMint);
-  const ata = getAssociatedTokenAddressSync(mint, to);
-  let lamports: number;
-  let usdc: number;
-  let hasTokenAccount: boolean;
-  try {
-    const [l, info] = await Promise.all([connection.getBalance(to), connection.getAccountInfo(ata)]);
-    lamports = l;
-    hasTokenAccount = info != null;
-    usdc = hasTokenAccount ? Number((await connection.getTokenAccountBalance(ata)).value.uiAmount ?? 0) : 0;
-  } catch {
-    // A failed read must not look like an empty wallet.
-    return { ok: false, status: 503, error: "Devnet RPC is rate-limiting; try again in a few seconds.", retryAfter: 10 };
-  }
-  const sol = lamports / LAMPORTS_PER_SOL;
-  if (usdc >= FAUCET_FUNDED_USDC) {
-    return { ok: false, status: 409, error: "This wallet already holds test mUSDC." };
-  }
-  const needsSol = sol < GAS_LOW_SOL;
-  const costSol = faucetSolCost({ needsSol, hasTokenAccount });
-
+  // The limits first: they need no RPC.
   const store = loadStore();
   const now = nowSecs();
   const key = to.toBase58();
-  const log = cleanFaucetLog(store.faucet, now);
-  store.faucet = log;
-  const refusal = faucetRefusal(log, key, now, { costSol });
-  if (refusal) {
-    return { ok: false, status: 429, error: refusal.error, ...(refusal.retryAfter != null ? { retryAfter: refusal.retryAfter } : {}) };
-  }
-  let kb: { sol: number; usdc: number };
+  const log = cleanTestFundsLog(store.testFunds, now);
+  store.testFunds = log;
+  const net = caller.operator ? null : netHash(signer.salt, caller.netKey ?? caller.ipKey);
+  const refusal = testFundsRefusal(log, key, net, now);
+  if (refusal) return { ok: false, status: 429, error: refusal.error, retryAfter: refusal.retryAfter };
+
+  const { connection } = chain();
+  let mine: { sol: number; usdc: number; hasTokenAccount: boolean };
+  let fund: { sol: number; usdc: number };
   try {
-    kb = await keeperBalances();
+    [mine, fund] = await Promise.all([walletBalances(connection, to), walletBalances(connection, from)]);
   } catch {
-    return { ok: false, status: 503, error: "Devnet RPC is rate-limiting; try again in a few seconds.", retryAfter: 10 };
+    // A failed read must not look like an empty wallet, on either side.
+    return { ok: false, status: 503, error: TEST_FUNDS_COPY.rpc, retryAfter: 10 };
   }
-  if (kb.sol - costSol < KEEPER_MIN_SOL) {
-    return { ok: false, status: 503, error: "The keeper is low on devnet SOL, so it cannot send test funds right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
-  }
-  // Never below one pool's seed: test funds must not stop the keeper opening cover pools.
-  if (kb.usdc - FAUCET_USDC < env.seedUsdc) {
-    return { ok: false, status: 503, error: "The keeper is keeping its test mUSDC for cover pools right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
+  testFundsRead = { at: Date.now(), value: { sol: fund.sol, usdc: fund.usdc } };
+  if (mine.usdc >= TEST_FUNDS_FUNDED_USDC) return { ok: false, status: 409, error: TEST_FUNDS_COPY.alreadyFunded };
+  const sendsSol = mine.sol < TEST_FUNDS_SOL;
+  const costSol = claimSolCost({ sendsSol, hasTokenAccount: mine.hasTokenAccount });
+  // The wallet keeps its rent-exempt reserve: Solana refuses a claim that would leave less (but not 0).
+  if (fund.usdc + 1e-9 < TEST_FUNDS_USDC || fund.sol + 1e-9 < costSol + TEST_FUNDS_RESERVE_SOL) {
+    return { ok: false, status: 503, error: TEST_FUNDS_COPY.walletShort, retryAfter: UNDERFUNDED_RETRY_SECS };
   }
 
-  // Reserve the wallet's one grant before sending, so parallel requests cannot double-send.
-  log[key] = { ts: now, sol: costSol };
+  // Reserve the claim before sending, so parallel requests cannot both pass the limits.
+  const claim = reserveClaim(log, { wallet: key, ts: now, usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 }, net);
   markDirty();
   try {
-    const from = env.keypair.publicKey;
+    const mint = new PublicKey(env.usdcMint);
+    const ata = getAssociatedTokenAddressSync(mint, to);
     const tx = new Transaction().add(
       createAssociatedTokenAccountIdempotentInstruction(from, ata, to, mint),
-      createTransferInstruction(getAssociatedTokenAddressSync(mint, from), ata, from, BigInt(Math.round(FAUCET_USDC * 1_000_000))),
+      createTransferInstruction(getAssociatedTokenAddressSync(mint, from), ata, from, BigInt(Math.round(TEST_FUNDS_USDC * 1_000_000))),
     );
-    if (needsSol) {
-      tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Math.round(FAUCET_GRANT_SOL * LAMPORTS_PER_SOL) }));
-    }
-    const sig = await sendAndConfirmTransaction(connection, tx, [env.keypair], { commitment: "confirmed" });
-    rt.balances = null;
+    if (sendsSol) tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Math.round(TEST_FUNDS_SOL * LAMPORTS_PER_SOL) }));
+    // The test-funds wallet signs and pays the fee: the keeper's wallet is not in this transaction.
+    const sig = await sendAndConfirmTransaction(connection, tx, [signer.wallet], { commitment: "confirmed" });
+    settleClaim(claim, sig);
+    testFundsRead = null;
     flushStore(true);
-    console.log(`[keeper] test funds: ${FAUCET_USDC} mUSDC${needsSol ? ` + ${FAUCET_GRANT_SOL} SOL` : ""} to ${key.slice(0, 4)}…${key.slice(-4)} (${costSol.toFixed(5)} SOL spent)`);
-    return { ok: true, sent: true, usdc: usdc + FAUCET_USDC, sol: sol + (needsSol ? FAUCET_GRANT_SOL : 0), sig };
+    console.log(`[keeper] test funds: ${TEST_FUNDS_USDC} mUSDC${sendsSol ? ` + ${TEST_FUNDS_SOL} SOL` : ""} to ${key.slice(0, 4)}…${key.slice(-4)} (${costSol.toFixed(5)} SOL spent)`);
+    const grant = { usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 };
+    return { ok: true, sent: true, usdc: mine.usdc + grant.usdc, sol: mine.sol + grant.sol, grant, sig };
   } catch (e) {
-    // Nothing landed: hand the wallet's grant back.
-    delete log[key];
+    // Nothing landed: hand the claim back.
+    forgetClaim(log, claim, net);
     markDirty();
     return { ok: false, status: 502, error: `Sending test funds failed: ${redactError((e as Error).message).slice(0, 140)}` };
   }

@@ -21,6 +21,7 @@ import {
   isLoopback,
   KEEPER_MIN_SOL,
   MINUTE,
+  netKeyOf,
   OPERATOR,
   POOL_LIMITS,
   poolLimits,
@@ -259,7 +260,7 @@ describe("who is calling", () => {
 
   it("the forwarded IP is believed only with the proxy secret", () => {
     const viaSite = identifyCaller({ proxySecret: SECRET, presentedSecret: SECRET, forwardedIp: "198.51.100.7", directIp: "34.1.2.3" });
-    expect(viaSite).toEqual({ ipKey: hashIp("198.51.100.7"), operator: false });
+    expect(viaSite).toEqual({ ipKey: hashIp("198.51.100.7"), operator: false, netKey: netKeyOf("198.51.100.7") });
     const forged = identifyCaller({ proxySecret: SECRET, presentedSecret: "wrong", forwardedIp: "198.51.100.7", directIp: "34.1.2.3" });
     expect(forged.ipKey).toBe(hashIp("34.1.2.3"));
     // No secret configured: nothing forwarded is believed.
@@ -272,7 +273,7 @@ describe("who is calling", () => {
     expect(identifyCaller({ proxySecret: SECRET, presentedSecret: SECRET, forwardedIp: "127.0.0.1", directIp: "1.1.1.1" }).operator).toBe(true);
     expect(identifyCaller({ proxySecret: SECRET, presentedSecret: null, forwardedIp: "127.0.0.1", directIp: "127.0.0.1" }).operator).toBe(false);
     const junk = identifyCaller({ proxySecret: SECRET, presentedSecret: SECRET, forwardedIp: "<script>", directIp: "1.1.1.1" });
-    expect(junk).toEqual({ ipKey: hashIp("1.1.1.1"), operator: false });
+    expect(junk).toEqual({ ipKey: hashIp("1.1.1.1"), operator: false, netKey: netKeyOf("1.1.1.1") });
   });
 
   it("IPs are stored only as hashes", () => {

@@ -4,7 +4,7 @@
  * Retry-After header when the body says how long to wait.
  */
 import { NextResponse } from "next/server";
-import { hashIp, isLoopback, type Caller } from "@keeper/limits";
+import { hashIp, isLoopback, netKeyOf, type Caller } from "@keeper/limits";
 import { MAX_BODY_BYTES } from "./schemas";
 
 const onVercel = (): boolean => Boolean(process.env.VERCEL);
@@ -24,7 +24,7 @@ export function clientIp(req: Request): string {
 /** The caller as the in-process keeper sees it (no worker deployed). Only a local server can be the operator. */
 export function callerFromRequest(req: Request): Caller {
   const ip = clientIp(req);
-  return { ipKey: hashIp(ip), operator: !onVercel() && isLoopback(ip) };
+  return { ipKey: hashIp(ip), operator: !onVercel() && isLoopback(ip), netKey: netKeyOf(ip) };
 }
 
 /** The JSON body (null when it is not JSON), or a 413 answer when it is larger than MAX_BODY_BYTES. */

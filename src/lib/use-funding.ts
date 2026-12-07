@@ -4,7 +4,8 @@
  *   - lazily: nothing asks Predict's faucet, or the keeper for fee SOL, until the visitor taps to trade
  *     (`requestFunds`), FINAL_SWEEP P2-3;
  *   - a refused faucet is asked again after its retry-after, a few times per page view;
- *   - Airbag's own test funds (`getTestFunds`, POST /api/cover/faucet) when the faucet will not;
+ *   - Airbag's own test funds (`getTestFunds`, POST /api/cover/faucet) when the faucet will not, or whenever
+ *     the wallet holds less than one cover costs (`testFunds.offer`), with a small toast once they land;
  *   - the keeper's fee grant (POST /api/cover/gas) for a wallet with mUSDC but no SOL.
  * What it all means on screen is ./funding (pure).
  */
@@ -13,18 +14,24 @@ import type { FaucetAnswer, LazyWallet } from "./burner-wallet";
 import { settleQuietly } from "./engine/guards";
 import { fmtCstClock } from "./format";
 import {
+  BOTH_FAILED,
   FALLBACK_IDLE,
   FAUCET_MAX_RETRIES,
   fallbackAnswer,
   faucetRetryDelaySecs,
   fundingView,
   GAS_LOW_SOL,
+  grantOf,
+  testFundsOffer,
+  testFundsToast,
   type FallbackState,
   type FundingNotice,
   type FundingStatus,
 } from "./funding";
 
 const GAS_MAX_TRIES = 8;
+/** How long the "Airbag sent …" toast stays up. */
+const TOAST_MS = 6000;
 const GAS_RETRY_MS = 12_000;
 
 /** What the funding hook needs from a wallet hook (the burner's, or Solflare's). */
@@ -42,14 +49,31 @@ export interface Funding {
   retryFunding: () => void;
   /** Airbag's own test funds, when the faucet will not fund this wallet. */
   getTestFunds: () => void;
+  /** The "Get test funds from Airbag" button on its own (./funding `testFundsOffer`), and the toast after a claim. */
+  testFunds: {
+    offer: boolean;
+    phase: FallbackState["phase"];
+    error: string | null;
+    retryable: boolean;
+    toast: string | null;
+  };
 }
 
-export function useFunding(raw: FundableWallet, opts: { keeperConfigured: boolean | null; alwaysWanted: boolean }): Funding {
+export function useFunding(
+  raw: FundableWallet,
+  opts: { keeperConfigured: boolean | null; alwaysWanted: boolean; coverCostUsdc: number | null },
+): Funding {
   const { publicKey, client, balances, status: rawStatus, error: rawError, refresh: rawRefresh, fund: rawFund, lastFund } = raw;
   const walletKey = publicKey?.toBase58() ?? null;
   const [tapped, setTapped] = useState(false);
   const wanted = tapped || opts.alwaysWanted;
   const [fallback, setFallback] = useState<FallbackState>(FALLBACK_IDLE);
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
   const [faucetRetryAt, setFaucetRetryAt] = useState<number | null>(null);
   const faucetRetries = useRef(0);
   const currentWallet = useRef<string | null>(null);
@@ -163,16 +187,39 @@ export function useFunding(raw: FundableWallet, opts: { keeperConfigured: boolea
       body: JSON.stringify({ wallet: forWallet }),
     })
       .then(async (r) => {
-        const next = fallbackAnswer(r.status, await r.json().catch(() => null));
+        const body: unknown = await r.json().catch(() => null);
+        const next = fallbackAnswer(r.status, body);
         if (currentWallet.current !== forWallet) return;
         setFallback(next);
-        if (next.phase === "sent") void settleQuietly(rawRefresh);
+        if (next.phase === "sent") {
+          const grant = grantOf(body);
+          if (grant) setToast(testFundsToast(grant));
+          // Read the balances now, and twice more in case devnet's read lags the confirmation (a wallet that is
+          // still unfunded is also watched below, every 2 s).
+          void settleQuietly(rawRefresh);
+          for (const ms of [3000, 8000]) setTimeout(() => void settleQuietly(rawRefresh), ms);
+        }
       })
       .catch(() => {
         if (currentWallet.current !== forWallet) return;
-        setFallback({ phase: "refused", error: "Airbag's test funds are unreachable right now.", retryable: true });
+        setFallback({ phase: "refused", error: BOTH_FAILED, retryable: true });
       });
   }, [walletKey, rawRefresh]);
 
-  return { status: view.status, error: view.error, notice: view.notice, requestFunds, retryFunding, getTestFunds };
+  const offer = testFundsOffer({
+    balances,
+    coverCostUsdc: opts.coverCostUsdc,
+    keeperOffline: opts.keeperConfigured === false,
+    fallback,
+    noticeUp: view.notice != null,
+  });
+  return {
+    status: view.status,
+    error: view.error,
+    notice: view.notice,
+    requestFunds,
+    retryFunding,
+    getTestFunds,
+    testFunds: { offer, phase: fallback.phase, error: fallback.error, retryable: fallback.retryable, toast },
+  };
 }

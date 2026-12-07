@@ -25,6 +25,7 @@ import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
 import { PreviewCycle } from "./PreviewCycle";
 import { SolflareReconnect } from "./SolflareReconnect";
+import { TestFundsOffer } from "./TestFundsOffer";
 import { Card, Pills, TxLink } from "./ui";
 
 const COVER_OPTS: { value: CoverPct; label: string }[] = [
@@ -128,6 +129,11 @@ function QuotePanel(p: Props) {
   const onTrigger = wantTo(p.onTrigger);
   const onRenew = wantTo(p.onRenew);
   const q = cover.quote;
+  // What one cover costs: under it, Airbag's test funds are on offer here and in the wallet menu.
+  const setCoverCost = fund.setCoverCost;
+  const premium = q?.premiumUsdc ?? null;
+  useEffect(() => setCoverCost(premium), [setCoverCost, premium]);
+  useEffect(() => () => setCoverCost(null), [setCoverCost]);
   // How old the on-chain pool read behind this quote is. The price itself re-computes every second.
   const readAge = cover.poolReadAt != null ? Math.max(0, now - cover.poolReadAt) : null;
   const move = trigger === "liq" ? null : trigger;
@@ -163,11 +169,12 @@ function QuotePanel(p: Props) {
   // No test funds yet and nobody has asked, or the balance could not be read yet: Activate stays live, and its
   // tap reads the wallet and asks for test funds only if it is low.
   const needsFunds = burner.status === "unfunded" || burner.status === "unavailable";
-  // The faucet refused (or funding failed): Activate waits, with the reason and Airbag's own test funds right under it.
+  // The faucet refused (or funding failed): the reason and Airbag's own test funds sit right under the key, and
+  // the key stays live (DECLUTTER_SPEC §4.6): its tap uses Airbag's backup when it is on offer, or retries funding.
   const noFunds = burner.status === "waiting" || burner.status === "error";
   const keeperDown = keeper != null && !keeper.configured;
-  const blocked = busy || funding || !cover.insurable || !q || keeperDown || noFunds;
-  const onActivate = needsFunds ? fund.request : p.onActivate;
+  const blocked = busy || funding || !cover.insurable || !q || keeperDown;
+  const onActivate = needsFunds ? fund.request : noFunds ? (fund.notice?.offerFallback ? fund.getTestFunds : retryFunding) : p.onActivate;
   const quickBar = useQuickBar();
   const endsAt = cover.pool
     ? cover.pool.endTs
@@ -405,7 +412,7 @@ function QuotePanel(p: Props) {
           </p>
         )}
         {fund.notice ? (
-          <FundingNotice part="wallet-funding" className="mt-3" />
+          <FundingNotice part="wallet-funding" className="mt-3" retry />
         ) : burner.status === "funding" ? (
           <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="wallet-funding-progress">
             Getting free test funds for this devnet wallet…
@@ -424,6 +431,7 @@ function QuotePanel(p: Props) {
             </CalmNotice>
           )
         )}
+        <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" />
         <p className="mt-4 text-[12px] leading-snug text-ink-3">
           {coverPaysLine(cover.coverBaseKind)}
           priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.

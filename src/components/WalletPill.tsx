@@ -8,11 +8,13 @@ import { fmtNum, shortAddr } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { BALANCE_UNAVAILABLE_LABEL } from "@/lib/funding";
 import { FundingNotice } from "./FundingNotice";
+import { TestFundsOffer, TestFundsToast } from "./TestFundsOffer";
 
 /**
  * The active wallet. Default: a devnet burner, funded on the first tap to trade (truncated address,
  * mUSDC, SOL, export / reset). One tap switches to Solflare and back. A wallet waiting for Predict's
- * faucet shows an amber dot, never red, and the way to Airbag's own test funds.
+ * faucet shows an amber dot, never red, and the way to Airbag's own test funds, which the menu also offers
+ * whenever the wallet holds less than one cover costs. The toast after a claim shows from here.
  */
 export function WalletPill() {
   const { burner, walletKind, solflare, funding, retryFunding } = useApp();
@@ -50,7 +52,7 @@ export function WalletPill() {
             : "bg-orange pulse-dot";
   const labels: Record<typeof burner.status, string> = {
     loading: "Creating wallet…",
-    funding: "Funding…",
+    funding: "Getting test funds…",
     unfunded: "No test funds yet",
     unavailable: BALANCE_UNAVAILABLE_LABEL,
     waiting: "Waiting for faucet",
@@ -127,10 +129,14 @@ export function WalletPill() {
             <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={() => void burner.refresh()}>
               <RefreshCw size={14} aria-hidden /> Refresh balances
             </button>
-            {burner.status === "unfunded" && (
-              <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone" onClick={funding.request}>
-                <Coins size={14} aria-hidden /> Get free test funds
-              </button>
+            {funding.testFunds.offer ? (
+              <TestFundsOffer variant="menu" part="wallet-test-funds" />
+            ) : (
+              burner.status === "unfunded" && (
+                <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone" onClick={funding.request}>
+                  <Coins size={14} aria-hidden /> Get free test funds
+                </button>
+              )
             )}
             {(burner.status === "error" || burner.status === "waiting") && (
               <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={retryFunding}>
@@ -197,12 +203,13 @@ export function WalletPill() {
           </div>
           <p className="mt-3 text-[11px] leading-snug text-ink-3">
             {isSolflare
-              ? "Airbag only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet (or Airbag's keeper when the faucet is busy). Switch Solflare's network to Devnet to see the balances there."
-              : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Airbag's keeper when the faucet is busy). Test funds only — never send real assets here."}
+              ? "Airbag only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet (or Airbag's own test funds when the faucet is busy). Switch Solflare's network to Devnet to see the balances there."
+              : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Airbag's own test funds when the faucet is busy). Test funds only — never send real assets here."}
           </p>
           {note && <p className="mono mt-2 text-[11px] text-green">{note}</p>}
         </div>
       )}
+      <TestFundsToast />
     </div>
   );
 }

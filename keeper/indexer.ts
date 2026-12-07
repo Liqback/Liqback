@@ -10,6 +10,7 @@ import { classify } from "./classify";
 import { keeperEnv } from "./env";
 import { countedTraction, type TractionRules } from "./stats";
 import { testWalletAddresses } from "./test-wallets";
+import { testFundsWallet } from "./test-funds-wallet";
 import { addEvents, loadStore, markDirty, type StoredMarket } from "./store";
 
 const INDEX_EVERY_MS = 12_000;
@@ -53,18 +54,24 @@ export async function indexMarket(m: StoredMarket): Promise<number> {
 
 let family: { keeper: string; wallets: string[] } | null = null;
 
-/** The test wallets derived from this keeper's key (see ./test-wallets), computed once. */
+/**
+ * The wallets derived from this keeper's key, computed once: the test family (see ./test-wallets) and
+ * Airbag's test-funds wallet (see ./test-funds-wallet).
+ */
 function testFamily(): string[] {
   const kp = keeperEnv().keypair;
   if (!kp) return [];
   const id = kp.publicKey.toBase58();
-  if (family?.keeper !== id) family = { keeper: id, wallets: testWalletAddresses(kp.secretKey) };
+  if (family?.keeper !== id) {
+    family = { keeper: id, wallets: [...testWalletAddresses(kp.secretKey), testFundsWallet(kp.secretKey).publicKey.toBase58()] };
+  }
   return family.wallets;
 }
 
 /**
- * Not users: the keeper itself, the test wallets derived from its key (smoke
- * runs), and whatever the operator lists in TRACTION_EXCLUDE_WALLETS.
+ * Not users: the keeper itself, the wallets derived from its key (the smoke runs' test
+ * wallets and the test-funds wallet), and whatever the operator lists in
+ * TRACTION_EXCLUDE_WALLETS.
  */
 export function notUsers(): string[] {
   const keeper = keeperPubkey()?.toBase58();

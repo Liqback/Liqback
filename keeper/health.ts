@@ -35,6 +35,7 @@ import type { SolBurn } from "../src/lib/safety/runway";
 import type { ProgramCheck } from "./program-watch";
 import { HOLD_REASONS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, standingCrisisHoldSecs, type HoldReason, type StandingStatus } from "./standing";
 import type { TapeHealth } from "../src/lib/tape/tape";
+import { claimsLeft, TEST_FUNDS_SOL, TEST_FUNDS_USDC, TEST_FUNDS_WARN_CLAIMS } from "../src/lib/test-funds";
 
 /** P0-2: red once the last pass is older than this. */
 export const RED_TICK_SECS = 30;
@@ -128,9 +129,26 @@ export interface KeeperHealth {
   haltReason?: string;
   /** Wick Tape (F3): the keeper's 24h Phoenix liquidation snapshot, fresh / stale / unavailable. Informational: no alert. */
   tape?: TapeHealth;
+  /**
+   * Airbag's test-funds wallet (keeper/test-funds-wallet.ts): its address, what it holds and how many more
+   * claims it can serve. `usdc`, `sol` and `claimsLeft` are null when its balance could not be read, never 0.
+   * Absent from keepers older than Dec 6 and where test funds are off.
+   */
+  testFunds?: TestFundsHealth;
   alerts: HealthAlert[];
   version: string;
   now: number;
+}
+
+/** `KeeperHealth.testFunds`. */
+export interface TestFundsHealth {
+  address: string;
+  usdc: number | null;
+  sol: number | null;
+  claimsLeft: number | null;
+  /** Claims in the last 24 hours, across all wallets. */
+  claimsToday: number;
+  perClaim: { usdc: number; sol: number };
 }
 
 export interface HealthInput {
@@ -167,6 +185,8 @@ export interface HealthInput {
   regimes?: Partial<Record<string, RegimeView>>;
   /** RISK_MODES_V2: each asset's mode (keeper/modes.ts); absent with the flag off. */
   modes?: Partial<Record<string, AssetMode | null>>;
+  /** The test-funds wallet and its balances (null where the read failed); absent where test funds are off. */
+  testFunds?: { address: string; usdc: number | null; sol: number | null; claimsToday: number } | null;
 }
 
 /** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
@@ -408,9 +428,19 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     byDesign("regime", `${sym} is in the CRISIS regime: ${v.reason ?? "market volatility"} New ${sym} cover is paused.`);
   }
 
+  // The test-funds wallet: amber when it can serve fewer than TEST_FUNDS_WARN_CLAIMS more claims. An unread
+  // balance is "unavailable", never 0 claims, and raises nothing.
+  const tf = i.testFunds ?? null;
+  const tfLeft = tf ? claimsLeft(tf.usdc, tf.sol) : null;
+  if (tfLeft != null && tfLeft < TEST_FUNDS_WARN_CLAIMS) {
+    warn("test-funds", `Airbag's test-funds wallet can serve ${tfLeft} more claim${tfLeft === 1 ? "" : "s"} (under ${TEST_FUNDS_WARN_CLAIMS}): refill it.`);
+  }
+
   const pages = alerts.filter((a) => a.level === "page");
   const status: HealthColor = pages.length > 0 || redTick ? "red" : alerts.length > 0 ? "amber" : "green";
-  const mode: HealthMode = status === "amber" && alerts.every((a) => a.byDesign) ? "safety-pause" : "normal";
+  // A low test-funds wallet is upkeep, not a cover fault: it neither makes nor unmakes a safety pause.
+  const coverAlerts = alerts.filter((a) => a.signal !== "test-funds");
+  const mode: HealthMode = status === "amber" && coverAlerts.length > 0 && coverAlerts.every((a) => a.byDesign) ? "safety-pause" : "normal";
   const red = redTick ? [...pages, ...alerts.filter((a) => a.signal === "heartbeat")] : pages;
   const paused = mode === "safety-pause" ? safetyPauseWords({ crisisAssets, measuring, standing: s }) : pauseReason({ regimes: i.regimes, now: i.now });
   const regimeByAsset = i.regimes ? Object.fromEntries(Object.entries(i.regimes).map(([s, v]) => [s, v?.regime ?? null])) : null;
@@ -450,6 +480,18 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
       : {}),
     utilization: utilizationOf(i.deployed),
     ...(status === "red" ? { haltReason: red.map((a) => a.detail).join(" ") } : paused ? { haltReason: paused } : {}),
+    ...(tf
+      ? {
+          testFunds: {
+            address: tf.address,
+            usdc: tf.usdc,
+            sol: tf.sol,
+            claimsLeft: tfLeft,
+            claimsToday: tf.claimsToday,
+            perClaim: { usdc: TEST_FUNDS_USDC, sol: TEST_FUNDS_SOL },
+          },
+        }
+      : {}),
     alerts,
     version,
     now: i.now,

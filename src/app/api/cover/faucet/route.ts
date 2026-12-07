@@ -1,6 +1,6 @@
 import { sendTestFunds } from "@keeper/core";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
-import { clientIp, jsonAnswer, readJsonBody } from "@/lib/server/request";
+import { callerFromRequest, clientIp, jsonAnswer, readJsonBody } from "@/lib/server/request";
 import { gasSchema } from "@/lib/server/schemas";
 
 export const runtime = "nodejs";
@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 /**
- * POST Airbag's test funds: the fallback when Predict's devnet faucet rate-limits a new wallet
- * (FINAL_SWEEP B6). The keeper sends 250 test mUSDC plus the usual fee grant, once per wallet,
- * capped per hour and by a daily keeper-SOL budget (keeper/faucet.ts). Devnet only.
+ * POST Airbag's test funds (DEV_PROMPT_TONIGHT Session 2): 100 test mUSDC, and 0.02 SOL for fees to a
+ * wallet short of it, out of Airbag's test-funds wallet (never the keeper's). One claim per wallet per
+ * 24 hours, a per-network limit and a global daily cap (keeper/test-funds.ts). The keeper keeps the
+ * caller's IP only as a keyed hash, for 24 hours. Devnet only.
  */
 export async function POST(req: Request) {
   const body = await readJsonBody(req);
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
     return jsonAnswer(r.json, r.status);
   }
   try {
-    const res = await sendTestFunds(parsed.data.wallet);
+    const res = await sendTestFunds(parsed.data.wallet, callerFromRequest(req));
     return jsonAnswer(res, res.ok ? 200 : res.status);
   } catch {
     return jsonAnswer({ ok: false, error: "Sending test funds failed right now." }, 500);

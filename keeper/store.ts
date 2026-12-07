@@ -16,7 +16,7 @@ import type { CrisisRecord } from "./crisis";
 import { keeperEnv } from "./env";
 import type { TapeSnapshot } from "../src/lib/tape/tape";
 import type { GasLog } from "./gas";
-import type { FaucetLog } from "./faucet";
+import type { TestFundsLog } from "./test-funds";
 import type { CrisisMark, ModeMark } from "./halt";
 import type { VolMark } from "../src/lib/risk/regime";
 import type { ModeDay } from "./modes";
@@ -96,8 +96,11 @@ export interface StoreData {
   gas: GasLog;
   /** Fee sponsorship: burner address → grants it has ever had (the lifetime cap, see ./gas). */
   gasLifetime: Record<string, number>;
-  /** Airbag's test-fund fallback: wallet → its one grant (see ./faucet). Absent until the first grant. */
-  faucet?: FaucetLog;
+  /**
+   * Airbag's test funds (see ./test-funds): the internal claim log (wallet, time, amount, signature) and
+   * 24 hours of per-network counts under a keyed hash. Absent until the first claim.
+   */
+  testFunds?: TestFundsLog;
   /** Abuse limits: limit key (hashed IP, never the address) → unix seconds of counted events (see ./limits). */
   rate: RateLog;
   /** Assets in a crisis pause (see ./halt): kept on disk so a restart does not cut the 15 calm minutes short. */

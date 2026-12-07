@@ -6,12 +6,13 @@ import { AirbagLogo } from "./AirbagLogo";
 
 /**
  * Why the wallet has no test funds yet, and the way past it: on a Predict faucet refusal,
- * "Test funds are rate-limited by Predict's faucet. [Get test funds from Airbag]" (FINAL_SWEEP B6).
- * Calm ink on paper, never red: the wallet is waiting, not broken. Renders nothing when there is
- * nothing to say. The title and detail are one status run, as CalmNotice does it.
+ * "Predict's test-money faucet is busy. [Get test funds from Airbag]" (DECLUTTER_SPEC §4.6), with
+ * "Retry funding" (Predict's faucet again) as a secondary link where `retry` is set. Calm ink on paper,
+ * never red: the wallet is waiting, not broken. Renders nothing when there is nothing to say. The title
+ * and detail are one status run, as CalmNotice does it.
  */
-export function FundingNotice({ part = "funding-notice", className = "" }: { part?: string; className?: string }) {
-  const { funding } = useApp();
+export function FundingNotice({ part = "funding-notice", className = "", retry = false }: { part?: string; className?: string; retry?: boolean }) {
+  const { funding, retryFunding } = useApp();
   const n = funding.notice;
   if (!n) return null;
   const sending = n.kind === "fallback-sending";
@@ -33,7 +34,17 @@ export function FundingNotice({ part = "funding-notice", className = "" }: { par
             aria-busy={sending}
             data-part="get-test-funds"
           >
-            {sending ? "Sending test funds…" : FALLBACK_LABEL}
+            {sending ? "Getting test funds…" : FALLBACK_LABEL}
+          </button>
+        )}
+        {retry && !sending && n.kind !== "fallback-sent" && (
+          <button
+            type="button"
+            className="mt-2 block text-[12px] text-ink-2 underline underline-offset-2 hover:text-ink"
+            onClick={retryFunding}
+            data-part="retry-funding"
+          >
+            Retry funding
           </button>
         )}
       </div>

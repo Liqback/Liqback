@@ -77,7 +77,30 @@ export interface Caller {
   ipKey: string;
   /** The operator's local server: per-IP caps do not apply. */
   operator: boolean;
+  /**
+   * The caller's network, hashed like `ipKey`: the IPv4 address itself, or an IPv6 address's /64 (one
+   * home or phone connection is handed a whole /64 and can rotate through it). Absent: use `ipKey`.
+   */
+  netKey?: string;
 }
+
+/** The part of an IP that names one connection: an IPv4 address as it is, an IPv6 address's first 64 bits. */
+export function ipNetwork(ip: string): string {
+  const t = ip.trim().toLowerCase();
+  if (!t.includes(":")) return t;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(t);
+  if (mapped) return mapped[1];
+  const [head, tail] = t.split("::", 2) as [string, string | undefined];
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  const net = groups.slice(0, 4).map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16).toString(16) : g));
+  while (net.length < 4) net.push("0");
+  return `${net.join(":")}::/64`;
+}
+
+/** `Caller.netKey` for an IP. */
+export const netKeyOf = (ip: string): string => hashIp(ipNetwork(ip));
 
 /** The operator's own scripts (seed, smoke), running the keeper in-process on this machine. */
 export const OPERATOR: Caller = { ipKey: "operator", operator: true };
@@ -116,10 +139,10 @@ export function identifyCaller(a: {
   const trusted = secretMatches(a.presentedSecret, a.proxySecret) && Boolean(a.forwardedIp) && isIpLiteral(a.forwardedIp!);
   if (trusted) {
     const ip = a.forwardedIp!.trim();
-    return { ipKey: hashIp(ip), operator: isLoopback(ip) };
+    return { ipKey: hashIp(ip), operator: isLoopback(ip), netKey: netKeyOf(ip) };
   }
   const ip = (a.directIp ?? "").trim() || "unknown";
-  return { ipKey: hashIp(ip), operator: false };
+  return { ipKey: hashIp(ip), operator: false, netKey: netKeyOf(ip) };
 }
 
 /** Drop events older than the longest window; garbage is dropped, never counted. */

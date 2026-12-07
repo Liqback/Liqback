@@ -15,7 +15,7 @@ import { config } from "./config";
 import { useLazyBurner, type LazyWallet } from "./burner-wallet";
 import { asKeeperState, feedHealth, settleQuietly, type FeedHealth } from "./engine/guards";
 import type { FundingNotice, FundingStatus } from "./funding";
-import { useFunding } from "./use-funding";
+import { useFunding, type Funding } from "./use-funding";
 import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
 import { useSolflare } from "./use-solflare";
 
@@ -49,6 +49,10 @@ interface AppCtx {
     request: () => void;
     /** Airbag's own test funds (POST /api/cover/faucet). */
     getTestFunds: () => void;
+    /** The "Get test funds from Airbag" button on its own, and the toast after a claim (./use-funding). */
+    testFunds: Funding["testFunds"];
+    /** The cover card's quote: what one cover costs right now (null when none is on screen). */
+    setCoverCost: (usdc: number | null) => void;
   };
   walletKind: WalletKind;
   solflare: {
@@ -123,6 +127,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [policies, setPolicies] = useState<PolicyReceipt[]>([]);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  // What one cover costs (the cover card's quote, to the cent): under it, Airbag's test funds are on offer.
+  const [coverCost, setCoverCostRaw] = useState<number | null>(null);
+  const setCoverCost = useCallback(
+    (usdc: number | null) => setCoverCostRaw(usdc != null && Number.isFinite(usdc) && usdc > 0 ? Math.ceil(usdc * 100) / 100 : null),
+    [],
+  );
   const seeded = useRef<Sym | null>(null);
 
   useEffect(() => setPolicies(loadPolicies()), []);
@@ -208,6 +218,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const fundingState = useFunding(rawBurner, {
     keeperConfigured: keeper ? Boolean(keeper.configured) : null,
     alwaysWanted: sf.connected,
+    coverCostUsdc: coverCost,
   });
   // Every caller fires the balance refresh without awaiting it (after a buy, a claim, a deposit, from the
   // wallet menu). The raw one rejects when the RPC rate-limits, which surfaced as an uncaught page error.
@@ -246,7 +257,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppCtx = {
     burner,
-    funding: { notice: fundingState.notice, request: requestFunds, getTestFunds },
+    funding: { notice: fundingState.notice, request: requestFunds, getTestFunds, testFunds: fundingState.testFunds, setCoverCost },
     walletKind,
     solflare: {
       available: sf.available,

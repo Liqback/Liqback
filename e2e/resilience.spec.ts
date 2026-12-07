@@ -329,10 +329,11 @@ test.describe("resilience", () => {
     // The first tap asks; the faucet refuses; the card says why, with the way past it beside the key.
     await fresh.getByRole("button", { name: /Try it now/ }).click();
     const notice = fresh.locator("[data-part='wallet-funding']");
-    await expect(notice).toContainText("Test funds are rate-limited by Predict's faucet.", { timeout: 90_000 });
+    await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 90_000 });
     await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
     expect(faucetPosts).toBe(1);
-    await expect(fresh.getByRole("button", { name: "Activate Airbag" })).toBeDisabled();
+    // DECLUTTER_SPEC §4.6: the key stays live; its tap uses Airbag's test funds (not part of this spec).
+    await expect(fresh.getByRole("button", { name: "Activate Airbag" })).toBeEnabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await expect(fresh.getByText("You pay")).toBeVisible();
@@ -346,7 +347,7 @@ test.describe("resilience", () => {
     await wallet.getByRole("button", { name: "Retry funding" }).click();
     await askedAgain;
     // Refused again, as it would be for an hour: still calm, still offering the way past it.
-    await expect(notice).toContainText("Test funds are rate-limited by Predict's faucet.", { timeout: 30_000 });
+    await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 30_000 });
     await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
     await shot(fresh, info, "resilience-faucet-limited");
     expect(errors, "uncaught page errors").toEqual([]);

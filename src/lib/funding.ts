@@ -2,14 +2,16 @@
  * What the wallet's funding state means to a visitor (pure, no I/O). FINAL_SWEEP B6 / handoff D1.
  *
  * The burner is funded lazily: a page view that never trades never asks Predict's faucet (P2-3).
- * When the faucet refuses a new wallet (it rate-limits per wallet and per IP), the page says so in
- * plain words and offers Airbag's own test funds (POST /api/cover/faucet, keeper/faucet.ts). A
- * wallet that is only waiting for the faucet's next try is "waiting", never a red error, and Activate
- * is never disabled for a funding reason without this notice and its button beside it.
+ * When the faucet refuses a new wallet (it has a daily cap), the page says so in plain words
+ * (DECLUTTER_SPEC §4.6) and offers Airbag's own test funds (POST /api/cover/faucet, keeper/test-funds.ts),
+ * which the Activate key also uses. A wallet that is only waiting for the faucet's next try is "waiting",
+ * never a red error. Whenever a wallet holds less than one cover costs, the one "Get test funds from
+ * Airbag" button is on offer (`testFundsOffer`).
  */
 import type { Balances } from "./pmamm-kit/burner";
 import type { FaucetAnswer, WalletStatus } from "./burner-wallet";
 import { faucetErrorCopy } from "./engine/guards";
+import { TEST_FUNDS_FUNDED_USDC, TEST_FUNDS_LABEL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "./test-funds";
 
 /**
  * "waiting": the faucet said not now and asks again later; Airbag's test funds are on offer meanwhile.
@@ -26,10 +28,17 @@ export const BALANCE_UNAVAILABLE_LINE = "The devnet RPC refused the balance read
 
 /** Below this a wallet cannot reliably pay for a first trade (new token account + fee). */
 export const GAS_LOW_SOL = 0.003;
-/** Test mUSDC Airbag's fallback sends (keeper/faucet.ts FAUCET_USDC). */
-export const FALLBACK_USDC = 250;
-export const FALLBACK_LABEL = "Get test funds from Airbag";
-export const FAUCET_LIMITED_TITLE = "Test funds are rate-limited by Predict's faucet.";
+export const FALLBACK_LABEL = TEST_FUNDS_LABEL;
+/** DECLUTTER_SPEC §4.6: Predict's faucet refused (its daily cap, or a 429). */
+export const FAUCET_LIMITED_TITLE = "Predict's test-money faucet is busy.";
+/** §4.6: Airbag's backup is on its way after Predict's faucet refused. */
+export const BACKUP_SENDING = "Using Airbag's backup — one moment.";
+/** §4.6: both Predict's faucet and Airbag's backup failed for a passing reason. */
+export const BOTH_FAILED = "Test funds are busy right now. Try again in a minute.";
+/** The small toast after a claim landed. */
+export function testFundsToast(grant: { usdc: number; sol: number }): string {
+  return `Airbag sent ${grant.usdc} test mUSDC${grant.sol > 0 ? ` and ${grant.sol} SOL for fees` : ""} to this wallet.`;
+}
 /** Retries of Predict's faucet per page view, each after its retry-after. */
 export const FAUCET_MAX_RETRIES = 4;
 /** When the faucet names no retry-after (or is unreachable): ask again after this long. */
@@ -42,20 +51,61 @@ export interface FallbackState {
   phase: FallbackPhase;
   /** The keeper's reason, when it refused. */
   error: string | null;
-  /** False when asking again cannot help (this wallet already had its grant, or the route is off). */
+  /** False when asking again cannot help soon (this wallet claimed today, a long limit, or the route is off). */
   retryable: boolean;
 }
 export const FALLBACK_IDLE: FallbackState = { phase: "idle", error: null, retryable: true };
+/** A refused claim whose limit frees up within this long is offered again; a longer wait is not. */
+export const FALLBACK_RETRY_MAX_SECS = 600;
 
 /** The keeper route's answer as a fallback state. */
 export function fallbackAnswer(httpStatus: number, body: unknown): FallbackState {
   const b = (body ?? {}) as { ok?: unknown; error?: unknown; retryAfter?: unknown };
   if (b.ok === true) return { phase: "sent", error: null, retryable: false };
-  const error = typeof b.error === "string" && b.error.trim() ? b.error.trim() : `Airbag's test funds answered ${httpStatus}.`;
-  // A refusal that names a wait, or a fault on the way (RPC, keeper restart), may work later; "already had
-  // its grant" (429 with no wait), "already holds mUSDC" (409) and "off here" (403) will not.
-  const retryable = typeof b.retryAfter === "number" || httpStatus >= 500;
+  // The keeper's own words for a limit or a short wallet; a send that failed on the way (502) or an answer
+  // with no words is "busy right now" (§4.6), not a stack of RPC details.
+  const said = typeof b.error === "string" && b.error.trim() ? b.error.trim() : null;
+  const error = said && httpStatus !== 502 ? said : BOTH_FAILED;
+  // A fault on the way (RPC, keeper restart, a short wallet) or a limit that frees up within
+  // FALLBACK_RETRY_MAX_SECS may work later in this page view; "already claimed, come back in 19 hours",
+  // "already holds mUSDC" (409) and "off here" (403) will not, so the button rests with the reason under it.
+  const wait = typeof b.retryAfter === "number" && Number.isFinite(b.retryAfter) ? b.retryAfter : null;
+  const retryable = httpStatus >= 500 || (wait != null && wait <= FALLBACK_RETRY_MAX_SECS);
   return { phase: "refused", error, retryable };
+}
+
+/** The keeper's answer's grant, for the toast: what it sent, or null when it sent nothing. */
+export function grantOf(body: unknown): { usdc: number; sol: number } | null {
+  const g = ((body ?? {}) as { ok?: unknown; grant?: { usdc?: unknown; sol?: unknown } }).grant;
+  if (!g || typeof g.usdc !== "number" || !(g.usdc > 0)) return null;
+  return { usdc: g.usdc, sol: typeof g.sol === "number" && g.sol > 0 ? g.sol : 0 };
+}
+
+/**
+ * The mUSDC under which a wallet is offered Airbag's test funds: what one cover costs (the quote on
+ * screen), or one claim's worth where no quote is on screen; never above what a claim tops up to (a wallet
+ * holding TEST_FUNDS_FUNDED_USDC is refused a claim).
+ */
+export function lowFundsUsdc(coverCostUsdc: number | null): number {
+  return coverCostUsdc != null && Number.isFinite(coverCostUsdc) && coverCostUsdc > 0 ? Math.min(coverCostUsdc, TEST_FUNDS_FUNDED_USDC) : TEST_FUNDS_FUNDED_USDC;
+}
+
+/**
+ * Show the "Get test funds from Airbag" button on its own (cover card, wallet menu)? Yes while a claim is on
+ * its way, and whenever the wallet's balance is known and under one cover's cost, unless a funding notice is
+ * up (it carries the one button and its words), the keeper is offline, or a claim already landed for it.
+ */
+export function testFundsOffer(i: {
+  balances: Balances | null;
+  coverCostUsdc: number | null;
+  keeperOffline: boolean;
+  fallback: FallbackState;
+  noticeUp: boolean;
+}): boolean {
+  if (i.noticeUp || i.keeperOffline || !i.balances) return false;
+  if (i.fallback.phase === "sending") return true;
+  if (i.fallback.phase === "sent") return false;
+  return i.balances.usdc < lowFundsUsdc(i.coverCostUsdc);
 }
 
 /** Seconds until Predict's faucet is asked again after this refusal (its retry-after, bounded). */
@@ -116,12 +166,15 @@ export function fundingView(i: FundingInput): FundingView {
   if (settled && funded) return { status: "ready", error: null, notice: null };
   if (i.rawStatus === "funding") return { status: "funding", error: null, notice: null };
 
+  const faucetRefused = Boolean(i.lastFund && !i.lastFund.funded);
   // Airbag's own test funds are on the way, or have landed and the balance read has not caught up.
   if (i.fallback.phase === "sending") {
     return {
       status: "funding",
       error: null,
-      notice: { kind: "fallback-sending", title: "Sending test funds from Airbag…", detail: `${FALLBACK_USDC} test mUSDC and fee SOL from the keeper.`, offerFallback: false },
+      notice: faucetRefused
+        ? { kind: "fallback-sending", title: FAUCET_LIMITED_TITLE, detail: BACKUP_SENDING, offerFallback: false }
+        : { kind: "fallback-sending", title: "Getting test funds from Airbag.", detail: `${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees — one moment.`, offerFallback: false },
     };
   }
   if (i.fallback.phase === "sent" && !hasUsdc) {
@@ -132,7 +185,6 @@ export function fundingView(i: FundingInput): FundingView {
     };
   }
 
-  const faucetRefused = Boolean(i.lastFund && !i.lastFund.funded);
   // No balance read has succeeded (the devnet RPC refused them): the balance is unknown, not empty.
   if (i.rawStatus === "error" && !b && !faucetRefused) return { status: "unavailable", error: BALANCE_UNAVAILABLE_LINE, notice: null };
 
@@ -164,8 +216,8 @@ export function fundingView(i: FundingInput): FundingView {
     };
   }
   const offer = i.keeperOffline
-    ? `Airbag's own test funds come from its keeper, which is offline right now.${retry}`
-    : `Airbag can send ${FALLBACK_USDC} test mUSDC and fee SOL from its keeper instead, once per wallet.${retry}`;
+    ? `Airbag's own test funds are sent by its keeper, which is offline right now.${retry}`
+    : `Airbag can send ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, once per wallet a day.${retry}`;
   return {
     status: i.faucetRetryAt != null || canFallback ? "waiting" : "error",
     error: title.replace(/\.$/, ""),

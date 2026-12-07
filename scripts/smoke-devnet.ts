@@ -25,9 +25,11 @@
  *   - the hosted keeper's HTTP /tick answers two concurrent calls
  *   - Phoenix 1-minute mark candles, read by time, cover every minute of the
  *     pool's own window (the evidence a NO resolution needs)
- *   - Airbag's test-fund fallback (keeper/faucet.ts, for when Predict's faucet
- *     rate-limits): a fresh test wallet gets 250 mUSDC and the fee grant in one
- *     transaction, is refused a second grant, and hands it all back
+ *   - Airbag's test funds (keeper/test-funds.ts): the keeper's own test-funds
+ *     wallet, empty, refuses without touching the keeper's wallet; topped up
+ *     with one claim from this keeper, it sends a fresh test wallet 100 mUSDC
+ *     and 0.02 SOL in one transaction, logs the claim, refuses a second one the
+ *     same day, and everything goes back (the proof costs only fees)
  *
  * Takes ~6 minutes (the on-chain minimum market duration is 300 s).
  * Pass --no-wick to let the pool expire untouched (resolves NO).
@@ -37,10 +39,20 @@
  * `.env.local`: that is the one final pre-submission smoke, and nothing else.
  */
 import "../keeper/load-env";
-import { Connection, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import {
+  Connection,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  TransactionMessage,
+  VersionedTransaction,
+  sendAndConfirmTransaction,
+} from "@solana/web3.js";
+import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { findOrCreateMarket, getStats, sendTestFunds, simulateWick, sponsorGas, tick } from "../keeper/core";
-import { FAUCET_GRANT_SOL, FAUCET_USDC } from "../keeper/faucet";
+import { testFundsWallet } from "../keeper/test-funds-wallet";
+import { CLAIM_MAX_SOL, claimsLeft, TEST_FUNDS_COPY, TEST_FUNDS_RESERVE_SOL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "../src/lib/test-funds";
 import { indexMarket, tractionRules } from "../keeper/indexer";
 import { exclusions } from "../keeper/stats";
 import { OPERATOR } from "../keeper/limits";
@@ -304,26 +316,74 @@ async function main() {
   }
   console.log(`    ${buyer.publicKey.toBase58()}  ${b0.sol} SOL · ${b0.usdc} mUSDC`);
 
-  step("4f", "Airbag's test-fund fallback: a fresh wallet gets 250 mUSDC + the fee grant, once (keeper/faucet.ts)");
+  step("4f", `Airbag's test funds: ${TEST_FUNDS_USDC} mUSDC + ${TEST_FUNDS_SOL} SOL from the separate test-funds wallet, once a day per wallet (keeper/test-funds.ts)`);
   {
-    // Another never-used wallet of the keeper's test family: what a visitor whose Predict faucet claim
-    // was rate-limited gets from POST /api/cover/faucet. Everything goes back to the keeper at the end.
+    // The test-funds wallet this keeper derives (keeper/test-funds-wallet.ts): the test keeper's own, which
+    // starts empty, never the live one (with --live-keeper, the live one). Strict reads: a failed read stops
+    // the step instead of reading as an empty wallet.
+    const mint = new PublicKey(env.usdcMint);
+    const funds = testFundsWallet(env.keypair.secretKey);
+    const strict = async (owner: PublicKey) => {
+      const ata = getAssociatedTokenAddressSync(mint, owner);
+      const [lamports, info] = await Promise.all([connection.getBalance(owner, "confirmed"), connection.getAccountInfo(ata, "confirmed")]);
+      const usdc = info ? Number((await connection.getTokenAccountBalance(ata, "confirmed")).value.amount) / 1_000_000 : 0;
+      return { sol: lamports / LAMPORTS_PER_SOL, usdc, hasAccount: info != null };
+    };
+    check([...tractionRules().exclude].includes(funds.publicKey.toBase58()), "the test-funds wallet is left out of traction");
     const { wallet: visitor, index: visitorIndex } = await freshTestWallet(connection, env.keypair.secretKey);
-    console.log(`    test wallet #${visitorIndex} of the keeper's family (left out of traction)`);
-    const sent = await sendTestFunds(visitor.publicKey.toBase58());
-    if (!sent.ok) throw new Error(`test-fund fallback: ${sent.error}`);
-    check(sent.sent && Boolean(sent.sig), `the keeper sent the test funds  ${sent.sig ? solscanTx(sent.sig) : ""}`);
-    const got = await getBalances(connection, visitor.publicKey);
-    check(Math.abs(got.usdc - FAUCET_USDC) < 1e-6, `the wallet holds ${FAUCET_USDC} mUSDC (${got.usdc})`);
-    check(got.sol >= FAUCET_GRANT_SOL - 1e-9, `the wallet holds the ${FAUCET_GRANT_SOL} SOL fee grant (${got.sol})`);
-    const again = await sendTestFunds(visitor.publicKey.toBase58());
-    check(!again.ok && again.status === 409, `a funded wallet gets nothing more (${again.ok ? "sent" : again.error})`);
-    const back = await returnAllTestFunds({ connection, from: visitor, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint) });
-    console.log(`    returned ${back.sentUsdc.toFixed(2)} mUSDC + ${back.sentSol.toFixed(6)} SOL and the account rent  ${back.sig}`);
-    const empty = await getBalances(connection, visitor.publicKey);
-    check(empty.usdc === 0 && empty.sol === 0, "the wallet is empty again");
-    const once = await sendTestFunds(visitor.publicKey.toBase58());
-    check(!once.ok && once.status === 429 && once.retryAfter === undefined, `empty again, it is still refused: once per wallet (${once.ok ? "sent" : once.error})`);
+    console.log(`    test wallet #${visitorIndex} of the keeper's family (left out of traction) asks`);
+    const f0 = await strict(funds.publicKey);
+    console.log(`    test-funds wallet ${funds.publicKey.toBase58()}  ${f0.usdc} mUSDC · ${f0.sol} SOL (${claimsLeft(f0.usdc, f0.sol)} claims)`);
+
+    let toppedUp = false;
+    if ((claimsLeft(f0.usdc, f0.sol) ?? 0) < 1) {
+      // Empty: the claim is refused, and nothing moves out of the keeper's own wallet instead.
+      const k0 = await strict(env.keypair.publicKey);
+      const short = await sendTestFunds(visitor.publicKey.toBase58(), OPERATOR);
+      check(!short.ok && short.status === 503 && short.error === TEST_FUNDS_COPY.walletShort, `an empty test-funds wallet refuses (${short.ok ? "sent" : short.error})`);
+      const k1 = await strict(env.keypair.publicKey);
+      check(k1.usdc === k0.usdc && k1.sol === k0.sol, "the keeper's own wallet did not pay instead");
+      // Top it up from this keeper with exactly one claim's worth, its reserve and the fee to hand it back.
+      const needUsdc = Math.max(0, TEST_FUNDS_USDC - f0.usdc);
+      const needSol = Math.max(0, CLAIM_MAX_SOL + TEST_FUNDS_RESERVE_SOL + 0.000005 - f0.sol);
+      const fundsAta = getAssociatedTokenAddressSync(mint, funds.publicKey);
+      const tx = new Transaction().add(createAssociatedTokenAccountIdempotentInstruction(env.keypair.publicKey, fundsAta, funds.publicKey, mint));
+      if (needUsdc > 0) {
+        tx.add(createTransferInstruction(getAssociatedTokenAddressSync(mint, env.keypair.publicKey), fundsAta, env.keypair.publicKey, BigInt(Math.round(needUsdc * 1_000_000))));
+      }
+      if (needSol > 0) tx.add(SystemProgram.transfer({ fromPubkey: env.keypair.publicKey, toPubkey: funds.publicKey, lamports: Math.ceil(needSol * LAMPORTS_PER_SOL) }));
+      const topSig = await sendAndConfirmTransaction(connection, tx, [env.keypair], { commitment: "confirmed" });
+      toppedUp = true;
+      console.log(`    topped up with ${needUsdc} mUSDC + ${needSol.toFixed(6)} SOL from this keeper  ${solscanTx(topSig)}`);
+    }
+
+    const sent = await sendTestFunds(visitor.publicKey.toBase58(), OPERATOR);
+    if (!sent.ok) throw new Error(`test funds: ${sent.error}`);
+    check(sent.sent && Boolean(sent.sig), `the test-funds wallet sent them  ${sent.sig ? solscanTx(sent.sig) : ""}`);
+    check(sent.grant.usdc === TEST_FUNDS_USDC && sent.grant.sol === TEST_FUNDS_SOL, `the grant is ${TEST_FUNDS_USDC} mUSDC + ${TEST_FUNDS_SOL} SOL (${sent.grant.usdc} + ${sent.grant.sol})`);
+    const got = await strict(visitor.publicKey);
+    check(Math.abs(got.usdc - TEST_FUNDS_USDC) < 1e-6, `the wallet holds ${TEST_FUNDS_USDC} mUSDC (${got.usdc})`);
+    check(Math.abs(got.sol - TEST_FUNDS_SOL) < 1e-9, `the wallet holds ${TEST_FUNDS_SOL} SOL for fees (${got.sol})`);
+    const logged = loadStore().testFunds?.claims.at(-1);
+    check(logged?.wallet === visitor.publicKey.toBase58() && logged.sig === sent.sig && logged.usdc === TEST_FUNDS_USDC, "the claim is in the keeper's claim log with its signature");
+    const again = await sendTestFunds(visitor.publicKey.toBase58(), OPERATOR);
+    check(
+      !again.ok && again.status === 429 && again.error.startsWith("This wallet already claimed its test funds today.") && (again.retryAfter ?? 0) > 86_000,
+      `a second claim the same day is refused (${again.ok ? "sent" : again.error})`,
+    );
+
+    // Hand it all back: the visitor's claim to the test-funds wallet, and, when this run topped that wallet up,
+    // its whole balance to this keeper. The proof costs only fees.
+    const back = await returnAllTestFunds({ connection, from: visitor, to: funds.publicKey, mint });
+    console.log(`    the wallet returned ${back.sentUsdc.toFixed(2)} mUSDC + ${back.sentSol.toFixed(6)} SOL and its account rent  ${back.sig}`);
+    const empty = await strict(visitor.publicKey);
+    check(empty.usdc === 0 && empty.sol === 0 && !empty.hasAccount, "the wallet is empty again");
+    if (toppedUp) {
+      const home = await returnAllTestFunds({ connection, from: funds, to: env.keypair.publicKey, mint });
+      console.log(`    the test-funds wallet returned ${home.sentUsdc.toFixed(2)} mUSDC + ${home.sentSol.toFixed(6)} SOL and its account rent  ${home.sig}`);
+      const f2 = await strict(funds.publicKey);
+      check(f2.usdc === 0 && f2.sol === 0 && !f2.hasAccount, "the test-funds wallet is empty again, as the next run expects");
+    }
   }
 
   step(5, "Quote with quoteSwap (15-step search) and buy cover");
