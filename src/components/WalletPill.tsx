@@ -6,6 +6,7 @@ import { useApp } from "@/lib/app-context";
 import { solscanAccount } from "@/lib/config";
 import { fmtNum, shortAddr } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
+import { BALANCE_UNAVAILABLE_LABEL } from "@/lib/funding";
 import { FundingNotice } from "./FundingNotice";
 
 /**
@@ -44,25 +45,19 @@ export function WalletPill() {
         ? "bg-red"
         : burner.status === "waiting"
           ? "bg-orange"
-          : burner.status === "unfunded"
+          : burner.status === "unfunded" || burner.status === "unavailable"
             ? "bg-ink-3"
             : "bg-orange pulse-dot";
-  const label =
-    burner.status === "loading"
-      ? "Creating wallet…"
-      : burner.status === "funding"
-        ? "Funding…"
-        : burner.status === "unfunded"
-          ? "No test funds yet"
-          : burner.status === "waiting"
-            ? "Waiting for faucet"
-            : burner.status === "error"
-              ? (burner.balances?.usdc ?? 0) > 0
-                ? "Needs fee SOL"
-                : "Not funded"
-              : isSolflare
-                ? "Solflare"
-                : "Burner";
+  const labels: Record<typeof burner.status, string> = {
+    loading: "Creating wallet…",
+    funding: "Funding…",
+    unfunded: "No test funds yet",
+    unavailable: BALANCE_UNAVAILABLE_LABEL,
+    waiting: "Waiting for faucet",
+    error: (burner.balances?.usdc ?? 0) > 0 ? "Needs fee SOL" : "Not funded",
+    ready: isSolflare ? "Solflare" : "Burner",
+  };
+  const label = labels[burner.status];
 
   const copy = async (text: string, what: string) => {
     try {
@@ -115,6 +110,10 @@ export function WalletPill() {
           </dl>
           {funding.notice ? (
             <FundingNotice part="wallet-pill-funding" className="mt-3" />
+          ) : burner.status === "unavailable" ? (
+            <p className="mt-3 text-[12px] leading-snug text-ink-2" data-part="wallet-balance-unavailable">
+              {burner.error}
+            </p>
           ) : (
             burner.status === "error" && burner.error && <p className="mt-3 text-[12px] leading-snug text-red">{burner.error}</p>
           )}

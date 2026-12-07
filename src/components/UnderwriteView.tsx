@@ -201,8 +201,9 @@ export function UnderwriteView() {
   // Pools this wallet backs directly with something still in them: counted on the Advanced summary.
   const yours = openRows.filter((r) => r.lp).length + mine.filter((r) => r.claim !== "claimed").length;
 
-  const balance = burner.balances?.usdc ?? 0;
-  const amount = chip === "max" ? Math.max(0, Math.floor(balance - 1)) : chip;
+  // null until a balance read has succeeded: unknown, never shown as 0.
+  const balance = burner.balances?.usdc ?? null;
+  const amount = chip === "max" ? Math.max(0, Math.floor((balance ?? 0) - 1)) : chip;
 
   const run = useCallback(
     async (pda: string, label: string, fn: () => Promise<string>, opts: { measure?: boolean } = {}) => {
@@ -369,7 +370,13 @@ export function UnderwriteView() {
                   <span className="label">Deposit size</span>
                   <Pills label="Deposit size" options={CHIPS} value={chip} onChange={setChip} />
                 </div>
-                <span className="mono text-[12px] text-ink-2">wallet {fmtNum(balance, 2)} mUSDC</span>
+                <span className="mono text-[12px] text-ink-2">
+                  {balance != null
+                    ? `wallet ${fmtNum(balance, 2)} mUSDC`
+                    : burner.status === "unavailable"
+                      ? "wallet balance unavailable"
+                      : "wallet — mUSDC"}
+                </span>
               </div>
               {/* Funding is lazy (FINAL_SWEEP P2-3): a deposit needs test mUSDC, so the way to it sits here. */}
               {burner.status === "unfunded" && (
@@ -568,7 +575,8 @@ function PoolCard({
   row: PoolRow;
   now: number;
   amount: number;
-  balance: number;
+  /** null until a balance read has succeeded. */
+  balance: number | null;
   stats: { policies: number; outstanding: number };
   busy: string | null;
   note: Note | null;
@@ -681,7 +689,7 @@ function PoolCard({
           type="button"
           className="key key-primary flex-1 py-3 text-[14px]"
           onClick={onDeposit}
-          disabled={!ready || busy !== null || tooLate || amount <= 0 || amount > balance}
+          disabled={!ready || busy !== null || tooLate || amount <= 0 || balance == null || amount > balance}
         >
           {isBusy("Deposit confirmed") ? "Depositing…" : `Deposit ${fmtUsd(amount, 0)} USDC`}
         </button>
@@ -701,7 +709,7 @@ function PoolCard({
         </p>
       )}
       {tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Closing — too late to deposit.</p>}
-      {amount > balance && !tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Not enough mUSDC in the burner.</p>}
+      {balance != null && amount > balance && !tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Not enough mUSDC in the burner.</p>}
       {note && (
         <p className={`mt-2 text-[12.5px] ${note.kind === "ok" ? "text-green" : "text-red"}`}>
           {note.text}

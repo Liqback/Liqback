@@ -404,9 +404,11 @@ describe("edge cases", () => {
 
   it("a wallet with no balance, or too little, is told so before anything is signed", () => {
     expect(fundsBlocker(0, 14.5)).toMatch(/no mUSDC yet/);
-    expect(fundsBlocker(null, 14.5)).toMatch(/no mUSDC yet/);
-    expect(fundsBlocker(undefined, 14.5)).toMatch(/no mUSDC yet/);
-    expect(fundsBlocker(NaN, 14.5)).toMatch(/no mUSDC yet/);
+    // A balance never read (the devnet RPC refused it) still blocks, as unknown: never as "no mUSDC" (0).
+    for (const unread of [null, undefined, NaN]) {
+      expect(fundsBlocker(unread, 14.5)).toMatch(/balance could not be read yet/);
+      expect(fundsBlocker(unread, 14.5)).not.toMatch(/no mUSDC|0\.00/);
+    }
     expect(fundsBlocker(9.99, 14.5)).toBe("The wallet has 9.99 mUSDC; this cover costs 14.50.");
     expect(fundsBlocker(14.5, 14.5)).toBeNull();
     expect(fundsBlocker(1000, 14.5)).toBeNull();

@@ -15,7 +15,6 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import type { PmAmmClient } from "@pm-amm/sdk";
 import {
   DEVNET,
-  LOW,
   type Balances,
   createBurnerClient,
   exportBurner,
@@ -23,11 +22,13 @@ import {
   loadOrCreateBurner,
   resetBurner,
 } from "./pmamm-kit/burner";
-import { readBalances, rereadBalances } from "./balances";
+import { isLow, readBalances } from "./balances";
+import { BALANCE_READ_FAILED, useBalanceReads } from "./use-balance-reads";
 
 /**
  * "unfunded": low on mUSDC or SOL and nobody has asked the faucet yet; `fund()` asks it.
- * "waiting" is never set here: ./funding derives it from a faucet refusal.
+ * "waiting" and "unavailable" are never set here: ./funding derives them (a faucet refusal; an "error"
+ * with no balance read yet).
  */
 export type WalletStatus = "loading" | "unfunded" | "funding" | "ready" | "error";
 
@@ -42,9 +43,6 @@ export type FaucetAnswer =
       /** HTTP 429: the faucet says "not now", and works again after `retryAfterSecs`. */
       rateLimited: boolean;
     };
-
-/** Below LOW on either balance: a top-up is due. */
-export const isLow = (b: Balances): boolean => b.sol < LOW.sol || b.usdc < LOW.usdc;
 
 /**
  * Ask Predict's faucet for mUSDC (+ devnet SOL for fees) as a "player" wallet. Same request as the
@@ -88,18 +86,24 @@ export function useLazyBurner(opts: { storageKey: string; rpc: string }) {
   const [error, setError] = useState<string | null>(null);
   /** The faucet's last answer for this wallet (null until it is asked). */
   const [lastFund, setLastFund] = useState<FaucetAnswer | null>(null);
-  // Each balance read or funding run gets a number; only the newest may report.
+  // Each funding run gets a number; only the newest may report (a new wallet starts a new number too).
   const run = useRef(0);
 
   // localStorage only exists in the browser: create/load after mount (SSR-safe). Creating the
   // keypair is local and free; nothing is asked of the faucet here.
   useEffect(() => setKeypair(loadOrCreateBurner(storageKey)), [storageKey]);
 
+  // Keypair.publicKey is a getter that returns a new PublicKey on every access: memoize it, or every
+  // effect that depends on it re-runs on every render (an endless RPC loop).
+  const publicKey = useMemo(() => keypair?.publicKey ?? null, [keypair]);
+  const { read, settleOnRead } = useBalanceReads(connection, publicKey, setBalances, setStatus, setError);
+
   const client: PmAmmClient | null = useMemo(() => (keypair ? createBurnerClient(connection, keypair) : null), [connection, keypair]);
 
   const fundOnce = useCallback(
     async (kp: Keypair): Promise<FaucetAnswer | null> => {
       const id = ++run.current;
+      settleOnRead.current = false; // this run settles the status itself
       setStatus("funding");
       try {
         const { balances: b, fund: f } = await topUp(connection, kp.publicKey);
@@ -116,15 +120,18 @@ export function useLazyBurner(opts: { storageKey: string; rpc: string }) {
         }
         return f;
       } catch {
-        // The balance read failed (devnet RPC rate limit); the faucet was not asked.
+        // The balance read failed (devnet RPC rate limit); the faucet was not asked. Read again with
+        // backoff (reads only): the first good read settles the status, and the next tap funds.
         if (id === run.current) {
-          setError("Devnet RPC is rate-limiting the balance check");
+          setError(BALANCE_READ_FAILED);
           setStatus("error");
+          settleOnRead.current = true;
+          void read(kp.publicKey);
         }
         return null;
       }
     },
-    [connection],
+    [connection, read, settleOnRead],
   );
 
   // One funding run at a time per wallet: two taps in a row must not ask the faucet twice (the
@@ -143,36 +150,24 @@ export function useLazyBurner(opts: { storageKey: string; rpc: string }) {
     return p;
   }, [keypair, fundOnce]);
 
-  // First load, and whenever the wallet changes: read the balances only.
+  // First load, and whenever the wallet changes: read the balances only, re-reading a refused read with
+  // backoff. Until a read succeeds the wallet has no balances (./funding: "unavailable"), never the last
+  // wallet's and never 0.
   useEffect(() => {
     if (!keypair) return;
-    const id = ++run.current;
+    ++run.current; // a funding run for the previous wallet may no longer report
     setLastFund(null);
+    setBalances(null);
+    setError(null);
     setStatus("loading");
-    readBalances(connection, keypair.publicKey)
-      .then((b) => {
-        if (id !== run.current) return;
-        setBalances(b);
-        setError(null);
-        setStatus(isLow(b) ? "unfunded" : "ready");
-      })
-      .catch(() => {
-        if (id !== run.current) return;
-        setError("Devnet RPC is rate-limiting the balance check");
-        setStatus("error");
-      });
-  }, [connection, keypair]);
+    settleOnRead.current = true;
+    void read(keypair.publicKey);
+  }, [keypair, read, settleOnRead]);
 
-  /** Re-read balances (call after a trade). Never throws: a failed read keeps the last good balances. */
+  /** Re-read balances (call after a trade). Never throws: a failed read is read again with backoff, and keeps the last good balances. */
   const refresh = useCallback(async () => {
-    if (!keypair) return;
-    const b = await rereadBalances(connection, keypair.publicKey);
-    if (b) setBalances(b);
-  }, [connection, keypair]);
-
-  // Keypair.publicKey is a getter that returns a new PublicKey on every access: memoize it, or every
-  // effect that depends on it re-runs on every render (an endless RPC loop).
-  const publicKey = useMemo(() => keypair?.publicKey ?? null, [keypair]);
+    if (keypair) await read(keypair.publicKey);
+  }, [keypair, read]);
 
   return {
     publicKey,

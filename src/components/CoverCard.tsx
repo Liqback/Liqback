@@ -160,8 +160,9 @@ function QuotePanel(p: Props) {
   ];
   const busy = cover.stage !== "idle";
   const funding = burner.status === "loading" || burner.status === "funding";
-  // No test funds yet and nobody has asked: Activate stays live and its tap asks for them.
-  const needsFunds = burner.status === "unfunded";
+  // No test funds yet and nobody has asked, or the balance could not be read yet: Activate stays live, and its
+  // tap reads the wallet and asks for test funds only if it is low.
+  const needsFunds = burner.status === "unfunded" || burner.status === "unavailable";
   // The faucet refused (or funding failed): Activate waits, with the reason and Airbag's own test funds right under it.
   const noFunds = burner.status === "waiting" || burner.status === "error";
   const keeperDown = keeper != null && !keeper.configured;

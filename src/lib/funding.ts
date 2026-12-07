@@ -11,8 +11,18 @@ import type { Balances } from "./pmamm-kit/burner";
 import type { FaucetAnswer, WalletStatus } from "./burner-wallet";
 import { faucetErrorCopy } from "./engine/guards";
 
-/** "waiting": the faucet said not now and asks again later; Airbag's test funds are on offer meanwhile. */
-export type FundingStatus = WalletStatus | "waiting";
+/**
+ * "waiting": the faucet said not now and asks again later; Airbag's test funds are on offer meanwhile.
+ * "unavailable": no balance read has succeeded for this wallet (the devnet RPC refused them), so what it
+ * holds is not known: never "No test funds yet" and never 0. The wallet reads again with backoff, and a tap
+ * reads (and funds) again.
+ */
+export type FundingStatus = WalletStatus | "waiting" | "unavailable";
+
+/** The wallet pill's words for "unavailable". */
+export const BALANCE_UNAVAILABLE_LABEL = "Balance unavailable";
+/** Why, in the wallet's menu. */
+export const BALANCE_UNAVAILABLE_LINE = "The devnet RPC refused the balance read, so this wallet's balance is not known yet. Refresh balances reads it again.";
 
 /** Below this a wallet cannot reliably pay for a first trade (new token account + fee). */
 export const GAS_LOW_SOL = 0.003;
@@ -122,6 +132,10 @@ export function fundingView(i: FundingInput): FundingView {
     };
   }
 
+  const faucetRefused = Boolean(i.lastFund && !i.lastFund.funded);
+  // No balance read has succeeded (the devnet RPC refused them): the balance is unknown, not empty.
+  if (i.rawStatus === "error" && !b && !faucetRefused) return { status: "unavailable", error: BALANCE_UNAVAILABLE_LINE, notice: null };
+
   // mUSDC but no SOL for fees: the keeper's fee grant (POST /api/cover/gas), once the visitor wants to trade.
   if (settled && hasUsdc && needsGas) {
     if (!i.wanted) return { status: "unfunded", error: null, notice: null };
@@ -132,8 +146,8 @@ export function fundingView(i: FundingInput): FundingView {
   if (i.rawStatus === "unfunded") return { status: "unfunded", error: null, notice: null };
 
   // rawStatus "error" (or "ready" with an empty wallet, which the kit never reports): why, and what to do.
-  const faucetRefused = Boolean(i.lastFund && !i.lastFund.funded);
-  // A failed balance read on a wallet nobody has asked to fund yet: the next tap reads and funds it.
+  // A failed read on a wallet whose balances were read before, nobody has asked to fund yet: the next tap
+  // reads and funds it.
   if (!faucetRefused && !i.wanted) return { status: "unfunded", error: null, notice: null };
   if (!faucetRefused || hasUsdc) {
     return { status: "error", error: i.rawError ? i.rawError.replace(/[.\s]+$/, "") : "Funding did not complete", notice: null };

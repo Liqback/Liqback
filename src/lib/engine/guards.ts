@@ -15,10 +15,13 @@ export function isSolanaAddress(input: string | null | undefined): boolean {
   }
 }
 
-/** Why a wallet cannot pay this premium, or null when it can. */
+/** Why a wallet cannot pay this premium, or null when it can. A balance that was never read blocks too, as unknown (not 0). */
 export function fundsBlocker(balanceUsdc: number | null | undefined, premiumUsdc: number): string | null {
-  const balance = Number.isFinite(balanceUsdc) ? (balanceUsdc as number) : 0;
   if (!(premiumUsdc > 0)) return "There is no price for this cover yet.";
+  if (typeof balanceUsdc !== "number" || !Number.isFinite(balanceUsdc)) {
+    return "The wallet's balance could not be read yet (the devnet RPC refused it). Open the wallet pill and refresh balances.";
+  }
+  const balance = balanceUsdc;
   if (balance >= premiumUsdc) return null;
   if (balance <= 0) return `The wallet has no mUSDC yet; this cover costs ${premiumUsdc.toFixed(2)}. Open the wallet pill to fund it.`;
   return `The wallet has ${balance.toFixed(2)} mUSDC; this cover costs ${premiumUsdc.toFixed(2)}.`;

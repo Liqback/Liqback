@@ -18,11 +18,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
-import { errorText } from "./engine/guards";
 import { inFlightCount } from "./in-flight";
 import { DEVNET, type Balances } from "./pmamm-kit/burner";
-import { rereadBalances } from "./balances";
 import { topUp, type FaucetAnswer, type WalletStatus } from "./burner-wallet";
+import { BALANCE_READ_FAILED, useBalanceReads } from "./use-balance-reads";
 import {
   adoptSigned,
   asAddress,
@@ -71,6 +70,7 @@ export function useSolflare(rpc: string) {
   const fundRun = useRef(0);
   // Each connection request gets a number; only the newest may report a failure.
   const attempt = useRef(0);
+  const { read, settleOnRead } = useBalanceReads(connection, publicKey, setBalances, setStatus, setError);
 
   /** Solflare said yes: make this address the active wallet and remember it. */
   const adopt = useCallback((address: string) => {
@@ -182,6 +182,7 @@ export function useSolflare(rpc: string) {
   // itself a tap, so a newly connected Solflare wallet is funded at once.
   const fundOnce = useCallback(async (key: PublicKey): Promise<FaucetAnswer | null> => {
     const run = ++fundRun.current;
+    settleOnRead.current = false; // this run settles the status itself
     setStatus("funding");
     try {
       const { balances: b, fund: f } = await topUp(connection, key);
@@ -196,14 +197,18 @@ export function useSolflare(rpc: string) {
         setStatus("ready");
       }
       return f;
-    } catch (e: unknown) {
+    } catch {
+      // The balance read failed; the faucet was not asked. Read again with backoff (reads only): the
+      // first good read settles the status, and the next tap funds.
       if (run === fundRun.current) {
-        setError(errorText(e) || "Could not read devnet balances.");
+        setError(BALANCE_READ_FAILED);
         setStatus("error");
+        settleOnRead.current = true;
+        void read(key);
       }
       return null;
     }
-  }, [connection]);
+  }, [connection, read, settleOnRead]);
 
   // One funding run at a time per wallet (a second claim would be refused and land after the first).
   const inflight = useRef<{ key: string; p: Promise<FaucetAnswer | null> } | null>(null);
@@ -261,12 +266,10 @@ export function useSolflare(rpc: string) {
     return PmAmmClient.fromProvider(anchor, DEVNET.programId, DEVNET.usdcMint);
   }, [connection, publicKey]);
 
-  /** Re-read balances (call after a trade). Never throws: a failed read keeps the last good balances. */
+  /** Re-read balances (call after a trade). Never throws: a failed read is read again with backoff, and keeps the last good balances. */
   const refresh = useCallback(async () => {
-    if (!publicKey) return;
-    const b = await rereadBalances(connection, publicKey);
-    if (b) setBalances(b);
-  }, [connection, publicKey]);
+    if (publicKey) await read(publicKey);
+  }, [publicKey, read]);
 
   /** Re-run the faucet check for the connected wallet. */
   const refund = useCallback(() => {
