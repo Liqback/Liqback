@@ -86,6 +86,35 @@ export const EARN_COPY = {
   faceLine: "Estimates from a backtest, not a promise. You can lose your deposit.",
 } as const;
 
+/**
+ * The Stress scenario said as what it is (Dec 7, Nathan: "Yes, add both"): a worst case, not a forecast, where a bot on
+ * every pool knows the price a minute ahead (YIELD_SPEC §1.3: 1-minute perfect foresight plus a post-touch sniper). Each
+ * tranche's line ends on that tranche's own max-loss sentence, word for word; tests hold the two together. The estimate
+ * beside it is unchanged.
+ */
+export const STRESS_COPY = {
+  safe: "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Safe ended every simulated run above principal.",
+  boost: "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Boost was wiped in 15 of 16 year-long fast-bot tests.",
+  regimes: "With bots: a worst case, not a forecast. A bot that knows the price a minute ahead buys before a touch, and a sniper buys right after it.",
+} as const;
+
+/** The line beside the form's Scenario select. */
+export const scenarioLine = (scenario: Scenario, tranche: Tranche): string =>
+  scenario === "typical" ? "Typical: honest buyers at launch pace, about 5 covers a day." : STRESS_COPY[tranche];
+
+/**
+ * Why the live house book's Boost share price is under $1 (checked Dec 7). The ledger books every pool the keeper settles,
+ * with no sandbox filter (keeper/yield/epoch.ts `known`, `settle`), and a simulated wick pays every YES holder of a sandbox
+ * pool from the keeper's seed (keeper/wick-guard.ts). At the first close (Dec 6, 116 pools) Boost took the loss first, and
+ * of that day's settlements the public stats still list, most of the YES outcomes were sandbox pools.
+ */
+export const BOOST_PRICE_NOTE =
+  "Boost's share price is under $1: this is test capital, and the book counts sandbox pools, where a simulated wick pays out on purpose.";
+
+/** The note goes wherever Boost's share price shows under $1: the form's shares line and the house book. */
+export const boostPriceNote = (tranche: Tranche, price: number | null | undefined): string | null =>
+  tranche === "boost" && typeof price === "number" && price < 1 ? BOOST_PRICE_NOTE : null;
+
 /** A card's one-line blurb (§2.4 E3): the first sentence of its copy. The whole copy is under Details. */
 export const firstSentence = (text: string): string => {
   // No regex lookbehind here: older Safari cannot parse one, and the whole page would fail to load.
@@ -380,6 +409,7 @@ function DepositForm({
   const hint = balanceUsdc != null ? `Wallet: ${fmtCents(floorCents(balanceUsdc))} mUSDC · Min $${AMOUNT_MIN} · ${fee}` : `Min $${AMOUNT_MIN} · ${fee}`;
   const share = state ? trancheSharePct(amount, state[tranche].nav) : null;
   const price = state?.[tranche].sharePrice;
+  const priceNote = boostPriceNote(tranche, price);
   const showRoom = safe && room != null && room < 5 * amount;
 
   return (
@@ -438,6 +468,7 @@ function DepositForm({
                 You&apos;d get {fmtNum(amount / price, 2)} shares at ${price.toFixed(4)}
               </span>
             )}
+            {typeof price === "number" && price > 0 && priceNote && <span data-part="deposit-price-note">{priceNote}</span>}
             <span data-part="deposit-start">
               Starts at the next close · {state ? fmtEpochClose(state.nextCloseTs) : "6 PM CST"}
             </span>
@@ -459,11 +490,7 @@ function DepositForm({
                 </option>
               ))}
           </select>
-          <span>
-            {scenario === "typical"
-              ? "Typical: honest buyers at launch pace, about 5 covers a day."
-              : "Stress: fast bots with 1-minute perfect foresight on every pool, an upper bound."}
-          </span>
+          <span data-part="deposit-scenario-line">{scenarioLine(scenario, tranche)}</span>
         </div>
 
         <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -767,7 +794,7 @@ function RegimeChips({ bt, minDays, maxDays }: { bt: Backtest; minDays: number; 
         <p className="mt-2 max-w-[80ch] text-[13px] leading-snug text-ink-2">
           Each test ran only as long as its market ({minDays}–{maxDays} days). These are returns over that window, not yearly
           rates. Medium demand (6 buyers an hour), $1k book, before pool rent.{" "}
-          {flow === "stress" ? "With bots: a pre-touch bot with 1-minute perfect foresight plus a post-touch sniper." : ""}
+          {flow === "stress" ? STRESS_COPY.regimes : ""}
         </p>
         <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {chips.map((c) => (
@@ -877,6 +904,12 @@ function HouseBookFigures({ s }: { s: YieldState }) {
           </div>
         ))}
       </dl>
+      {/* Under the figures, full width: a phone's two-column grid has no room for a sentence in one cell. */}
+      {boostPriceNote("boost", s.boost.sharePrice) && (
+        <p className="mt-3 max-w-[80ch] text-[12.5px] leading-snug text-ink-2" data-part="hb-boost-price-note">
+          {BOOST_PRICE_NOTE}
+        </p>
+      )}
       {s.safeDebt > 0 && (
         <p className="mono mt-3 text-[12px] text-ink-2">Boost owes Safe {fmtUsd(s.safeDebt)} before it earns again.</p>
       )}

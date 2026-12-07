@@ -399,9 +399,12 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
   | Max loss | **Safe:** "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run." **Boost:** "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests." | Same |
   | Backtest worst case | Safe: +1.3% window (worst of 194). Boost: −50.8% (Aug 5 2024, honest) or −100% under bots. | Same |
   | Token boost | "Coming with token launch" (no number before launch) | Same |
+  | Scenario line (beside the select) | "Typical: honest buyers at launch pace, about 5 covers a day." | **Safe:** "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Safe ended every simulated run above principal." **Boost:** "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Boost was wiped in 15 of 16 year-long fast-bot tests." Each ends on its tranche's max-loss words, unchanged. *(Dec 7)* |
+  | Shares line | "You'd get N shares at $P", at the house book's share price | Same. When Boost's share price is under $1, one more line under it: "Boost's share price is under $1: this is test capital, and the book counts sandbox pools, where a simulated wick pays out on purpose." *(Dec 7)* |
 
   Example: Safe, $1,000, Typical (devnet, before rent) shows "$378 – $396 in a year (backtest estimate)". Stress shows "$34 – $375". Show the actual computed numbers, not these hard-coded ones.
 - **Live house book (devnet):** Safe NAV and share price, Boost NAV and share price, reserve, capacity used, and the last 7 epochs (INC / OWE / coupon / Boost net), each linking to its epoch memo tx.
+  - When Boost's share price is under $1, the same line as the shares line's sits under the figures, full width. Why it is true *(checked Dec 7)*: the ledger books every pool the keeper settles, with no sandbox filter (`keeper/yield/epoch.ts`, `ledger.ts`), and a simulated wick pays every YES holder of a sandbox pool from the keeper's seed (`keeper/wick-guard.ts`). The first close (Dec 6) booked 116 pools, OWE $18,506.23 against INC $977.94, and Boost took it first. The public stats list no pool-by-pool split of those 116. Of that day's settlements they still list, 14 of 20 were sandbox, including 8 of the 11 YES outcomes. All-time, 319 of 374 pools were sandbox.
 
 ### 4.3 Copy (use verbatim; no "guaranteed", "risk-free", "stable" or "APY" badge)
 
@@ -411,6 +414,7 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
 - Withdrawals: **"Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open."**
 - Token row: **"Token boost: coming with token launch. Paid in $AIRBAG, shown separately, never added to your USDC yield."**
 - Devnet banner: **"Public Beta · Devnet: test mUSDC only. Mainnet coming soon."**
+- Backtests by market, With bots *(Dec 7)*: **"With bots: a worst case, not a forecast. A bot that knows the price a minute ahead buys before a touch, and a sniper buys right after it."**
 
 ---
 

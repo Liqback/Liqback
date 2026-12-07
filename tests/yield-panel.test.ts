@@ -9,7 +9,18 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EARN_WINDOW_RETURNS } from "@/app/safety/SafetyView";
-import { EARN_COPY, EarnYieldPanel, HouseBookView, firstSentence, fmtBookUsd, houseBookSummary } from "@/components/EarnYieldPanel";
+import {
+  BOOST_PRICE_NOTE,
+  EARN_COPY,
+  EarnYieldPanel,
+  HouseBookView,
+  STRESS_COPY,
+  boostPriceNote,
+  firstSentence,
+  fmtBookUsd,
+  houseBookSummary,
+  scenarioLine,
+} from "@/components/EarnYieldPanel";
 import { EARN_TRANCHE_DEPOSITS, RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
 import { fundsBlocker } from "@/lib/engine/guards";
 import { LOW } from "@/lib/pmamm-kit/burner";
@@ -907,5 +918,84 @@ describe("the Earn declutter (§2.4 E1–E11)", () => {
     expect(html.indexOf('data-part="deposit-form"')).toBeLessThan(html.indexOf('data-part="yield-caveats"'));
     expect(html.indexOf('data-part="yield-caveats"')).toBeLessThan(html.indexOf('data-part="house-book"'));
     expect(html.indexOf('data-part="house-book"')).toBeLessThan(html.indexOf('data-part="regimes"'));
+  });
+});
+
+// Dec 7 (Nathan, "Yes, add both"): in Stress the form's figures read as a forecast, and the house book's Boost share
+// price under $1 came with no reason. Copy only: no figure changes, and the ledger counts what it counted.
+describe("Stress said as a worst case, and Boost's share price under $1 said why", () => {
+  const src = read("src/components/EarnYieldPanel.tsx");
+  const lastSentence = (s: string) => s.slice(s.lastIndexOf(". ", s.length - 2) + 2);
+
+  it("the form's Stress line: a worst case, not a forecast; a bot on every pool a minute ahead; the tranche's own max-loss sentence", () => {
+    expect(STRESS_COPY.safe).toBe(
+      "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Safe ended every simulated run above principal.",
+    );
+    expect(STRESS_COPY.boost).toBe(
+      "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Boost was wiped in 15 of 16 year-long fast-bot tests.",
+    );
+    // Each ends on its tranche's approved max-loss words, word for word: nothing stronger.
+    expect(lastSentence(STRESS_COPY.safe)).toBe("Safe ended every simulated run above principal.");
+    expect(EARN_COPY.maxLossSafe).toContain("Safe ended every simulated run above principal;");
+    expect(lastSentence(STRESS_COPY.boost)).toBe("Boost was wiped in 15 of 16 year-long fast-bot tests.");
+    expect(EARN_COPY.maxLossBoost).toContain(lastSentence(STRESS_COPY.boost));
+    for (const t of ["safe", "boost"] as const) {
+      expect(scenarioLine("stress", t)).toBe(STRESS_COPY[t]);
+      expect(scenarioLine("typical", t)).toBe("Typical: honest buyers at launch pace, about 5 covers a day.");
+    }
+    expect(src).toContain('<span data-part="deposit-scenario-line">{scenarioLine(scenario, tranche)}</span>');
+    // The estimate beside it is unchanged: Boost under bots is still the whole deposit.
+    const boost = estimateYear(BT, { amount: 500, tranche: "boost", scenario: "stress" });
+    expect([boost.lowUsd, boost.highUsd]).toEqual([-500, -500]);
+  });
+
+  it("the backtests' With bots line says the same, and no line says the attack cannot happen", () => {
+    expect(STRESS_COPY.regimes).toBe(
+      "With bots: a worst case, not a forecast. A bot that knows the price a minute ahead buys before a touch, and a sniper buys right after it.",
+    );
+    expect(src).toMatch(/\{flow\s+===\s+"stress"\s+\?\s+STRESS_COPY\.regimes\s+:\s+""\}/);
+    for (const line of Object.values(STRESS_COPY)) {
+      expect(line).toContain("a worst case, not a forecast");
+      expect(line).toContain("knows the price a minute ahead");
+      expect(line).not.toMatch(/impossible|cannot\s+happen|can't\s+happen|no\s+bot|never/i);
+    }
+    expect(src).not.toContain("an upper bound.\"");
+    expect(src).not.toContain("plus a post-touch sniper.");
+  });
+
+  it("Boost's share price under $1 carries one line saying why; at $1 or over, or for Safe, nothing", () => {
+    expect(BOOST_PRICE_NOTE).toBe(
+      "Boost's share price is under $1: this is test capital, and the book counts sandbox pools, where a simulated wick pays out on purpose.",
+    );
+    expect(boostPriceNote("boost", 0.17714620231040398)).toBe(BOOST_PRICE_NOTE);
+    expect(boostPriceNote("boost", 0)).toBe(BOOST_PRICE_NOTE);
+    for (const p of [1, 1.0005, undefined, null]) expect(boostPriceNote("boost", p), String(p)).toBeNull();
+    expect(boostPriceNote("safe", 0.5)).toBeNull();
+  });
+
+  it("the house book draws it under the figures, full width, only while Boost's price is under $1", () => {
+    const book = (s: YieldState) => renderToStaticMarkup(createElement(HouseBookView, { state: s })).replace(/&#x27;|&#39;/g, "'");
+    // The book as /api/yield/state answered on Dec 7.
+    const low = book({ ...STATE, boost: { nav: 33_800.57, principal: 50_635.91, shares: 190_806.05, sharePrice: 0.17714620231040398 } });
+    expect(low).toContain("share price 0.1771");
+    expect(low).toMatch(/<\/dl><p[^>]*data-part="hb-boost-price-note"[^>]*>Boost's share price is under \$1: this is test capital/);
+    expect(low.indexOf('data-part="hb-boost-price-note"')).toBeGreaterThan(low.indexOf("</dl>"));
+    expect(book(STATE)).not.toContain("hb-boost-price-note");
+    expect(book({ ...STATE, safe: { ...STATE.safe, sharePrice: 0.99 } })).not.toContain("hb-boost-price-note");
+  });
+
+  it("the form puts it under the shares line, only for Boost under $1", () => {
+    expect(src).toContain("const priceNote = boostPriceNote(tranche, price);");
+    expect(src).toMatch(
+      /shares\s+at\s+\$\{price\.toFixed\(4\)\}\s+<\/span>\s+\)\}\s+\{typeof\s+price\s+===\s+"number"\s+&&\s+price\s+>\s+0\s+&&\s+priceNote\s+&&\s+<span\s+data-part="deposit-price-note">\{priceNote\}<\/span>\}/,
+    );
+  });
+
+  it("what the line says is what the code does: the ledger books every pool, sandbox ones too, and a simulated wick pays from the keeper's seed", () => {
+    // The ledger knows every pool in the keeper's store and settles each one; nothing in it singles out a sandbox pool.
+    const epoch = read("keeper/yield/epoch.ts");
+    expect(epoch).toContain("for (const m of Object.values(loadStore().markets)) known[m.pda] = m.name;");
+    for (const f of ["keeper/yield/epoch.ts", "keeper/yield/ledger.ts"]) expect(read(f), f).not.toMatch(/demo|sandbox/i);
+    expect(read("keeper/wick-guard.ts")).toMatch(/The\s+simulated\s+wick\s+makes\s+every\s+YES\s+holder\s+\*?\s*of\s+a\s+demo\s+pool\s+a\s+winner,\s+paid\s+from\s+the\s+keeper's\s+seed/);
   });
 });

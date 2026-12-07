@@ -64,6 +64,13 @@ const expectEstimate = async (page: Page, amount: number, tranche: "safe" | "boo
 const MAX_LOSS_SAFE =
   "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run.";
 const MAX_LOSS_BOOST = "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests.";
+// Dec 7: Stress said as a worst case, not a forecast (tests/yield-panel.test.ts pins the same words on STRESS_COPY).
+const STRESS_LINE_SAFE =
+  "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Safe ended every simulated run above principal.";
+const STRESS_LINE_BOOST =
+  "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Boost was wiped in 15 of 16 year-long fast-bot tests.";
+const WITH_BOTS_LINE =
+  "With bots: a worst case, not a forecast. A bot that knows the price a minute ahead buys before a touch, and a sniper buys right after it.";
 const houseBook = (page: Page) => page.locator("[data-part='house-book']");
 const houseBookSettled = (page: Page) =>
   houseBook(page).locator("[data-part='house-book-unavailable'], [data-part='house-book-figures']").first();
@@ -194,6 +201,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     }
     await pills(page, "Buyer flow").getByRole("button", { name: "With bots" }).click();
     const bots = regimeChips(BT, "stress");
+    await expect(regimes.getByText(WITH_BOTS_LINE)).toBeVisible();
     await expect(chips.first()).toContainText(fmtSignedPct(bots[0].boost.meanPct));
     for (const c of await chips.allTextContents()) expect(c).not.toMatch(/\/yr|per year|annual/i);
 
@@ -263,8 +271,10 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     const scenario = form.getByRole("combobox", { name: "Scenario" });
     await scenario.selectOption("stress");
     await expect(estimate(page)).toHaveText("$34 – $375");
+    await expect(form.locator("[data-part='deposit-scenario-line']")).toHaveText(STRESS_LINE_SAFE);
     await tranche("Boost").click();
     await expect(estimate(page)).toHaveText("−$1,000");
+    await expect(form.locator("[data-part='deposit-scenario-line']")).toHaveText(STRESS_LINE_BOOST);
     await expect(form.locator("[data-part='calc-max-loss']")).toHaveText(MAX_LOSS_BOOST);
     await scenario.selectOption("typical");
     await expectEstimate(page, 1000, "boost", "typical");
