@@ -521,7 +521,11 @@ test.describe("resilience", () => {
     await goToEarnYield(page);
     await openDirectPools(page);
     const empty = page.getByRole("heading", { name: "No open pools right now." });
-    const anyDeposit = page.getByRole("button", { name: /^Deposit \$\d+ USDC$/ }).first();
+    // A pool card's key: "Enter an amount" until a deposit size is typed or picked (DECLUTTER_SPEC §8.5), then "Deposit $N USDC".
+    const anyDeposit = page
+      .locator("details[data-part='direct-pools'] section.card")
+      .getByRole("button", { name: /^(Deposit \$[\d,]+(\.\d{2})? USDC|Enter an amount)$/ })
+      .first();
     await expect(empty.or(anyDeposit)).toBeVisible({ timeout: 60_000 });
     if (await empty.isVisible()) {
       await expect(page.getByRole("button", { name: "Open the SOL sandbox pool" })).toBeDisabled();

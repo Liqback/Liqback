@@ -12,7 +12,7 @@ import {
   trancheFigures,
   type Backtest,
 } from "../src/lib/yield/backtest";
-import { amountText, safeRoomFromState } from "../src/lib/yield/deposit-amount";
+import { amountText, directPoolMax, safeRoomFromState } from "../src/lib/yield/deposit-amount";
 import { parseYieldState } from "../src/lib/yield/house-book";
 import {
   contrastReport,
@@ -278,6 +278,81 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expect(key).toBeDisabled();
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "earn-deposit-form");
+    expect(errors, "uncaught page errors").toEqual([]);
+  });
+
+  test("the direct pool deposit takes any amount too: nothing picked, cents on the key, its own reason on a closed pool", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await page.goto("/earn");
+    await openDirectPools(page);
+    const advanced = directPools(page);
+    const form = advanced.locator("[data-part='pool-amount-form']");
+    const field = form.locator("#pool-amount");
+    const line = form.locator("[data-part='amount-line']");
+    const chips = pills(page, "Deposit size");
+    const keys = advanced.locator("section.card").getByRole("button", { name: /^(Deposit|Enter an amount)/ });
+    // Pools open and close while the test runs: every key on screen at the moment of each check, however many there are.
+    const keyTexts = () => keys.allTextContents();
+    const allKeysShut = () => keys.evaluateAll((bs) => bs.every((b) => (b as HTMLButtonElement).disabled));
+
+    // Empty, no quick amount picked (the old $100 default is gone), and every pool key asks for an amount.
+    await expect(field).toHaveValue("");
+    await expect(field).toHaveAttribute("inputmode", "decimal");
+    await expect(line).toHaveText("Any amount above $0. Max keeps $1 in the wallet.");
+    for (const label of ["$50", "$100", "$250", "Max"]) {
+      await expect(chips.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "false");
+    }
+    await expect(chips.getByRole("button", { name: "Max", exact: true })).toHaveAttribute("title", "Your balance less $1, in whole dollars");
+    info.annotations.push({ type: "open pools", description: String(await keys.count()) });
+    await expect.poll(async () => (await keyTexts()).every((t) => t === "Enter an amount")).toBe(true);
+    await expect.poll(allKeysShut).toBe(true);
+
+    // Zero is said once the field is left; letters at once, with a red border.
+    await field.fill("0");
+    await field.blur();
+    await expect(line).toHaveText("Enter more than $0.");
+    await field.fill("abc");
+    await expect(line).toHaveText("Enter a number, like 25 or 25.50.");
+    await expect(form.locator("[data-part='pool-field']")).toHaveClass(/border-red/);
+
+    // Cents stay cents: the key names them, and an untouched pool estimates on them and says the share it would be.
+    const balance = await waitForFundedWallet(page);
+    await field.fill("12.5");
+    await expect(field).toHaveValue("12.5");
+    await expect.poll(async () => (await keyTexts()).every((t) => t === "Deposit $12.50 USDC")).toBe(true);
+    const estimated = advanced.locator("section.card").filter({ hasText: /on \$12\.50 · (next 24h|this window)/ });
+    if ((await estimated.count()) > 0) {
+      await expect(estimated.first().locator("[data-part='pool-share']")).toHaveText(/^Your share of this pool: (\d+(\.\d+)?%|under 0\.01%)$/);
+    } else {
+      info.annotations.push({ type: "pool share", description: "no untouched pool with an estimate: the share line was not seen" });
+    }
+
+    // A touched or closed pool says its own reason and nothing about the balance; no card ever says "Not enough mUSDC in the burner".
+    for (const card of await advanced.locator("section.card").filter({ hasText: /touched · no estimate|closed · no estimate/ }).all()) {
+      await expect(card.locator("[data-part='pool-share']")).toHaveCount(0);
+      await expect(card.getByText(/barrier has been touched|withdr(ew|awing) its liquidity|Closing — too late to deposit\./).first()).toBeVisible();
+    }
+
+    // More than the wallet holds: the line says what it holds; "Use max" and Max put the balance less $1, in whole dollars.
+    await field.fill(String(Math.ceil(balance) + 4000));
+    await expect(line).toContainText(/You have [\d,]+\.\d{2} mUSDC\. Enter that or less\./);
+    await expect(advanced).not.toContainText("Not enough mUSDC in the burner");
+    await expect.poll(allKeysShut).toBe(true);
+    const held = Number(((await line.textContent()) ?? "").match(/You have ([\d,]+\.\d{2}) mUSDC/)![1].replace(/,/g, ""));
+    const max = directPoolMax(held)!;
+    await line.getByRole("button", { name: "Use max" }).click();
+    await expect(field).toHaveValue(amountText(max));
+    await field.fill("");
+    await chips.getByRole("button", { name: "Max", exact: true }).click();
+    await expect(field).toHaveValue(amountText(max));
+    await expect(chips.getByRole("button", { name: "Max", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await chips.getByRole("button", { name: "$50", exact: true }).click();
+    await expect(field).toHaveValue("50");
+    await expect(chips.getByRole("button", { name: "$50", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await keyTexts()).every((t) => t === "Deposit $50 USDC")).toBe(true);
+
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "earn-pool-amount");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

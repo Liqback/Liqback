@@ -65,12 +65,18 @@ test.describe("Earn Yield page (underwriting)", () => {
     expect(copy).toMatch(/estimate/i);
 
     const chips = pills(page, "Deposit size");
-    for (const label of ["$50", "$100", "$250", "Max"]) await expect(chips.getByRole("button", { name: label, exact: true })).toBeVisible();
-    await chips.getByRole("button", { name: "$50", exact: true }).click();
-    await expect(chips.getByRole("button", { name: "$50", exact: true })).toHaveAttribute("aria-pressed", "true");
+    // Quick amounts, none picked: the deposit size is empty until typed or tapped (DECLUTTER_SPEC §8.5).
+    for (const label of ["$50", "$100", "$250", "Max"]) {
+      await expect(chips.getByRole("button", { name: label, exact: true })).toBeVisible();
+      await expect(chips.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "false");
+    }
     await expect(page.getByText("Read before you underwrite")).toBeVisible();
 
     await waitForFundedWallet(page);
+    // A quick amount above the balance is shut (§8.2), so $50 is picked once the wallet holds its test funds.
+    await chips.getByRole("button", { name: "$50", exact: true }).click();
+    await expect(chips.getByRole("button", { name: "$50", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#pool-amount")).toHaveValue("50");
     // Pools come from the keeper's live state. With none open, the tab offers to open the SOL sandbox pool
     // (the keeper creates it on devnet), so the deposit path is always reachable.
     const deposit = page.getByRole("button", { name: "Deposit $50 USDC", disabled: false });

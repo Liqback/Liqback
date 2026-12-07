@@ -20,19 +20,17 @@ import { fetchMarkets, marketState } from "@/lib/pmamm-kit/pm-amm-helpers";
 import type { CoverMarketResponse, KeeperMarket } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
 import { fetchPool } from "@/lib/use-market";
+import { AMOUNT_CHIPS, checkPoolAmount, directPoolMax, fmtAmountUsd, fmtSharePct, shownMessage } from "@/lib/yield/deposit-amount";
 import { LP_FEE_SHARE } from "@/lib/yield/params";
-import { EarnYieldPanel } from "./EarnYieldPanel";
+import { AmountInput, AmountLine, EarnYieldPanel, useAmountField } from "./EarnYieldPanel";
 import { FundingNotice } from "./FundingNotice";
 import { PolicyFeed } from "./PolicyFeed";
 import { Card, Pills, TxLink } from "./ui";
 
-type Chip = 50 | 100 | 250 | "max";
-const CHIPS: { value: Chip; label: string }[] = [
-  { value: 50, label: "$50" },
-  { value: 100, label: "$100" },
-  { value: 250, label: "$250" },
-  { value: "max", label: "Max" },
-];
+/** A quick amount under the pool deposit field; "none" when the field holds something else. */
+type PoolChip = number | "max" | "none";
+/** Max's rule, said on the chip: the balance less $1, in whole dollars (DECLUTTER_SPEC §8.5 keeps it). */
+const POOL_MAX_TITLE = "Your balance less $1, in whole dollars";
 /**
  * Older pools are read again every 15 seconds while one of them is still open. Declared here, once:
  * SWR restarts its timer whenever this function changes identity, and an inline one never got there.
@@ -70,7 +68,8 @@ interface PoolRow {
 
 export function UnderwriteView() {
   const { keeper, burner, now, prices, refreshKeeper, funding } = useApp();
-  const [chip, setChip] = useState<Chip>(100);
+  // The deposit size as typed (DECLUTTER_SPEC §8.5): empty, nothing picked, until the visitor types or taps a quick amount.
+  const field = useAmountField();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [opening, setOpening] = useState(false);
@@ -203,7 +202,35 @@ export function UnderwriteView() {
 
   // null until a balance read has succeeded: unknown, never shown as 0.
   const balance = burner.balances?.usdc ?? null;
-  const amount = chip === "max" ? Math.max(0, Math.floor((balance ?? 0) - 1)) : chip;
+  const { typed } = field;
+  const amount = typed.kind === "number" ? typed.value : 0;
+  // Max leaves $1 in the wallet, in whole dollars, as it has since v0.1. Deposit fees are paid in SOL and the SDK
+  // moves exactly the amount, so the client needs no mUSDC reserve; the program's own floor is not in this repo.
+  const max = directPoolMax(balance);
+  const check = checkPoolAmount({ parsed: field.parsed, balanceUsdc: balance });
+  const shown = shownMessage(check, field.touched);
+  // A wallet waiting for its first funding is offered it on the line above the field: the field's line does not say it twice.
+  const message = shown?.issue === "no-funds" && burner.status === "unfunded" ? null : shown;
+  const chipOptions: { value: PoolChip; label: string; disabled?: boolean; title?: string }[] = [
+    ...AMOUNT_CHIPS.map((c) => {
+      const over = balance != null && c > balance;
+      return { value: c as PoolChip, label: `$${c}`, disabled: over, title: over ? "More than your balance" : undefined };
+    }),
+    { value: "max", label: "Max", disabled: max == null || max <= 0, title: POOL_MAX_TITLE },
+  ];
+  const chipValue: PoolChip =
+    typed.kind !== "number"
+      ? "none"
+      : max != null && max > 0 && typed.value === max
+        ? "max"
+        : (AMOUNT_CHIPS as readonly number[]).includes(typed.value)
+          ? typed.value
+          : "none";
+  const onChip = (v: PoolChip) => {
+    if (v === "max") {
+      if (max != null && max > 0) field.fill(max);
+    } else if (typeof v === "number") field.fill(v);
+  };
 
   const run = useCallback(
     async (pda: string, label: string, fn: () => Promise<string>, opts: { measure?: boolean } = {}) => {
@@ -365,18 +392,32 @@ export function UnderwriteView() {
 
           <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="lg:col-span-8">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="label">Deposit size</span>
-                  <Pills label="Deposit size" options={CHIPS} value={chip} onChange={setChip} />
+              <div className="mb-4" data-part="pool-amount-form">
+                <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                  <div className="min-w-0 flex-1 basis-[13rem]">
+                    <label htmlFor="pool-amount" className="label block">
+                      Deposit size
+                    </label>
+                    <AmountInput id="pool-amount" part="pool" describedBy="pool-amount-hint" placeholder="e.g. 100" field={field} error={message?.tone === "error"} />
+                  </div>
+                  <div className="flex flex-col items-end gap-2">
+                    <span className="mono text-[12px] text-ink-2">
+                      {balance != null
+                        ? `wallet ${fmtNum(balance, 2)} mUSDC`
+                        : burner.status === "unavailable"
+                          ? "wallet balance unavailable"
+                          : "wallet — mUSDC"}
+                    </span>
+                    <Pills label="Deposit size" options={chipOptions} value={chipValue} onChange={onChip} />
+                  </div>
                 </div>
-                <span className="mono text-[12px] text-ink-2">
-                  {balance != null
-                    ? `wallet ${fmtNum(balance, 2)} mUSDC`
-                    : burner.status === "unavailable"
-                      ? "wallet balance unavailable"
-                      : "wallet — mUSDC"}
-                </span>
+                <AmountLine
+                  id="pool-amount-hint"
+                  message={message}
+                  hint="Any amount above $0. Max keeps $1 in the wallet."
+                  alert={field.submitted}
+                  onUseMax={max != null && max > 0 ? () => field.fill(max) : undefined}
+                />
               </div>
               {/* Funding is lazy (FINAL_SWEEP P2-3): a deposit needs test mUSDC, so the way to it sits here. */}
               {burner.status === "unfunded" && (
@@ -424,7 +465,8 @@ export function UnderwriteView() {
                       row={r}
                       now={now}
                       amount={amount}
-                      balance={balance}
+                      amountTyped={typed.kind === "number"}
+                      amountOk={check.ok}
                       stats={eventsByMarket.get(r.market.pda) ?? { policies: 0, outstanding: 0 }}
                       busy={busy}
                       note={note?.pda === r.market.pda ? note : null}
@@ -564,7 +606,8 @@ function PoolCard({
   row,
   now,
   amount,
-  balance,
+  amountTyped,
+  amountOk,
   stats,
   busy,
   note,
@@ -574,9 +617,12 @@ function PoolCard({
 }: {
   row: PoolRow;
   now: number;
+  /** The deposit size as typed; 0 while the field is empty or not a number. */
   amount: number;
-  /** null until a balance read has succeeded. */
-  balance: number | null;
+  /** The field holds a number. */
+  amountTyped: boolean;
+  /** The field's checks pass (more than $0, no more than a balance that has been read). */
+  amountOk: boolean;
   stats: { policies: number; outstanding: number };
   busy: string | null;
   note: Note | null;
@@ -652,7 +698,7 @@ function PoolCard({
             <>
               <dd className="mono mt-1 text-[20px] font-bold leading-none text-green">{est ? fmtUsd(est.usd) : "—"}</dd>
               <dd className="mono mt-1 text-[10.5px] text-ink-3">
-                {est ? `on ${fmtUsd(amount, 0)} · ${est.daily ? "next 24h" : "this window"}` : "pick a deposit size"}
+                {est ? `on ${fmtAmountUsd(amount)} · ${est.daily ? "next 24h" : "this window"}` : "enter a deposit size"}
               </dd>
             </>
           )}
@@ -684,18 +730,25 @@ function PoolCard({
         </div>
       </div>
 
-      <div className="mt-auto flex gap-2 pt-5">
-        <button
-          type="button"
-          className="key key-primary flex-1 py-3 text-[14px]"
-          onClick={onDeposit}
-          disabled={!ready || busy !== null || tooLate || amount <= 0 || balance == null || amount > balance}
-        >
-          {isBusy("Deposit confirmed") ? "Depositing…" : `Deposit ${fmtUsd(amount, 0)} USDC`}
-        </button>
-        <button type="button" className="key key-outline px-4 py-3 text-[14px]" onClick={onWithdraw} disabled={!lp || busy !== null || left <= 0}>
-          {isBusy("Withdrawn to wallet") ? "…" : "Withdraw"}
-        </button>
+      <div className="mt-auto pt-5">
+        {est && !touched && !closed && (
+          <p className="mono mb-2 text-[11.5px] text-ink-2" data-part="pool-share">
+            Your share of this pool: {fmtSharePct(est.sharePct)}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="key key-primary flex-1 py-3 text-[14px]"
+            onClick={onDeposit}
+            disabled={!ready || busy !== null || tooLate || !amountOk || amount <= 0}
+          >
+            {isBusy("Deposit confirmed") ? "Depositing…" : amountTyped ? `Deposit ${fmtAmountUsd(amount)} USDC` : "Enter an amount"}
+          </button>
+          <button type="button" className="key key-outline px-4 py-3 text-[14px]" onClick={onWithdraw} disabled={!lp || busy !== null || left <= 0}>
+            {isBusy("Withdrawn to wallet") ? "…" : "Withdraw"}
+          </button>
+        </div>
       </div>
       {touched && (
         <p className="mt-2 text-[12.5px] leading-snug text-ink-2">
@@ -709,7 +762,6 @@ function PoolCard({
         </p>
       )}
       {tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Closing — too late to deposit.</p>}
-      {balance != null && amount > balance && !tooLate && <p className="mono mt-2 text-[10.5px] text-ink-3">Not enough mUSDC in the burner.</p>}
       {note && (
         <p className={`mt-2 text-[12.5px] ${note.kind === "ok" ? "text-green" : "text-red"}`}>
           {note.text}

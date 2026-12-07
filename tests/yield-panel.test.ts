@@ -719,3 +719,50 @@ describe("the direct pool deposit (§2.6)", () => {
     expect(src).not.toMatch(/Swap fees go to the\s+protocol and the market creator, not LPs/);
   });
 });
+
+describe("the direct pool deposit takes any amount (§8.5)", () => {
+  const src = read("src/components/UnderwriteView.tsx");
+
+  it("is the same field as Safe and Boost: typed, empty to start, quick amounts with none picked", () => {
+    expect(src).toContain("const field = useAmountField();");
+    expect(src).toMatch(/<AmountInput id="pool-amount" part="pool" describedBy="pool-amount-hint"/);
+    expect(src).toMatch(/<AmountLine\s+id="pool-amount-hint"/);
+    expect(src).toContain("checkPoolAmount({ parsed: field.parsed, balanceUsdc: balance })");
+    // The $100 that used to be picked before anyone chose it is gone.
+    expect(src).not.toMatch(/useState<Chip>\(100\)|type Chip = 50 \| 100 \| 250/);
+    expect(src).toContain('hint="Any amount above $0. Max keeps $1 in the wallet."');
+  });
+
+  it("Max keeps the balance less $1 in whole dollars, and the chip says so", () => {
+    expect(src).toContain("const max = directPoolMax(balance);");
+    expect(src).toContain('const POOL_MAX_TITLE = "Your balance less $1, in whole dollars";');
+    expect(directPoolMax(1000)).toBe(999);
+    expect(directPoolMax(60.4)).toBe(59);
+  });
+
+  it("the key names the typed amount, with cents when it has cents, and asks for one while the field is empty", () => {
+    expect(src).toContain('amountTyped ? `Deposit ${fmtAmountUsd(amount)} USDC` : "Enter an amount"');
+    expect(src).not.toContain("Deposit ${fmtUsd(amount, 0)} USDC");
+    expect(`Deposit ${fmtAmountUsd(12.5)} USDC`).toBe("Deposit $12.50 USDC");
+    expect(`Deposit ${fmtAmountUsd(50)} USDC`).toBe("Deposit $50 USDC");
+    expect(src).toContain('`on ${fmtAmountUsd(amount)} · ${est.daily ? "next 24h" : "this window"}`');
+  });
+
+  it("a touched pool still takes a deposit (the judge path backs one), and only the field's checks and the clock shut the key", () => {
+    expect(src).toContain("disabled={!ready || busy !== null || tooLate || !amountOk || amount <= 0}");
+  });
+
+  it("a closed or touched pool says its own reason; no card says 'Not enough mUSDC in the burner'", () => {
+    expect(src).not.toContain("Not enough mUSDC in the burner");
+    expect(src).toMatch(/data-part="pool-closed">\s+\{poolClosedText\(m\)\}/);
+    expect(src).toMatch(/This pool&apos;s barrier has been touched/);
+    expect(src).toContain("Closing — too late to deposit.");
+  });
+
+  it("an untouched, open pool says the share of it the deposit would be", () => {
+    expect(src).toMatch(/\{est && !touched && !closed && \(\s+<p[^>]*data-part="pool-share">\s+Your share of this pool: \{fmtSharePct\(est\.sharePct\)\}/);
+    expect(fmtSharePct(0.4)).toBe("0.40%");
+    expect(fmtSharePct(12.34)).toBe("12.3%");
+    expect(fmtSharePct(0.004)).toBe("under 0.01%");
+  });
+});

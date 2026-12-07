@@ -43,6 +43,7 @@ import {
   trancheMax,
   trancheSharePct,
   type AmountMessage,
+  type ParsedAmount,
 } from "@/lib/yield/deposit-amount";
 import { YIELD_STATE_PATH, fetchYieldState, fmtEpochClose } from "@/lib/yield/house-book";
 import { KAPPA } from "@/lib/yield/params";
@@ -313,21 +314,12 @@ function DepositForm({
   const state = typeof book === "object" ? book : null;
   const room = state ? safeRoomFromState(state) : null;
 
-  const [text, setText] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [decimalsNote, setDecimalsNote] = useState(false);
+  const field = useAmountField();
+  const { typed, parsed, fill } = field;
   const [scenario, setScenario] = useState<Scenario>("typical");
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (noteTimer.current) clearTimeout(noteTimer.current);
-  }, []);
 
-  const typed = parseAmount(text);
-  // Digits past the second decimal were dropped from the field; the note says so for a moment.
-  const parsed = typed.kind === "number" && decimalsNote ? { ...typed, extraDecimals: true } : typed;
   const check = checkTrancheAmount({ parsed, tranche, balanceUsdc, balanceSol, safeRoomUsdc: room });
-  const message = shownMessage(check, touched || submitted);
+  const message = shownMessage(check, field.touched);
   const isError = message?.tone === "error";
   const max = trancheMax({ tranche, balanceUsdc, safeRoomUsdc: room });
   const open = EARN_TRANCHE_DEPOSITS;
@@ -338,26 +330,6 @@ function DepositForm({
   const example = previewAmount == null;
   const amount = previewAmount ?? EXAMPLE_AMOUNT;
   const est = useMemo(() => estimateYear(bt, { amount, tranche, scenario, view: DEVNET_VIEW }), [bt, amount, tranche, scenario]);
-
-  const fill = (v: number) => {
-    setText(amountText(v));
-    setTouched(true);
-  };
-  const onChange = (value: string) => {
-    const kept = dropExtraDecimals(value);
-    setText(kept ?? value);
-    if (kept == null) return;
-    setDecimalsNote(true);
-    if (noteTimer.current) clearTimeout(noteTimer.current);
-    noteTimer.current = setTimeout(() => setDecimalsNote(false), DECIMALS_NOTE_MS);
-  };
-  // The key is disabled while deposits are off, so the form cannot be sent: Enter in the field checks it instead.
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    setTouched(true);
-    setSubmitted(true);
-  };
 
   type ChipValue = number | "max" | "none";
   const chipOptions: { value: ChipValue; label: string; disabled?: boolean; title?: string }[] = [
@@ -401,32 +373,7 @@ function DepositForm({
             <label htmlFor="deposit-amount" className="label block">
               Amount
             </label>
-            <div
-              className={`mt-2 flex items-center gap-2 rounded-[10px] border-[1.5px] bg-bone px-3 ${isError ? "border-red" : "border-ink"}`}
-              data-part="deposit-field"
-            >
-              <span className="mono text-[15px] text-ink-2" aria-hidden>
-                $
-              </span>
-              <input
-                ref={amountRef}
-                id="deposit-amount"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="e.g. 1,000"
-                aria-describedby="deposit-hint"
-                aria-invalid={isError || undefined}
-                value={text}
-                onChange={(e) => onChange(e.target.value)}
-                onBlur={() => setTouched(true)}
-                onKeyDown={onKeyDown}
-                className="mono min-w-0 flex-1 bg-transparent py-2.5 text-right text-[17px] font-bold text-ink placeholder:font-normal placeholder:text-ink-3"
-                data-part="deposit-amount"
-              />
-              <span className="mono text-[12px] text-ink-2">mUSDC</span>
-            </div>
+            <AmountInput id="deposit-amount" part="deposit" describedBy="deposit-hint" placeholder="e.g. 1,000" field={field} error={isError} inputRef={amountRef} />
           </div>
           <div>
             <span className="label block">Tranche</span>
@@ -440,7 +387,7 @@ function DepositForm({
           id="deposit-hint"
           message={message}
           hint={hint}
-          alert={submitted}
+          alert={field.submitted}
           onUseMax={max != null && max > 0 ? () => fill(max) : undefined}
           onSwitchBoost={() => onTranche("boost")}
         />
@@ -517,6 +464,118 @@ function DepositForm({
  * so nothing jumps when a message comes or goes. Errors are ink with a red bar (red means an error); a wallet
  * waiting on funds is calm ink. role="status", and "alert" for an error once the form was sent.
  */
+export interface AmountField {
+  text: string;
+  /** The field as typed. */
+  typed: ParsedAmount;
+  /** As typed, flagged for a moment after digits past the second decimal were dropped. */
+  parsed: ParsedAmount;
+  /** Left once, or sent with Enter: the soft messages may show. */
+  touched: boolean;
+  /** Sent with Enter: an error is said aloud (role="alert"). */
+  submitted: boolean;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  /** A quick amount or Max: the field shows exactly that number. */
+  fill: (v: number) => void;
+}
+
+/**
+ * An amount field's text (DECLUTTER_SPEC §8.2, §8.4): kept as typed, never clamped or rounded. Digits past the
+ * second decimal are dropped as they are typed, with "Up to 2 decimals." for a moment. Used by the Safe and Boost
+ * form and by the direct pool deposit (§8.5).
+ */
+export function useAmountField(): AmountField {
+  const [text, setText] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [decimalsNote, setDecimalsNote] = useState(false);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+  }, []);
+
+  const typed = parseAmount(text);
+  const parsed: ParsedAmount = typed.kind === "number" && decimalsNote ? { ...typed, extraDecimals: true } : typed;
+  return {
+    text,
+    typed,
+    parsed,
+    touched: touched || submitted,
+    submitted,
+    onChange: (value) => {
+      const kept = dropExtraDecimals(value);
+      setText(kept ?? value);
+      if (kept == null) return;
+      setDecimalsNote(true);
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+      noteTimer.current = setTimeout(() => setDecimalsNote(false), DECIMALS_NOTE_MS);
+    },
+    onBlur: () => setTouched(true),
+    // Enter checks the amount (a disabled key cannot send the form): every message may show, and an error is said aloud.
+    onKeyDown: (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      setTouched(true);
+      setSubmitted(true);
+    },
+    fill: (v) => {
+      setText(amountText(v));
+      setTouched(true);
+    },
+  };
+}
+
+/** The amount box: `$` before, `mUSDC` after, a decimal keypad on a phone, a red border only on an error. */
+export function AmountInput({
+  id,
+  part,
+  describedBy,
+  placeholder,
+  field,
+  error,
+  inputRef,
+}: {
+  id: string;
+  /** data-part prefix: `${part}-field` on the box, `${part}-amount` on the input. */
+  part: string;
+  describedBy: string;
+  placeholder: string;
+  field: AmountField;
+  error: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <div
+      className={`mt-2 flex items-center gap-2 rounded-[10px] border-[1.5px] bg-bone px-3 ${error ? "border-red" : "border-ink"}`}
+      data-part={`${part}-field`}
+    >
+      <span className="mono text-[15px] text-ink-2" aria-hidden>
+        $
+      </span>
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={placeholder}
+        aria-describedby={describedBy}
+        aria-invalid={error || undefined}
+        value={field.text}
+        onChange={(e) => field.onChange(e.target.value)}
+        onBlur={field.onBlur}
+        onKeyDown={field.onKeyDown}
+        className="mono min-w-0 flex-1 bg-transparent py-2.5 text-right text-[17px] font-bold text-ink placeholder:font-normal placeholder:text-ink-3"
+        data-part={`${part}-amount`}
+      />
+      <span className="mono text-[12px] text-ink-2">mUSDC</span>
+    </div>
+  );
+}
+
 export function AmountLine({
   id,
   message,
