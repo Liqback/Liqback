@@ -4,42 +4,46 @@
 
 **Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.
 
-Airbag is one-click liquidation cover for [Phoenix](https://phoenix.trade) perp traders: pay a small premium, and if the
-price touches a line just before your liquidation price inside the window, the pool pays you.
-The cover is a YES share in a [Predict pm-AMM](https://predict-pm-amm.dev) pool on Solana, so the premium is a live
-on-chain quote and the payout is fixed and held in the pool's vault before you buy.
-Why: a stop-loss sells your position on the wick. Airbag leaves the position alone and pays you for the wick.
+Airbag is liquidation cover for [Phoenix](https://phoenix.trade) perp traders. You pay a small premium, and if the
+price touches a line just before your liquidation price inside the cover window, the pool pays you a fixed amount. A
+stop-loss sells your position on the wick; Airbag leaves the position open and pays you for the wick. Each cover is a
+YES share in its own [Predict pm-AMM](https://predict-pm-amm.dev) market on Solana, so the premium is a live on-chain
+quote and the payout is held in the pool's vault before you buy. A keeper watches Phoenix's prices, records the touch
+on-chain and settles the market. Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark pm-AMM
+bounty.
 
 > Payout locks in on touch, claimable at settlement.
 
 `Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)`
 
-**Live:** https://airbag-seven.vercel.app · keeper liveness: https://airbag-keeper.fly.dev/live · keeper health
-with its alerts (JSON): https://airbag-keeper.fly.dev/health
+**Live:** https://airbag-seven.vercel.app · **Live proof:** https://airbag-seven.vercel.app/proof · **For judges:**
+https://airbag-seven.vercel.app/guide#judges
 
-Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark pm-AMM bounty.
+Keeper liveness: https://airbag-keeper.fly.dev/live · keeper health with its alerts (JSON):
+https://airbag-keeper.fly.dev/health
 
-![Airbag's Get Covered page: the tagline, the Arm, Wick, Paid strip and the simulated 25x Long SOL position](artifacts/screenshots/brand-desktop-light.png)
-
-## Test it in 30 seconds
+## Try it in 3 steps
 
 No wallet, no extension, no sign-up. Open https://airbag-seven.vercel.app in a fresh private window.
 
-1. Tap `Try it now — no wallet needed`. A burner wallet made in your browser is funded with test mUSDC from
-   Predict's faucet on that first tap (a page you only read asks the faucet nothing). Wait for the green dot and an
-   mUSDC balance in the wallet pill (top right). If Predict's faucet refuses (it has a daily cap shared by everyone
-   and answers 429 once that is hit, so asking it again does not help), the card says "Predict's test-money faucet
-   is busy." Tap **Get test funds from Airbag** (or Activate) and Airbag's own test-funds wallet sends 100 test
-   mUSDC and 0.02 SOL for fees instead.
-2. The card shows a simulated **25x Long SOL** position ($500 collateral, opened at the live Phoenix price, so its
-   liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h) and a cover level (50% / 80% / 100%).
-   The premium is a live pm-AMM quote: about 4% of margin for full cover on a 5-minute window when the pool has its
-   full $5,000 seed ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool.
-3. Tap **Activate Airbag**. That is one real devnet swap, mUSDC → YES. The card reads **AIRBAG ARMED**, with the
-   transaction on Solscan.
-4. Tap the badged **Demo tool · Simulate -4% Scam Wick**. The keeper writes a touch memo on-chain, marked `sim=1`,
-   and the payout locks.
-5. The claim opens when the pool ends (a 5-minute pool runs 5 min 25 s). **Claim** pays $1.00 for each YES.
+1. **Get test funds.** Tap `Try it now — no wallet needed`. A burner wallet made in your browser asks Predict's
+   faucet for test mUSDC on that first tap (a page you only read asks the faucet nothing). Wait for an mUSDC balance
+   in the wallet pill (top right). If Predict's faucet refuses (it has a daily cap shared by everyone and answers 429
+   once that is hit, so asking it again does not help), the card says "Predict's test-money faucet is busy." Tap
+   **Get test funds from Airbag** and Airbag's own test-funds wallet sends 100 test mUSDC and 0.02 SOL for fees
+   instead, one claim per wallet per 24 hours.
+2. **Activate cover on the demo position.** The card shows a simulated **25x Long SOL** position ($500 collateral,
+   opened at the live Phoenix price, so its liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h)
+   and a cover level (50% / 80% / 100%), or keep what the card offers, and tap **Activate Airbag**. That is one real
+   devnet swap, mUSDC → YES, and the card reads **AIRBAG ARMED** with the transaction on Solscan. The premium is a
+   live pm-AMM quote: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed
+   ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool.
+3. **See the payout path.** Tap the badged **Demo tool · Simulate -4% Scam Wick**. The keeper writes a touch memo
+   on-chain, marked `sim=1`, and the payout locks. The claim opens when the pool ends (a 5-minute pool runs
+   5 min 25 s). **Claim** pays $1.00 for each YES.
+
+If new SOL cover is paused by the circuit breaker when you visit and Get Covered offers the sandbox, the sandbox
+still runs on test funds; `/guide#judges` says what to do.
 
 Then, in any order:
 
@@ -54,6 +58,43 @@ The wick simulator only acts on sandbox pools (names ending `:D`), and everythin
 simulated. It refuses a pool where any wallet but yours holds cover, since its wick would pay them from the keeper's
 seed: open the demo position with a different window to get a pool of your own. Real pools resolve only from prices
 the keeper recorded or Phoenix's own candles.
+
+## Architecture in one picture
+
+```mermaid
+flowchart LR
+  P["Phoenix position<br/>mainnet, read-only:<br/>mark price, liquidation price"]
+  M["pm-AMM cover market<br/>Solana devnet:<br/>one pool per trigger and window,<br/>YES pays $1 on a touch"]
+  K["Keeper settlement<br/>samples Phoenix prices, pulls its<br/>liquidity on a touch, writes the proof<br/>memo, resolves after expiry"]
+  P -->|"trigger set just before liquidation"| M
+  M -->|"trader swaps mUSDC for YES"| K
+  K -->|"resolved YES: claim $1.00 per YES"| M
+```
+
+The site (Next.js on Vercel) reads Phoenix and builds the swap; one keeper worker (Fly.io) opens the pools and settles
+them. Airbag deploys no program of its own. The full diagram is under *How it works*.
+
+## Solvency
+
+**[Why Airbag works (math + proof)](docs/WHY_AIRBAG_WORKS.md)** is the full argument: a worked example you can
+check by hand, the pricing rules, the keeper's guards, the simulations and a verification table that gives the source
+of each headline number and how to check it. In short:
+
+- **Each pool backs itself.** A pm-AMM pool's vault holds one mUSDC for each complete YES+NO set, so it can pay every
+  winning token whichever way it settles, and a pool can lose at most its seed. `/safety` reads this from chain, pool
+  by pool.
+- **The keeper defends the seed.** It withdraws its liquidity on a touch before it publishes the touch, stops
+  selling within 1% of a strike, and pulls live pools when an asset moves 1.5% in 5 minutes or 4% in 60 minutes, or
+  when its volatility is over 2× its base.
+- **Simulated, not live:** 0 underfunded pools and 0 losses beyond a pool's seed in 840 simulated runs per rule set
+  (real Binance prices, assumed buyers, including informed and arbitrage bots). The worst simulated LP book result
+  was −40.3% against arbitrage bots and −3.0% with honest buyers, so underwriters can lose money.
+- **Safe and Boost, simulated:** Safe ended every simulated run above principal; it dipped up to 3.1% within a run.
+  Boost takes the first loss and can lose everything. That yield backtest used an older crisis rule than the live one.
+- **Not live:** the SURGE pricing tier (built behind a flag that is off), Pyth as a settlement feed (off), a sponsor
+  RPC, and Safe/Boost deposits. Token boost: not live.
+
+The rules themselves, one by one, are under *Solvency & Safety* below.
 
 ## How it works
 
@@ -114,6 +155,8 @@ so one process signs with the keeper key.
 | `/earn` Earn Yield | The underwriter's side. Safe and Boost tranches over a house book, shown as backtest estimates; tranche deposits are switched off in this beta. Direct deposits into a single pool work with test mUSDC. |
 | `/stats` | Traction and pm-AMM usage counted from chain, each number linked to its source. Our own test wallets are left out, and the left-out trades are counted. |
 | `/safety` | Proof of Solvency: every open pool's vault against what it owes, on Solscan, plus a crash test on the live pools. |
+| `/proof` | Live proof. |
+| `/guide` | How to use Airbag, with a path for judges at `/guide#judges`. |
 | `/replay` | A Phoenix wallet's recent real liquidations, each beside what an Airbag cover would have paid and cost (modelled). |
 | `/embed`, `/embed/docs` | A 360×220 cover card any perp UI can iframe (no script inside), and a cover link, `/?wallet=…&symbol=SOL`. |
 
@@ -164,8 +207,10 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   keeper pulls every pool on that asset and opens none there until 20 calm minutes have passed. An asset is also in
   CRISIS when its newest price is older than 30 s, or when its realized σ is over 2× the base σ: then the keeper pulls
   its liquidity from every live pool on it, and the pause ends after 20 minutes in a row back under 1.5× the base σ.
-  Get Covered then shows **COVER PAUSED — MARKET VOLATILITY**, and covers already bought keep tracking and settle as
-  usual. Between 1.5× and 2× (ELEVATED) no live 24 h cover is sold.
+  Get Covered then says cover is **Paused by circuit breaker**, and covers already bought keep tracking and settle as
+  usual. Between 1.5× and 2× (ELEVATED) no live 24 h cover is sold. On the public devnet beta the badged sandbox
+  (`:D`) pools are left running during a crisis (`DEMO_IN_CRISIS`), so a visitor can still try the flow; live pools
+  stay paused. The base σ is 0.85 for SOL, 0.75 for BTC and 0.80 for ETH.
 - **Sale rules.** A cover for a real position needs a quote the server signs after reading the position from Phoenix
   itself: an open position on that side, a real liquidation price at least 1% from the mark, at least $10 of
   collateral, and a payout of at most the margin and $500. The quote is good for 20 s, is bound to the buyer, the
@@ -355,6 +400,8 @@ the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`
 
 ## Run it
 
+Needs Node 20 or newer.
+
 ```bash
 npm install
 cp .env.example .env.local
@@ -378,8 +425,10 @@ measured (4 Dec 2026). Without it, and above the 1 SOL reserve it keeps for sett
 | `npm run test:e2e` | Playwright against a production build and real devnet, at 1440×900 and 390×844. Uses the system Edge/Chrome if Playwright's own browser is not installed. Do not run it next to `npm run dev` |
 | `npm run lint` / `npm run typecheck` / `npm run build` | ESLint / type-check / production build |
 
-Both `npm run smoke` and `npm run test:e2e` send their test winnings back to the keeper when they finish, so running
-them does not thin the public demo pools, and neither adds to the traction bar. Progress and gate results are logged in [`PROGRESS.md`](PROGRESS.md);
+Both `npm run smoke` and `npm run test:e2e` run an in-process **test keeper** with a devnet key of its own, made on
+the first run under the git-ignored `.data/e2e/`. Fund that wallet with at least 1.5 devnet SOL from a devnet faucet
+before the first run; it asks Predict's faucet for its mUSDC. Neither command signs with your keeper key or adds to
+the traction bar. Progress and gate results are logged in [`PROGRESS.md`](PROGRESS.md);
 screenshots from the last e2e run are in [`artifacts/screenshots/`](artifacts/screenshots).
 
 ## Deploy it
