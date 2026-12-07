@@ -121,6 +121,78 @@ export function faucetRateLimited(fund: FaucetAnswer | null): boolean {
   return fund.rateLimited === true || /429|rate.?limit|too many|already (claimed|funded)|once per|per hour|cooldown|try again/i.test(fund.reason);
 }
 
+// ---- a tap to trade, whatever the wallet's balance read is doing -------------------------------------------
+
+/** What the funding taps need to know about the wallet on screen. */
+export interface TapWallet {
+  /** The wallet's address; null before it exists. */
+  key: string | null;
+  status: WalletStatus;
+  /** Predict's faucet refused this wallet already (its own retry timer asks again). */
+  refused: boolean;
+}
+
+/**
+ * What a tap does right now:
+ *   - "fund": the wallet's balance is known to be low ("unfunded"): ask (the wallet's `fund` reads again and
+ *     asks Predict's faucet only if it is still low);
+ *   - "read": the balance is not known yet (the first read is in flight, or every read so far was refused):
+ *     join the read in flight or start one, and act on its result (`settledAction`);
+ *   - "none": funded ("ready"), funding already, or refused by the faucet (its retry timer asks again).
+ */
+export function tapAction(w: TapWallet): "fund" | "read" | "none" {
+  if (!w.key) return "none";
+  if (w.status === "unfunded") return "fund";
+  if (w.status === "loading" || (w.status === "error" && !w.refused)) return "read";
+  return "none";
+}
+
+/**
+ * A tap that waits on a read, once the wallet's status changes: "fund" when the read says low, "done" when it
+ * says funded (no faucet is asked for a funded wallet) or a funding run or refusal took over, "wait" while the
+ * balance is still not known (the page says "Balance unavailable"; the next good read acts on the tap).
+ */
+export function settledAction(w: TapWallet): "fund" | "done" | "wait" {
+  if (w.status === "unfunded") return "fund";
+  if (w.status === "loading" || (w.status === "error" && !w.refused)) return "wait";
+  return "done";
+}
+
+/**
+ * The visitor's taps to trade, for one page view. A tap is never dropped: one that arrives while the balance
+ * is not known yet waits for the read and acts on it. One tap waits at a time per wallet: a second tap during
+ * the wait joins it (the wallet's read joins the read in flight), so the faucet is asked once, not twice.
+ * `io` is the wallet hook's own `refresh` (reads only, with backoff) and `fund` (reads, then asks if low).
+ */
+export function fundingTaps() {
+  let waiting: string | null = null;
+  return {
+    /** The visitor tapped to trade. */
+    tap(w: TapWallet, io: { refresh: () => Promise<unknown>; fund: () => Promise<unknown> }): void {
+      const a = tapAction(w);
+      if (a === "fund") {
+        waiting = null;
+        void io.fund();
+      } else if (a === "read") {
+        waiting = w.key;
+        void io.refresh().catch(() => undefined);
+      }
+    },
+    /** The wallet's status changed: act on a tap that waits for this wallet. */
+    settle(w: TapWallet, io: { fund: () => Promise<unknown> }): void {
+      if (waiting == null || waiting !== w.key) return;
+      const a = settledAction(w);
+      if (a === "wait") return;
+      waiting = null;
+      if (a === "fund") void io.fund();
+    },
+    /** A tap waits on a balance read for this wallet. */
+    waits(key: string | null): boolean {
+      return key != null && waiting === key;
+    },
+  };
+}
+
 export interface FundingNotice {
   kind: "faucet-limited" | "faucet-failed" | "fallback-sending" | "fallback-sent" | "fallback-refused";
   title: string;

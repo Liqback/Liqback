@@ -19,6 +19,7 @@ import {
   FAUCET_MAX_RETRIES,
   fallbackAnswer,
   faucetRetryDelaySecs,
+  fundingTaps,
   fundingView,
   GAS_LOW_SOL,
   grantOf,
@@ -43,7 +44,10 @@ export interface Funding {
   status: FundingStatus;
   error: string | null;
   notice: FundingNotice | null;
-  /** The visitor wants to trade: fund the wallet now if it needs it (no-op when it is ready or already funding). */
+  /**
+   * The visitor wants to trade: fund the wallet if it is low (no-op when it is ready or already funding). A tap
+   * while the balance is not known yet waits for the read, then funds only if the wallet is low.
+   */
   requestFunds: () => void;
   /** Ask Predict's faucet again now. */
   retryFunding: () => void;
@@ -163,12 +167,21 @@ export function useFunding(
     clock: fmtCstClock,
   });
 
+  // A tap is never dropped (./funding `fundingTaps`): while the balance is not known yet (the first read in
+  // flight, or refused), it waits for the read and then funds only if the wallet is low. The faucet is asked
+  // only for a wallet it has not refused yet; a refused one has its retry timer.
+  const refused = Boolean(lastFund && !lastFund.funded);
+  const [taps] = useState(fundingTaps);
+  const [tapSeq, setTapSeq] = useState(0);
   const requestFunds = useCallback(() => {
     setTapped(true);
-    const refused = Boolean(lastFund && !lastFund.funded);
-    // Ask the faucet only for a wallet it has not refused yet; a refused one has its retry timer.
-    if (rawStatus === "unfunded" || (rawStatus === "error" && !refused)) void rawFund();
-  }, [rawStatus, lastFund, rawFund]);
+    setTapSeq((n) => n + 1);
+    taps.tap({ key: walletKey, status: rawStatus, refused }, { refresh: rawRefresh, fund: rawFund });
+  }, [taps, walletKey, rawStatus, refused, rawRefresh, rawFund]);
+  // The read a tap waits on has settled (or had already, between the render and the tap): act on it.
+  useEffect(() => {
+    taps.settle({ key: walletKey, status: rawStatus, refused }, { fund: rawFund });
+  }, [taps, walletKey, rawStatus, refused, rawFund, tapSeq]);
 
   const retryFunding = useCallback(() => {
     setTapped(true);
