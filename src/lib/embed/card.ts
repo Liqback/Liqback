@@ -232,12 +232,16 @@ export function embedReloadSecs(s: EmbedState): number | null {
   return null;
 }
 
+// No color-scheme here, on purpose: a frame whose scheme differs from its host's is given an opaque backdrop
+// by the browser, and the card's corners must stay see-through on any host page. Nothing in the card scrolls
+// or is a form control, so the only thing the browser draws is selected text, in the card's own colours.
 const CSS = `@font-face{font-family:"Space Grotesk";src:url(/embed/fonts/space-grotesk.woff2) format("woff2");font-weight:500 700;font-display:swap}
 @font-face{font-family:Inter;src:url(/embed/fonts/inter.woff2) format("woff2");font-weight:400 600;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(/embed/fonts/jetbrains-mono.woff2) format("woff2");font-weight:500 700;font-display:swap}
 :root{--card:#FAF8F3;--ink:#111111;--ink-2:#525252;--ink-3:#6B645F;--orange:#FF4D00;--orange-hover:#E04300;--green:#059669;--on-orange:#111111}
 :root[data-theme=dark]{--card:#252420;--ink:#F4F1EA;--ink-2:#C8C2B6;--ink-3:#A8A196;--orange-hover:#E04300;--green:#34D399}
 *{box-sizing:border-box;margin:0;padding:0}
+::selection{background:var(--orange);color:var(--on-orange)}
 html,body{height:100%;background:transparent}
 body{font:400 13px/1.35 Inter,ui-sans-serif,system-ui,sans-serif;color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}
 .card{width:100%;max-width:${EMBED.width}px;height:100%;max-height:${EMBED.height}px;display:flex;flex-direction:column;gap:7px;padding:11px 14px 10px;background:var(--card);border:2px solid var(--ink);border-radius:14px;overflow:hidden}

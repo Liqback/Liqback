@@ -152,7 +152,9 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
                   src={`/embed?${embedQuery}`}
                   width={EMBED.width}
                   height={EMBED.height}
-                  style={{ border: 0, display: "block" }}
+                  // colorScheme: the card's document is light-scheme; said here so the dark page does not make
+                  // the browser paint an opaque backdrop behind the card's rounded corners.
+                  style={{ border: 0, display: "block", colorScheme: "light" }}
                   title="Airbag cover card preview"
                   data-part="embed-preview"
                 />

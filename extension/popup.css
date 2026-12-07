@@ -44,8 +44,18 @@
   padding: 0;
 }
 
+/* What the browser draws, in the palette: a quiet gray thumb on the paper when the panel is shorter than its
+   content, selected text and any filled-in control in the one accent. No color-scheme: it would differ from
+   the embedded card's, and the browser then paints an opaque backdrop behind the card's corners. */
 html {
   background: var(--bone);
+  accent-color: var(--orange);
+  scrollbar-color: color-mix(in srgb, var(--ink) 40%, var(--bone)) var(--bone);
+  scrollbar-width: thin;
+}
+::selection {
+  background: var(--orange);
+  color: var(--on-orange);
 }
 
 body {

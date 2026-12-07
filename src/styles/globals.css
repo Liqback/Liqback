@@ -35,6 +35,8 @@
   --pill-on: var(--orange);
   /* Gridlines inside a chart (the page's own grid is --grid). */
   --chart-grid: var(--grid);
+  /* A scrollbar's thumb: a quiet gray between ink and paper, 3:1 or better on the paper and on a card. */
+  --scroll-thumb: color-mix(in srgb, var(--ink) 50%, var(--bone));
 }
 
 /* The control room: dark-gray paper, bone ink, the same rescue orange; green and red lifted for contrast. */
@@ -60,6 +62,7 @@
   --card-radius: 16px;
   --pill-on: #F4F1EA;
   --chart-grid: #34322E;
+  --scroll-thumb: color-mix(in srgb, var(--ink) 40%, var(--bone));
 }
 /* Ink-coloured rules (table heads, inputs, the header's edge) are bone-bright on dark paper: quieten them. */
 [data-theme="dark"] .border-ink {
@@ -134,9 +137,31 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * What the browser draws follows the theme. color-scheme, set with each theme's tokens above, already turns
+ * select menus, number spinners, autofill and the default scrollbars dark or light. Here: the scrollbars in
+ * the theme's own grays (never orange), and the one accent for anything the browser fills in itself (a
+ * checked box, a radio, a slider, a progress bar). The caret is left to the browser: it is the text's ink.
+ * No ::-webkit-scrollbar sizing: it would swap a Mac's overlay bars for fixed ones and narrow the page.
+ */
+html {
+  accent-color: var(--orange);
+  /* The page's own bar, at the browser's width: the thumb on the paper. */
+  scrollbar-color: var(--scroll-thumb) var(--bone);
+}
+/* Scrollers inside the page (the tour, a tip, a wide table, a code block): the same thumb with no track of
+   its own, so it sits on whatever panel it is in, and thin. */
+body {
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+body * {
+  scrollbar-width: thin;
+}
+
+/* Selected text: jet ink on the orange, 5.7:1 (white on it was 3.3:1). */
 ::selection {
   background: var(--orange);
-  color: #fff;
+  color: var(--on-orange);
 }
 
 :focus-visible {
