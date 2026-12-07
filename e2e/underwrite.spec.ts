@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { UNSOLD_SANDBOX_PULL_SECS } from "../src/lib/engine/strikes";
 import {
   directPools,
   expectChrome,
@@ -18,27 +19,63 @@ const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{60,9
 
 /** A sandbox pool the deposit backs has the deposit, the withdrawal and their checks ahead of it. */
 const SANDBOX_MIN_LEFT_SECS = 6 * 60;
-type StatePool = { pda: string; demo: boolean; endTs: number; resolved: unknown; touch: unknown; pull?: unknown };
+/** A listed pool younger than this is at least 4 minutes from the keeper's unsold pull, which needs UNSOLD_SANDBOX_PULL_SECS. */
+const YOUNG_POOL_SECS = UNSOLD_SANDBOX_PULL_SECS - 4 * 60;
+/** As keeper/unsold.ts: below this net YES a wallet holds nothing. */
+const DUST_YES = 1e-6;
+type StatePool = { pda: string; demo: boolean; endTs: number; createdAt: number; resolved: unknown; touch: unknown; pull?: unknown };
+type StateEvent = { market: string; wallet: string; kind: string; yes: number };
+type KeeperState = { keeper: string | null; markets: StatePool[]; events: StateEvent[] };
 
 /**
- * An open, untouched sandbox pool with SANDBOX_MIN_LEFT_SECS ahead of it: one the keeper lists, or one
- * it opens (or joins) for a SOL long 5% move over 15 minutes, as the page's sandbox key asks for one.
- * Of those listed, the one that ends first: Earn shows the open pools that end first, eight of them
- * (src/lib/engine/lp-list.ts MAX_CARDS), and the 24h standing pools end last.
+ * Is someone other than the keeper in pool `pda`, by the events /api/keeper/state carries? Then the keeper
+ * never pulls it as unsold: net YES held by another wallet, or a deposit by another wallet, withdrawn again
+ * or not (keeper/unsold.ts `othersInPool`, the same rule).
  */
-async function sandboxPool(page: Page): Promise<{ pda: string; opened: boolean }> {
-  const fits = (m: StatePool) => m.demo && !m.resolved && !m.touch && !m.pull && m.endTs - Date.now() / 1000 >= SANDBOX_MIN_LEFT_SECS;
-  const state = (await (await page.request.get("/api/keeper/state")).json()) as { markets: StatePool[] };
-  const listed = state.markets.filter(fits).sort((a, b) => a.endTs - b.endTs)[0];
-  if (listed) return { pda: listed.pda, opened: false };
+function othersIn(state: KeeperState, pda: string): boolean {
+  const net = new Map<string, number>();
+  for (const e of state.events) {
+    if (e.market !== pda || e.wallet === state.keeper) continue;
+    if (e.kind === "lp-deposit") return true;
+    if (e.kind === "buy") net.set(e.wallet, (net.get(e.wallet) ?? 0) + e.yes);
+    else if (e.kind === "sell") net.set(e.wallet, (net.get(e.wallet) ?? 0) - e.yes);
+  }
+  return [...net.values()].some((yes) => yes > DUST_YES);
+}
+
+/**
+ * An open, untouched sandbox pool with SANDBOX_MIN_LEFT_SECS ahead of it that the keeper cannot be about to
+ * pull. Since Dec 7 the keeper takes back the seed of a sandbox pool nobody else is in once it is 7 minutes
+ * past its opening and its last admitted sale (keeper/unsold.ts), so a listed pool late in that wait could be
+ * pulled between this pick and the deposit. A listed pool is taken only when that rule cannot reach it first:
+ * someone other than the keeper is in it, or it opened under YOUNG_POOL_SECS ago. Of those, the one that ends
+ * first: Earn shows the open pools that end first, eight of them (src/lib/engine/lp-list.ts MAX_CARDS), and
+ * the 24h standing pools end last. With none, the test's own: the keeper opens one, or joins one nobody else
+ * holds, for a SOL long 5% move over 15 minutes, as the page's sandbox key asks for one, and admits a sale
+ * on it, which starts the wait again. Once the deposit lands, a deposit by someone other than the keeper
+ * keeps the pool from being pulled at all.
+ */
+async function sandboxPool(page: Page): Promise<{ pda: string; how: string }> {
+  const state = (await (await page.request.get("/api/keeper/state")).json()) as KeeperState;
+  const now = Date.now() / 1000;
+  const fits = (m: StatePool) => m.demo && !m.resolved && !m.touch && !m.pull && m.endTs - now >= SANDBOX_MIN_LEFT_SECS;
+  const held = (m: StatePool) => othersIn(state, m.pda);
+  const young = (m: StatePool) => now - m.createdAt < YOUNG_POOL_SECS;
+  const listed = state.markets.filter((m) => fits(m) && (held(m) || young(m))).sort((a, b) => a.endTs - b.endTs)[0];
+  if (listed) return { pda: listed.pda, how: held(listed) ? "found, someone else in it" : `found, opened ${Math.round(now - listed.createdAt)} s ago` };
   const res = await page.request.post("/api/cover/market", {
     data: { symbol: "SOL", side: "long", movePct: 5, duration: "15m", demo: true },
     timeout: 120_000,
   });
-  const body = (await res.json()) as { ok: boolean; code?: string; error?: string; market?: StatePool };
-  expect(body.ok, `the keeper opens a SOL sandbox pool (${body.code ?? res.status()}: ${body.error ?? ""})`).toBe(true);
-  expect(body.market?.demo, "the pool the keeper answers with is a sandbox pool").toBe(true);
-  return { pda: body.market!.pda, opened: true };
+  const body = (await res.json()) as { ok: boolean; created?: boolean; code?: string; error?: string; market?: StatePool };
+  expect(body.ok, `the keeper opens or joins a SOL sandbox pool (${body.code ?? res.status()}: ${body.error ?? ""})`).toBe(true);
+  const pool = body.market!;
+  expect(pool.demo, "the pool the keeper answers with is a sandbox pool").toBe(true);
+  expect(pool.resolved, "the sandbox pool is still open").toBeFalsy();
+  expect(pool.touch, "the sandbox pool's barrier is untouched").toBeFalsy();
+  expect(pool.pull, "the keeper has not pulled the sandbox pool").toBeFalsy();
+  expect(pool.endTs - Date.now() / 1000, "seconds left in the sandbox pool").toBeGreaterThanOrEqual(SANDBOX_MIN_LEFT_SECS);
+  return { pda: pool.pda, how: body.created === true ? "opened" : "joined" };
 }
 
 test.describe("Earn Yield page (underwriting)", () => {
@@ -91,10 +128,11 @@ test.describe("Earn Yield page (underwriting)", () => {
     // The deposit backs a sandbox pool, never a live one. This run's wallet is a burner outside the
     // keeper's test family, and /stats counts a deposit on a live pool as an underwriter (keeper/stats.ts
     // leaves out every event on a sandbox pool). Live standing pools are always open, so the page's
-    // sandbox key rarely shows: the test finds a sandbox pool or asks the keeper for one.
+    // sandbox key rarely shows: the test finds a sandbox pool the keeper cannot be about to pull, or asks the
+    // keeper for one of its own.
     const sandbox = await sandboxPool(page);
     const sandboxHref = `/cover/${sandbox.pda}`;
-    info.annotations.push({ type: "sandbox pool", description: `${sandbox.opened ? "opened" : "found"} ${sandboxHref}` });
+    info.annotations.push({ type: "sandbox pool", description: `${sandbox.how} ${sandboxHref}` });
     const sandboxCard = page.locator("section.card").filter({ has: page.locator(`a[href="${sandboxHref}"]`) }).first();
     await expect(sandboxCard.getByRole("button", { name: "Deposit $50 USDC", disabled: false })).toBeVisible({ timeout: 150_000 });
     await expect(sandboxCard.getByText("Sandbox pool", { exact: true })).toBeVisible();
