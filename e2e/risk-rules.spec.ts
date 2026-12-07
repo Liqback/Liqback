@@ -131,7 +131,7 @@ test.describe("risk rules (P0-3)", () => {
     await expect(banner.locator("[data-regime='BTC']")).toHaveText("BTC ● Open");
     // No sandbox button: this keeper's sandbox pauses with live cover.
     await expect(banner.locator("[data-part='crisis-sandbox']")).toHaveCount(0);
-    await expect(banner.getByRole("link", { name: "See what happened →" })).toHaveAttribute("href", "/safety#crisis-log");
+    await expect(banner.getByRole("link", { name: "See what happened", exact: true })).toHaveAttribute("href", "/safety#crisis-log");
     // Calm: an orange rule, and nothing in it red.
     expect(await banner.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(ORANGE);
     const colors = await banner.evaluate((el) => [el, ...el.querySelectorAll("*")].map((n) => getComputedStyle(n).color));

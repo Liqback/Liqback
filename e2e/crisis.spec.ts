@@ -34,7 +34,7 @@ async function expectCalmBanner(page: Page) {
   await expect(b.locator("[data-part='crisis-body']")).toContainText("Covers already bought keep tracking and settle as usual.");
   for (const s of SYMS) await expect(b.locator(`[data-regime='${s}']`)).toHaveText(new RegExp(`^${s} ■ Paused · `));
   await expect(b.locator("[data-regime='ETH']")).toHaveText("ETH ■ Paused · 2.1× · cooling");
-  await expect(b.getByRole("link", { name: "See what happened →" })).toHaveAttribute("href", "/safety#crisis-log");
+  await expect(b.getByRole("link", { name: "See what happened", exact: true })).toHaveAttribute("href", "/safety#crisis-log");
   await expect(b.getByRole("link", { name: "Try the full flow in the sandbox" })).toBeVisible();
   // Calm: an orange rule, never red, and no red text anywhere in it.
   expect(await b.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(ORANGE);
