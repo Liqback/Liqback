@@ -2,6 +2,7 @@ import type { TapeSnapshot } from "./tape/tape";
 import type { SolBurn } from "./safety/runway";
 import type { SolSpend } from "@keeper/sol-ledger";
 import type { BusySide } from "./risk/pricing";
+import type { RpcSponsor } from "./rpc-sponsor";
 
 export type Sym = "SOL" | "BTC" | "ETH";
 export const SYMBOLS: Sym[] = ["SOL", "BTC", "ETH"];
@@ -366,6 +367,12 @@ export interface KeeperState {
    */
   demoInCrisis?: boolean;
   pythEnabled: boolean;
+  /**
+   * The sponsor whose RPC the keeper reads through now ("Helius", "OrbitFlare"), null on any other RPC
+   * (the public devnet one). A name only, from the host of the keeper's RPC URL: never the URL, which
+   * carries the API key. Absent on keepers older than Dec 7: read as not known.
+   */
+  chainProvider?: RpcSponsor | null;
   markets: KeeperMarket[];
   events: PolicyEvent[];
   traction: Traction;

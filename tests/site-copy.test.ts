@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PoolNotFound } from "@/components/PoolNotFound";
 import { pythCreditNote, pythKnownOff } from "@/components/PythCredit";
+import { keeperRpcSponsor, rpcCredit } from "@/components/RpcCredit";
 import { rpcProvider, SponsorStrip } from "@/components/SponsorStrip";
 import { NAV } from "@/components/TopBar";
 import { TRACTION_EXCLUDES_NOTE } from "@/components/TractionBar";
@@ -21,7 +22,13 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\r\
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 describe("sponsor strip: credits that are true on this beta", () => {
-  const strip = (rpcUrl: string) => text(renderToStaticMarkup(createElement(SponsorStrip, { rpcUrl })));
+  type KeeperAnswer = Parameters<typeof keeperRpcSponsor>[0];
+  /** The strip as text. Without `keeper` it is rendered on its own: no app provider, so no keeper answer. */
+  const strip = (rpcUrl: string, keeper?: KeeperAnswer) => text(renderToStaticMarkup(createElement(SponsorStrip, { rpcUrl, keeper })));
+  const PUBLIC_RPC = "https://api.devnet.solana.com";
+  const HELIUS_RPC = "https://devnet.helius-rpc.com/?api-key=x";
+  /** A real keeper answer (it has completed a pass), reading through the given sponsor's RPC or the public one. */
+  const keeperOn = (chainProvider: "Helius" | "OrbitFlare" | null) => ({ ok: true, lastTickTs: 1_800_000_000, chainProvider });
 
   it("Pyth follows the keeper's own setting, and claims nothing until a real keeper answer is in", () => {
     const real = { ok: true, lastTickTs: 1_800_000_000 };
@@ -43,14 +50,88 @@ describe("sponsor strip: credits that are true on this beta", () => {
   });
 
   it("on the public devnet RPC, Helius and OrbitFlare are thanked and said not to be in use: no 'RPC · live'", () => {
-    const s = strip("https://api.devnet.solana.com");
+    // Site and keeper both on the public RPC (the keeper says so itself: chainProvider null on a real answer).
+    const s = strip("https://api.devnet.solana.com", keeperOn(null));
     expect(s).toContain("Thanks to Helius and OrbitFlare (RPC sponsors, not used on this beta)");
     expect(s).not.toContain("RPC · live");
   });
 
+  it("the keeper on Helius, the site on the public RPC: Helius is the keeper's RPC and live, OrbitFlare is thanked as not in use", () => {
+    const s = strip(PUBLIC_RPC, keeperOn("Helius"));
+    expect(s).toContain("Helius (keeper RPC · live)");
+    expect(s).toContain("Thanks to OrbitFlare (RPC sponsor, not used on this beta)");
+    // Not the site's RPC, and not thanked as unused.
+    expect(s).not.toContain("Helius (RPC · live)");
+    expect(s).not.toMatch(/Thanks to Helius/);
+    expect(s).not.toMatch(/sponsors, not used/);
+    // The same for the other sponsor, and both wired apart.
+    expect(strip(PUBLIC_RPC, keeperOn("OrbitFlare"))).toContain("OrbitFlare (keeper RPC · live) · Thanks to Helius (RPC sponsor, not used on this beta)");
+    const both = strip(HELIUS_RPC, keeperOn("OrbitFlare"));
+    expect(both).toContain("Helius (RPC · live) · OrbitFlare (keeper RPC · live)");
+    expect(both).not.toContain("Thanks to");
+    // Site and keeper on the same sponsor: named once, as the site's.
+    const same = strip(HELIUS_RPC, keeperOn("Helius"));
+    expect(same).toContain("Helius (RPC · live) · Thanks to OrbitFlare (RPC sponsor, not used on this beta)");
+    expect(same).not.toContain("keeper RPC");
+  });
+
+  it("until the keeper's RPC is known the strip claims nothing about it: no 'live', no 'not used'", () => {
+    const real = { ok: true, lastTickTs: 1_800_000_000 };
+    const unread: KeeperAnswer[] = [
+      undefined, // rendered on its own, or the first paint: no keeper answer yet
+      null,
+      { ok: false, lastTickTs: null, chainProvider: null }, // the route's stand-in when the keeper could not be read
+      { ok: true, lastTickTs: null, chainProvider: "Helius" }, // never completed a pass
+      real, // a keeper older than Dec 7: it does not report its RPC
+      { ...real, chainProvider: "https://devnet.helius-rpc.com/?api-key=x" as never }, // anything but a known name is not a report
+    ];
+    for (const k of unread) {
+      expect(keeperRpcSponsor(k), JSON.stringify(k)).toBeUndefined();
+      const s = strip(PUBLIC_RPC, k);
+      expect(s, JSON.stringify(k)).toMatch(/· Thanks to Helius and OrbitFlare \(RPC sponsors\)$/);
+      expect(s).not.toContain("live");
+      expect(s).not.toContain("not used");
+      expect(s).not.toContain("api-key");
+    }
+    // The site's own RPC is known without the keeper: it stays live, and the other sponsor gets no claim.
+    const wired = strip(HELIUS_RPC);
+    expect(wired).toMatch(/Helius \(RPC · live\) · Thanks to OrbitFlare \(RPC sponsor\)$/);
+    expect(wired).not.toContain("not used");
+    // A real answer is read as it is: a sponsor's name, or null for any other RPC.
+    expect(keeperRpcSponsor({ ...real, chainProvider: null })).toBeNull();
+    expect(keeperRpcSponsor({ ...real, chainProvider: "Helius" })).toBe("Helius");
+    expect(keeperRpcSponsor({ ...real, chainProvider: "OrbitFlare" })).toBe("OrbitFlare");
+  });
+
+  it("the keeper's answer only ever adds a claim to the first paint: no sponsor shown as unused is later live, or the reverse", () => {
+    // First paint (keeper not known) names every sponsor the later text names, with no claim about the keeper's RPC.
+    const first = rpcCredit(null, undefined);
+    expect(first).toEqual({ live: [], thanked: ["Helius", "OrbitFlare"], thanksNote: "RPC sponsors" });
+    expect(rpcCredit(null, null)).toEqual({ live: [], thanked: ["Helius", "OrbitFlare"], thanksNote: "RPC sponsors, not used on this beta" });
+    expect(rpcCredit(null, "Helius")).toEqual({ live: [{ name: "Helius", note: "keeper RPC · live" }], thanked: ["OrbitFlare"], thanksNote: "RPC sponsor, not used on this beta" });
+    // The strip follows the app's keeper state where no answer is handed to it (as PythCredit does).
+    const src = read("src/components/RpcCredit.tsx");
+    expect(src).toMatch(/^"use client";/);
+    expect(src).toMatch(/keeperRpcSponsor\(keeper !== undefined \? keeper : app\?\.keeper\)/);
+  });
+
+  it("only a sponsor's name reaches the page: it is read from the RPC URL's host, and the URL is not handed on", () => {
+    expect(rpcProvider(HELIUS_RPC)).toBe("Helius");
+    expect(rpcProvider("https://fra.rpc.orbitflare.com/?api_key=x")).toBe("OrbitFlare");
+    expect(rpcProvider(PUBLIC_RPC)).toBeNull();
+    // A sponsor's name in the path or the query string is not the host.
+    expect(rpcProvider("https://api.devnet.solana.com/helius?ref=orbitflare")).toBeNull();
+    expect(rpcProvider("helius")).toBeNull();
+    expect(rpcProvider("")).toBeNull();
+    const html = renderToStaticMarkup(createElement(SponsorStrip, { rpcUrl: "https://devnet.helius-rpc.com/?api-key=SECRET-TEST-KEY", keeper: keeperOn("Helius") }));
+    expect(html).not.toContain("SECRET-TEST-KEY");
+    expect(html).not.toContain("helius-rpc.com");
+    expect(read("src/components/SponsorStrip.tsx")).toMatch(/<RpcCredit site=\{rpcProvider\(rpcUrl\)\} keeper=\{keeper\} \/>/);
+  });
+
   it("a wired sponsor is live, and only that one", () => {
     expect(rpcProvider("https://devnet.helius-rpc.com/?api-key=x")).toBe("Helius");
-    const s = strip("https://devnet.helius-rpc.com/?api-key=x");
+    const s = strip("https://devnet.helius-rpc.com/?api-key=x", keeperOn(null));
     expect(s).toContain("Helius (RPC · live)");
     expect(s).toContain("Thanks to OrbitFlare (RPC sponsor, not used on this beta)");
     expect(s).not.toContain("api-key");
@@ -62,6 +143,13 @@ describe("sponsor strip: credits that are true on this beta", () => {
       expect(html.match(new RegExp(`<b[^>]*>${name}</b>`, "g")), name).toHaveLength(1);
     }
     expect(html).toContain('href="https://phoenix.trade"');
+    // Whatever the keeper reports, and with a sponsor wired on the site.
+    for (const [url, k] of [[PUBLIC_RPC, keeperOn(null)], [PUBLIC_RPC, keeperOn("Helius")], [PUBLIC_RPC, keeperOn("OrbitFlare")], [HELIUS_RPC, keeperOn("OrbitFlare")], [HELIUS_RPC, keeperOn("Helius")]] as const) {
+      const h = renderToStaticMarkup(createElement(SponsorStrip, { rpcUrl: url, keeper: k }));
+      for (const name of ["Phoenix", "Predict Spark", "Pyth", "Helius", "OrbitFlare"]) {
+        expect(h.match(new RegExp(`<b[^>]*>${name}</b>`, "g")), `${name} with the keeper on ${k.chainProvider}`).toHaveLength(1);
+      }
+    }
   });
 });
 

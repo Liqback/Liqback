@@ -132,6 +132,7 @@ import {
   type StandingStatus,
 } from "./standing";
 import { statusReadHold } from "./confirm";
+import { rpcSponsorOf, type RpcSponsor } from "../src/lib/rpc-sponsor";
 import { crisisLog } from "./crisis";
 import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kill";
 import { recycleTick } from "./recycle";
@@ -567,6 +568,18 @@ async function maintainStanding(now: number): Promise<void> {
   );
 }
 
+/**
+ * The sponsor whose RPC the keeper reads through now, for /health and /state: a name from the host of the
+ * chain handle's current URL (it follows `rotateRpc`). Never the URL: a sponsor's URL carries the API key.
+ */
+function rpcSponsorNow(): RpcSponsor | null {
+  try {
+    return rpcSponsorOf(chain().rpcUrl);
+  } catch {
+    return null;
+  }
+}
+
 /** What the health answer is computed from, as this process sees it now. */
 function healthInput(
   now: number,
@@ -608,6 +621,7 @@ function healthInput(
     ...(riskModesOn() ? { modes: Object.fromEntries(SYMBOLS.map((s) => [s, assetModeNow(s)])) } : {}),
     testFunds: testFundsHealthInput(now, testFunds),
     statusReadHold: statusReadHold(),
+    chainProvider: rpcSponsorNow(),
   };
 }
 
@@ -793,6 +807,7 @@ export async function getState(): Promise<KeeperState> {
     demoSimEnabled: env.demoSimEnabled,
     demoInCrisis: sandboxRunsInCrisis(env),
     pythEnabled: pythEnabled(),
+    chainProvider: rpcSponsorNow(),
     markets,
     events,
     traction: traction(),

@@ -24,7 +24,7 @@ import { loadStore } from "./store";
 import { keeperEnv } from "./env";
 import { adminKill } from "./kill";
 import { identifyCaller, type Caller } from "./limits";
-import { coverMarketStatus, isAddress } from "./public";
+import { coverMarketStatus, isAddress, redactError } from "./public";
 import { getYieldState } from "./yield/epoch";
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
@@ -134,7 +134,7 @@ export function startServer(port: number): http.Server {
       return send(res, 404, { ok: false, error: "not found" });
     } catch (e) {
       if (e instanceof BodyTooLarge) return send(res, 413, { ok: false, error: "Request body too large." });
-      console.error("[keeper] request failed:", (e as Error).message);
+      console.error("[keeper] request failed:", redactError((e as Error).message ?? String(e)));
       return send(res, 500, { ok: false, error: "The keeper could not complete that request." });
     }
   });

@@ -29,6 +29,7 @@ import pkg from "../package.json";
 import { measuringWords, regimeRefusal, unmeasuredRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
 import type { AssetMode, KeeperMarket, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
 import { fmtCstClock } from "../src/lib/format";
+import type { RpcSponsor } from "../src/lib/rpc-sponsor";
 import { KEEPER_MIN_SOL } from "./limits";
 import { keeperRunway, runwayAlert, type KeeperRunway } from "./runway";
 import type { SolBurn } from "../src/lib/safety/runway";
@@ -76,6 +77,12 @@ export interface KeeperHealth {
   /** FINAL_SWEEP J1. Absent from keepers older than Dec 6. */
   mode: HealthMode;
   keeperPubkey: string | null;
+  /**
+   * The sponsor whose RPC the keeper reads through now ("Helius", "OrbitFlare"); null on any other RPC
+   * (the public devnet one). A name only: the RPC URL carries the API key and is never reported.
+   * Absent from keepers older than Dec 7.
+   */
+  chainProvider?: RpcSponsor | null;
   lastTickAgeSecs: number | null;
   lastTickAgeMs: number | null;
   /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8, keeper/lease.ts); null when no keeper holds it. */
@@ -192,6 +199,8 @@ export interface HealthInput {
    * refused, since when (ms). A late pass then says so, instead of leaving the stale price to blame Phoenix.
    */
   statusReadHold?: { sinceMs: number; refused: number } | null;
+  /** The sponsor whose RPC the keeper reads through now (../src/lib/rpc-sponsor): a name, never the URL. */
+  chainProvider?: RpcSponsor | null;
 }
 
 /** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
@@ -458,6 +467,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     status,
     mode,
     keeperPubkey: i.keeperPubkey,
+    chainProvider: i.chainProvider ?? null,
     lastTickAgeSecs: age,
     lastTickAgeMs: ageMs,
     leaseHolder: i.leaseHolder ?? null,

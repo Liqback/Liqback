@@ -175,6 +175,25 @@ describe("keeperEnv(): the profile never weakens the cluster guard", { timeout: 
     await expect(load()).rejects.toThrow(/Refusing mainnet RPC/);
   });
 
+  it("the refusal of a mainnet RPC names its host only: a sponsor's URL carries the API key in its query string", async () => {
+    // Not a real key: it only has to be findable if it leaks.
+    process.env.HELIUS_RPC_URL = "https://mainnet.helius-rpc.com/?api-key=TEST-KEY-not-a-real-one";
+    const err = await load().then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect(err?.message).toBe('Refusing mainnet RPC "mainnet.helius-rpc.com": Airbag v1 cover is devnet-only.');
+    expect(err?.message).not.toMatch(/TEST-KEY|api-key|\?/);
+    // The guard itself reads the whole URL, as before: "mainnet" anywhere in it is refused.
+    vi.resetModules();
+    process.env.HELIUS_RPC_URL = "https://rpc.example.com/?cluster=mainnet&api-key=TEST-KEY-not-a-real-one";
+    const second = await load().then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect(second?.message).toBe('Refusing mainnet RPC "rpc.example.com": Airbag v1 cover is devnet-only.');
+  });
+
   it("on devnet, mainnet-beta only rehearses the caps: they reach the keeper's settings", async () => {
     Object.assign(process.env, STAGE2, { ADMIN_KILL: "1", ADMIN_IP_ALLOWLIST: "203.0.113.7, 198.51.100.2" });
     const env = await load();

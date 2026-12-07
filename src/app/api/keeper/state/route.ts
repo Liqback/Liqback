@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getState, tick } from "@keeper/core";
 import { loadStore } from "@keeper/store";
 import { keeperEnv } from "@keeper/env";
+import { redactError } from "@keeper/public";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
 
 export const runtime = "nodejs";
@@ -49,7 +50,8 @@ export async function GET() {
         events: [],
         traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 },
         maxPayoutUsdc: 500,
-        error: (e as Error).message,
+        // Redacted as the keeper's own `error` is: an RPC URL in an error would carry its API key.
+        error: redactError((e as Error).message),
       },
       { status: 200 },
     );

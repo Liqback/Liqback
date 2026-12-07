@@ -2,36 +2,31 @@
  * Sponsor credits, shown once per page: under the hero on the home page, in the footer elsewhere.
  * Phoenix links out: "Powered by Phoenix".
  * Pyth's line follows the setting the keeper reports (./PythCredit): "off on this beta" while it is off.
- * Helius / OrbitFlare are hackathon RPC sponsors. "RPC · live" is claimed only for the one the configured
- * RPC URL actually points at; one that is not wired is thanked, and the strip says it is not in use.
+ * Helius / OrbitFlare are hackathon RPC sponsors (./RpcCredit). One is "live" only where it is wired: the
+ * site's own RPC URL (the one visitors' browsers use), or the RPC the keeper reports it reads through.
+ * One that is not wired is thanked, and said to be not in use once the keeper's RPC is known.
  */
+import type { ComponentProps } from "react";
 import { config } from "@/lib/config";
+import { rpcSponsorOf } from "@/lib/rpc-sponsor";
 import { PythCredit } from "./PythCredit";
+import { RpcCredit } from "./RpcCredit";
 
 const PHOENIX_URL = "https://phoenix.trade";
 
-type RpcSponsor = "Helius" | "OrbitFlare";
-const RPC_SPONSORS: readonly RpcSponsor[] = ["Helius", "OrbitFlare"];
+/** The sponsor an RPC URL belongs to, from its host; null for the public RPC. */
+export const rpcProvider = rpcSponsorOf;
 
-export function rpcProvider(url: string): RpcSponsor | null {
-  if (/helius/i.test(url)) return "Helius";
-  if (/orbitflare/i.test(url)) return "OrbitFlare";
-  return null;
-}
-
-/** "Helius", "Helius and OrbitFlare": the sponsors not wired, with their names bold. */
-function names(list: readonly RpcSponsor[]) {
-  return list.map((n, i) => (
-    <span key={n}>
-      {i > 0 && " and "}
-      <b className="font-semibold text-ink-2">{n}</b>
-    </span>
-  ));
-}
-
-export function SponsorStrip({ className = "", rpcUrl = config.rpcUrl }: { className?: string; rpcUrl?: string }) {
-  const wired = rpcProvider(rpcUrl);
-  const thanked = RPC_SPONSORS.filter((n) => n !== wired);
+export function SponsorStrip({
+  className = "",
+  rpcUrl = config.rpcUrl,
+  keeper,
+}: {
+  className?: string;
+  rpcUrl?: string;
+  /** A keeper answer to follow in place of the app's own (a test, a page outside the app's provider). */
+  keeper?: ComponentProps<typeof RpcCredit>["keeper"];
+}) {
   return (
     <p className={`text-[12.5px] leading-relaxed text-ink-3 ${className}`} data-part="sponsors">
       <span className="mr-1">Powered by:</span>
@@ -46,18 +41,8 @@ export function SponsorStrip({ className = "", rpcUrl = config.rpcUrl }: { class
       </a>{" "}
       (perp markets) ·{" "}
       <b className="font-semibold text-ink-2">Predict Spark</b> (pm-AMM risk pricing &amp; settlement) · <PythCredit />
-      {wired && (
-        <>
-          {" "}
-          · <b className="font-semibold text-ink-2">{wired}</b> (RPC · live)
-        </>
-      )}
-      {thanked.length > 0 && (
-        <span data-part="rpc-thanks">
-          {" "}
-          · Thanks to {names(thanked)} (RPC {thanked.length > 1 ? "sponsors" : "sponsor"}, not used on this beta)
-        </span>
-      )}
+      {/* Only the sponsor's name goes to the browser, never the URL. */}
+      <RpcCredit site={rpcProvider(rpcUrl)} keeper={keeper} />
     </p>
   );
 }

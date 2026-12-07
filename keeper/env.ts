@@ -4,6 +4,7 @@
 import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import { assertDevnet, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT } from "../src/lib/config";
+import { rpcHost } from "../src/lib/rpc-sponsor";
 import { GAS_DAILY_BUDGET_SOL } from "./gas";
 import { readProfile, type Caps, type ProfileName } from "./profile";
 import { parseWalletList } from "./public";
@@ -78,7 +79,8 @@ export function keeperEnv(): KeeperEnv {
   ].filter((u): u is string => Boolean(u && u.trim()));
   const rpcs = [...new Set(candidates)];
   for (const u of rpcs) {
-    if (/mainnet/i.test(u)) throw new Error(`Refusing mainnet RPC "${u}": Airbag v1 cover is devnet-only.`);
+    // The host only: a sponsor's RPC URL carries its API key in the query string, and this message reaches logs and API answers.
+    if (/mainnet/i.test(u)) throw new Error(`Refusing mainnet RPC "${rpcHost(u)}": Airbag v1 cover is devnet-only.`);
   }
 
   let keypair: Keypair | null = null;
