@@ -216,7 +216,10 @@ now uses 1.5% in 5 minutes, 4% in 60 minutes or σ over 2.0x base); simple annua
 
 - **Safe ended every simulated run above principal; it dipped up to 3.1% within a run.** That is across 582
   simulated runs: 9 regime windows and 2 multi-year runs, × honest and bot flows, × seeds, seen in 3 book/rent
-  views (162 short-window and 32 multi-year runs per view). Safe's worst run ended at +1.3%.
+  views (162 short-window and 32 multi-year runs per view). Safe's worst run ended at +1.3%. The assumption behind
+  it: a fixed book, two thirds Safe and one third Boost, with no deposits or withdrawals during a run
+  (`docs/yield/tranche_waterfall.cjs`), under the older crisis rule named above. It says nothing about runs in which
+  LPs deposit or withdraw.
 - **Boost can lose everything.** In each view it was wiped in 11 of 162 short-window runs and 15 of 32 multi-year
   runs. No honest-flow run wiped it. Pool rent (about $2.20 per pool) is why outside LP money needs a book of $20k
   or more.
@@ -251,7 +254,9 @@ on Binance 1-minute prices; results in `docs/pause-study/results-modes-final.tsv
 ordinary 1-minute noise tripped the 2x volatility trigger. The fix has two parts
 (`docs/PAUSE_REDUCTION_SPEC.md`):
 1. **Calibrated bases of BTC 0.75 and ETH 0.80. Live since Dec 6 2026** (`barrier.ts` `DEFAULT_VOL`, pinned by
-   `tests/vol-bases.test.ts`).
+   `tests/vol-bases.test.ts`). Simulated on Binance 1-minute prices for the 90 days from Sep 7 to Dec 5 2026
+   (`scripts/vol-calibration.data.txt`): the volatility trigger alone, with no move-rule crisis, paused BTC 2.7% and
+   ETH 2.9% of minutes at these bases, against 6.4% and 6.8% at the old ones and 3.2% for SOL.
 2. **A SURGE tier. Built behind the `RISK_MODES_V2` flag, which is off on the live keeper, so it is not live.**
    In SURGE, cover would stay on sale on stricter terms: 60-minute cover only, strikes ≥4% away, ×1.15 price,
    one-third size and a 2.5% pull zone. Hard pauses would be kept for larger moves (2.5% in 5 minutes, a fresh 7%
@@ -346,7 +351,7 @@ need Binance 1-minute price files and a replay engine that are not committed (fi
 | 42 | $20k after rent | +39.6 / +53.7 / +44.3% | `…afterRent_20k.full2025_launch_honest` | same |
 | 43 | $5k after rent | +37.7 / −36.7 / +15.0% | `…afterRent_5k.full2025_launch_honest` | same |
 | 44 | Fast bots | +37.5 / −100 / −20.6% | `…gross_1k.full2025_launch_bots` | same |
-| 45 | 582 runs; Safe ended every run above principal, worst +1.3%, largest dip 3.1% | 3 views × (162 + 32) runs; "runs Safe lost money" 0/162 and 0/32 in each view | `docs/yield/tranche.md`, design-sweep rows "Boost 33% / Safe coupon 40%" | read the file |
+| 45 | 582 runs; Safe ended every run above principal, worst +1.3%, largest dip 3.1% | 3 views × (162 + 32) runs; "runs Safe lost money" 0/162 and 0/32 in each view. Fixed book, no deposits or withdrawals | `docs/yield/tranche.md`, design-sweep rows "Boost 33% / Safe coupon 40%"; `docs/yield/tranche_waterfall.cjs` (capital set once: `S = C0·(1 − b)`, `J = C0·b`) | read the files |
 | 46 | Boost wiped | 11/162 short, 15/32 long, in each view; no honest-flow row at −100% | same rows; the per-window tables | read the file |
 | 47 | Pool rent | about $2.20 per pool | `docs/yield/tranche_waterfall.cjs` `RENT = 2.2` | read |
 | 48 | Yield backtest's crisis rule | a pull at a 2.5% move in 5 minutes (older than the live rule) | `docs/YIELD_SPEC.md` §"Rules" (`FIX_ALL`) | read |
@@ -356,3 +361,4 @@ need Binance 1-minute price files and a replay engine that are not committed (fi
 | 52 | House book | Safe $43,237.52, Boost $21,618.76, 0 epochs, deposits closed | `live/yield_state.json` | read |
 | 53 | Health status | `status: "red"`, "No standing pool is open."; red is served as HTTP 503 | `live/health.json`; `keeper/health.ts` `healthHttpStatus` | read |
 | 54 | Paper statements | L = L₀√(T − t); constant expected loss rate; half the starting value lost by expiry in the paper's model; CPMM and LMSR lose more near 0 and 1 | the Paradigm post linked in §3 | read the post |
+| 55 | Volatility-only pause share, last 90 days | BTC 2.7% at 0.75 (6.4% at 0.55); ETH 2.9% at 0.80 (6.8% at 0.65); SOL 3.2% at 0.85. Window 2026-09-07 to 2026-12-05, 129,600 minutes each | `scripts/vol-calibration.data.txt`, "Check a", column `vol-only` | read the file (price files not committed; their sha256 are listed there) |

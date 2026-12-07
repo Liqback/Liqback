@@ -90,7 +90,9 @@ of each headline number and how to check it. In short:
   (real Binance prices, assumed buyers, including informed and arbitrage bots). The worst simulated LP book result
   was −40.3% against arbitrage bots and −3.0% with honest buyers, so underwriters can lose money.
 - **Safe and Boost, simulated:** Safe ended every simulated run above principal; it dipped up to 3.1% within a run.
-  Boost takes the first loss and can lose everything. That yield backtest used an older crisis rule than the live one.
+  That is 582 runs of a fixed book with no deposits or withdrawals during a run, under an older crisis rule than the
+  live one; it says nothing about runs in which LPs deposit or withdraw. Boost takes the first loss and can lose
+  everything.
 - **Not live:** the SURGE pricing tier (built behind a flag that is off), Pyth as a settlement feed (off), a sponsor
   RPC, and Safe/Boost deposits. Token boost: not live.
 
