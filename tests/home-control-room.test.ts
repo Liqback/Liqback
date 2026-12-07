@@ -30,6 +30,9 @@ import {
   storyOffset,
   type StoryStep,
 } from "@/lib/home/story";
+import { fmtCstClock } from "@/lib/format";
+import { regimeChips } from "@/lib/risk/breaker";
+import { MEASURING_RULE, unmeasuredRefusal } from "@/lib/risk/regime";
 import { assetStripStatus, STRIP_NOT_MEASURED, STRIP_PAUSED, STRIP_READING, STRIP_UNAVAILABLE, tape24h, TAPE_CHIPS, tapeChips, tapeRead } from "@/lib/home/strip";
 import type { TapeRow, TapeSnapshot } from "@/lib/tape/tape";
 import type { AssetRisk, KeeperState, Sym } from "@/lib/types";
@@ -259,6 +262,37 @@ describe("the status strip: each asset's cover right now", () => {
 
   it("a regime the keeper could not measure says so", () => {
     expect(assetStripStatus(keeper({ SOL: risk({ regime: null }) }), false, "SOL")).toEqual({ text: STRIP_NOT_MEASURED, tone: "quiet" });
+  });
+
+  it("not measured (the minutes after a keeper restart) is never NORMAL, a pause or a fault, with or without a mode", () => {
+    const mode = (m: string) => ({ mode: m }) as unknown as AssetRisk["mode"];
+    const v = assetStripStatus(keeper({ SOL: risk({ regime: null, mode: mode("NORMAL") }), BTC: risk({ regime: "NORMAL" }) }), false, "SOL");
+    expect(v).toEqual({ text: "not measured", tone: "quiet" });
+    expect(v.text).not.toMatch(/normal|open|paused|unavailable|error/i);
+    // The other assets keep their own reading.
+    expect(assetStripStatus(keeper({ SOL: risk({ regime: null }), BTC: risk({ regime: "NORMAL" }) }), false, "BTC").text).toBe("NORMAL");
+    // A pause the keeper reports still reads PAUSED.
+    expect(assetStripStatus(keeper({ SOL: risk({ regime: null, mode: mode("HARD") }) }), false, "SOL").text).toBe(STRIP_PAUSED);
+  });
+
+  it("while the keeper measures volatility again after a restart: the regime chip's own words, with the time live cover should open", () => {
+    const until = 1_780_000_000;
+    const k = keeper({ SOL: risk({ regime: null, measuringUntil: until }), BTC: risk({ regime: null }), ETH: risk({ regime: "NORMAL" }) });
+    const chips = regimeChips(k, false);
+    const sol = assetStripStatus(k, false, "SOL");
+    expect(sol).toEqual({ text: `Measuring volatility · live cover ~${fmtCstClock(until)}`, tone: "quiet" });
+    // One wording: the strip says what the chip says.
+    expect(sol.text).toBe(chips[0].text);
+    expect(sol.text).not.toMatch(/normal|open|paused|unavailable|error/i);
+    // No time from the keeper: "not measured", as the chip says it.
+    expect(chips[1].text).toBe(STRIP_NOT_MEASURED);
+    expect(assetStripStatus(k, false, "BTC")).toEqual({ text: chips[1].text, tone: "quiet" });
+    expect(assetStripStatus(k, false, "ETH").text).toBe("NORMAL");
+    // The cover card's words are the keeper rule's own (src/lib/risk/regime.ts); the hook asks for a live position only.
+    expect(unmeasuredRefusal("SOL", { regime: null, measuringUntil: until }, until - 290)).toBe(
+      `Measuring SOL volatility (about 5 min more): ${MEASURING_RULE} The sandbox runs as usual.`,
+    );
+    expect(read("src/lib/use-cover.ts")).toMatch(/position && !demo \? unmeasuredRefusal\(/);
   });
 
   it("shows the risk mode where the keeper publishes one, else the volatility regime", () => {

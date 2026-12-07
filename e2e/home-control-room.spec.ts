@@ -12,10 +12,17 @@ import {
   expectDefaultTheme,
   expectNoHorizontalOverflow,
   mainNav,
+  ORANGE,
+  pills,
+  positionStat,
   shot,
   themeToggle,
   trackPageErrors,
 } from "./helpers";
+import { blockFunding, editKeeperState } from "./fixtures";
+
+/** Red in the light and the dark theme: the colour of a fault, which a hold or "not measured" is not. */
+const RED = ["rgb(220, 38, 38)", "rgb(248, 113, 113)"];
 
 /**
  * The control-room home page (draft B): the status strip above the header, the hero with the real cover
@@ -188,6 +195,78 @@ test.describe("the control-room home page", () => {
     await expect(t.locator("[data-part='liq-tape-chip']")).toHaveCount(0);
     await expect(t.locator("[data-part='liq-tape-more']")).toBeVisible();
     await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("volatility being measured again after a keeper restart: the strip, the chips and the cover card say so in the same words, not Open, not paused, not an error", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await blockFunding(page);
+    // The page is told what a keeper reports in the minutes after it restarts: no regime measured on any asset,
+    // and the time it should be (`measuringUntil`). The keeper itself is not touched.
+    await editKeeperState(page, (body) => {
+      const risk = (body.risk ?? {}) as Record<string, Record<string, unknown> | undefined>;
+      const out: Record<string, unknown> = {};
+      const until = Math.floor(Date.now() / 1000) + 290;
+      for (const sym of SYMBOLS) out[sym] = { ...(risk[sym] ?? { sigmaEff: 0.85 }), realizedSigma: null, regime: null, regimeReason: null, measuringUntil: until, crisis: null, mode: undefined };
+      return { ...body, regime: null, haltReason: null, risk: { ...risk, ...out }, crisis: { SOL: null, BTC: null, ETH: null } };
+    });
+    await page.goto("/");
+
+    // The strip: each asset says volatility is being measured and when live cover should open, in the quiet
+    // tone (not the orange of a pause, not red).
+    const cells = strip(page).locator("[data-part='strip-asset'] dd");
+    const MEASURING = /^Measuring volatility · live cover ~\d{1,2}:\d{2} [AP]M CST$/i;
+    await expect(cells).toHaveText([MEASURING, MEASURING, MEASURING], { timeout: 45_000 });
+    for (const color of await cells.evaluateAll((els) => els.map((el) => getComputedStyle(el).color))) {
+      expect([ORANGE, ...RED], "not measured is neither a pause nor a fault").not.toContain(color);
+    }
+    // The release label stays on a wide screen however long the row gets.
+    if (info.project.name !== "mobile") await expect(strip(page).locator("[data-part='release']")).toBeInViewport({ ratio: 1 });
+    // No circuit breaker is claimed: nothing is paused, it is only not measured yet.
+    await expect(page.locator("[data-part='crisis-banner']")).toHaveCount(0);
+    // The Risk rules panel's chips say the same words.
+    const chips = page.locator("[data-part='breaker-chips']").first();
+    const said = (await cells.allInnerTexts()).map((t) => t.trim().toLowerCase());
+    for (const [i, sym] of SYMBOLS.entries()) {
+      const chip = ((await chips.locator(`[data-regime='${sym}']`).textContent()) ?? "").trim();
+      expect(chip.toLowerCase(), "the chip and the strip say it the same way").toBe(`${sym} ○ ${said[i]}`.toLowerCase());
+    }
+
+    // The sandbox is not priced off the live regime: the simulated position is still offered, with no hold.
+    const instrument = page.locator("#instrument");
+    await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
+    const quote = page.locator("#cover-quote");
+    await expect(quote.getByText(/Measuring (SOL|BTC|ETH) volatility/)).toHaveCount(0);
+
+    // A live position: its cover waits, in plain words, and the key cannot be pressed.
+    const answered = page.waitForResponse((r) => r.url().includes("/api/phoenix/real-trader"), { timeout: 90_000 });
+    await pills(page, "Position source").getByRole("button", { name: "Try a real trader" }).click();
+    const body = (await (await answered).json()) as { ok: boolean; authority?: string | null; reason?: string };
+    if (body.ok && body.authority) {
+      await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
+      await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      const hold = quote.locator("[data-part='cover-blocker']");
+      await expect(hold).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("#activate-key")).toBeDisabled();
+      await expect(quote.locator("[data-part='breaker-paused']")).toHaveCount(0);
+      const words = (await hold.textContent()) ?? "";
+      if (/^Measuring /.test(words)) {
+        expect(words).toMatch(
+          /^Measuring (SOL|BTC|ETH) volatility \((about \d min more|under a minute more)\): after a restart the keeper needs about 6 minutes of prices before it sells live cover\. The sandbox runs as usual\.$/,
+        );
+      } else {
+        // The position's own refusal (Phoenix's margin check, a stale price) is said first: it is still true afterwards.
+        expect(words).not.toMatch(/circuit breaker|paused \(market volatility\)/);
+      }
+      expect(RED, "a hold is not an error").not.toContain(await hold.evaluate((el) => getComputedStyle(el).color));
+      info.annotations.push({ type: "live position", description: `${body.authority}: ${words}` });
+    } else {
+      // Nothing open on the list right now: the sandbox stays.
+      await expect(instrument.locator("[data-part='real-trader-note']")).toBeVisible();
+      info.annotations.push({ type: "live position", description: `none picked (${body.reason ?? "no answer"}): the sandbox stayed` });
+    }
+    await expectNoHorizontalOverflow(page);
+    await shot(page, info, "not-measured", { viewport: true });
+    expect(errors, "uncaught page errors").toEqual([]);
   });
 
   test("tape: the latest Phoenix liquidations under the hero, each chip its Solscan mainnet transaction, linking to the Wick Tape", async ({ page }, info) => {

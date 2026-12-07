@@ -7,10 +7,13 @@
  *   the first read still in flight      "reading…"
  *   a failed read, or a field an older keeper does not report      "unavailable"
  *   a signal the keeper reports as not measured (null)             "not measured"
+ *   volatility being measured again after a keeper restart         the regime chip's own words, with the
+ *                                                                  time live cover should open
  *   a tape snapshot older than 30 minutes                          "stale", with no number
  *   zero                                                           zero
  */
 import { fmtAgo } from "../format";
+import { regimeChips } from "../risk/breaker";
 import { assetPaused } from "../risk/modes";
 import { fmtCompactUsd, isTapeSnapshot, tapeStatus, type TapeSnapshot, type TapeStatus } from "../tape/tape";
 import type { KeeperState, Sym } from "../types";
@@ -38,9 +41,15 @@ export function assetStripStatus(keeper: KeeperState | null | undefined, unreach
   const r = keeper.risk?.[symbol];
   if (!r) return { text: STRIP_UNAVAILABLE, tone: "quiet" };
   if (assetPaused(r)) return { text: STRIP_PAUSED, tone: "warn" };
+  // Not measured is said before any mode, never NORMAL by default, and in the regime chip's own words
+  // (src/lib/risk/breaker.ts), so the strip, the chips and the banner never say it two ways: "not measured",
+  // or, while the keeper measures volatility again after a restart, "Measuring volatility · live cover ~7:52 PM CST".
+  if ("regime" in r && r.regime == null) {
+    const chip = regimeChips(keeper, false).find((c) => c.symbol === symbol);
+    return { text: chip?.tier === "unmeasured" ? chip.text : STRIP_NOT_MEASURED, tone: "quiet" };
+  }
   if (r.mode?.mode) return { text: r.mode.mode, tone: r.mode.mode === "NORMAL" ? "ok" : "warn" };
-  if (!("regime" in r)) return { text: STRIP_UNAVAILABLE, tone: "quiet" };
-  if (r.regime == null) return { text: STRIP_NOT_MEASURED, tone: "quiet" };
+  if (r.regime == null) return { text: STRIP_UNAVAILABLE, tone: "quiet" };
   return { text: r.regime, tone: r.regime === "NORMAL" ? "ok" : "warn" };
 }
 
