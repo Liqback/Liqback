@@ -96,11 +96,19 @@ export const RELEASE_LABEL = "Public Beta · Devnet";
 /** The small note under the release label. No date. */
 export const RELEASE_NOTE = "Mainnet coming soon";
 /**
- * DECLUTTER_SPEC N2: the cover card shows one price, one payout and one key; window, trigger, cover size and
- * auto-renew sit behind Adjust, and the math and the fine print behind an info tap each. `false` puts the
- * card back as it was (every choice and line on its face): a one-line rollback, nothing else reads it.
+ * DECLUTTER_SPEC §1.1 (the first declutter pass): the cover card shows one price, one payout and one key;
+ * window, trigger, cover size and auto-renew sit behind Adjust, and the math and the fine print behind an
+ * info tap each. `false` puts the card back as it was (every choice and line on its face): a one-line rollback.
  */
 export const DECLUTTER_V2: boolean = true;
+/**
+ * DECLUTTER_SPEC §7 "N2" (ranks 1, 5, 7, 8), its own switch: the practice position's side sits in Adjust and a choice that is
+ * not on offer says why under its control; the real-trader note is one line with an info tap; Guardian, the
+ * safety rules, the feeds, the latest liquidations, "what is real here" and the footer's trust note are rows
+ * that open on a tap; the armed, locked and paid card says one thing and offers one key per moment. `false`
+ * puts all of that back as the first pass left it, and leaves DECLUTTER_V2 as it is.
+ */
+export const DECLUTTER_N2: boolean = true;
 
 /** The one-line money disclosure in the footer. */
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
