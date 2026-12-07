@@ -19,7 +19,7 @@ export function isSolanaAddress(input: string | null | undefined): boolean {
 export function fundsBlocker(balanceUsdc: number | null | undefined, premiumUsdc: number): string | null {
   if (!(premiumUsdc > 0)) return "There is no price for this cover yet.";
   if (typeof balanceUsdc !== "number" || !Number.isFinite(balanceUsdc)) {
-    return "The wallet's balance could not be read yet (the devnet RPC refused it). Open the wallet pill and refresh balances.";
+    return "The wallet's balance has not been read yet. Open the wallet pill and refresh balances.";
   }
   const balance = balanceUsdc;
   if (balance >= premiumUsdc) return null;
