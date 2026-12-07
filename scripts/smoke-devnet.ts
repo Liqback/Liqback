@@ -285,7 +285,34 @@ async function main() {
   // Never used before, like a first-time visitor's, but taken from the test family the keeper
   // derives from its own key, so this run does not show up as a wallet and a policy in traction.
   if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set");
-  const { wallet: buyer, index: buyerIndex } = await freshTestWallet(connection, env.keypair.secretKey);
+  const keeperKey = env.keypair;
+  // Airbag's test funds (keeper/test-funds.ts) come out of the test-funds wallet this keeper derives
+  // (keeper/test-funds-wallet.ts): the test keeper's own, which starts empty, never the live one (with
+  // --live-keeper, the live one). Step 4 claims from it when Predict's faucet refuses the buyer; 4f proves it
+  // on a wallet of its own. Strict reads: a failed read stops the step instead of reading as an empty wallet.
+  const mint = new PublicKey(env.usdcMint);
+  const funds = testFundsWallet(keeperKey.secretKey);
+  const strict = async (owner: PublicKey) => {
+    const ata = getAssociatedTokenAddressSync(mint, owner);
+    const [lamports, info] = await Promise.all([connection.getBalance(owner, "confirmed"), connection.getAccountInfo(ata, "confirmed")]);
+    const usdc = info ? Number((await connection.getTokenAccountBalance(ata, "confirmed")).value.amount) / 1_000_000 : 0;
+    return { sol: lamports / LAMPORTS_PER_SOL, usdc, hasAccount: info != null };
+  };
+  /** Tops the test-funds wallet (holding `f`) up from this keeper with exactly one claim's worth, its reserve and the fee to hand it back. */
+  const topUpOneClaim = async (f: { usdc: number; sol: number }): Promise<void> => {
+    const needUsdc = Math.max(0, TEST_FUNDS_USDC - f.usdc);
+    const needSol = Math.max(0, CLAIM_MAX_SOL + TEST_FUNDS_RESERVE_SOL + 0.000005 - f.sol);
+    const fundsAta = getAssociatedTokenAddressSync(mint, funds.publicKey);
+    const tx = new Transaction().add(createAssociatedTokenAccountIdempotentInstruction(keeperKey.publicKey, fundsAta, funds.publicKey, mint));
+    if (needUsdc > 0) {
+      tx.add(createTransferInstruction(getAssociatedTokenAddressSync(mint, keeperKey.publicKey), fundsAta, keeperKey.publicKey, BigInt(Math.round(needUsdc * 1_000_000))));
+    }
+    if (needSol > 0) tx.add(SystemProgram.transfer({ fromPubkey: keeperKey.publicKey, toPubkey: funds.publicKey, lamports: Math.ceil(needSol * LAMPORTS_PER_SOL) }));
+    const topSig = await sendAndConfirmTransaction(connection, tx, [keeperKey], { commitment: "confirmed" });
+    console.log(`    topped up the test-funds wallet with ${needUsdc} mUSDC + ${needSol.toFixed(6)} SOL from this keeper  ${solscanTx(topSig)}`);
+  };
+
+  const { wallet: buyer, index: buyerIndex } = await freshTestWallet(connection, keeperKey.secretKey);
   console.log(`    test wallet #${buyerIndex} of the keeper's family (left out of traction)`);
   const fund = await fundBurner(connection, buyer.publicKey);
   // Which path funded the buyer, said here and in the recap: the Predict faucet is never credited with a
@@ -294,10 +321,14 @@ async function main() {
   let fundedByFallback = false;
   if (!fund.funded) {
     // Predict's faucet refused (its daily cap, 7 Dec 00:00 CST). The buyer gets what a visitor gets in the
-    // app then: Airbag's own test funds (POST /api/cover/faucet, keeper/faucet.ts), the call step 4f proves
-    // on a wallet of its own. Both grants fit one run's limits in this run's own store (20 an hour, 0.1 SOL
-    // a day; a grant spends about 0.014 SOL).
-    const fallback = await sendTestFunds(buyer.publicKey.toBase58());
+    // app then: Airbag's test funds, TEST_FUNDS_USDC mUSDC + TEST_FUNDS_SOL SOL from the test-funds wallet
+    // (POST /api/cover/faucet), the claim step 4f proves on a wallet of its own. That wallet starts a test
+    // keeper's run empty, so it gets 4f's one-claim top-up first. This claim and 4f's fit one run's limits:
+    // two of the TEST_FUNDS_GLOBAL_DAY a day in this run's own store, one per wallet (the buyer and 4f's
+    // visitor are two unused wallets), and the operator's scripts are exempt from the per-network limit.
+    const f = await strict(funds.publicKey);
+    if ((claimsLeft(f.usdc, f.sol) ?? 0) < 1) await topUpOneClaim(f);
+    const fallback = await sendTestFunds(buyer.publicKey.toBase58(), OPERATOR);
     if (!fallback.ok) throw new Error(`faucet: ${fund.reason}; test-fund fallback: ${fallback.error}`);
     if (!fallback.sent || !fallback.sig) throw new Error(`faucet: ${fund.reason}; test-fund fallback: nothing was sent`);
     fundedByFallback = true;
@@ -318,17 +349,7 @@ async function main() {
 
   step("4f", `Airbag's test funds: ${TEST_FUNDS_USDC} mUSDC + ${TEST_FUNDS_SOL} SOL from the separate test-funds wallet, once a day per wallet (keeper/test-funds.ts)`);
   {
-    // The test-funds wallet this keeper derives (keeper/test-funds-wallet.ts): the test keeper's own, which
-    // starts empty, never the live one (with --live-keeper, the live one). Strict reads: a failed read stops
-    // the step instead of reading as an empty wallet.
-    const mint = new PublicKey(env.usdcMint);
-    const funds = testFundsWallet(env.keypair.secretKey);
-    const strict = async (owner: PublicKey) => {
-      const ata = getAssociatedTokenAddressSync(mint, owner);
-      const [lamports, info] = await Promise.all([connection.getBalance(owner, "confirmed"), connection.getAccountInfo(ata, "confirmed")]);
-      const usdc = info ? Number((await connection.getTokenAccountBalance(ata, "confirmed")).value.amount) / 1_000_000 : 0;
-      return { sol: lamports / LAMPORTS_PER_SOL, usdc, hasAccount: info != null };
-    };
+    // The test-funds wallet above (mint, funds, strict and the one-claim top-up are step 4's).
     check([...tractionRules().exclude].includes(funds.publicKey.toBase58()), "the test-funds wallet is left out of traction");
     const { wallet: visitor, index: visitorIndex } = await freshTestWallet(connection, env.keypair.secretKey);
     console.log(`    test wallet #${visitorIndex} of the keeper's family (left out of traction) asks`);
@@ -344,17 +365,8 @@ async function main() {
       const k1 = await strict(env.keypair.publicKey);
       check(k1.usdc === k0.usdc && k1.sol === k0.sol, "the keeper's own wallet did not pay instead");
       // Top it up from this keeper with exactly one claim's worth, its reserve and the fee to hand it back.
-      const needUsdc = Math.max(0, TEST_FUNDS_USDC - f0.usdc);
-      const needSol = Math.max(0, CLAIM_MAX_SOL + TEST_FUNDS_RESERVE_SOL + 0.000005 - f0.sol);
-      const fundsAta = getAssociatedTokenAddressSync(mint, funds.publicKey);
-      const tx = new Transaction().add(createAssociatedTokenAccountIdempotentInstruction(env.keypair.publicKey, fundsAta, funds.publicKey, mint));
-      if (needUsdc > 0) {
-        tx.add(createTransferInstruction(getAssociatedTokenAddressSync(mint, env.keypair.publicKey), fundsAta, env.keypair.publicKey, BigInt(Math.round(needUsdc * 1_000_000))));
-      }
-      if (needSol > 0) tx.add(SystemProgram.transfer({ fromPubkey: env.keypair.publicKey, toPubkey: funds.publicKey, lamports: Math.ceil(needSol * LAMPORTS_PER_SOL) }));
-      const topSig = await sendAndConfirmTransaction(connection, tx, [env.keypair], { commitment: "confirmed" });
+      await topUpOneClaim(f0);
       toppedUp = true;
-      console.log(`    topped up with ${needUsdc} mUSDC + ${needSol.toFixed(6)} SOL from this keeper  ${solscanTx(topSig)}`);
     }
 
     const sent = await sendTestFunds(visitor.publicKey.toBase58(), OPERATOR);
@@ -400,6 +412,13 @@ async function main() {
     now: landingNow(),
   });
   if (!q) throw new Error("pool cannot fill this cover");
+  // The buyer pays the premium out of what step 4 gave it: on Airbag's test funds that is one claim,
+  // TEST_FUNDS_USDC mUSDC. A premium that does not fit stops the run here, in words, and never asks for more.
+  if (q.premiumUsdc > b0.usdc) {
+    throw new Error(
+      `the demo cover costs ${q.premiumUsdc.toFixed(2)} mUSDC, more than the ${b0.usdc.toFixed(2)} mUSDC the buyer holds (funded by ${fundedBy}); the smoke does not ask for more`,
+    );
+  }
   console.log(
     `    pay $${q.premiumUsdc.toFixed(2)} (${q.premiumPctOfMargin.toFixed(2)}% of margin) → $${q.payoutUsdc.toFixed(2)} if SOL touches $${m.strike}  (${q.payoutMultiple.toFixed(1)}x, pool ${(q.poolPrice * 100).toFixed(2)}%)`,
   );
@@ -638,7 +657,8 @@ async function main() {
   let returned = "(not returned)";
   try {
     if (fundedByFallback) {
-      // The keeper's own grant: all of it goes back, as step 4f's does (mUSDC, the account's rent, the fee SOL).
+      // Airbag's test funds: all of it goes back to this keeper, which paid the test-funds wallet's top-up for
+      // the claim on a test keeper (mUSDC, the account's rent, the fee SOL), as 4f's top-up goes back.
       const r = await returnAllTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint) });
       returned = `${r.sentUsdc.toFixed(2)} mUSDC + ${r.sentSol.toFixed(6)} SOL and the account rent  ${r.sig}`;
     } else {
