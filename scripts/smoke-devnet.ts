@@ -2,7 +2,8 @@
  * npm run smoke
  *
  * End-to-end devnet loop through the SAME code paths the app uses:
- *   keeper opens a 5m demo cover pool → a fresh buyer wallet (faucet-funded)
+ *   keeper opens a 5m demo cover pool → a fresh buyer wallet (funded by Predict's
+ *   faucet or, when it refuses, by Airbag's own test funds, as a visitor's is)
  *   buys cover sized by quoteSwap → demo wick records a touch → keeper resolves
  *   YES after endTs → buyer claims $1.00 per YES.
  *
@@ -268,14 +269,31 @@ async function main() {
     check(opened.yesSupplyRaw === 0 && opened.keeperDepositRaw > 0 && opened.lpDepositRaw === opened.keeperDepositRaw, "a new pool: nothing owed yet, the keeper is its only LP");
   }
 
-  step(4, "Fresh buyer wallet, funded by the Predict faucet");
+  step(4, "Fresh buyer wallet, funded by the Predict faucet or, when it refuses, by Airbag's test-fund fallback");
   // Never used before, like a first-time visitor's, but taken from the test family the keeper
   // derives from its own key, so this run does not show up as a wallet and a policy in traction.
   if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set");
   const { wallet: buyer, index: buyerIndex } = await freshTestWallet(connection, env.keypair.secretKey);
   console.log(`    test wallet #${buyerIndex} of the keeper's family (left out of traction)`);
   const fund = await fundBurner(connection, buyer.publicKey);
-  if (!fund.funded) throw new Error(`faucet: ${fund.reason}`);
+  // Which path funded the buyer, said here and in the recap: the Predict faucet is never credited with a
+  // wallet it refused.
+  let fundedBy = "Predict faucet";
+  let fundedByFallback = false;
+  if (!fund.funded) {
+    // Predict's faucet refused (its daily cap, 7 Dec 00:00 CST). The buyer gets what a visitor gets in the
+    // app then: Airbag's own test funds (POST /api/cover/faucet, keeper/faucet.ts), the call step 4f proves
+    // on a wallet of its own. Both grants fit one run's limits in this run's own store (20 an hour, 0.1 SOL
+    // a day; a grant spends about 0.014 SOL).
+    const fallback = await sendTestFunds(buyer.publicKey.toBase58());
+    if (!fallback.ok) throw new Error(`faucet: ${fund.reason}; test-fund fallback: ${fallback.error}`);
+    if (!fallback.sent || !fallback.sig) throw new Error(`faucet: ${fund.reason}; test-fund fallback: nothing was sent`);
+    fundedByFallback = true;
+    fundedBy = `Airbag's test-fund fallback (Predict faucet refused: ${fund.reason})`;
+    console.log(`    Predict faucet refused: ${fund.reason} → funded by Airbag's test-fund fallback  ${solscanTx(fallback.sig)}`);
+  } else {
+    console.log("    funded by the Predict faucet");
+  }
   let b0 = await getBalances(connection, buyer.publicKey);
   if (b0.sol < 0.003) {
     // The faucet's SOL drip is off: the keeper sponsors the buyer's fees, as in the app.
@@ -559,8 +577,14 @@ async function main() {
   step(9, "Buyer returns its test mUSDC to the keeper (keeps the public demo pools deep)");
   let returned = "(not returned)";
   try {
-    const r = await returnTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint), keepUsdc: 0 });
-    returned = `${r.sentUsdc.toFixed(2)} mUSDC${r.sig ? `  ${r.sig}` : `  (${r.note})`}`;
+    if (fundedByFallback) {
+      // The keeper's own grant: all of it goes back, as step 4f's does (mUSDC, the account's rent, the fee SOL).
+      const r = await returnAllTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint) });
+      returned = `${r.sentUsdc.toFixed(2)} mUSDC + ${r.sentSol.toFixed(6)} SOL and the account rent  ${r.sig}`;
+    } else {
+      const r = await returnTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint), keepUsdc: 0 });
+      returned = `${r.sentUsdc.toFixed(2)} mUSDC${r.sig ? `  ${r.sig}` : `  (${r.note})`}`;
+    }
     console.log(`    ${returned}`);
   } catch (e) {
     console.log(`    NOTE: ${(e as Error).message}`);
@@ -674,7 +698,7 @@ async function main() {
   const kept = Object.values(loadStore().markets);
   check(kept.every((x) => Boolean(x.createSig)), `this run's store holds only pools it opened (${kept.length}): nothing adopted`);
   console.log("\nRECAP");
-  console.log(`    faucet        funded ${b0.usdc} mUSDC to ${buyer.publicKey.toBase58()}`);
+  console.log(`    buyer funded  ${b0.usdc} mUSDC to ${buyer.publicKey.toBase58()}, by ${fundedBy}`);
   console.log(`    market        ${m.name}  ${m.pda}`);
   console.log(`    create sig    ${m.createSig ?? "(joined an open pool)"}`);
   console.log(`    swap sig      ${buySig}`);
