@@ -169,7 +169,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
     },
     {
       title: "Test funds.",
-      body: "If the balance is still 0 after your first tap, Predict's test-money faucet is busy: it has a daily cap shared by everyone, so asking it again does not help. Tap Get test funds from Airbag on the cover card or in the wallet pill's menu.",
+      body: `If the balance is still 0 after your first tap, Predict's test-money faucet is busy: it has a daily cap shared by everyone, so asking it again does not help. Tap Get test funds from Airbag on the cover card or in the wallet pill's menu: Airbag sends ${n.testFundsUsdc} test mUSDC and ${n.testFundsSol} SOL for fees, one claim per wallet per 24 hours.`,
     },
     {
       title: "Pick a position.",

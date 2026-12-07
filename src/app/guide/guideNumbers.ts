@@ -1,6 +1,7 @@
 import raw from "../../../public/yield/backtest.json";
 import { DURATION_LABEL, DURATIONS, MOVE_OPTIONS } from "@/lib/engine/strikes";
 import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
+import { TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "@/lib/test-funds";
 import { fmtApproxYearly, fmtSignedPct, fmtYearlyRange, parseBacktest, trancheFigures } from "@/lib/yield/backtest";
 import { BOOST_TARGET, KAPPA } from "@/lib/yield/params";
 
@@ -31,6 +32,9 @@ export interface GuideNumbers {
   /** The cover card's window and trigger choices, as it labels them. */
   windows: string[];
   movesPct: number[];
+  /** Airbag's own test funds, per claim (src/lib/test-funds.ts): test mUSDC and SOL for fees. */
+  testFundsUsdc: number;
+  testFundsSol: number;
   /** The Earn Yield backtest's figures, as /earn prints them; null when the file can't be read. */
   yield: {
     safeTypical: string;
@@ -64,6 +68,8 @@ export function guideNumbers(): GuideNumbers {
     boostSharePct: Math.round(BOOST_TARGET * 100),
     windows: DURATIONS.map((d) => DURATION_LABEL[d]),
     movesPct: [...MOVE_OPTIONS],
+    testFundsUsdc: TEST_FUNDS_USDC,
+    testFundsSol: TEST_FUNDS_SOL,
     yield:
       safe && boost
         ? {

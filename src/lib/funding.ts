@@ -217,7 +217,7 @@ export function fundingView(i: FundingInput): FundingView {
   }
   const offer = i.keeperOffline
     ? `Airbag's own test funds are sent by its keeper, which is offline right now.${retry}`
-    : `Airbag can send ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, once per wallet a day.${retry}`;
+    : `Airbag can send ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, one claim per wallet per 24 hours.${retry}`;
   return {
     status: i.faucetRetryAt != null || canFallback ? "waiting" : "error",
     error: title.replace(/\.$/, ""),

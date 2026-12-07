@@ -78,7 +78,7 @@ export function useFunding(
   const faucetRetries = useRef(0);
   const currentWallet = useRef<string | null>(null);
 
-  // A different wallet starts over (the fallback is once per wallet, so its answer is per wallet too).
+  // A different wallet starts over (Airbag's test funds are one claim per wallet per 24 hours, so their answer is per wallet too).
   useEffect(() => {
     currentWallet.current = walletKey;
     setFallback(FALLBACK_IDLE);
