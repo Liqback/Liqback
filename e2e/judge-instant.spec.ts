@@ -182,7 +182,8 @@ test.describe("instant judge path", () => {
       expect(strike, `strike ${strike} vs liq ${liq}`).toBeLessThanOrEqual(0.995 * liq + 0.005);
       expect(strike, `strike ${strike} vs mark ${markNow}`).toBeGreaterThan(markNow);
       info.annotations.push({ type: "short strike", description: `K $${strike} · liq $${liq} (K/liq ${(strike / liq).toFixed(4)}) · entry $${entry}` });
-      const held = page.getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+      // In the cover card: the home page's story panel shows the same label on its example ticket.
+      const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
       await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       const heldText = ((await held.textContent()) ?? "").trim();
       expect(dollars(heldText)).toBeGreaterThanOrEqual(payout * 0.97);

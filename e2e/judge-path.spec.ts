@@ -107,7 +107,8 @@ test.describe("judge path", () => {
     expect(Number(((await paid.textContent()) ?? "").replace(/[$,]/g, ""))).toBeLessThanOrEqual(premium * 1.015 + 0.01);
     // The policy shows what actually landed in the wallet, and that is within 3% of the quote
     // (a shallow pool's cap drifts down a little as its liquidity decays between quote and fill).
-    const held = page.getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+    // In the cover card: the home page's story panel shows the same label on its example ticket.
+    const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
     await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
     const heldText = ((await held.textContent()) ?? "").trim();
     const heldUsd = Number(heldText.replace(/[$,]/g, ""));
@@ -433,7 +434,8 @@ test.describe("judge path", () => {
     await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeInViewport();
     await expect(status).toHaveCount(0);
 
-    const held = page.getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
+    // In the cover card: the home page's story panel shows the same label on its example ticket.
+    const held = page.locator("#cover-quote").getByText("Payout if touched").locator("xpath=following-sibling::dd[1]");
     await expect(held).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
     const heldText = ((await held.textContent()) ?? "").trim();
 
