@@ -133,7 +133,14 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     const quoteArea = page.locator("#cover-quote [aria-live='polite']").first();
     await expect.poll(async () => ((await quoteArea.textContent()) ?? "").trim(), { timeout: 60_000 }).not.toMatch(/^(Finding a cover pool…|Pricing on pm-AMM…)?$/);
     await expect(quoteArea).not.toContainText(/NaN|undefined|Infinity/);
-    if (await page.getByText("You pay").isVisible()) await expect(quoteArea).toContainText("fast-market premium ×1.15");
+    if (await page.getByText("You pay").isVisible()) {
+      // Since DECLUTTER_V2 the pool's numbers, the premium among them, sit behind "See the math".
+      const math = page.locator("#cover-quote [data-part='tip-math']");
+      await math.getByRole("button", { name: "More about the math" }).click();
+      await expect(math.locator("[data-part='math-line']")).toContainText("fast-market premium ×1.15");
+      await page.keyboard.press("Escape");
+      await expect(math.locator("[data-part='info-tip-panel']")).toHaveCount(0);
+    }
     info.annotations.push({ type: "SURGE card", description: `exercised on the trader's ${sym} position` });
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "risk-modes-surge");
