@@ -84,6 +84,41 @@ async function expectOneRow(items: Locator, what: string) {
   expect(Math.max(...mids) - Math.min(...mids), `${what} is one row: ${mids.join(", ")}`).toBeLessThanOrEqual(3);
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * Several elements' boxes from one read of the page, taken once two reads 250 ms apart agree. The page grows as
+ * the keeper's state arrives (a pause adds its banner above the cards), so boxes read one call at a time can
+ * straddle a move and compare two different layouts.
+ */
+async function settledBoxes<K extends string>(page: Page, selectors: Record<K, string>): Promise<Record<K, Box>> {
+  const read = () =>
+    page.evaluate((sel) => {
+      const out: Record<string, { x: number; y: number; width: number; height: number } | null> = {};
+      for (const [k, q] of Object.entries(sel)) {
+        const r = document.querySelector(q)?.getBoundingClientRect();
+        out[k] = r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+      }
+      return out;
+    }, selectors as Record<string, string>);
+  let last = JSON.stringify(await read());
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(250);
+        const now = JSON.stringify(await read());
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { timeout: 30_000, message: "the layout holds still" },
+    )
+    .toBe(true);
+  const boxes = JSON.parse(last) as Record<string, Box | null>;
+  for (const k of Object.keys(selectors)) expect(boxes[k], `${k} (${selectors[k as K]}) is on the page`).not.toBeNull();
+  return boxes as Record<K, Box>;
+}
+
 /** A row that scrolls sideways inside itself: wider than its box, while the page stays as wide as the screen. */
 async function expectScrollsSideways(row: Locator, lastItem: Locator) {
   const m = await row.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, overflowX: getComputedStyle(el).overflowX, wrap: getComputedStyle(el).whiteSpace }));
@@ -545,13 +580,14 @@ test.describe("the control-room home page", () => {
         expect(Math.abs(cta.y - how.y), `the two keys share a row ${at}`).toBeLessThan(2);
       }
 
-      // The cover card: beside the hero from 1024px, else under the position card and as wide as the page.
-      const cover = (await page.locator("#cover-quote").boundingBox())!;
-      const position = (await page.locator("#instrument").boundingBox())!;
-      if (width >= 1024) expect(cover.x, `the cover card is beside the hero ${at}`).toBeGreaterThanOrEqual(hero.x + hero.width);
+      // The cover card: beside the hero from 1024px, else under the position card and as wide as the page. The three
+      // boxes come from one read once the layout holds still (settledBoxes).
+      const laid = await settledBoxes(page, { cover: "#cover-quote", position: "#instrument", hero: "[data-part='hero']" });
+      const { cover, position } = laid;
+      if (width >= 1024) expect(cover.x, `the cover card is beside the hero ${at}`).toBeGreaterThanOrEqual(laid.hero.x + laid.hero.width);
       else {
         expect(cover.y, `the cover card follows the position card ${at}`).toBeGreaterThanOrEqual(position.y + position.height);
-        expect(Math.abs(cover.width - hero.width), `the cover card spans the row ${at}`).toBeLessThan(2);
+        expect(Math.abs(cover.width - laid.hero.width), `the cover card spans the row ${at}`).toBeLessThan(2);
       }
 
       // The status strip and the tape stay one row each, whatever the width.
