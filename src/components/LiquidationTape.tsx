@@ -40,7 +40,7 @@ export function LiquidationTapeView({
       aria-label="Phoenix liquidation tape"
       data-part="liq-tape"
       data-state={state}
-      className={`scroll-x mono flex items-center gap-x-3.5 border-y border-line py-2 text-[12px] font-medium tracking-[0.04em] text-ink-2 ${className}`}
+      className={`scroll-x mono flex items-center gap-x-3.5 border-y border-line py-2 pr-px text-[12px] font-medium tracking-[0.04em] text-ink-2 ${className}`}
     >
       <span className="mr-1 shrink-0 font-bold tracking-[0.08em] text-ink">
         LATEST PHOENIX LIQUIDATIONS <span className="font-medium text-ink-3">· MAINNET</span>

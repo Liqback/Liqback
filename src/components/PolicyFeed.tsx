@@ -75,11 +75,14 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
                     <Link href={`/cover/${e.market}`} className="underline decoration-ink/30 underline-offset-2 hover:decoration-orange">
                       {m ? poolName(m) : "pool"}
                     </Link>
+                    {/* A line may break before each tag: a pool's name and two tags in one piece are 328px, wider than a 320px phone. */}
+                    {m?.demo && <wbr />}
                     {m?.demo && (
                       <span className="ml-2" title="A demo pool: its wick comes from the demo tool, and the traction counts leave it out.">
                         <DemoTag />
                       </span>
                     )}
+                    {(e.test || e.excluded === "over-insured" || e.excluded === "unknown-pool") && <wbr />}
                     {e.test && (
                       <span
                         className={tagClass}
