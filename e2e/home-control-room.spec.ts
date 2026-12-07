@@ -90,6 +90,9 @@ async function expectScrollsSideways(row: Locator, lastItem: Locator) {
   expect(m.overflowX).toBe("auto");
   expect(m.wrap).toBe("nowrap");
   expect(m.scroll, "the row is wider than the screen").toBeGreaterThan(m.client);
+  // On screen first: a banner above the row (the circuit breaker's, say) can push it below a phone's first screen,
+  // and the swipe is checked against the screen.
+  await row.scrollIntoViewIfNeeded();
   await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
   await expect(lastItem, "its last item is reached by a sideways swipe").toBeInViewport({ ratio: 1 });
   await row.evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
