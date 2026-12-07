@@ -5,6 +5,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { expect, test as setup } from "@playwright/test";
 import { topUpTestSol } from "../scripts/lib/return-funds";
 import { LIVE_KEEPER, TEST_KEEPER_MIN_BOOK_USDC, TEST_KEEPER_MIN_SOL, testKeeper } from "../scripts/lib/test-keeper";
+import { VOL_WARMUP_SECS } from "../src/lib/risk/config";
 import { BURNER_STATE } from "./paths";
 import { waitForFundedWallet } from "./helpers";
 
@@ -112,4 +113,30 @@ setup("a funded devnet burner wallet exists", async ({ page }) => {
   fs.mkdirSync(path.dirname(BURNER_STATE), { recursive: true });
   await page.context().storageState({ path: BURNER_STATE });
   setup.info().annotations.push({ type: "burner", description: `${balance.toFixed(2)} mUSDC` });
+});
+
+/**
+ * Every run starts a fresh test keeper, and a fresh keeper has no prices: until realized volatility is
+ * measured again (about VOL_WARMUP_SECS of prices) each asset's regime is "not measured" and no live cover
+ * is sold (src/lib/risk/regime.ts `unmeasuredRefusal`; the sandbox sells). The guard is the one that ships,
+ * so the run waits for it: /state is read every 5 s, and each read ticks the in-process keeper, which
+ * records the prices. Last in the setup, so the wait overlaps the burner's funding.
+ */
+setup("the test keeper has measured every asset's volatility (no live cover is sold before that)", async ({ request }) => {
+  const limitSecs = VOL_WARMUP_SECS + 240;
+  setup.setTimeout((limitSecs + 60) * 1000);
+  type Risk = { regime?: string | null; measuringUntil?: number | null };
+  const started = Date.now();
+  let waiting: string[] = ["SOL", "BTC", "ETH"];
+  for (;;) {
+    const res = await request.get("/api/keeper/state", { timeout: 60_000 });
+    const risk = res.ok() ? (((await res.json()) as { risk?: Record<string, Risk> }).risk ?? null) : null;
+    if (risk) waiting = waiting.filter((s) => risk[s]?.regime == null || risk[s]?.measuringUntil != null);
+    if (waiting.length === 0 || Date.now() - started > limitSecs * 1000) break;
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  const waited = Math.round((Date.now() - started) / 1000);
+  setup.info().annotations.push({ type: "volatility measured", description: waiting.length ? `still measuring ${waiting.join(", ")}` : `after ${waited} s` });
+  console.log(`    test keeper volatility: ${waiting.length ? `still measuring ${waiting.join(", ")} after ${waited} s` : `measured on every asset after ${waited} s`}`);
+  expect(waiting, `volatility still not measured after ${waited} s (a run needs live prices from Phoenix)`).toEqual([]);
 });
