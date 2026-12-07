@@ -116,7 +116,7 @@ This is Milo's finding 1: health is 503 red with 0 of 6 standing pools, live rig
 ```
 
 ### SESSION C — Pause reduction · C1 P0, C2–C4 P1 (replaces FINAL_SWEEP session C)
-This is Nathan's "cover paused is on a lot". Measured: over the last 12 months, BTC was hard-paused 5.3% of the time and ETH 7.0%. Over Dec 1–6, BTC was paused 51%. With the full design, that drops to BTC 0.9% and ETH 1.9% over 12 months, and BTC 30% for Dec 1–6. There were 0 underfunded pools in 3,360 runs per rule set.
+This is Nathan's "cover paused is on a lot". Measured: over the last 12 months, BTC was hard-paused 5.3% of the time and ETH 7.0%. Over Dec 1–6, BTC was paused 51%. With the full design, that drops to BTC 0.9% and ETH 1.9% over 12 months, and BTC 30% for Dec 1–6. There were 0 underfunded pools in 840 runs per rule set.
 ```
 Paste PAUSE_REDUCTION_SPEC §6 (steps P1–P5). C1 = P1 calibration alone (DEFAULT_VOL SOL 0.85 / BTC 0.75 / ETH 0.80)
 — ship first, by itself. C2 = risk modes (SURGE tier, fresh 60-min breach, 24h crash guard, 1.5% ELEVATED halt zone,

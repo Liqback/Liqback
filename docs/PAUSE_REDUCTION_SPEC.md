@@ -22,7 +22,7 @@ Nathan's ask: "not a huge fan of the cover paused … seems like it's on a lot."
 
 - **Why it's on so much:** 85–92% of BTC and ETH pause minutes, and 67% of SOL's, come from the *volatility* trigger, not a real move. A single 0.6% one-minute candle lifts BTC's 15-minute realized σ to about 1.1, which is over 2× BTC's 0.55 base, so BTC pauses for 20 minutes. BTC and ETH were never calibrated (see §2).
 - **The fix in three layers:** (1) calibrate BTC and ETH bases on real data (BTC 0.75, ETH 0.80); (2) add a **SURGE** tier between "normal" and "paused": cover stays on sale, but only 60-minute cover with strikes ≥4% away, a 2.5% pull zone, ×1.15 price and one-third size; (3) a hard pause only on a genuine crash: a 2.5%/5-minute range, a fresh 7%/60-minute range, or 3× normal volatility, plus a **24-hour crash guard** that brings back today's strict triggers whenever the day's range is ≥10%.
-- **LP safety holds:** across 3,360 simulated runs per rule set (5 periods × 3 assets × 2 tiers × 7 buyer flows × 4 seeds), there were **0 underfunded pools and 0 losses beyond seed**, the same as today. The worst LP result in any flow is −38.8% vs −40.3% today. Under honest flows the worst is **−8.4% vs −3.0%** today (FTX week), and that is the real cost. Details are in §5.
+- **LP safety holds:** across 840 simulated runs per rule set (5 periods × 3 assets × 2 tiers × 7 buyer flows × 4 seeds), there were **0 underfunded pools and 0 losses beyond seed**, the same as today. The worst LP result in any flow is −38.8% vs −40.3% today. Under honest flows the worst is **−8.4% vs −3.0%** today (FTX week), and that is the real cost. Details are in §5.
 - **Pull-on-touch, the 1% halt zone, the last-minute freeze, the minimum price, the stale-feed CRISIS and the kill switch are unchanged.** The halt zone gets *wider* (1.5%) while ELEVATED and 2.5% in SURGE.
 
 ---
@@ -119,7 +119,7 @@ The pause is already **per asset** in the keeper (`crisisBlock(symbol)`). But th
 
 **Target to hold the keeper to (alert if missed): over any 30 calm-ish days, hard pause ≤ 3% per asset and SURGE ≤ 3%. Under the crash guard, anything goes.** The last 30 days were busy (Dec 1–6 alone is a third of the pause), so 6.5% there is expected. In an ordinary month like the last 12 months' average, it's 1–2%.
 
-### 4.4 LP solvency (REGIME_BACKTEST REC engine, 3,360 runs per rule set; `pause-study/results-final-lp.txt`)
+### 4.4 LP solvency (REGIME_BACKTEST REC engine, 840 runs per rule set = 5 periods × 3 assets × 2 tiers × 7 buyer flows × 4 seeds; `pause-study/results-final-lp.txt`)
 
 | | today (e2ac717) | **P3e** |
 |---|---|---|
