@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 /**
  * Keeper-state fixtures for the browser: `/api/keeper/state` is fetched live and then edited, so every
@@ -13,11 +13,26 @@ import type { Page } from "@playwright/test";
 export const SYMS = ["SOL", "BTC", "ETH"] as const;
 type Json = Record<string, unknown>;
 
+/**
+ * `route.fetch()` for a handler that edits a live answer, or null when the test ended (or its page closed)
+ * with this request still in flight: nobody is left to read the answer, so the request is let go. Any
+ * other failure is thrown, so a keeper or site that does not answer still fails the test.
+ */
+export async function fetchUnlessEnded(route: Route) {
+  try {
+    return await route.fetch();
+  } catch (e) {
+    if (/Test ended|has been closed/.test(String(e))) return null;
+    throw e;
+  }
+}
+
 /** The page's view of the keeper, edited; returns the last body the page was given. */
 export async function editKeeperState(page: Page, edit: (body: Json) => Json): Promise<() => Json | null> {
   let last: Json | null = null;
   await page.route("**/api/keeper/state", async (route) => {
-    const res = await route.fetch();
+    const res = await fetchUnlessEnded(route);
+    if (!res) return;
     const body = (await res.json().catch(() => null)) as Json | null;
     if (!res.ok() || !body) return route.fulfill({ response: res });
     last = edit(body);
