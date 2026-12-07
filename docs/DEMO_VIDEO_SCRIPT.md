@@ -1,162 +1,237 @@
-# Airbag demo video script — record-ready
+# Airbag demo video: the script
 
-For Nathan. Screen recording + voiceover. Hand the finished file (or an unlisted YouTube / Streamable / Google Drive link) to the dev **before Tuesday, Dec 8, 2026, 1:30 PM CST**, so it can go in the README. Hackathon submissions close **Tue Dec 8, 2026, 3:00 PM CST**.
+For Nathan. Screen recording and voiceover. This replaces the earlier script, which was written for the old light page. Every label, button and page name below is quoted from the code of the build this script ships with (section 9 says where each one lives). If something on your screen reads differently, the site is on another build: say what the screen says, not what this file says.
 
-| | |
-|---|---|
-| URL | [https://airbag-seven.vercel.app/](https://airbag-seven.vercel.app/) |
-| Full cut | **1:50** (hard cap 2:00) |
-| Hook (first line) | *“Watch this 25x SOL long get wicked. One tap, and the liquidation pays you.”* |
-| Hero moment | Tap **Simulate -4% Scam Wick** → **AIRBAG DEPLOYED — PAYOUT LOCKED** → payout share card |
-| X cut | 30 seconds, same hook and hero, at the bottom of this file |
-| Cluster | Devnet cover (test mUSDC). Phoenix prices/positions are mainnet read-only. Say that once, plainly. |
+**Deadlines.** Hand the finished file (or an unlisted YouTube / Streamable / Google Drive link) to the dev **before Tuesday, Dec 8, 2026, 1:30 PM CST**, so it can go in the README. Hackathon submissions close **Tue Dec 8, 2026, 3:00 PM CST**.
 
-All times below are **America/Chicago (CST)**.
+**Two cuts from one recording session:**
+
+- the full cut, about 1:50 (hard cap 2:00), for the submission;
+- a 30-second cut for X, made from the first clips of the same recording.
+
+**Budget 45 minutes:** about 12 to 18 minutes for a rehearsal run, the same again for the take. Two 5-minute cover windows have to end on their own in each run. Nothing in the video fakes that wait; it is cut, and a caption says so.
 
 ---
 
-## 1. Recording setup
+## 1. The idea, and the hook
 
-Do this once, then leave the browser alone until you hit record.
+A trader should be able to repeat the benefit after five seconds: **"If a wick liquidates me, Airbag pays me."** So the video opens on the problem and the payout, shows the payout happen once, and only then turns to how it is priced and settled, briefly, for the judges.
 
-**Picture**
+**The hook (first 7 seconds):**
 
-- Resolution: **1920×1080** (preferred) or **1440×900**. 16:9 either way.
-- Browser zoom: **100%**. If type looks small on a 1080p capture, **110%** is fine — do not go past 125% or the Crash cover card will clip.
-- Window width: wide enough that the instrument (chart) and the **Crash cover** card sit side by side. The app maxes out at 1240px.
-- Full-screen the browser, or at least hide the bookmark bar, extra toolbars, and any extension popups. A clean profile or a dedicated window is best.
-- Dark dock / hidden desktop icons if you can. The site is bone paper (`#F4F1EA`); a busy wallpaper around it looks messy.
-- OS notifications off. Phone on silent if it is in the shot.
+> "You were right about the trade. One wick liquidated you anyway. Airbag pays you when that happens."
 
-**Sound**
+**Why the video has two halves.** The path you were given (home, "Try a real trader", the 5m Fast window, Activate, the pool page, settlement, `/proof`, `/safety`, `/guide#judges`) buys cover on a real pool. A real pool has no wick simulator: it settles only from recorded Phoenix prices, so in five quiet minutes it will almost always resolve NO and pay nothing. That is honest and worth showing, but it is not the payout. The payout can only be shown on the practice position, where the site lets you send a simulated wick and labels it as one. So:
 
-- Record voiceover in a quiet room, slightly closer to the mic than feels natural.
-- You can narrate live or record VO after and lay it on the timeline. Live is faster. If you flub a line, keep rolling and do a clean pickup — easier than restarting the on-chain flow.
-- Speak a little slower than conversation. Leave a half-beat after you click, so the UI can land.
+- **First half (about 50 s): the practice position.** Activate, simulated wick, payout locked, claim. This is the part a trader remembers, and it is the whole 30-second cut.
+- **Second half (about 60 s): your path, unchanged.** A real Phoenix position, a real pool, its settlement, then the three proof pages.
 
-**What to preload (this matters more than the camera)**
-
-1. Open [https://airbag-seven.vercel.app/](https://airbag-seven.vercel.app/) in the recording window. Stay on the **Protect** tab (it should already be selected in the header: **Protect** | **Underwrite**).
-2. Wait until the header wallet pill says **Burner** and shows an **mUSDC** balance — not **Creating wallet…**, **Funding…**, **Not funded**, or **Needs fee SOL**. If it is stuck on funding, wait or hard-refresh once and wait again. Do **not** click **Connect Solflare** for this video.
-3. Under the instrument, **Demo position** should be selected (not **Paste Phoenix wallet**). The title should read **25x Long SOL**.
-4. Wait until the chart is past **Waiting for the Phoenix price…** and a live mark is ticking. You should see a crimson dashed **LIQ PRICE** line and a hatched **AIRBAG PAYOUT ZONE**.
-5. On the **Crash cover** card, set (or confirm):
-   - **Window:** **5m Fast** (leftmost pill). Do not use 15m / 1h / 24h — the demo wick is built for the short demo pool, and a long window also delays on-chain settlement.
-   - **Pays when price hits:** **Liquidation** if it is available. If that chip is disabled, use the nearest **−%** chip that is enabled (live options are **−1% / −2% / −3% / −5% / −8%**, filtered by how close the demo liq line is).
-   - **Cover:** leave the default, or tap **100%** if you want the largest “You receive if touched” number on camera.
-   - **Stay covered — auto-renew:** **Off**.
-6. Wait until **You pay** and **You receive if touched** show real dollar amounts — not the placeholder *“Cover is priced as soon as a position is loaded.”* Read those two numbers out loud once before you record, so the voiceover matches the screen. **Do not** use leftover example figures like $14.50 or $400; the quote moves with the pool.
-7. Confirm the honest line under the quote is visible: **Payout locks in on touch, claimable at settlement.**
-8. Optional but strongly recommended, in a **second window you will not record until a fallback**:
-   - A resolved demo policy, already loaded: [https://airbag-seven.vercel.app/cover/8g1o5NjXaxKA6sxwWLDY5SWxxGjFz7KX6dsn9eSSL93g](https://airbag-seven.vercel.app/cover/8g1o5NjXaxKA6sxwWLDY5SWxxGjFz7KX6dsn9eSSL93g)
-   - After the page finishes loading (it starts on **Loading…**), you should see **Resolution proof** with pool-opened, barrier-touch, and resolved signatures, plus **market account on Solscan ↗**.
-   - Use this only if a live activate or wick hangs. See §4.
-
-**Rehearse once, then reset**
-
-Run Activate → Simulate wick once off-camera so you know the timing. Then click **Insure another position** (or reload Protect) and wait for a fresh quote before the real take. Do not start recording on a policy that is already locked or expired.
-
-**Do not do these on camera**
-
-- Do not paste a Phoenix wallet unless you already finished the core flow and still have time (you probably will not).
-- Do not try to **Claim** a brand-new 5-minute cover in this video. Cash is claimable only at window expiry, which will not land inside 2 minutes. The hero is the *locked* payout, not the later claim.
-- Do not present the wick simulator as a mainnet or Phoenix-verified trigger. The live UI badges it **Demo tool** / **Demo trigger** / **SIMULATED · DEMO**. That honesty helps with judges.
+If you would rather record the given path only, see fallback G.
 
 ---
 
-## 2. Full cut — 1:50 shot list
+## 2. Before you record
 
-Read the **You pay** / **You receive if touched** amounts off the screen wherever the script says `$PREMIUM` and `$PAYOUT`.
+### Screen and browser
 
-| Time | On screen | Click / action | Voiceover (say exactly) |
-|---|---|---|---|
-| **0:00–0:08** | Full page just after load: logo, headline **One tap and your liquidation pays you.**, then the **25x Long SOL** chart with mark, oracle, dashed liq line, and hatched payout zone. Cursor idle, no clicking yet. | None. Start talking immediately. | **Watch this 25x SOL long get wicked. One tap, and the liquidation pays you.** |
-| **0:08–0:20** | Hold on the instrument + **Crash cover** card. Point (don’t click) at **You pay $PREMIUM** and **You receive if touched $PAYOUT**. Let the sponsor strip be visible if it is on screen: **Phoenix · Predict Spark**, with Pyth shown as "supported, off on this beta" and Helius / OrbitFlare as RPC sponsors "not used on this beta" (do not say Pyth settlement or a private RPC is live: neither is). | Slow cursor point only. | **Airbag is one-click crash cover for Phoenix perps. This premium is priced live by Predict’s pm-AMM. A keeper watches the Phoenix price, and if it touches your strike in the window, the payout locks in.** |
-| **0:20–0:28** | Same card. Cursor on the orange **Activate Airbag** button. | Click **Activate Airbag**. Leave the cursor there so the label changes can be read: **Opening cover pool…** → **Pricing on pm-AMM…** → **Arming…** → **Confirming…** | **No wallet popup — the demo burner is already funded on devnet. I tap Activate Airbag.** |
-| **0:28–0:42** | Armed policy on the same card / **Your policy** panel. Look for a **tx ↗** link, and the chart now showing an armed state. Status line should still say payout locks on touch. | Click **tx ↗**. A Solscan tab opens at `solscan.io/tx/…?cluster=devnet`. Stay on it for about three seconds, long enough to show the signature and **Devnet**, then jump back to Airbag. | **That’s a real Solana devnet transaction. You can open the signature and check it yourself.** |
-| **0:42–0:50** | Back on Protect, armed policy. The **Demo tool** badge is visible, with **demo pools only · cannot resolve early**. Cursor on the ink button **Simulate -4% Scam Wick**. | Pause a beat so the button can be read. Then click **Simulate -4% Scam Wick**. It may flip to **Sending wick…**. | **Now the labelled demo tool. I simulate a four percent scam wick.** |
-| **0:50–1:08** **← hero** | On **#wick-stage**: the chart shakes, a crimson candle punches through the liq line, then the flash **SOL −4% WICK** with a red loss amount, then the orange stamp **AIRBAG DEPLOYED — PAYOUT LOCKED** with the **Demo trigger** badge, then the emerald **+$PAYOUT USDC** counter. | Do not click. Let the three-second sequence play. If the share card is below the fold, start a slow scroll the moment the emerald payout appears. | **Price smashes the liquidation line… Airbag deployed. Payout locked.** |
-| **1:08–1:22** | The in-page payout card (1200×675 bone-paper receipt): logo, **AIRBAG DEPLOYED**, a line like **My 25x SOL long got wicked.**, the big emerald **+$PAYOUT USDC**, and a mode badge **SIMULATED · DEMO**. Under the card: **Download PNG** and **Post to X**. | Hover **Download PNG**, then **Post to X**. You do **not** need to click Post — do not leave the recording for the X compose window. Optional: click **Download PNG** if you want the file to appear in the dock. | **Here’s the share card, ready for X. The payout is parametric: it locks when price touches the strike, and each cover is fully funded in its own pool.** |
-| **1:22–1:38** | Click the header tab **Underwrite**. Headline: **Earn estimated yield insuring degens.** Point at the line about funding Predict pm-AMM pools, and at any open or settled pool card if one is listed. If the page says **No open pools right now**, that is fine — the copy still tells the business story. | Click **Underwrite**. Scroll just enough to show the intro paragraph and a pool card or the empty state. | **Underwriters fund those pools and earn when a window expires untouched. Swap fees go to the protocol. The trader’s Phoenix position never leaves their wallet.** |
-| **1:38–1:50** | Click **Protect** to return. End on the hero headline, or on the share card if it is still on screen — whichever looks stronger. Cursor still. | Click **Protect**. Hold the last frame for a second after you finish the line. | **Airbag. One tap and your liquidation pays you. Follow @airbagtrade.** |
+1. Chrome, a clean profile with no wallet extension, bookmarks bar hidden, notifications off, Do Not Disturb on.
+2. Record at 1920×1080. Keep the browser window at least 1024 px wide: from that width the cover card sits beside the headline. Zoom 100% (110% if the text looks small in a test frame).
+3. The dark page is the default. Do not touch the theme toggle.
+4. Turn on a cursor highlight if your recorder has one. Test the microphone.
 
-**If a section runs long:** cut the Underwrite tab (1:22–1:38) and say the business line over the share card instead, then close. Do not drop the wick, the share card, the Solscan proof, or the Phoenix / pm-AMM mention.
+### Open these four tabs
 
-**If a section runs short:** after the close, you may add one sentence over the footer trust note, without new clicks: *“Prices come from Phoenix mainnet. Cover is bought and settled on Solana devnet with test mUSDC.”*
+| Tab | URL | Why |
+| --- | --- | --- |
+| 1 | `https://airbag-seven.vercel.app/` | Home ("Get Covered"). Clips A and B happen here. |
+| 2 | `https://airbag-seven.vercel.app/proof` | Clip C |
+| 3 | `https://airbag-seven.vercel.app/safety` | Clip C |
+| 4 | `https://airbag-seven.vercel.app/guide#judges` | Clip C |
 
----
+Keep the home tab open for the whole session. Your wallet and your policy live in this browser profile; do the other pages in their own tabs, not by navigating away.
 
-## 3. Thirty-second cut for X
+### Get the home tab ready (off camera)
 
-Same preload. Film this as a second take, or cut it from the full video. On-screen text is optional; the voiceover should stand alone with captions later.
+1. Click **"Try it now — no wallet needed"** once. This creates a burner wallet in the browser and asks Predict's faucet for test money (1,000 test mUSDC). Wait until the wallet pill in the header shows a balance in mUSDC. If it shows "Waiting for faucet" or a notice says "Predict's test-money faucet is busy.", go to fallback B.
+2. Close the "New here? 20-second tour" chip with its ×.
+3. Look at the status strip at the top. You want **KEEPER** reading **LIVE** and **SOL** reading **NORMAL**. If a banner titled "Circuit breaker on — Airbag's safety system is working" is showing, go to fallback A.
+4. Check the position card: the "Demo position" pill is selected, the heading reads "25x Long SOL", the badge reads "Simulated". The cover card beside the headline is titled "Crash cover" and carries the badge "SANDBOX".
+5. Wait for the "Estimate" badge on the cover card to go away. Then **write down the two numbers on the card**: the green "You get if touched" amount and the larger "You pay" amount. They move with the market. In the script they are **[PAYOUT]** and **[PREMIUM]**: always say the numbers that are on screen at that moment, never numbers from this file or from memory.
+6. Open the wallet pill, click "Copy address", and send the address to the dev with the video. Your cover on the real pool would otherwise be counted as an outside user in the public stats; the dev needs the address to mark it as a test wallet.
 
-| Time | On screen | Click / action | Voiceover |
-|---|---|---|---|
-| **0:00–0:05** | **25x Long SOL** chart, liq line, hatched zone, headline visible if possible. | None. | **Watch this 25x SOL long get wicked. One tap, and the liquidation pays you.** |
-| **0:05–0:10** | Crash cover card, live **You pay** / **You receive** numbers. | Click **Activate Airbag**. Jump-cut if confirmation takes more than a couple of seconds. | **Phoenix perps, priced by Predict’s pm-AMM.** |
-| **0:10–0:22** | Armed policy, then the wick sequence through **AIRBAG DEPLOYED — PAYOUT LOCKED** and the emerald payout. | Click **Simulate -4% Scam Wick**. Hold through the animation. | **A scam wick hits the liq line — payout locked, fully funded.** |
-| **0:22–0:28** | Share card, big **+$PAYOUT USDC**. | No click, or a quick hover on **Post to X**. | **One tap and your liquidation pays you.** |
-| **0:28–0:30** | Last frame of the card or the hero headline. | Hold. | **@airbagtrade** |
+### Rehearse, then reset
 
-For the X post itself, the in-app **Post to X** button already drafts:
+Run clips A and B once without recording (or record it as a spare take). It costs about 12 to 18 minutes and it tells you three things you cannot know from this file: where to scroll so the chart and the cover card are both in frame, which trader "Try a real trader" loads today, and how long the keeper takes to settle.
 
-> My 25x SOL long got wicked. Airbag deployed: +$[PAYOUT] for $[PREMIUM].
->
-> One tap and your liquidation pays you.
+To reset for the real take:
 
-You can use that, and attach this 30-second clip, once the account and the launch-day plan are ready. Do not post before launch day.
+1. Wait until each rehearsal policy has ended (claimed, or resolved NO). While a policy is open the position pills are locked, with the line "This is the position your open policy covers. You can pick another once the policy has settled."
+2. Click **"Insure another position"** on the cover card.
+3. Click the **"Demo position"** pill. Check step 4 and step 5 of the list above again and write down the new numbers.
+4. Do **not** use "Reset wallet". It makes a new wallet that has to be funded again.
 
 ---
 
-## 4. Fallbacks if devnet is slow
+## 3. What to record, in recording order
 
-Devnet and pool creation can stall. None of these change the story; they keep the video under 2:00.
+The recording order is not the order of the finished video. Clip C is recorded while you wait.
 
-**A. Activate hangs on Opening / Pricing / Arming / Confirming (more than ~20 seconds)**
+| Clip | Where | What you do | Wait |
+| --- | --- | --- | --- |
+| **A1** | Home, top of page | Hold on the headline and the "LATEST PHOENIX LIQUIDATIONS · MAINNET" tape for 8 seconds. Then show the position card ("25x Long SOL", "Simulated") and the cover card ("Crash cover", "SANDBOX"). | none |
+| **A2** | Cover card | Click **"Activate Airbag"**. The key reads "Opening cover pool…", "Pricing on pm-AMM…", "Arming…", "Confirming…", then the card shows **"AIRBAG ARMED"** and a "cover tx … ↗" link. If the key changes to "Accept $X and activate", click it: the live pool priced a little higher than the estimate, and that is now your [PREMIUM]. | 10 to 40 s, trimmed in the edit |
+| **A3** | Cover card, box labelled "Demo tool" | Click **"Simulate -4% Scam Wick"**. On the chart: the badge "Simulated wick", the flash "POSITION LIQUIDATED", then the stamp **"AIRBAG DEPLOYED — PAYOUT LOCKED"** with "Simulated trigger" and "+$… USDC". On the card: the same status, the payout, and a disabled key "Claim in m:ss". Scroll down a little to the "Receipt" block ("Your liquidation just paid you.") and hold on the share card for 3 seconds. | none |
+| *wait* | | Leave the home tab alone. **Record clip C now** (below). The window ends at the time the card showed ("by HH:MM"); the keeper then settles the pool, usually within a minute, sometimes a few. Until then the key reads "Keeper is resolving on-chain…". | up to 5 min, then the keeper |
+| **A4** | Home tab, cover card | The key now reads **"Claim $…"**. Click it. Hold on "+$… claimed to your wallet for a $… premium." and the "claim tx … ↗" link. | none |
+| **B1** | Home tab | Click **"Insure another position"**, then the **"Try a real trader"** pill. The position card shows "Finding a real trader…", then a real position with the badge **"On-chain · Mainnet read"** and the line "A public Phoenix trader, read live from mainnet. Read-only." On the cover card click **"Adjust"**; under "Window" the **"5m Fast"** pill is already selected (it is the default: click it anyway so the viewer sees it). Click **"Activate Airbag"** and wait for **"AIRBAG ARMED"**. The card says "This is a real pool: it resolves from recorded Phoenix prices only. There is no simulator on it." | 10 to 40 s, trimmed |
+| **B2** | Cover card, then the pool page | Click **"Policy page →"**. The pool page shows the label "Cover pool", the badge **"Resolves from recorded prices"**, a headline that starts "Will SOL touch $…", and the card "Resolution proof" reading **"Open — watching the price"**. Hold for 6 seconds. | none |
+| *wait* | | Stay on the pool page. Finish clip C if you have not. After the window ends the card reads "Closed — keeper is resolving" for a short while. | up to 5 min, then the keeper |
+| **B3** | Pool page | "Resolution proof" now reads **"Resolved NO — not touched"** (or, if the price did reach the strike, "Resolved YES — touched"). The third step, "Resolved on-chain at expiry", carries a "resolveMarket … ↗" link: hover it, or click it to show the transaction on Solscan. | none |
+| **C1** | Tab 2, `/proof` | Hold on the headline **"Check it yourself."** and the block "Markets created and settled". Scroll slowly to "Real events on the explorer". Stop before the block badged "Simulated": that one is a backtest, and the video does not present it as live. | none |
+| **C2** | Tab 3, `/safety` | Hold on the headline "Every cover is its own funded pool. Check it, then crash it.", the status badge, and the totals row ("Open pools", "Backing", "Owed if all touch"). | none |
+| **C3** | Tab 4, `/guide#judges` | Hold on "Judging Airbag? Sixty seconds, in this order." for 4 seconds. | none |
 
-Keep a straight face, stay on the button, and do not start apologizing on mic. Stop the take. Hard-refresh, wait for **Burner** + a live quote, and go again. If it fails twice, skip a live buy on the next take: use **Fallback C** for proof, and (if a policy from rehearsal is still **active** and still a **demo** pool) go straight to **Simulate -4% Scam Wick**.
-
-**B. The wick button never appears**
-
-It only shows on an **active demo** policy, and only while the keeper has demo sim enabled (it was on when this script was written). If you armed a non-demo pool, the UI will say: *“This is a real pool: it resolves from recorded Phoenix prices only. There is no simulator on it.”* Start over with **5m Fast** on the **Demo position**. If the button is missing on a demo policy, use **Fallback C** and show a policy that already has a **demo trigger** proof.
-
-**C. You need on-chain proof without waiting on a new transaction**
-
-Cut to the preloaded policy page:
-
-[https://airbag-seven.vercel.app/cover/8g1o5NjXaxKA6sxwWLDY5SWxxGjFz7KX6dsn9eSSL93g](https://airbag-seven.vercel.app/cover/8g1o5NjXaxKA6sxwWLDY5SWxxGjFz7KX6dsn9eSSL93g)
-
-Wait for **Resolution proof** to finish loading (the first paint says **Loading…** / **Not touched so far** — do not film that). Then click **market account on Solscan ↗**, or the signature links on steps 1–3. Voiceover:
-
-*“Here’s a cover pool that already ran: opened by the keeper, touched, and resolved on-chain. Every step is on Solscan, on devnet.”*
-
-This pool was a demo-sim touch that later resolved **YES**. Say that if you use it, so it is not confused with a live Phoenix print.
-
-**D. Solscan is slow to load**
-
-Do not sit on a spinner. Either (1) click **tx ↗** and immediately come back, saying the link is there, or (2) jump to the preloaded Solscan tab if you opened one after rehearsal, with `?cluster=devnet` visible in the URL.
-
-**E. Burner is not funded**
-
-Do not record. Wait until the pill shows an mUSDC balance. If it still says **Not funded** or **Needs fee SOL** after a refresh, stop and ping the dev — the faucet or keeper gas sponsorship is down, and a recorded error state will not help.
-
-**F. You want a claim on camera**
-
-Only possible if you pre-armed a **5m Fast** cover, triggered the wick, and then waited out the window **before** the take (about five minutes). Then the policy should move to **Claimable** and a **Claim** button appears. This is optional polish, not required. If you do it, say: *“The payout locked on the touch. The USDC is claimed at settlement — here it is landing.”* Never imply the claim happened at the moment of the wick.
+**What "Try a real trader" may load.** It picks from a short list of public Phoenix accounts, so the position may be a short, or BTC or ETH, and its liquidation price may be far from the mark. Read the sentence under the two numbers on the cover card: if it says "Pays if SOL touches $…", the trigger is the liquidation price; if it says "Pays if SOL falls 3% to $… Your position stays open." ("rises 3%" for a short), the card picked a 3% move because the liquidation price is far away. Say what the card says. The words in row 6 of the full cut work for every case; in row 7 say the asset that is on screen.
 
 ---
 
-## 5. What I could not confirm on the live site
+## 4. The full cut (about 1:50)
 
-Fetched Dec 5, 2026, from [https://airbag-seven.vercel.app/](https://airbag-seven.vercel.app/), the `/cover/[market]` route, `/api/price`, `/api/keeper/tick`, `/api/keeper/state`, and the shipped JS. There is no desktop browser in this environment, so I could not click the live Activate → wick path myself. Everything in the shot list is a control or screen that exists in the current UI or in that JS. These items still need a human check on the recording machine:
+About 230 spoken words. Read at a normal pace; do not rush to fit. Trim every wait (the activate stages, the page loads) in the edit. If you run long, shorten row 8 first, then row 9.
 
-- **Exact premium and payout** — live quotes only. Do not memorize a number from this doc.
-- **Which cover-% and trigger chips are pre-selected** after a cold load. Confirm **5m Fast** and a usable trigger before you record.
-- **The painted share-card canvas** (headline, sparkline, **SIMULATED · DEMO** vs **ON-CHAIN · DEVNET** badge). The card, **Download PNG**, **Post to X**, and the tweet template are in the client code and mount after a touch; I did not see a rendered PNG.
-- **Claim / early-exit on a fresh policy** — buttons exist on the policy and `/cover/[market]` pages (**claim**, **exit**, **Keep it**, **Early exit: sell this cover back to the pool**), but a new 5m window cannot be claimed inside this video. Do not script a live claim unless you pre-settled one (Fallback F).
-- **Solana Explorer** — the live UI does **not** link to `explorer.solana.com`. Proof links are **View on Solscan (devnet) ↗**, **tx ↗**, and **market account on Solscan ↗**, all to `solscan.io/…?cluster=devnet`. There is also **open in Predict reference app ↗** (`pm-amm-devnet.vercel.app/market/…`) on the policy page. Use Solscan in the video; do not promise a Solana Explorer button that is not there.
-- **Paste Phoenix wallet** and **Read my connected Solflare wallet** — implemented, not used in this script. Skip unless the core flow is already in the can and you have a mainnet pubkey with an open SOL/BTC/ETH perp.
-- **How it works** — it is a section on the Protect page (three bullets, why-pm-AMM table, **Who resolves it**, **What is real here**), not a separate URL. `/how-it-works`, `/underwrite`, `/protect`, and `/demo` are 404s. Underwrite is a header tab on `/`, not its own route. You do not need the How it works section if Underwrite and the hero moment are clean.
-- **The anti-gaming / solvency addendum** (halt zone, utilization stop, crash caps) may not all be visible as UI chrome yet. The script only claims what the live product already says: parametric lock on price touch, and each cover in its own funded pool. Do not ad-lib unaudited guarantees.
+| # | Time | Clip | On screen | Click | Say |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0:00–0:07 | A1 | Home. The headline "One tap and your liquidation pays you." and the tape "LATEST PHOENIX LIQUIDATIONS · MAINNET". | none | "You were right about the trade. One wick liquidated you anyway. Airbag pays you when that happens." |
+| 2 | 0:07–0:19 | A1 | Position card: "25x Long SOL", badge "Simulated". Cover card: "Crash cover", badge "SANDBOX". | none | "It's cover for Phoenix perp traders. This is a public beta on Solana devnet, so it's all test money, and this first position is a simulated twenty-five-x SOL long." |
+| 3 | 0:19–0:30 | A2 | Cover card: "You get if touched", "You pay", then the key. After the tap: "AIRBAG ARMED". | **"Activate Airbag"** | "Two numbers. I pay [PREMIUM]. If SOL touches my liquidation price in the next five minutes, I get [PAYOUT]. One tap." |
+| 4 | 0:30–0:43 | A3 | Chart: "Simulated wick", "POSITION LIQUIDATED", then "AIRBAG DEPLOYED — PAYOUT LOCKED" and "+$… USDC". | **"Simulate -4% Scam Wick"** | "Here comes the wick. This one is simulated, and the screen says so. Price touches my liquidation price. Position gone. Airbag deployed, and [PAYOUT] is locked." |
+| 5 | 0:43–0:50 | A4 | **CUT.** Caption: "5 minutes later". The key "Claim $…", then "+$… claimed to your wallet for a $… premium." | **"Claim $…"** | "When the window ends, the pool settles on-chain, and I claim it." |
+| 6 | 0:50–0:59 | B1 | Position card with the badge "On-chain · Mainnet read". Cover card, "Adjust" open, "5m Fast" selected. Then "AIRBAG ARMED". | **"Insure another position"** (before the row starts), **"Try a real trader"**, **"Adjust"**, **"5m Fast"**, **"Activate Airbag"** | "Now a real Phoenix position, read live from mainnet. Same card. Five-minute window. Activate." |
+| 7 | 0:59–1:11 | B2 | Pool page: "Cover pool", "Resolves from recorded prices", "Resolution proof", "Open — watching the price". | **"Policy page →"** | "The cover is a pool on Solana, priced by Predict's pm-AMM. No simulator here: a keeper watches the Phoenix price, and only recorded prices can settle it." |
+| 8 | 1:11–1:23 | B3 | **CUT.** Caption: "5 minutes later". "Resolved NO — not touched", and the "resolveMarket … ↗" link. | hover or click the "resolveMarket … ↗" link | "Five minutes later, no wick. It resolved NO, and the premium is what the cover cost. A small, known cost, for a payout on the day the wick does come." |
+| 9 | 1:23–1:32 | C1 | `/proof`: "Check it yourself.", "Markets created and settled", "Real events on the explorer". | none (slow scroll) | "Don't take my word for it. The proof page counts every pool the keeper has created and settled, and links real ones on the explorer." |
+| 10 | 1:32–1:39 | C2 | `/safety`: the headline, the status badge, the totals row. | none | "The safety page shows every open pool, and the money backing it, in its own vault." |
+| 11 | 1:39–1:50 | C3, then end card | `/guide#judges`: "Judging Airbag? Sixty seconds, in this order." Then the end card. | none | "Judges, the guide has a sixty-second tour. Airbag for Phoenix: one tap and your liquidation pays you." |
 
-If the build changes between now and Tuesday morning, walk the preload checklist once and retake anything whose button label moved. The keeper still had **demoSimEnabled: true** and a funded keeper wallet when this was written; Tuesday’s planned 8 AM CST smoke test and 11 AM CST keeper check are the last chance to catch a broken demo path before you record for real.
+**If row 8 shows "Resolved YES — touched" instead:** say "Five minutes later the price did touch. It resolved YES, the payout is locked, and the claim is open." Then keep the take: it is the better ending.
+
+**If the status badge in row 10 does not read "FULLY BACKED"** (it can read "FULLY BACKED · SAFETY PAUSE", "BACKED · ROUNDING DUST" or "NO OPEN POOLS"): say "The safety page shows every pool and the money backing it" and leave it there. Do not describe a state the page is not showing.
+
+**End card (hold 3 seconds):** the headline "One tap and your liquidation pays you.", the address `airbag-seven.vercel.app`, and the release label "Public Beta · Devnet". No X handle: the account is not confirmed.
+
+**Captions to burn in** (many people watch muted):
+
+- rows 2 to 5: "Devnet · test money"
+- row 4: "Simulated wick"
+- rows 5 and 8: "5 minutes later"
+
+---
+
+## 5. The 30-second cut for X
+
+Made from clips A1 to A4 only. About 65 spoken words. The first two seconds must work with the sound off, so burn in the first caption.
+
+| # | Time | Clip | On screen | Click | Say |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0:00–0:05 | A1 | Home headline and the liquidation tape. Caption: "Liquidated by one wick?" | none | "You were right about the trade. One wick liquidated you anyway." |
+| 2 | 0:05–0:12 | A2 | Cover card: "You get if touched", "You pay". Then "AIRBAG ARMED". | **"Activate Airbag"** | "Airbag is cover for Phoenix perps. I pay [PREMIUM]. If price touches my liquidation price, I get [PAYOUT]." |
+| 3 | 0:12–0:21 | A3 | Chart: "Simulated wick", "POSITION LIQUIDATED", "AIRBAG DEPLOYED — PAYOUT LOCKED", "+$… USDC". Caption: "Simulated wick · devnet test money". | **"Simulate -4% Scam Wick"** | "This wick is simulated, on devnet test money. Touch. Liquidated. Airbag deployed: [PAYOUT] locked." |
+| 4 | 0:21–0:26 | A4 | **CUT.** Caption: "5 minutes later". "Claim $…", then "+$… claimed to your wallet for a $… premium." | **"Claim $…"** | "Window ends, it settles on-chain, I claim." |
+| 5 | 0:26–0:30 | end card | The headline, `airbag-seven.vercel.app`, "Public Beta · Devnet". | none | "Airbag for Phoenix. One tap and your liquidation pays you." |
+
+For the post itself you can attach the share card: in the "Receipt" block click "Download PNG". The card carries its own "SIMULATED WICK" badge. Write the post text yourself; do not use the "Post to X" button on camera.
+
+---
+
+## 6. Do not do on camera
+
+- **Do not ad-lib claims.** The words in the tables were checked against the honesty rules in `docs/RECORDING_KIT.md`. Off-script is where a promise slips in. The safe phrases are: "cover", "premium", "liquidation price", "locks at the touch", "claimable when the window ends", "devnet", "test money", "simulated".
+- **Do not say a payout without its condition.** It is always "if the price touches…", then the amount.
+- **Do not say how fast the money arrives.** The payout locks at the touch and is claimable when the window ends. Say that.
+- **Do not call the simulated wick a real one,** and do not crop or cover the "Simulated", "SANDBOX", "Simulated wick" or "Simulated trigger" labels.
+- **Do not read dollar amounts from this file or from the rehearsal.** Only what is on screen in the take.
+- **Do not present the "Simulated" block on `/proof` as live results.** It is a backtest and the page says so. The video stops scrolling before it.
+- **Do not click:** "Connect Solflare", "Reset wallet", "Export key (devnet only)", "Post to X", or anything on the "Earn Yield" page.
+- **Do not hide a banner.** If the circuit-breaker banner is up, either wait it out or use fallback A and say what it is.
+- **Do not speed up or fake the five-minute wait.** Cut it and caption the cut.
+- **Do not narrate the "Powered by" line** at the bottom of the home page. It reads from the keeper and can change between builds. If it is in frame, leave it; it says what is true at that moment.
+- **Do not show an X handle.**
+
+---
+
+## 7. Fallbacks
+
+**A. The circuit-breaker banner is showing** ("Circuit breaker on — Airbag's safety system is working").
+The market is moving fast and Airbag has paused the sale of new live cover. The banner says "Covers already bought keep tracking and settle as usual." and that new cover resumes after 20 calm minutes.
+
+- Best: wait and record later.
+- If you cannot wait, and the banner offers **"Try the full flow in the sandbox"**: click it and record clips A1 to A4 as written. The cover card then carries the badge "SANDBOX · runs during the circuit breaker · test mUSDC · simulated wick" and the price line "Sandbox price (model, no live liquidity)". Add this one line to row 2, with the banner in frame: *"That banner is Airbag's circuit breaker: the market is moving fast, so new live cover is paused. Covers already bought still settle. The practice pool keeps running."*
+- Clip B cannot be recorded during a pause: the key on a real position reads "Paused by circuit breaker". Use fallback E for the second half, or click "See what happened →" and show the crisis log for row 7 with the line *"Right now live cover is paused, and this log shows why."*
+
+**B. The faucet is capped** (wallet pill "Waiting for faucet", or the notice "Predict's test-money faucet is busy.").
+Click **"Get test funds from Airbag"**. A message confirms "Airbag sent 100 test mUSDC and 0.02 SOL for fees to this wallet." This works once per wallet in 24 hours, which is another reason not to use "Reset wallet". 100 test mUSDC has to pay for both premiums: check the "You pay" number, and if it does not fit, open "Adjust" and pick "50%" for the cover size. If you see "This wallet already claimed its test funds today.", click "Retry funding" after a minute or tell the dev.
+
+**C. Activate hangs.**
+The key should move through "Opening cover pool…", "Pricing on pm-AMM…", "Arming…", "Confirming…" within about 40 seconds.
+
+- "Accept $X and activate" is not a hang. It is the live pool's real quote: click it.
+- "The keeper is not answering right now." Click "Retry now".
+- Stuck on one stage for more than a minute: do not click again and again. Reload the home tab. If the purchase went through, the card should come back with "AIRBAG ARMED"; if not, the two numbers come back and you can activate again. Either way, record that clip again from the start.
+- If the card shows a sentence instead of the two numbers (for example one that starts "New SOL cover is paused (market volatility)"), cover is not on sale for that position right now. See fallback A or E.
+
+**D. The wick hangs, or the wick key is missing.**
+After the click the key reads "Sending wick…". Give it 30 seconds. If nothing happens, reload the home tab and click it again; the policy should still be there. The key exists only on a sandbox pool ("Demo tool" box). If it is not there at all, the keeper's simulator is off: tell the dev, and meanwhile use fallback F for the payout.
+
+**E. "Try a real trader" has no trader, or live cover is not on sale.**
+The page stays on the simulated position and says so ("None of the public Phoenix traders on our short list has an open SOL, BTC or ETH perp with a liquidation price right now, so you are on the simulated position." or "Phoenix is not answering right now, so you are on the simulated position. Nothing was made up in its place."). Try again in a few minutes. If it still fails, show a real pool that has already settled: on `/proof`, in "Real events on the explorer", open the pool under "A live pool, real prices only". Use it for rows 7 and 8, drop row 6, and change row 7 to start *"Here is a real pool the keeper has already settled."*
+
+**F. The sandbox flow will not complete at all.**
+On `/proof`, "One pool end to end" links one sandbox pool's four transactions ("pool open", "touch receipt", "settlement", "payout claim"). Open the pool and walk through its "Resolution proof" steps for rows 3 to 5, with the line *"Here is one that already ran: opened, touched by a simulated wick, settled, and claimed."*
+
+**G. You want the given path only, with no sandbox clip.**
+Drop rows 2 to 5. After the hook, scroll to "How a payout happens" on the home page (it is labelled "Illustration · example values") and say: *"Here is the idea: you arm cover, a wick touches your liquidation price, and Airbag pays. These are example values. This is a public beta on Solana devnet, on test money."* Then go on from row 6. Know what you give up: the video never shows a payout happen, only a pool that resolved NO.
+
+**H. The keeper takes long to settle.**
+After the window ends the key reads "Keeper is resolving on-chain…" and the pool page reads "Closed — keeper is resolving". That is normal for up to a few minutes. Past ten minutes, tell the dev; do not reload in a loop.
+
+---
+
+## 8. Not checked against a live screen
+
+This script was written from the code, not from a browser session. Before the take, the rehearsal is where you confirm:
+
+- **the build.** The labels here are from the build this file ships with. Ask the dev to confirm the live site is on it.
+- **the framing.** Where the chart, the cover card and the "Receipt" block fall at your window size, and how far to scroll in clips A3 and C1.
+- **which real trader loads** and whether live cover is on sale for it at that hour.
+- **the wait.** How long the keeper takes to settle after the window ends.
+- **the reloads in fallbacks C and D.** The code restores an open policy after a reload; it was not tried mid-activate.
+- **the timings.** They were set by word count, not by a stopwatch. Time one read-through of each table.
+
+---
+
+## 9. Where each quoted label lives in the code
+
+| Label or text | File |
+| --- | --- |
+| "One tap and your liquidation pays you.", "Public Beta · Devnet", "Airbag for Phoenix" | `src/lib/config.ts` |
+| "Try it now — no wallet needed" | `src/components/Hero.tsx` |
+| "New here? 20-second tour" | `src/components/tour/steps.ts` |
+| "Get Covered", "Earn Yield", "Connect Solflare" | `src/components/TopBar.tsx` |
+| KEEPER / LIVE, SOL / NORMAL | `src/components/StatusStrip.tsx`, `src/lib/home/strip.ts`, `src/lib/engine/keeper-status.ts` |
+| "LATEST PHOENIX LIQUIDATIONS · MAINNET" | `src/components/LiquidationTape.tsx` |
+| "Demo position", "Try a real trader", "Simulated", "On-chain · Mainnet read", "25x Long SOL", "Finding a real trader…", "A public Phoenix trader, read live from mainnet. Read-only.", "Simulated wick", "POSITION LIQUIDATED", "Simulated trigger", the locked-pills line | `src/components/PositionCard.tsx` |
+| The two "you are on the simulated position" notes, "Receipt", "Your liquidation just paid you." | `src/components/ProtectView.tsx` |
+| "Crash cover", "SANDBOX", "You get if touched", "You pay", "Estimate", "Adjust", "Window", "50%", "Activate Airbag" and its four stage labels, "Accept $X and activate", "Paused by circuit breaker", "Policy page", "Demo tool", "Simulate -4% Scam Wick", "Sending wick…", "Claim in", "Claim $", "Keeper is resolving on-chain…", "claimed to your wallet for a", "Insure another position", "cover tx", "claim tx", the real-pool note, the sandbox-in-crisis badge and price line, "The keeper is not answering right now.", "Retry now" | `src/components/CoverCard.tsx`, `src/lib/cover-face.ts`, `src/lib/policy-face.ts` |
+| "5m Fast" | `src/lib/engine/strikes.ts` |
+| "AIRBAG ARMED", "AIRBAG DEPLOYED — PAYOUT LOCKED" | `src/lib/engine/policy.ts` |
+| "Download PNG", "Post to X", "SIMULATED WICK" | `src/components/ShareCard.tsx`, `src/lib/share-card.ts` |
+| The circuit-breaker banner title, "Try the full flow in the sandbox", "See what happened", "Covers already bought keep tracking and settle as usual.", "New SOL cover is paused (market volatility)", 20 calm minutes | `src/lib/risk/breaker.ts`, `src/lib/risk/regime.ts`, `src/lib/risk/config.ts`, `src/components/CircuitBreaker.tsx` |
+| "Predict's test-money faucet is busy.", "Get test funds from Airbag", "Retry funding", the 100 test mUSDC + 0.02 SOL message, once per wallet per 24 hours, "This wallet already claimed its test funds today." | `src/lib/funding.ts`, `src/lib/test-funds.ts`, `src/components/FundingNotice.tsx` |
+| "Waiting for faucet", "Copy address", "Reset wallet", "Export key (devnet only)" | `src/components/WalletPill.tsx` |
+| 1,000 test mUSDC from Predict's faucet | `src/lib/pmamm-kit/burner.ts`, `src/components/tour/steps.ts` |
+| "Cover pool", "Resolves from recorded prices", "Will SOL touch", "Resolution proof", "Open — watching the price", "Closed — keeper is resolving", "Resolved NO — not touched", "Resolved YES — touched", "Resolved on-chain at expiry", "resolveMarket" | `src/app/cover/[market]/policy-page.tsx` |
+| "Check it yourself.", "Markets created and settled", "Real events on the explorer", "A live pool, real prices only", "One pool end to end", "pool open", "touch receipt", "settlement", "payout claim", the "Simulated" block | `src/app/proof/ProofView.tsx`, `src/config/proof.ts` |
+| "Every cover is its own funded pool. Check it, then crash it.", "FULLY BACKED" and the other badges, "Open pools", "Backing", "Owed if all touch" | `src/app/safety/SafetyView.tsx`, `src/lib/safety/ledger.ts`, `src/lib/safety/report.ts` |
+| "Judging Airbag? Sixty seconds, in this order." | `src/app/guide/guideContent.ts` |
+| "How a payout happens", "Illustration · example values" | `src/lib/home/story.ts`, `src/components/PayoutStory.tsx` |
+| The cover card beside the headline from 1024 px | `src/components/Hero.tsx`, `src/app/page.tsx` |
