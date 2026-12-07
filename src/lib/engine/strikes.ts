@@ -79,6 +79,24 @@ export const MIN_REMAINING_SECS = 120;
  * request opens a duplicate that splits the seed.
  */
 export const CREATE_PAD_SECS = 25;
+/**
+ * A sandbox pool nobody has bought into this long after it opened, and after the keeper last admitted a
+ * sale on it, gives its seed back: the keeper withdraws its liquidity (keeper/unsold.ts), so the seed
+ * stops counting toward the seed caps for the rest of the pool's window. Live and standing pools never.
+ *
+ * Seven minutes, from the timings a buy can take:
+ * - one Activate: a signed quote lasts 20 s (RISK.QUOTE_TTL_SECS), the keeper waits at most 30 s for the
+ *   pool's create transaction (keeper/confirm.ts), and the buyer's swap carries a blockhash that dies
+ *   about 90 s after it is built. So a swap lands, or never can, well inside 2.5 minutes of the admission;
+ * - a retry by hand ("tap again") is a new admission, and restarts the clock;
+ * - Guardian's own retry of a position it could not cover comes 5 minutes later (GUARDIAN.SKIP_RETRY_MS)
+ *   on its next 15 s poll, and is a new admission too. Under 5 min 15 s the keeper would pull the pool a
+ *   Guardian is about to come back to, and the retry would open a second pool (rent the keeper never
+ *   gets back). Seven minutes leaves that retry more than a minute and a half.
+ * A 5-minute sandbox pool (325 s) ends before this, so it is never pulled early; a 15-minute one gives
+ * its seed back 8 minutes sooner, a 1-hour one 53, a 24-hour one almost the whole day.
+ */
+export const UNSOLD_SANDBOX_PULL_SECS = 7 * 60;
 /** Longest remaining life a pool may have and still serve a request for `window` seconds. */
 export const maxJoinableLeft = (window: number): number => Math.max(window * 1.05, window + CREATE_PAD_SECS + 5);
 

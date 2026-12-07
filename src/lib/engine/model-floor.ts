@@ -16,14 +16,15 @@
  * src/lib/risk/pricing.ts): 0.85 × PRICE_MULT × the busy-side multiplier the keeper reports for the
  * pool's side, never under 1. A demo pool keeps the plain floor.
  *
- * Closed pools: a pool the keeper has pulled its liquidity from (touched, halt zone, crisis) is
- * never quoted again; these are the words the page shows for it.
+ * Closed pools: a pool the keeper has pulled its liquidity from (touched, halt zone, crisis, or a
+ * sandbox pool that went unsold) is never quoted again; these are the words the page shows for it.
  */
 import { fmtPct, fmtPrice } from "../format";
 import { modePriceMult } from "../risk/modes";
 import { floorMult } from "../risk/pricing";
 import type { Dir, KeeperMarket, KeeperState, RiskMode, Sym } from "../types";
 import { DEFAULT_VOL, seedPriceBps, touchProbability } from "./barrier";
+import { UNSOLD_SANDBOX_PULL_SECS } from "./strikes";
 
 /** σ_eff for an asset: what the keeper reports, never under the base σ. */
 export function sigmaEffFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, symbol: Sym): number {
@@ -123,6 +124,11 @@ export function poolClosedText(m: Pick<KeeperMarket, "symbol" | "strike" | "touc
     }
     const move = p.movePct != null ? ` ${fmtPct(p.movePct, 1)}` : "";
     return `Pool closed to new cover: ${m.symbol} moved${move} within ${p.windowMins ?? 5} minutes, so the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;
+  }
+  if (p.reason === "unsold") {
+    // A sandbox pool nobody bought into (keeper/unsold.ts): no price or risk rule closed it.
+    const mins = Math.round(UNSOLD_SANDBOX_PULL_SECS / 60);
+    return `Sandbox pool closed: nobody bought cover here in its first ${mins} minutes, so the keeper took its seed back. Ask for cover again and a fresh pool opens.`;
   }
   if (p.state === "pending") return "Pool closing: the keeper is withdrawing its liquidity. Cover already bought still pays if it is touched.";
   return `Pool closed to new cover: the keeper withdrew its liquidity. Cover already bought still pays if ${trigger} is touched.`;

@@ -138,6 +138,7 @@ import { KILL_MESSAGE, killActive, killAllows, killState, killTick } from "./kil
 import { recycleTick } from "./recycle";
 import { recordSale, saleGate } from "./sales";
 import { noteSandboxSale, sandboxPoolTaken } from "./reuse";
+import { pullUnsoldSandbox } from "./unsold";
 import { readYesHeldByOthers, WICK_HOLDERS_UNAVAILABLE, WICK_SHARED_POOL } from "./wick-guard";
 
 const DISCOVER_EVERY_MS = 60_000;
@@ -396,6 +397,13 @@ async function runTick(): Promise<TickResult> {
     await killTick(markets, now);
   } catch (e) {
     rt.lastError = `kill: ${(e as Error).message}`;
+  }
+
+  // 1d. a sandbox pool nobody bought into gives its seed back after UNSOLD_SANDBOX_PULL_SECS (./unsold; one per pass)
+  try {
+    await pullUnsoldSandbox(markets, now);
+  } catch (e) {
+    rt.lastError = `unsold: ${(e as Error).message}`;
   }
 
   // 2. resolve what is due
@@ -903,7 +911,8 @@ function admitSale(req: CoverMarketRequest, pda: string, now: number): string | 
   const refused = saleGate(req, now);
   if (!refused) recordSale(req, pda, now);
   // The buyer's swap lands next: from now this sandbox pool is theirs, not one to hand to the next visitor (./reuse).
-  if (!refused && req.demo) noteSandboxSale(pda);
+  // The time is kept too: ./unsold leaves the pool alone until the buyer's swap has had its time to land.
+  if (!refused && req.demo) noteSandboxSale(pda, now);
   return refused;
 }
 
@@ -920,7 +929,8 @@ function reusableSandboxPool(req: CoverMarketRequest, strike: number, liqPrice: 
 }
 
 function candidates(): PoolCandidate[] {
-  // A pool the keeper has pulled its liquidity from (touch, halt zone, crisis) is never offered again,
+  // A pool the keeper has pulled its liquidity from (touch, halt zone, crisis, or a sandbox pool that went
+  // unsold: ./unsold) is never offered again, from the moment the pull is recorded, before it lands;
   // nor an adopted one the keeper that opened it had pulled (./adopt). A process kept to its own pools
   // (./scope) offers only those.
   return Object.values(loadStore().markets).filter((m) => !m.pull && !adoptedEmpty(m) && mayWrite(m)).map((m) => ({

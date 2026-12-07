@@ -90,9 +90,9 @@ export function friendlyError(e: unknown): string {
   if (mapped) {
     if (mapped.name === "SlippageExceeded") return "Price moved while signing. Tap again for a fresh quote.";
     if (mapped.name === "MarketExpired") return "That cover window just closed. Tap again to open a new one.";
-    // The keeper pulled its liquidity (touch, halt zone, crisis): the pool has nothing left to trade against.
+    // The keeper pulled its liquidity (touch, halt zone, crisis, or a sandbox pool that sat unsold): the pool has nothing left to trade against.
     if (mapped.name === "InsufficientLiquidity") {
-      return "This pool is closed: the keeper withdrew its liquidity (it was touched, or came too close to its trigger). Cover already bought still pays if it is touched.";
+      return "This pool is closed: the keeper withdrew its liquidity (it was touched, came too close to its trigger, or sat unsold). Cover already bought still pays if it is touched.";
     }
     return mapped.msg ?? mapped.name;
   }

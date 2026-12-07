@@ -19,12 +19,22 @@ import type { PolicyEvent } from "../src/lib/types";
 /** Below this net YES (human units) a wallet holds nothing: rounding left by a buy and its sell. */
 const DUST_YES = 1e-6;
 
-const g = globalThis as unknown as { __airbagSandboxSales?: Set<string> };
-const admitted = (g.__airbagSandboxSales ??= new Set<string>());
+/** Sandbox pool → when the keeper last admitted a sale on it (unix seconds), since this process started. */
+const g = globalThis as unknown as { __airbagSandboxSaleAt?: Map<string, number> };
+const admitted = (g.__airbagSandboxSaleAt ??= new Map<string, number>());
 
-/** A sandbox sale was admitted on `pda` (POST /market, right before the buyer's swap). */
-export function noteSandboxSale(pda: string): void {
-  admitted.add(pda);
+/** A sandbox sale was admitted on `pda` at `now` (POST /market, right before the buyer's swap). */
+export function noteSandboxSale(pda: string, now: number = Math.floor(Date.now() / 1000)): void {
+  admitted.set(pda, Math.max(now, admitted.get(pda) ?? 0));
+}
+
+/**
+ * When the keeper last admitted a sale on sandbox pool `pda` (unix seconds), or null: none since this
+ * process started. A buyer's swap follows an admission within the page's own flow; ./unsold leaves a pool
+ * alone until that long has passed since the newest one.
+ */
+export function lastSandboxSaleAt(pda: string): number | null {
+  return admitted.get(pda) ?? null;
 }
 
 /** Tests only: a fresh process. */

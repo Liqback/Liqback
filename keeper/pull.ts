@@ -423,7 +423,9 @@ async function redeemPairs(m: StoredMarket, p: StoredPull): Promise<void> {
 export function alertIfLate(m: StoredMarket, now: number = nowSecs()): boolean {
   const p = m.pull;
   if (!p || p.state !== "pending" || p.alertedAt) return false;
-  const from = p.reason === "touch" && m.touch ? m.touch.ts : p.requestedAt;
+  // An unsold sandbox pool giving its seed back (./unsold) races nothing: a slow withdraw is retried, not an alert.
+  if (p.reason === "unsold") return false;
+  const from =p.reason === "touch" && m.touch ? m.touch.ts : p.requestedAt;
   if (now - from <= PULL_ALERT_SECS) return false;
   p.alertedAt = now;
   markDirty();

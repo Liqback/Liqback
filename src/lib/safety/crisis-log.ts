@@ -82,6 +82,7 @@ const REASON_WORDS: Partial<Record<PullReason, string>> = {
   "halt-zone": "at the halt zone",
   touch: "on a touch",
   "kill-switch": "by the kill switch",
+  unsold: "unsold in the sandbox",
 };
 
 /**

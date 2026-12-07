@@ -134,8 +134,11 @@ export interface KeeperMarket {
   pull?: PoolPull;
 }
 
-/** Why the keeper pulled its liquidity from a pool. */
-export type PullReason = "touch" | "halt-zone" | "crisis" | "kill-switch" | "standing" | "manual";
+/**
+ * Why the keeper pulled its liquidity from a pool. "unsold": a sandbox pool nobody bought into in its
+ * first minutes gave its seed back (keeper/unsold.ts); no price or risk rule set it off.
+ */
+export type PullReason = "touch" | "halt-zone" | "crisis" | "kill-switch" | "standing" | "manual" | "unsold";
 
 /** A keeper liquidity pull, as `/state` shows it. */
 export interface PoolPull {
