@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DECLUTTER_N2 } from "../src/lib/config";
 import { REAL_ROW_LABEL, TAPE_FOLD_ROWS, TRUST_NOTE, TRUST_ROW_LABEL } from "../src/lib/folds";
 import { RISK_RULE_LINES } from "../src/lib/risk/panel";
-import { activateKey, CTA, expectNoHorizontalOverflow, openFold, shot, trackPageErrors } from "./helpers";
+import { activateKey, CTA, expectNoHorizontalOverflow, openFold, QUICK_ACTIVATE, shot, trackPageErrors } from "./helpers";
 import { blockFunding, calmState, editKeeperState } from "./fixtures";
 
 /**
@@ -325,8 +325,14 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     await expect(cta).toBeInViewport({ ratio: 1 });
     await cta.click();
     await expect(page.locator("#protect")).toBeInViewport();
-    // The key itself, or the phone's quick bar with the same name, is within reach after that one tap.
-    await expect(page.getByRole("button", { name: /^Activate Airbag/ }).filter({ visible: true }).first()).toBeInViewport({ timeout: 15_000 });
+    // After that one tap Activate Airbag is on screen, whole. On a phone the card's own key is still below
+    // the fold there, so the control that shows it is the quick bar ("Activate Airbag for $19.01"), which is
+    // up exactly while the card's key is off screen; were the bar away, the card's key itself must be on screen.
+    const quick = page.getByRole("region", { name: "Quick activate" }).getByRole("button", { name: QUICK_ACTIVATE });
+    await expect(async () => {
+      const shown = (await quick.count()) > 0 ? quick : key;
+      await expect(shown).toBeInViewport({ ratio: 1, timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await expectNoHorizontalOverflow(page);
   });
 });
