@@ -359,7 +359,8 @@ export async function openDemoInstrument(page: Page) {
   await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
   const instrument = await ctaToInstrument(page);
   await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
-  await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+  // The card's one label (DECLUTTER_SPEC §5.3): "Simulated", only while the demo position is on it.
+  await expect(instrument.locator("[data-part='simulated-label']")).toHaveText("Simulated");
   await expect(page.getByText(HONEST_LINE)).toBeVisible();
   await waitForFundedWallet(page);
 }

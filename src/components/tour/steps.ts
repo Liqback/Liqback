@@ -46,7 +46,7 @@ export const TOUR_STEPS: TourStep[] = [
     anchors: ["position"],
     title: "Start from a position.",
     body: "Use the demo 25x SOL long, try a real liquidated trader, or paste any Phoenix wallet. Real positions are read from Phoenix mainnet, read-only.",
-    note: "The demo position is labelled SIMULATED · DEMO.",
+    note: "The demo position is labelled Simulated.",
   },
   {
     id: "cover",

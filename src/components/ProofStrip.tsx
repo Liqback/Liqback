@@ -32,9 +32,12 @@ export const PROOF_STEPS: { key: keyof Pick<ProofPool, "create" | "touch" | "res
   { key: "claim", label: "claim tx" },
 ];
 
+/** What the home page's "Check one" line says of a sandbox pool, in plain words. */
+export const PROOF_SANDBOX = "sandbox pool";
+
 export const poolLabel = (p: Pick<ProofPool, "symbol" | "dir" | "strike">) => `${p.symbol} ${p.dir === "DN" ? "↓" : "↑"} ${fmtPrice(p.symbol, p.strike)} pool`;
 
-/** The demo label, the same everywhere a demo pool is named. */
+/** The demo label on the pages that name one pool in full (/stats; the pool's own page has its header chip). */
 export function DemoTag() {
   return (
     <span className="mono whitespace-nowrap rounded-full border border-ink/25 px-1.5 py-px text-[10px] uppercase tracking-wide text-ink-2" data-part="demo-tag">
@@ -131,7 +134,12 @@ export function ProofStrip({ children, className = "" }: { children?: ReactNode;
                 {poolLabel(proof)}
               </Link>
             </span>
-            {proof.demo && <DemoTag />}
+            {/* DECLUTTER_SPEC §5.3: plain words here, not another chip. */}
+            {proof.demo && (
+              <span className="mono text-[11px] text-ink-3" data-part="proof-sandbox">
+                {PROOF_SANDBOX}
+              </span>
+            )}
             <ProofLinks proof={proof} />
           </>
         ) : (

@@ -175,7 +175,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
       title: "Pick a position.",
       body: "On Get Covered, choose one:",
       points: [
-        "Demo position: a simulated 25x Long or 25x Short SOL, labelled SIMULATED · DEMO.",
+        "Demo position: a simulated 25x Long or 25x Short SOL, labelled Simulated.",
         "Try a real trader: loads a real Phoenix trader's open position.",
         "Paste Phoenix wallet: any Phoenix wallet's open SOL, BTC or ETH positions. Read-only: it never asks for a signature or keys.",
       ],

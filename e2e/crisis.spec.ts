@@ -76,7 +76,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
       const instrument = page.locator("#instrument");
       await expect(instrument).toBeInViewport();
       await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
-      await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+      await expect(instrument.locator("[data-part='simulated-label']")).toBeVisible();
 
       await waitForFundedWallet(page);
       const { payout } = await pickCheapestCover(page);

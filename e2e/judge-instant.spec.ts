@@ -143,7 +143,7 @@ test.describe("instant judge path", () => {
       await sides.getByRole("button", { name: "25x Short SOL" }).click();
       await expect(instrument.getByRole("heading", { name: "25x Short SOL" })).toBeVisible();
       await expect(sides.getByRole("button", { name: "25x Short SOL" })).toHaveAttribute("aria-pressed", "true");
-      await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+      await expect(instrument.locator("[data-part='simulated-label']")).toBeVisible();
       mark("short");
 
       // A short is liquidated above its entry: 4% at 25x.
@@ -301,7 +301,7 @@ test.describe("instant judge path", () => {
       await expect(source.getByRole("button", { name: "Try a real trader" })).toHaveAttribute("aria-pressed", "true");
       await expect(instrument.locator("[data-part='real-trader']")).toContainText(/^A public Phoenix trader, \S+, read live from mainnet\./, { timeout: 60_000 });
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
-      await expect(instrument.getByText(/simulated · demo/i)).toHaveCount(0);
+      await expect(instrument.locator("[data-part='simulated-label']")).toHaveCount(0);
       await expect(instrument.getByRole("heading", { level: 2 })).toHaveText(/^((<0\.1|\d+(\.\d)?)x )?(Long|Short) (SOL|BTC|ETH)$/);
       await expect(positionStat(page, "Entry")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
@@ -316,7 +316,7 @@ test.describe("instant judge path", () => {
       await expect(instrument.locator("[data-part='real-trader-note']")).toBeVisible();
       await expect(instrument.locator("[data-part='real-trader-note']").getByRole("button")).toBeVisible();
       await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
-      await expect(instrument.getByText(/simulated · demo/i)).toBeVisible();
+      await expect(instrument.locator("[data-part='simulated-label']")).toBeVisible();
       info.annotations.push({ type: "real trader", description: `none picked (${body.reason ?? res.status()}): the demo stayed, with the calm note` });
     }
     await expectNoHorizontalOverflow(page);

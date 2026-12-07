@@ -57,6 +57,9 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
+/** The demo position's label by its headline. */
+export const SIMULATED_LABEL = "Simulated";
+
 const NARROW = "(max-width: 639px)";
 
 /** True on a phone-width screen (below Tailwind's `sm`). False until the page is running in a browser. */
@@ -139,7 +142,10 @@ export function PositionCard(p: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="label">Position</span>
             {pos?.source === "simulated" ? (
-              <span className="badge">Simulated · Demo</span>
+              // The one label of this card (DECLUTTER_SPEC §5.3), only while the demo position is on it.
+              <span className="badge" data-part="simulated-label">
+                {SIMULATED_LABEL}
+              </span>
             ) : pos?.recorded ? (
               // Not a live read: the position as the policy's receipt recorded it.
               <span className="badge" data-part="position-recorded">Phoenix · as covered</span>

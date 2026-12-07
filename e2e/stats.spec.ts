@@ -89,7 +89,13 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
     const sigs = hrefs.map((h) => h.split("/tx/")[1].split("?")[0]);
     const pool = ((await strip.locator("a[href^='/cover/']").getAttribute("href")) ?? "").replace("/cover/", "");
     if (api.proof.pda === pool) expect(sigs).toEqual([api.proof.create, api.proof.touch, api.proof.resolve, api.proof.claim]);
-    if (api.proof.pda === pool && api.proof.demo) await expect(strip.locator("[data-part='demo-tag']")).toHaveText("SIMULATED · DEMO");
+    // A sandbox pool is named as one, in plain words (DECLUTTER_SPEC §5.3: no chip here); a live pool is not.
+    if (api.proof.pda === pool) {
+      const sandbox = strip.locator("[data-part='proof-sandbox']");
+      if (api.proof.demo) await expect(sandbox).toHaveText("sandbox pool");
+      else await expect(sandbox).toHaveCount(0);
+      await expect(strip.locator("[data-part='demo-tag']")).toHaveCount(0);
+    }
 
     // "Right tx": each one landed on devnet without error and touched the pool it is listed for.
     if (!phone) {
@@ -145,7 +151,7 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("live feed: recent settled pools with devnet links even with no policy, demo pools labelled", async ({ page }) => {
+  test("live feed: recent settled pools with devnet links even with no policy, one sandbox label on the section, live pools marked", async ({ page }) => {
     await page.goto("/");
     const settled = page.locator("[data-part='settled-feed']").first();
     await settled.scrollIntoViewIfNeeded();
@@ -157,16 +163,26 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
       expect(href).toMatch(new RegExp(`${SOLSCAN_DEVNET_TX.source}|${SOLSCAN_DEVNET_ACCOUNT.source}`));
       await expect(row).toContainText(/settled (YES|NO)/);
     }
-    // A demo pool carries the demo label in the feed, and a live pool does not.
+    // DECLUTTER_SPEC §5.3: the section says "Sandbox · test wallets" once; a row carries a chip only where it
+    // differs. A sandbox pool's row has none, a live pool's says Live, and each row still says which it is.
+    const feedCard = page.locator("section[aria-label='Live policy feed']");
+    await expect(feedCard.locator("[data-part='feed-section-chip']")).toHaveCount(1);
+    await expect(feedCard.locator("[data-part='feed-section-chip']")).toHaveText("Sandbox · test wallets");
+    await expect(feedCard.locator("[data-part='demo-tag']")).toHaveCount(0);
     const state = await (await page.request.get("/api/keeper/state")).json();
     const demo = new Map((state.markets as { pda: string; demo: boolean }[]).map((m) => [m.pda, m.demo]));
     const shown = await rows.evaluateAll((lis) =>
       lis.map((li) => ({
         pda: (li.querySelector("a[href^='/cover/']")?.getAttribute("href") ?? "").replace("/cover/", ""),
-        tagged: Boolean(li.querySelector("[data-part='demo-tag']")),
+        live: Boolean(li.querySelector("[data-part='feed-live-tag']")),
+        kind: li.getAttribute("data-pool"),
       })),
     );
-    for (const r of shown) if (demo.has(r.pda)) expect(r.tagged, `${r.pda} demo label`).toBe(demo.get(r.pda));
+    for (const r of shown) {
+      if (!demo.has(r.pda)) continue;
+      expect(r.live, `${r.pda} Live chip`).toBe(!demo.get(r.pda));
+      expect(r.kind, `${r.pda} data-pool`).toBe(demo.get(r.pda) ? "sandbox" : "live");
+    }
     await expectNoHorizontalOverflow(page);
   });
 

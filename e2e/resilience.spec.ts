@@ -536,7 +536,7 @@ test.describe("resilience", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
-  test("the keeper flags a test wallet's trade: its feed row says it is not counted, and only that row", async ({ page }, info) => {
+  test("the keeper flags a test wallet's trade: its feed row is marked a test wallet, not counted, and only that row", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     let mode: "first" | "none" | null = null;
     await page.route("**/api/keeper/state", async (route) => {
@@ -560,21 +560,38 @@ test.describe("resilience", () => {
     await openQuote(page);
     const feed = page.locator("[data-part='policy-feed']");
     const rows = feed.locator("li");
+    // DECLUTTER_SPEC §5.3: the section is labelled once ("Sandbox · test wallets") and a row carries a chip only
+    // where it differs. Every row still says exactly what it is: `data-test-wallet` on the flagged row and on
+    // no other. On a sandbox pool the reason is the row's own title (the section's label is the visible one);
+    // off a sandbox pool the row keeps its visible "test wallet · not counted" chip.
+    const flagged = feed.locator("li[data-test-wallet='true']");
     const tags = feed.locator("[data-part='feed-test-tag']");
+    const NOT_COUNTED = /own test wallets\. Its trades are real devnet transactions, but the traction counts leave them out\./;
     await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+    const chip = feed.locator("[data-part='feed-section-chip']");
+    await expect(chip).toHaveText("Sandbox · test wallets");
+    await expect(chip).toHaveAttribute("title", /Sandbox pools and Airbag's own test wallets are real devnet transactions, but the traction counts leave them out\./);
 
     mode = "first";
-    await expect(tags).toHaveCount(1, { timeout: 30_000 });
-    await expect(rows.first().locator("[data-part='feed-test-tag']")).toHaveText("test wallet · not counted");
-    await expect(tags.first()).toHaveAttribute("title", /own test wallets\. Its trades are real devnet transactions, but the traction counts leave them out\./);
+    await expect(flagged).toHaveCount(1, { timeout: 30_000 });
+    await expect(rows.first()).toHaveAttribute("data-test-wallet", "true");
+    if ((await rows.first().getAttribute("data-pool")) === "sandbox") {
+      await expect(rows.first()).toHaveAttribute("title", NOT_COUNTED);
+      await expect(tags).toHaveCount(0);
+    } else {
+      await expect(tags).toHaveCount(1);
+      await expect(rows.first().locator("[data-part='feed-test-tag']")).toHaveText("test wallet · not counted");
+      await expect(tags.first()).toHaveAttribute("title", NOT_COUNTED);
+    }
     await feed.scrollIntoViewIfNeeded();
-    await expect(tags.first()).toBeVisible();
+    await expect(chip).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "resilience-feed-test-wallet", { viewport: true });
 
-    // A trade the keeper does not flag carries no tag.
+    // A trade the keeper does not flag carries no mark and no tag.
     mode = "none";
-    await expect(tags).toHaveCount(0, { timeout: 30_000 });
+    await expect(flagged).toHaveCount(0, { timeout: 30_000 });
+    await expect(tags).toHaveCount(0);
     await expect(rows.first()).toBeVisible();
     expect(errors, "uncaught page errors").toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });

@@ -59,7 +59,7 @@ test.describe("live Phoenix wallet lookup", () => {
     } else {
       await expect(rows).toHaveCount(positions.length);
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible();
-      await expect(instrument.getByText(/simulated · demo/i)).toHaveCount(0);
+      await expect(instrument.locator("[data-part='simulated-label']")).toHaveCount(0);
       // The first row is selected and priced without a second tap.
       await expect(rows.first().getByRole("button")).toHaveAttribute("aria-pressed", "true");
 
@@ -188,7 +188,7 @@ test.describe("live Phoenix wallet lookup", () => {
     const expectInsuredPosition = async () => {
       await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
       await expect(heading).toHaveText(title, { timeout: 30_000 });
-      await expect(instrument.getByText(/simulated · demo/i)).toHaveCount(0);
+      await expect(instrument.locator("[data-part='simulated-label']")).toHaveCount(0);
       await expect(positionStat(page, "Entry")).toHaveText(entry);
       for (const name of ["Demo position", "Paste Phoenix wallet"]) await expect(source.getByRole("button", { name })).toBeDisabled();
       await expect(source.getByRole("button", { name: "Paste Phoenix wallet" })).toHaveAttribute("aria-pressed", "true");
