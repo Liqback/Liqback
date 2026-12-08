@@ -129,7 +129,7 @@ describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", (
     // The candle stands on the line's end, the time of the touch.
     expect(hit.candle - hit.live).toBeCloseTo(0, 0);
     expect(hit.candle + 5, "the candle, 10px").toBeLessThan(tagsLeft);
-    expect(hit.cushion + 20, "the Catch mark, 40px").toBeLessThan(tagsLeft);
+    expect(hit.cushion + 20, "the logo's mark, 40px").toBeLessThan(tagsLeft);
     expect(hit.html).toContain('<g transform="translate(-20 -20) scale(0.3125)">');
   });
 
@@ -140,12 +140,12 @@ describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", (
     for (const p of prices) expect(Number(p[1]) + Number(p[2])).toBe(624);
   });
 
-  it("with the Catch mark on K, the zone's label moves to the zone's far edge, clear of it", () => {
+  it("with the logo's mark on K, the zone's label moves to the zone's far edge, clear of it", () => {
     expect(drawCompact(false).html).toMatch(/<text x="22" y="(?!268")[\d.]+" class="mono fill-orange"/);
     expect(drawCompact(true).html).toContain('<text x="22" y="268" class="mono fill-orange"');
   });
 
-  it("the wide layout is as it was: a 100px gutter beside the plot, 84px tags in it, a 64px Catch mark", () => {
+  it("the wide layout is as it was: a 100px gutter beside the plot, 84px tags in it, a 64px logo mark", () => {
     const html = renderToStaticMarkup(
       createElement(PriceChart, { symbol: "SOL", side: "long", history: HISTORY, liqPrice: 64, strike: 64.6, armed: false, wick: { phase: 3, lowPx: 63.8, atMs: null } }),
     );

@@ -36,7 +36,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
   test.beforeEach(async ({ page }) => {
     await editKeeperState(page, calmState);
   });
-  test("hero: locked copy, logo C, palette, type, no overflow", async ({ page }, info) => {
+  test("hero: locked copy, the logo's mark, palette, type, no overflow", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     const failed: string[] = [];
     page.on("response", (r) => {
@@ -74,14 +74,14 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(h1.locator("span")).toHaveCSS("color", ORANGE);
     await expect(h1).toHaveCSS("color", BONE);
 
-    // Logo C ("Catch"), in the header: rescue-orange tile, a white bar falling onto a white dome cushion.
+    // The mark ("Return"), in the header: rescue-orange tile, a white Return arrow (down, then back to the left).
     const logo = page.locator("header").getByRole("img", { name: "Liqback" }).first();
     await expect(logo).toBeVisible();
-    await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
-    await expect(logo.locator("rect")).toHaveCount(2);
-    await expect(logo.locator("rect").nth(1)).toHaveAttribute("fill", "#FFFFFF");
+    await expect(logo.locator("rect")).toHaveCount(1);
+    await expect(logo.locator("rect")).toHaveAttribute("fill", "#FF4D00");
     await expect(logo.locator("path")).toHaveCount(1);
-    await expect(logo.locator("path")).toHaveAttribute("d", "M20 108A44 44 0 0 1 108 108Z");
+    await expect(logo.locator("path")).toHaveAttribute("fill", "#FFFFFF");
+    await expect(logo.locator("path")).toHaveAttribute("d", "M88 24L104 24L104 88L56 88L56 106L24 80L56 54L56 72L88 72Z");
     await expect(logo.locator("polygon, circle")).toHaveCount(0);
 
     const cta = page.getByRole("button", { name: CTA });

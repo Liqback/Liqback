@@ -52,10 +52,9 @@
       for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
       svg.append(node);
     };
-    // The site's mark (src/lib/logo.ts): orange tile, a bar falling onto a dome.
+    // The site's mark (src/lib/logo.ts): orange tile, a white Return arrow (down, then back).
     add("rect", { width: "128", height: "128", rx: "22", fill: "#FF4D00" });
-    add("rect", { x: "56", y: "16", width: "16", height: "40", rx: "3", fill: "#FFFFFF" });
-    add("path", { d: "M20 108A44 44 0 0 1 108 108Z", fill: "#FFFFFF" });
+    add("path", { d: "M88 24L104 24L104 88L56 88L56 106L24 80L56 54L56 72L88 72Z", fill: "#FFFFFF" });
     return svg;
   }
 

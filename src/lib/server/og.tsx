@@ -12,7 +12,7 @@ import { join } from "node:path";
 import type { ReactElement, ReactNode } from "react";
 import { WORDMARK } from "@/lib/brand";
 import { BRAND, BRAND_LINE, CLUSTER_LABEL, RELEASE_LABEL, TAGLINE } from "@/lib/config";
-import { LOGO_BAR, LOGO_DOME_PATH, LOGO_TILE_RX } from "@/lib/logo";
+import { LOGO_MARK_PATH, LOGO_TILE_RX } from "@/lib/logo";
 import type { KeeperMarket } from "@/lib/types";
 
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -58,8 +58,7 @@ function Logo({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
       <rect width="128" height="128" rx={LOGO_TILE_RX} fill={C.orange} />
-      <rect {...LOGO_BAR} fill="#FFFFFF" />
-      <path d={LOGO_DOME_PATH} fill="#FFFFFF" />
+      <path d={LOGO_MARK_PATH} fill="#FFFFFF" />
     </svg>
   );
 }

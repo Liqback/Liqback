@@ -4,7 +4,7 @@
  */
 import { WORDMARK } from "./brand";
 import { TAGLINE } from "./config";
-import { LOGO_BAR, LOGO_DOME, LOGO_ORANGE, LOGO_TILE_RX } from "./logo";
+import { LOGO_MARK_POINTS, LOGO_ORANGE, LOGO_TILE_RX } from "./logo";
 import type { Side, Sym } from "./types";
 
 export const CARD_W = 1200;
@@ -51,7 +51,7 @@ function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number, s = 9) {
   ctx.stroke();
 }
 
-/** Logo C ("Catch"), same geometry as <AirbagLogo/> (128-unit box, lib/logo.ts). */
+/** The mark ("Return"), same geometry as <AirbagLogo/> (128-unit box, lib/logo.ts). */
 function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
   const k = size / 128;
   ctx.save();
@@ -63,10 +63,7 @@ function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   ctx.fill();
   ctx.fillStyle = "#FFFFFF";
   ctx.beginPath();
-  ctx.roundRect(LOGO_BAR.x, LOGO_BAR.y, LOGO_BAR.width, LOGO_BAR.height, LOGO_BAR.rx);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(LOGO_DOME.cx, LOGO_DOME.cy, LOGO_DOME.r, Math.PI, 0); // upper half, flat side down
+  LOGO_MARK_POINTS.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py))); // the arrow's outline
   ctx.closePath();
   ctx.fill();
   ctx.restore();
