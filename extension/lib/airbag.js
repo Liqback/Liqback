@@ -14,6 +14,8 @@
 
 /** The origin the extension frames and links to (the manifest's CSP also lets it frame the site's older Vercel address, which serves the same site). */
 export const AIRBAG_ORIGIN = "https://liqback.fun";
+/** The same origin under the product's name, for code written after the rename. */
+export const SITE_ORIGIN = AIRBAG_ORIGIN;
 
 /** The markets Liqback covers, in the order the picker shows them. */
 export const SYMBOLS = Object.freeze(["SOL", "BTC", "ETH"]);

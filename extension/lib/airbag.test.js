@@ -149,21 +149,24 @@ describe("what is stored", () => {
 
 describe("the shipped files keep the promises in the README", () => {
   const manifest = JSON.parse(read("manifest.json"));
-  const shipped = ["popup.html", "popup.css", "popup.js", "content/pill.js", "lib/airbag.js"].map((f) => [f, read(f)]);
+  const shipped = ["popup.html", "popup.css", "popup.js", "content/pill.js", "background.js", "lib/airbag.js", "lib/watch.js"].map((f) => [f, read(f)]);
 
-  it("asks for storage and one host, nothing more", () => {
+  it("asks for storage, alarms, the Liqback origin and Phoenix's app, nothing more", () => {
     expect(manifest.manifest_version).toBe(3);
-    expect(manifest.permissions).toEqual(["storage"]);
-    expect(manifest.host_permissions).toBeUndefined();
+    expect(manifest.permissions).toEqual(["storage", "alarms"]);
+    // The service worker's two reads (lib/watch.js); Phoenix's app is reached by the content script's match only.
+    expect(manifest.host_permissions).toEqual(["https://liqback.fun/*"]);
     expect(manifest.optional_permissions).toBeUndefined();
     expect(manifest.optional_host_permissions).toBeUndefined();
-    expect(manifest.background).toBeUndefined();
+    expect(manifest.background).toEqual({ service_worker: "background.js", type: "module" });
     expect(manifest.externally_connectable).toBeUndefined();
     expect(manifest.content_scripts).toHaveLength(1);
     expect(manifest.content_scripts[0].matches).toEqual(["https://www.phoenix.trade/*"]);
     expect(manifest.content_scripts[0].world).toBeUndefined(); // the isolated world, never the page's own
     expect(manifest.content_scripts[0].all_frames ?? false).toBe(false);
     for (const war of manifest.web_accessible_resources) expect(war.matches).toEqual(["https://www.phoenix.trade/*"]);
+    // The panel, and the two pure files the content script imports (no file that reads chrome.* or the network).
+    expect(manifest.web_accessible_resources.flatMap((w) => w.resources)).toEqual(["popup.html", "lib/airbag.js", "lib/watch.js"]);
     expect(manifest.author).toBe("Liqback contributors");
     expect(manifest.description.length).toBeLessThanOrEqual(132);
   });
@@ -172,6 +175,7 @@ describe("the shipped files keep the promises in the README", () => {
     const csp = manifest.content_security_policy.extension_pages;
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("connect-src https://liqback.fun;");
     // The site's own domain, and its older Vercel address (the same site), and no other host.
     expect(csp).toContain("frame-src https://liqback.fun https://liqback.vercel.app;");
     expect(AIRBAG_ORIGIN).toBe("https://liqback.fun");
@@ -183,21 +187,31 @@ describe("the shipped files keep the promises in the README", () => {
       manifest.action.default_popup,
       ...Object.values(manifest.icons),
       ...Object.values(manifest.action.default_icon),
+      manifest.background.service_worker,
       ...manifest.content_scripts.flatMap((c) => [...(c.js ?? []), ...(c.css ?? [])]),
       ...manifest.web_accessible_resources.flatMap((w) => w.resources),
     ];
     for (const f of named) expect(() => readFileSync(ext(f))).not.toThrow();
   });
 
-  it("never touches a wallet, the page's own context, or the network", () => {
-    const banned = /window\.solana|solflare|phantom|backpack|signTransaction|signMessage|signAllTransactions|\.cookie|localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|eval\(|new Function|importScripts|chrome\.scripting|chrome\.tabs|chrome\.cookies|chrome\.webRequest|innerHTML|document\.write/;
+  it("never touches a wallet or the page's own context, and reads the network in one place", () => {
+    const banned = /window\.solana|solflare|phantom|backpack|signTransaction|signMessage|signAllTransactions|\.cookie|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|sendBeacon|EventSource|eval\(|new Function|importScripts|chrome\.scripting|chrome\.tabs|chrome\.cookies|chrome\.webRequest|innerHTML|outerHTML|insertAdjacentHTML|document\.write/;
     for (const [name, text] of shipped) expect(text, name).not.toMatch(banned);
+    // One fetch, in the service worker, without cookies, and only on the three URLs lib/watch.js builds.
+    for (const [name, text] of shipped) if (name !== "background.js") expect(text, name).not.toMatch(/fetch\(/);
+    const bg = read("background.js");
+    expect(bg.match(/fetch\(/g)).toHaveLength(1);
+    expect(bg).toContain('credentials: "omit"');
+    expect([...bg.matchAll(/getJson\(([a-zA-Z]+)\(/g)].map((m) => m[1]).sort()).toEqual(["poolsUrl", "portfolioUrl", "positionsUrl"]);
+    expect(bg).toMatch(/sender\.id !== chrome\.runtime\.id/);
     // The content script adds no <script> to the page, listens to no keys, and reads the page's path only.
     const pill = read("content/pill.js");
     expect(pill).not.toMatch(/createElement\(\s*["']script["']\s*\)/);
-    expect(pill).not.toMatch(/key(down|up|press)|querySelector|getElementsBy|innerText|chrome\.storage|postMessage|document\.title/);
-    expect([...pill.matchAll(/document\.addEventListener\("(\w+)"/g)].map((m) => m[1])).toEqual(["pointerdown"]);
-    expect([...pill.matchAll(/location\.(\w+)/g)].map((m) => m[1])).toEqual(["pathname", "pathname"]);
+    expect(pill).not.toMatch(/key(down|up|press)|querySelector|getElementsBy|innerText|textContent\s*\)|postMessage|document\.title|\.value\b/);
+    expect([...pill.matchAll(/document\.addEventListener\("(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["pointerdown", "visibilitychange"]);
+    expect(new Set([...pill.matchAll(/location\.(\w+)/g)].map((m) => m[1]))).toEqual(new Set(["pathname"]));
+    // It imports only the extension's own two pure files.
+    expect([...pill.matchAll(/import\(([^)]*\))/g)].map((m) => m[1])).toEqual(['chrome.runtime.getURL("lib/airbag.js")', 'chrome.runtime.getURL("lib/watch.js")']);
   });
 
   it("names no other host anywhere", () => {

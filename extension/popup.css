@@ -251,6 +251,120 @@ h1 {
   color: var(--ink);
 }
 
+/* ---- wallet watch: the wallet's open positions and their cover status ---- */
+.watch[hidden] {
+  display: none;
+}
+.watch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.watch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.watch h2 {
+  font: 700 10.5px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.watch-count {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--orange);
+  border-radius: 8px;
+  background: var(--card);
+  font: 600 11.5px/1.35 var(--sans);
+  color: var(--ink);
+}
+.watch-count[hidden] {
+  display: none;
+}
+.watch-note {
+  font: 500 11px/1.4 var(--mono);
+  color: var(--ink-2);
+}
+.watch-note:empty {
+  display: none;
+}
+.rows {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.row[data-status="not-covered"] {
+  border-left: 3px solid var(--orange);
+}
+.row-title {
+  font: 700 13px/1.2 var(--display);
+}
+.row-title small {
+  margin-left: 6px;
+  font: 500 10.5px/1 var(--mono);
+  color: var(--ink-3);
+}
+.row-liq {
+  grid-column: 1;
+  font: 500 11px/1.35 var(--mono);
+  color: var(--ink-2);
+}
+.row-est {
+  grid-column: 1;
+  font: 500 10.5px/1.35 var(--mono);
+  color: var(--ink-3);
+}
+.chip {
+  justify-self: start;
+  font: 700 9.5px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 6px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+.chip[data-status="not-covered"] {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.row-key {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--orange);
+  color: var(--on-orange);
+  font: 700 12px/1 var(--display);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.row-key:hover {
+  background: var(--orange-hover);
+}
+.watch-fine {
+  font: 500 10px/1.45 var(--mono);
+  color: var(--ink-3);
+}
+
 /* ---- the card and its key ---- */
 /*
  * One bordered box. Its top is the site's own card, framed at its real size (360x220) and shown down

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Liqback for Phoenix",
   "short_name": "Liqback",
-  "version": "0.1.0",
-  "description": "Preview for Phoenix traders: see what liquidation cover costs for your perp position and open it in Liqback. Devnet, test money.",
+  "version": "0.3.0",
+  "description": "For Phoenix traders: spot perp positions with no Liqback cover, see the liquidation price, open cover. Devnet, test money.",
   "author": "Liqback contributors",
   "homepage_url": "https://liqback.fun/",
   "minimum_chrome_version": "102",
@@ -22,23 +22,46 @@
       "48": "icons/icon-48.png"
     }
   },
-  "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://liqback.fun/*"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://www.phoenix.trade/*"],
-      "exclude_matches": ["https://www.phoenix.trade/terms-of-service*", "https://www.phoenix.trade/privacy-policy*"],
-      "js": ["content/pill.js"],
+      "matches": [
+        "https://www.phoenix.trade/*"
+      ],
+      "exclude_matches": [
+        "https://www.phoenix.trade/terms-of-service*",
+        "https://www.phoenix.trade/privacy-policy*"
+      ],
+      "js": [
+        "content/pill.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["popup.html"],
-      "matches": ["https://www.phoenix.trade/*"]
+      "resources": [
+        "popup.html",
+        "lib/airbag.js",
+        "lib/watch.js"
+      ],
+      "matches": [
+        "https://www.phoenix.trade/*"
+      ]
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src https://liqback.fun https://liqback.vercel.app; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src https://liqback.fun https://liqback.vercel.app; connect-src https://liqback.fun; object-src 'none'; base-uri 'none'; form-action 'none'"
   }
 }

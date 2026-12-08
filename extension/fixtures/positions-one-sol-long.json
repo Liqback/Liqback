@@ -1,0 +1,24 @@
+{
+ "_note": "GET https://liqback.fun/api/phoenix/position?authority=HetHjDEXhjjnYMpq2JkDhcb1B2hdrox6QWrhjgdrnrdN, recorded 2026-12-08 ~13:27 CST. A public wallet from src/config/real-traders.ts.",
+ "ok": true,
+ "authority": "HetHjDEXhjjnYMpq2JkDhcb1B2hdrox6QWrhjgdrnrdN",
+ "positions": [
+  {
+   "id": "HetHjDEXhjjnYMpq2JkDhcb1B2hdrox6QWrhjgdrnrdN:1:SOL",
+   "source": "phoenix-live",
+   "authority": "HetHjDEXhjjnYMpq2JkDhcb1B2hdrox6QWrhjgdrnrdN",
+   "symbol": "SOL",
+   "side": "long",
+   "sizeBase": 64.88,
+   "notionalUsd": 3918.1031999999996,
+   "entryPrice": 59.02,
+   "markPrice": 60.39,
+   "oraclePrice": 60.38,
+   "leverage": 11.414777998685235,
+   "collateralUsd": 343.248305,
+   "liqPrice": 56.22,
+   "distanceToLiqPct": 6.905116741182319,
+   "unrealizedPnlUsd": 88.88559999999983
+  }
+ ]
+}

@@ -4,8 +4,9 @@
  * It reads one address from its own field, points one key at the cover link for it and, where the
  * Liqback site allows it (CARD_IN_EXTENSION_PAGES), frames the Liqback cover card. It keeps the address
  * and the market in chrome.storage.local (the extension's own storage). It makes no network request of
- * its own: the only thing ever loaded from the web is the framed card, from the Liqback origin, and the
- * extension's content policy allows nothing else.
+ * its own: the only thing it loads from the web is the framed card, from the Liqback origin. The list of
+ * the wallet's positions ("Your positions") is the service worker's last read (background.js), which
+ * this page asks for and draws as text.
  */
 import {
   CARD,
@@ -22,6 +23,7 @@ import {
   toStored,
   walletStatus,
 } from "./lib/airbag.js";
+import { WATCH_KEY, readWatch } from "./lib/watch.js";
 
 const HINT_EMPTY = "Read-only. Kept on this device, sent only to Liqback.";
 const HINT_INVALID = "Check the address: 32 to 44 characters.";
@@ -129,12 +131,104 @@ function render() {
   $("hint-text").textContent = status === "ok" ? hintSaved(wallet) : status === "invalid" ? HINT_INVALID : HINT_EMPTY;
   $("clear").hidden = status === "empty";
 
+  renderWatch();
+
   const src = embedUrl({ wallet, symbol, theme: "dark" });
   if (src) showCard(src);
   else {
     dropFrame();
     app.dataset.card = "idle";
   }
+}
+
+/** The last read the service worker stored (background.js), or null. */
+let watch = null;
+
+const WATCH_WORDS = {
+  busy: "Phoenix is busy. Reading again shortly.",
+  down: "Could not read Phoenix just now. Reading again shortly.",
+  refused: "Liqback did not accept that address.",
+};
+
+function row(entry) {
+  const li = document.createElement("li");
+  li.className = "row";
+  li.dataset.status = entry.status;
+  const title = document.createElement("p");
+  title.className = "row-title";
+  title.append(entry.title);
+  const size = document.createElement("small");
+  size.textContent = entry.size;
+  title.append(size);
+  const liq = document.createElement("p");
+  liq.className = "row-liq";
+  liq.textContent = entry.liqText;
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.dataset.status = entry.status;
+  chip.textContent = entry.chip;
+  chip.title = entry.sub;
+  chip.setAttribute("aria-description", entry.sub);
+  li.append(title, liq, chip);
+  if (entry.estimateText) {
+    const est = document.createElement("p");
+    est.className = "row-est";
+    est.textContent = entry.estimateText;
+    li.append(est);
+  }
+  if (entry.coverUrl) {
+    const key = document.createElement("a");
+    key.className = "row-key";
+    key.href = entry.coverUrl;
+    key.target = "_blank";
+    key.rel = "noopener noreferrer";
+    key.textContent = "Cover ↗";
+    key.title = "Open this position on Liqback, read-only, with the price for its cover on screen. Nothing is bought by the link.";
+    li.append(key);
+  }
+  return li;
+}
+
+/** The wallet's positions, from the service worker's last read of the address in the field. */
+function renderWatch() {
+  const wallet = cleanWallet(field.value);
+  const section = $("watch");
+  section.hidden = walletStatus(wallet) !== "ok";
+  if (section.hidden) return;
+  const note = $("watch-note");
+  const count = $("watch-count");
+  const rows = $("rows");
+  const mine = watch && watch.wallet === wallet ? watch : null;
+  count.hidden = true;
+  if (!mine) {
+    note.textContent = "Reading your Phoenix positions…";
+    rows.replaceChildren();
+    return;
+  }
+  if (!mine.ok) {
+    note.textContent = WATCH_WORDS[mine.reason] ?? WATCH_WORDS.down;
+    rows.replaceChildren();
+    return;
+  }
+  rows.replaceChildren(...mine.entries.map(row));
+  note.textContent =
+    mine.entries.length === 0 ? "No open Phoenix positions on this wallet." : mine.stale ? "Showing the last read; Phoenix did not answer just now." : "";
+  if (mine.nudge) {
+    count.hidden = false;
+    count.textContent = mine.nudge;
+  }
+}
+
+/** Ask the service worker to read again (it skips a read younger than 15 s). */
+function askWatch() {
+  if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
+  chrome.runtime.sendMessage({ type: "liqback-watch" }).then(
+    (got) => {
+      watch = readWatch(got);
+      renderWatch();
+    },
+    () => {},
+  );
 }
 
 /** A valid address is saved as it is entered; an emptied field forgets it; a half-typed one changes nothing. */
@@ -194,7 +288,12 @@ addEventListener("offline", render);
 // The popup and the panel on Phoenix share what is saved: a change in one shows in the other.
 if (area && chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, where) => {
-    if (where !== "local" || !changes[STORAGE_KEY] || document.activeElement === field) return;
+    if (where !== "local") return;
+    if (changes[WATCH_KEY]) {
+      watch = readWatch(changes[WATCH_KEY].newValue);
+      renderWatch();
+    }
+    if (!changes[STORAGE_KEY] || document.activeElement === field) return;
     const next = readStored(changes[STORAGE_KEY].newValue);
     // This page's own save comes back here too: nothing to do.
     if (next.wallet === kept && next.symbol === symbol) return;
@@ -209,7 +308,9 @@ async function start() {
   let saved = readStored(null);
   if (area) {
     try {
-      saved = readStored((await area.get(STORAGE_KEY))[STORAGE_KEY]);
+      const got = await area.get([STORAGE_KEY, WATCH_KEY]);
+      saved = readStored(got[STORAGE_KEY]);
+      watch = readWatch(got[WATCH_KEY]);
     } catch {
       // Storage could not be read: start blank, the trader pastes the address again.
     }
@@ -222,6 +323,7 @@ async function start() {
   if (!touchedSymbol) setSymbol(opened.symbol ?? saved.symbol);
   if (touchedWallet || touchedSymbol) save();
   render();
+  askWatch();
   if (!field.value) field.focus();
 }
 

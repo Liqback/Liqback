@@ -1,43 +1,101 @@
-# Liqback for Phoenix (developer preview)
+# Liqback for Phoenix (developer preview, v0.3)
 
-A Chrome extension for Phoenix perp traders: paste your Phoenix wallet address, see what liquidation cover
-costs for your position, and open that position in [Liqback](https://liqback.fun) in one click.
-It is a launcher. The cover itself is bought on the Liqback site, on Solana devnet, with test money.
+A Chrome extension for Phoenix perp traders. Paste your Phoenix wallet address once. The extension lists your
+open Phoenix positions, marks those with no [Liqback](https://liqback.fun) cover pool at their liquidation
+line as **Not covered**, and counts them on the toolbar button. On Phoenix's trading app, a small card gives
+the position's liquidation price and a **Cover this position** link to Liqback. The cover itself is bought
+on the Liqback site, on Solana devnet, with test money.
 
-**Public Beta · Devnet · test money.** Not affiliated with Phoenix.
+**Public Beta · Devnet · test money.** Positions are read on Phoenix mainnet, read-only. Cover runs on
+Solana devnet. Not affiliated with Phoenix.
 
 ## What it does
 
-- **Toolbar popup.** A field for a Phoenix wallet address, a SOL / BTC / ETH picker, the live Liqback cover
-  card for that wallet (see "The live card" below), and one key, **Open in Liqback**. The key opens
-  `https://liqback.fun/?wallet=<address>&symbol=<SOL|BTC|ETH>&autostart=1` in a new tab: Liqback on
-  that wallet's position, read-only, with the quote on screen. Nothing is bought by the link; you still tap
-  the key on Liqback.
-- **On Phoenix's trading app** (`https://www.phoenix.trade`). A small "Liqback" pill in the bottom-left corner
-  opens the same panel in place. On a SOL, BTC or ETH market page the panel opens on that market. The `×` on
-  the pill hides it until the page is reloaded.
+- **Toolbar popup.** A field for your Phoenix wallet address and a SOL / BTC / ETH picker.
+  - **Portfolio**: every open position on that wallet, with its liquidation price, its distance, a status
+    (below) and, where Liqback can price it, an estimated premium for 1h of cover. Each row has a **Cover**
+    link. Above the list, one line counts what is not covered and gives the lowest estimate, for example
+    "2 open positions not covered · Cover from $3.10 (estimate)". The figure comes from the site's own
+    estimate (the one the /embed card shows), never made up; without one the line stops after the count.
+  - The live Liqback cover card (see "The live card") and one key, **Open in Liqback**.
+  - Every link opens `https://liqback.fun/?wallet=<address>&symbol=<SOL|BTC|ETH>&autostart=1` (the position
+    rows add `&window=1h`). That is Liqback on the wallet's position, read-only, with the quote on screen.
+    Nothing is bought by the link; you still tap the key on Liqback.
+- **Badge.** The number of your positions that read Not covered, in the one accent (#FF4D00). It is read
+  again every 2 minutes in the background, and at once when you paste or forget an address.
+- **On Phoenix's trading app** (`https://www.phoenix.trade`), two things:
+  - **The pill.** A small "Liqback" pill in the bottom-left corner opens the same panel in place. It shows the
+    Not covered count, and its `×` hides it until the page is reloaded.
+  - **The card.** It sits above the pill and shows one position: on a SOL, BTC or ETH market page, your
+    position in that market; on any other page, the first one that reads Not covered. It gives market, side,
+    leverage and size, the liquidation price and its distance, the status, the estimate where there is one,
+    and **Cover this position**. Its
+    `×` closes it for that position. A new position in the same market (a new entry price) shows again.
+    While the tab is in view the extension reads again every 20 seconds, so a position you just opened shows
+    within about 20 seconds.
 - **No position?** A quiet link opens Liqback's sandbox: a simulated position on test funds.
 
 If the price touches the line just before your liquidation price, the payout locks at the touch and is
 claimable when the window ends.
 
+## What "Not covered" means, exactly
+
+Liqback cover is bought on Solana devnet by a test wallet the Liqback site manages, not by your Phoenix
+wallet. The keeper publishes its cover pools but not who holds cover in them. So nothing public says that
+a given Phoenix position is covered. What the extension can read is whether a cover pool exists at the
+position's liquidation line. It uses the site's own rule (`strikeQualifies` in
+`src/lib/engine/strikes.ts`): a pool on the same market, paying in the position's direction, with its
+trigger 0.5% to 1.5% on the safe side of the liquidation price.
+
+| Status | Means | Badge |
+| --- | --- | --- |
+| **Not covered** | No open Liqback pool sits at this liquidation line, so no cover for it exists there. | counted |
+| **Pool open** | A cover pool is open at this line; it may not be yours (said under the chip and in its tooltip). The link opens the position on Liqback, where your own cover shows. | not counted |
+| **Cover status unknown** | Liqback's pool list did not answer this time; read again shortly. | not counted |
+| **Covered** | Only the Liqback site can say this, from the policy receipt in the browser that bought the cover. The extension shows it if the site's answer ever carries it. | not counted |
+
+The labels are the site's own (`PORTFOLIO_LABEL` in `src/lib/portfolio.ts`); a test keeps the two equal.
+
+Two limits follow from this:
+
+- Price-move cover (a trigger a set % from the price instead of at the liquidation line) is not matched. A
+  position covered that way still reads Not covered.
+- A position Phoenix gives no liquidation price (shared margin, or far away) reads Not covered. Its card says
+  that price-move cover is on Liqback.
+
+## Where the data comes from
+
+The extension's service worker (`background.js`) reads public, read-only answers from the Liqback site and
+nothing else. First the portfolio:
+
+| Read | What it is |
+| --- | --- |
+| `GET https://liqback.fun/api/portfolio?wallet=<address>` | The site's shared portfolio (`src/lib/portfolio.ts`): each open position with its status, liquidation price and distance, and the estimate. |
+
+Where the site does not serve that yet (a 404; it lands after the hackathon), it reads the two answers the
+portfolio is built from and judges the status itself by the same rule, without estimates, and asks for the
+portfolio again an hour later:
+
+| Read | What it is |
+| --- | --- |
+| `GET https://liqback.fun/api/phoenix/position?authority=<address>` | The site's own read of that wallet's open Phoenix mainnet positions (`src/lib/server/phoenix-positions.ts`), with side, size, leverage, liquidation price and distance. The site keeps each wallet's read for 5 seconds. |
+| `GET https://liqback.fun/api/keeper/state` | The keeper's public list of cover pools (`keeper/public.ts`). Read again when older than a minute. |
+
+No position is read from Phoenix's page. Phoenix draws positions only once a wallet connects. Reading
+which wallet is connected would mean touching the wallet provider or Phoenix's own storage, and this
+extension does neither. So you paste the address once, and it is remembered.
+
+The cover link carries the wallet, the market and the window. Liqback rereads side, size, leverage and the
+liquidation price from Phoenix itself and takes none of them from the browser, so the link does not carry
+them. If a wallet holds two positions in one market (two Phoenix subaccounts), Liqback opens the first.
+
 ## The live card
 
-The popup frames the site's own embeddable card (`/embed?wallet=…&symbol=…&theme=dark`) above the key. Its
-price is an **estimate** for 100% liquidation cover over a 1h window; the final quote is on Liqback. The card
-speaks for itself in every state: no open position on that market, no Phoenix account for the address,
-liquidation too far or too close for cover, Phoenix busy or unreadable (the card reloads itself), and too
-many card loads from one connection (it reloads itself after the wait).
-
-The card needs the site to allow it. Chrome does not count a `chrome-extension://` page under
-`frame-ancestors *` ("'*' matches only URLs with network schemes"), so the site answers `/embed` with
-`Content-Security-Policy: frame-ancestors * chrome-extension:` (`next.config.ts`, `EMBED_CSP`).
-The popup cannot tell whether Chrome refused the card (the frame "loads" either way), so there is one switch, `CARD_IN_EXTENSION_PAGES` in `lib/airbag.js`:
-
-- **`true` (as shipped).** The card is framed. With the new header put in by a test browser, it showed in
-  the popup and in the panel on Phoenix for every example wallet tried.
-- **`false`.** No frame, and no request to Liqback until you press the key. The popup says "Your quote is on
-  Liqback" and the key opens it. Checked loaded in Chromium against the live site.
+The popup frames the site's own embeddable card (`/embed?wallet=…&symbol=…&theme=dark`) under the key. Its
+price is an **estimate** for 100% liquidation cover over a 1h window; the final quote is on Liqback. The site
+answers `/embed` with `Content-Security-Policy: frame-ancestors * chrome-extension:`, which lets an extension
+page frame it. One switch, `CARD_IN_EXTENSION_PAGES` in `lib/airbag.js`, turns the frame off. When it is off,
+the popup says "Your quote is on Liqback" and the key opens it.
 
 ## Load it unpacked
 
@@ -49,21 +107,21 @@ There is no build step and no dependency: the folder is the extension.
 4. Click **Load unpacked** and choose the `extension/` folder (the one that holds `manifest.json`).
 5. Pin "Liqback for Phoenix" from the puzzle-piece menu, click it, and paste your Phoenix wallet address.
 
-Edge (`edge://extensions`, turn on "Developer mode", "Load unpacked") and Brave (`brave://extensions`) use the
-same extension platform and load the same folder unchanged. Brave's Shields can block frames from other
-sites; if the card stays empty there, the **Open in Liqback** key still works. Firefox and Safari are not
-supported. Needs Chrome 102 or newer.
+Edge (`edge://extensions`) and Brave (`brave://extensions`) use the same extension platform and load the
+same folder. Firefox and Safari are not supported. It needs Chrome 102 or newer.
 
 ## Permissions, and why
 
 | In the manifest | Why |
 | --- | --- |
-| `storage` | Remembers the address you pasted and the market you picked, in the extension's own storage on this device (`chrome.storage.local`). Nothing is synced. |
-| Content script on `https://www.phoenix.trade/*` | Draws the pill on Phoenix's trading app. This is the only site the extension runs on. Chrome words this as "read and change your data on www.phoenix.trade"; what the script reads is listed below. |
-| `popup.html` web-accessible to `https://www.phoenix.trade/*` | Lets the pill show the extension's own panel in a frame on that page. No other site can load it. |
-| Content policy: `frame-src https://liqback.fun` plus the site's older Vercel address (the same site), everything else `'none'` or `'self'` | The popup may frame the Liqback card and nothing else. `connect-src 'none'`: the extension's pages cannot make a network request of their own. |
+| `storage` | The address you pasted, the market you picked, the last read and the cards you closed, in the extension's own storage on this device (`chrome.storage.local`). Nothing is synced. |
+| `alarms` | Reads your positions again every 2 minutes, so the badge stays current with the popup closed. |
+| Host permission `https://liqback.fun/*` | The service worker's two reads above. Without it, the browser would block a cross-origin read from the extension. |
+| Content script on `https://www.phoenix.trade/*` | Draws the pill and the card on Phoenix's trading app, the only site the extension runs on. Chrome words this as "read and change your data on www.phoenix.trade". What the script reads is listed below. |
+| `popup.html`, `lib/airbag.js`, `lib/watch.js` web-accessible to `https://www.phoenix.trade/*` | The panel the pill opens, and the two pure files the content script imports. Neither file reads chrome.* or the network. |
+| Content policy: `connect-src https://liqback.fun`, `frame-src https://liqback.fun` and the site's older Vercel address, everything else `'none'` or `'self'` | The extension's pages may read from and frame the Liqback site, and nothing else. |
 
-No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote code, no analytics.
+There is no `tabs`, no `scripting`, no `<all_urls>`, no remote code and no analytics.
 
 ## What it never does
 
@@ -72,46 +130,62 @@ No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote
 - It adds no script to Phoenix's page. The content script runs in the extension's isolated world and reads one
   thing from the page: the path in the address bar (for example `/SOL`), to pick the market. It does not read
   Phoenix's cookies, its stored data, its page content, your positions or your address. It listens to no
-  keys; while the panel is open it listens for a click outside it, to close it.
+  keys. It listens for two things only: whether the tab is in view (it reads only then), and, while the panel
+  is open, a click outside the panel, to close it.
 - It never reads keys or seed phrases, and never asks for one. An address is public; that is all it takes.
-- It sends your address to one place only: the Liqback site, in the card's URL and in the cover link. Liqback
-  reads the position from Phoenix mainnet, read-only.
-- It does not fill in the address for you. Phoenix's app could not be checked with a connected wallet when
-  this was built, so reading an address from its page would be a guess. You paste it once and it is
-  remembered; **Forget** removes it.
-- It does not buy cover. The estimate and the key lead to Liqback, where the cover is bought.
+- It sends your address to one place only: the Liqback site, in the position read, the card's URL and the
+  cover link. It sends no cookies with the read.
+- It does not buy cover. Every link leads to Liqback, where the cover is bought.
+
+## Chrome Web Store, before publishing
+
+Not submitted. The extension is built to the store's program policies, and these are the items a listing
+would need:
+
+- **Single purpose:** show Phoenix traders which positions have no Liqback cover, and link to it.
+- **Permission justifications:** the table above, item by item. A host permission makes the store's review
+  take longer; this one names only the Liqback origin.
+- **Privacy:** the extension handles a wallet address (public, but user data under the store's rules). It
+  needs a privacy policy URL and the Privacy practices form filled in: the address is sent only to
+  liqback.fun, to read the positions; it is not sold, shared or used for anything else (Limited Use).
+- **No remote code:** every script is in the package, and the content script imports only packaged files.
+- **No implied endorsement:** the name says "for Phoenix", and the listing, popup and card say "Not
+  affiliated with Phoenix". The store may still question the word Phoenix in the name. "Liqback for Phoenix
+  traders" is the fallback.
+- **The listing and screenshots** must say Public Beta, devnet and test money, as the extension does.
 
 ## Known limits
 
-- **Preview.** Loaded unpacked in developer mode; it is not in the Chrome Web Store, and Chrome shows its
-  developer-mode notice while it is loaded.
+- **Preview.** Loaded unpacked in developer mode; it is not in the Chrome Web Store.
 - **Devnet, test money.** Cover is bought on the Liqback site with a devnet wallet the site manages, in test
   mUSDC. Phoenix prices and positions are mainnet and read-only. No real funds move anywhere.
-- **The card's price is an estimate** for a 1h window at 100% cover; the final quote, other windows and
-  sizes are on Liqback.
-- **Checked in one browser.** Loaded unpacked in Chromium 156 (the popup page, and the pill and panel on
-  `www.phoenix.trade`, `/SOL`, `/BTC`, `/ETH`). The card was seen with the new header put in by the test
-  browser. Not seen: a priced card (no example wallet was
-  near enough to liquidation), the popup opened from the toolbar button (it was opened as a page), Chrome's
-  stable channel, Edge and Brave.
+- **Not covered is a pool check**, not a check of your own cover (see above).
+- **The card sits in a corner**, above the pill. It is not placed next to Phoenix's own positions table,
+  because that would mean reading Phoenix's page.
+- **Not yet seen loaded with v0.2 or v0.3.** The pure logic and the service worker are tested against answers
+  recorded from the live site (`fixtures/`, 2026-12-08), and the portfolio answer against what the site's
+  module builds from them. The service worker ran with a stand-in for Chrome's
+  APIs. The popup's list, the badge and the card on Phoenix have not been seen in a browser yet. v0.1's popup,
+  pill and panel were seen in Chromium 156 on 2026-12-07.
 - **SOL, BTC and ETH only**, as on Liqback.
-- **Rate limit.** The site serves 30 uncached card loads a minute per connection. Past that the card says
-  so and reloads itself.
-- **The pill is fixed** to the bottom-left corner of Phoenix's app and cannot be moved, only hidden.
-- The address you paste is the one your Phoenix account trades from. If you sign in to Phoenix without a
-  browser wallet, copy that account's address from Phoenix.
+- **Phoenix's pace.** The Liqback site reads Phoenix for everyone, and Phoenix allows a few reads a second. The
+  extension reads one wallet at most every 15 seconds (every 2 minutes in the background). When Phoenix is
+  busy it keeps the last list, marked as such.
 
 ## Files
 
 ```
-manifest.json       Manifest V3
-popup.html/.css/.js the popup, and the panel the pill opens
-content/pill.js     the pill on www.phoenix.trade
-lib/airbag.js       the pure logic: address check, the two URLs, what is stored
-lib/airbag.test.js  its tests (vitest), which also check the manifest and the shipped files
-vitest.config.js    lets that one file run on its own
-fonts/              the Liqback site's three faces (SIL Open Font License, see fonts/LICENSE.md)
-icons/              the Liqback mark
+manifest.json         Manifest V3
+background.js         the service worker: the two reads, the stored result, the badge
+popup.html/.css/.js   the popup, and the panel the pill opens
+content/pill.js       the pill and the position card on www.phoenix.trade
+lib/airbag.js         pure: address check, the cover and card URLs, what is stored
+lib/watch.js          pure: reading the site's answers, the cover status, the estimate, the words on screen
+lib/*.test.js         tests (vitest), which also check the manifest and the shipped files
+fixtures/             answers recorded from the live site for the tests (not needed to run the extension)
+vitest.config.js      lets those files run on their own
+fonts/                the Liqback site's three faces (SIL Open Font License, see fonts/LICENSE.md)
+icons/                the Liqback mark
 ```
 
 ## Tests
