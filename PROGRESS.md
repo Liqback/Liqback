@@ -5,19 +5,20 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-08 02:30 CST (this block). The newest entry in the log is train 11, 2026-12-08 01:39 CST.
+- Last update: 2026-12-08 07:05 CST (this block). The newest entry in the log is trains 13 and 14, 2026-12-08 07:05 CST.
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
 Each line names the train that recorded it. The trains' entries are at the end of the log.
-- scripts/check-brand.sh: 0, no old name outside the allow-list (48 rules) — train 11. The list has 47 rules since f8e67a3 (a docs commit after train 11) dropped one, and the check still passes
-- tsc --noEmit: pass — train 11
-- lint: pass (0) — train 11
-- vitest: 120 files / 1926 tests; the extension's own vitest 19 tests; eslint on `extension/` 0 problems — train 11
-- next build: pass — train 11
-- playwright, the full suite, on the test keeper and the public devnet RPC — train 10: desktop part A 136 passed; the phone 133 passed and 1 failed; desktop part B (the eight tests that open their own SOL pools) 6 passed and 2 failed. All three failures passed when run alone; each had met a burst of devnet RPC 429s, and the train 10 entry names them. Train 11 was a fast gate: `e2e/brand.spec.ts` and `e2e/replay.spec.ts` 12/12 on desktop and 12/12 on the phone, and two named tests passed. `artifacts/e2e-latest.log` is an older run (2026-12-05, 67 tests).
-- smoke-devnet: last run in train 8 (2026-12-07, on the test keeper): green, expected net 241.49, got 241.49. Trains 10 and 11 changed nothing under `keeper/` and ran no smoke. `artifacts/smoke-latest.log` is an older run (2026-12-04).
+- scripts/check-brand.sh: 0, no old name outside the allow-list (46 rules) — train 14
+- tsc --noEmit: pass — train 14
+- lint: pass (0) — train 14
+- vitest: 120 files / 1931 tests; the extension's own vitest 19 tests; eslint on `extension/` 0 problems — train 14
+- next build: pass — train 14
+- playwright, the full suite, on the test keeper and the public devnet RPC — train 12, on `b9052bb`: desktop part A 135/136 and the phone 133/134; the one failure in each was `e2e/n2-collapse.spec.ts:165`, a fault in the test, fixed in `9ea23c2` and then passed 8/8 on desktop and 9/9 on the phone. Desktop part B (the eight tests that open their own SOL pools) 5/8: all three failures had met a burst of devnet RPC 429s and passed when run alone, and the entry of 04:25 names them. Trains 13 and 14 changed no page and ran no Playwright. `artifacts/e2e-latest.log` is an older run (2026-12-05, 67 tests).
+- smoke-devnet: last run in train 8 (2026-12-07, on the test keeper): green, expected net 241.49, got 241.49. Trains 10 to 14 changed no keeper behaviour (train 13 changed one comment line in `keeper/scope.ts`) and ran no smoke. `artifacts/smoke-latest.log` is an older run (2026-12-04).
+- GitHub Actions: none. GitHub stopped starting this repository's jobs on 4 Dec 2026, and since train 14 `.github/workflows/ci.yml` runs only when started by hand; the checks above run locally before every push.
 - lighthouse, as last recorded here on 2026-12-05 (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
 - visual audit: `e2e/visual-audit.spec.ts`, part of the Playwright suite above. The screenshots in `artifacts/screenshots/` were taken before the rename of Dec 7 and show the old wordmark.
 
@@ -2759,3 +2760,59 @@ phone. The fold branch ran on both (no "nothing to fold" note, 20 tape rows on /
 
 Test keeper SOL: 3.6333 before the suite; 3.5227 after part A; 3.3839 after the phone; 3.1917 after part B;
 3.1644 after the rerun and the shot.
+
+### 2026-12-08 07:05 CST — Trains 13 and 14: the repo as it goes public (internal papers out, the owner's name out, the short README), and the GitHub workflow made manual
+
+**Train 13, `51b4882`, pushed 06:44.** Session rename-docs' two commits on `e652ac6`:
+- `0205ebc`:
+  - 13 internal papers leave `docs/`.
+  - "the owner" replaces the first name in 11 docs and in 15 code, test, script and launch-kit files. In code
+    the changes are comments, except seven lines that swap only the name: two funding-script error strings, one
+    e2e setup failure message, one test title, two allow-list reasons and one data-file line.
+  - `keeper/scope.ts` changes one comment line. With comments removed, it emits byte-identical JavaScript at
+    `e652ac6` and `0205ebc`, so no keeper behaviour changed and no smoke ran.
+- `51b4882`: `docs/MAINNET_READINESS.md` loses its personal passages and its dated plan, on the owner's "Cut those
+  lines" (the morning of Dec 8).
+- Gate, checks only: no Playwright, since nothing a page renders changed. The same results on `9e9e723` (the tree
+  of `0205ebc`) and on `51b4882`:
+  - `scripts/check-brand.sh`: pass, 47 rules;
+  - tsc: 0 errors;
+  - lint: 0 problems;
+  - vitest: 120 files / 1931 tests;
+  - the extension's own vitest: 19 tests; eslint on `extension/`: 0 problems;
+  - `next build`: pass.
+- No deploy.
+- GitHub recorded one Actions run for the push. Its job was not started: "recent account payments have failed
+  or your spending limit needs to be increased".
+  - At the owner's "Yes, turn it off" (about 06:45), the workflow was disabled and the run deleted.
+  - GitHub then gave the workflow's state as "deleted", and the next push would have registered it again from
+    the file. So train 14 changes the file.
+
+**Train 14** is these commits on `51b4882` and this entry:
+- `e453d0c`:
+  - `docs/MAINNET_READINESS.md`'s bottom line ends at "Do not put outside LP money in." Its last sentence,
+    "Wait for a prize or grant before audit-dependent steps.", was one of the prize-money lines the owner asked
+    to cut.
+  - The brand allow-list drops the rule for two removed files.
+  - The wide docs rule is trimmed to the 8 files still in the tree.
+- `ae81ce2`:
+  - `.github/workflows/ci.yml` runs only when started by hand (`workflow_dispatch`).
+  - Its paragraph says the four checks run locally before every push to `main`.
+  - `tests/readme-claims.test.ts` pins both.
+- `1ef6302` (rename-docs):
+  - The README is the short version, 160 lines.
+  - Everything cut moves word for word into the new `docs/TECHNICAL.md`, the CI paragraph included.
+  - The tests that check those figures follow the text.
+- `7942cec` (rename-docs):
+  - `.env.example`'s header comment reads LIQBACK; no variable changed.
+  - Its allow-list rule drops the upper-case old name: 46 rules.
+- Gate on `7942cec`, checks only, 06:58 to 06:59. No Playwright, since no page changed.
+  - `scripts/check-brand.sh`: pass, 46 rules;
+  - tsc: 0 errors;
+  - lint: 0 problems;
+  - vitest: 120 files / 1931 tests, among them `tests/readme-claims.test.ts` (12) and
+    `tests/faucet-fallback.test.ts` (42), which read the moved text;
+  - the extension's own vitest: 19 tests; eslint on `extension/`: 0 problems;
+  - `next build`: pass.
+- No deploy.
+- Actions after the push: reported to the coordinator. The workflow file has no push trigger.
