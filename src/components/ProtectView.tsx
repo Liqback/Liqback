@@ -591,7 +591,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
 
       {showShare && policy && (
         <section className="mt-5" aria-label="Payout share card">
-          <div className="card p-5 sm:p-7">
+          <div className="card px-2 py-5 sm:p-7">
             <span className="crosshair tl" aria-hidden />
             <span className="crosshair tr" aria-hidden />
             <span className="crosshair bl" aria-hidden />

@@ -139,7 +139,7 @@ export function PositionCard(p: Props) {
     ) : null;
 
   return (
-    <Card id="instrument" className="flex w-full flex-col p-5 sm:p-7">
+    <Card id="instrument" className="flex w-full flex-col px-2 py-5 sm:p-7">
       <header className="flex flex-wrap items-start justify-between gap-3 pl-3 pr-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -268,6 +268,9 @@ export function PositionCard(p: Props) {
             armed={p.armed}
             wick={wickView}
             fill
+            compact={narrow}
+            // Phone: the "Simulated wick" label sits above the plot, not on the price line.
+            topRoom={narrow && p.wick?.simulated ? 22 : 0}
           />
         ) : (
           <div className="flex min-h-[300px] flex-1 items-center justify-center">
@@ -289,7 +292,7 @@ export function PositionCard(p: Props) {
 
         {/* 3-second choreographed wick overlay (demo tool) */}
         {p.wick && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-start gap-2 p-4" data-part="wick-overlay">
+          <div className={`pointer-events-none absolute inset-0 flex flex-col items-start gap-2 ${narrow ? "px-3 pt-1.5" : "p-4"}`} data-part="wick-overlay">
             {p.wick.simulated && <span className="badge badge-red flash">Simulated wick</span>}
             {!narrow && struck}
             {!narrow && locked}
@@ -309,7 +312,7 @@ export function PositionCard(p: Props) {
 
       {/* position source */}
       <div className="mt-4 flex flex-col gap-3 px-3">
-        <div className="pill-group" role="group" aria-label="Position source">
+        <div className="pill-group pill-source" role="group" aria-label="Position source">
           <button type="button" className="pill" aria-pressed={p.mode === "demo"} disabled={p.sourceLocked} onClick={() => p.onMode("demo")}>
             Demo position
           </button>

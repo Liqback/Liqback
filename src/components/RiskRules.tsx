@@ -46,7 +46,7 @@ export function RiskRules() {
   const pauseOn = !loading && v.rows.some((row) => row.key === "pause" && row.tone === "warn");
   return (
     <section className={`card mt-5 px-5 sm:px-7 ${DECLUTTER_N2 ? "py-2" : "py-4"}`} aria-label="Risk rules" data-part="risk-rules" data-tour="rules">
-      <div className="px-3">
+      <div className="sm:px-3">
         {DECLUTTER_N2 ? (
           <Fold part="rules-fold" label={rulesRowLabel(v.rules.length)} note={rulesRowNote(maxPayout, loading)} defaultOpen={pauseOn}>
             {body}

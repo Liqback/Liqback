@@ -39,17 +39,33 @@ interface Props {
   height?: number;
   /** Take the full size of the (positioned) parent instead of a fixed height. */
   fill?: boolean;
+  /**
+   * The phone layout: the plot runs the card's text column edge to edge, and the axis prices and the
+   * K / LIQ tags sit inside its right edge. The card says when (it knows the screen; a width alone does
+   * not tell a wide phone from a narrow tablet).
+   */
+  compact?: boolean;
+  /** Phone layout only: extra room above the plot, for a label the card lays over the chart's top. */
+  topRoom?: number;
 }
 
 const WINDOW_MS = 30 * 60_000;
 // r: the K / LIQ tags (84 px) start 6 px right of the plot and end 12 px inside the edge, in line
 // with the card's text above and below the chart.
 const PAD = { l: 10, r: 100, t: 16, b: 24 };
+/**
+ * A phone has no room for a label gutter beside the plot: the plot runs the card's text column edge to
+ * edge (the card's 8px + 12px here = the 20px its text sits at), and the axis prices and the K / LIQ tags
+ * sit inside its right edge, on a backing, clear of the price line.
+ */
+const PAD_NARROW = { l: 12, r: 12, t: 16, b: 24 };
+/** Width of a tag or an axis price in the mono face (0.6em a character), with its side padding. */
+const textW = (chars: number, fontSize: number, pad: number) => Math.ceil(chars * fontSize * 0.6 + pad);
 /** An axis price closer than this to a K / LIQ tag is dropped, so the tag never sits on it. */
 const TAG_CLEARANCE = 18;
 
 /** Custom SVG chart: mark vs red dashed LIQ line + hatched Airbag payout zone. */
-export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wick, height: minHeight = 300, fill = false }: Props) {
+export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wick, height: minHeight = 300, fill = false, compact = false, topRoom = 0 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [boxHeight, setBoxHeight] = useState(minHeight);
@@ -68,6 +84,14 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   // With `fill` the chart sits over its parent (absolute), so its own height never props the parent up:
   // the parent's size comes from the layout alone and the chart follows it, both ways.
   const box = fill ? "absolute inset-0" : "";
+  const narrow = compact;
+  const pad = useMemo(() => (narrow ? { ...PAD_NARROW, t: PAD_NARROW.t + topRoom } : PAD), [narrow, topRoom]);
+  // The tags' words, and how wide each is on a phone (on a wide screen every tag is 84px, in the gutter).
+  const strikeTag = strike != null ? `K ${fmtPrice(symbol, strike)}` : null;
+  const liqTag = liqPrice != null ? `LIQ ${fmtPrice(symbol, liqPrice)}` : null;
+  const tagW = (label: string | null) => (narrow && label ? textW(label.length, 9.5, 10) : 84);
+  /** On a phone: where the tags begin, 4px inside the plot's right edge. */
+  const tagsW = Math.max(strikeTag ? tagW(strikeTag) : 0, liqTag ? tagW(liqTag) : 0, textW(fmtPrice(symbol, liqPrice ?? strike ?? history[history.length - 1]?.mark ?? 0).length, 10, 8));
 
   const model = useMemo(() => {
     const tMax = history.length ? history[history.length - 1].t : Date.now();
@@ -90,12 +114,13 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
     lo -= span * (side === "long" ? 0.22 : 0.08);
     hi += span * (side === "long" ? 0.08 : 0.22);
 
-    const plotW = width - PAD.l - PAD.r;
-    const plotH = height - PAD.t - PAD.b;
-    // Leave a gutter on the right for the wick candle and the armed mark.
-    const gutter = Math.min(64, plotW * 0.12);
-    const x = (t: number) => PAD.l + ((t - tMin) / Math.max(tMax - tMin, 1)) * (plotW - gutter);
-    const y = (v: number) => PAD.t + (1 - (v - lo) / (hi - lo)) * plotH;
+    const plotW = width - pad.l - pad.r;
+    const plotH = height - pad.t - pad.b;
+    // Leave a gutter on the right for the wick candle and the armed mark; on a phone it also holds the
+    // tags and the axis prices (30px for the candle beside the live price, then the tags, 4px from the edge).
+    const gutter = narrow ? tagsW + 34 : Math.min(64, plotW * 0.12);
+    const x = (t: number) => pad.l + ((t - tMin) / Math.max(tMax - tMin, 1)) * (plotW - gutter);
+    const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * plotH;
 
     const path = (get: (p: HistoryPoint) => number | null) => {
       let d = "";
@@ -130,10 +155,10 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
       markPath: path((p) => p.mark),
       oraclePath: path((p) => p.oracle),
       ticks,
-      right: PAD.l + plotW,
-      bottom: PAD.t + plotH,
+      right: pad.l + plotW,
+      bottom: pad.t + plotH,
     };
-  }, [history, liqPrice, strike, wick, side, width, height]);
+  }, [history, liqPrice, strike, wick, side, width, height, pad, narrow, tagsW]);
 
   if (!model) {
     return (
@@ -149,14 +174,20 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const liqY = liqPrice != null ? y(liqPrice) : null;
   const strikeY = strike != null ? y(strike) : null;
   const { touchX, touchY } = model;
-  const candleX = touchX != null ? placeCandle(touchX, lastX, Math.min(22, model.gutter * 0.45)) : null;
+  const candleX = touchX != null ? placeCandle(touchX, lastX, narrow ? 14 : Math.min(22, model.gutter * 0.45)) : null;
   const wickY = wick ? y(wick.lowPx) : null;
-  const markX = right - 16;
+  // On a phone the tags sit inside the plot, their right edges 4px from its edge; marks stay left of them.
+  const tagsLeft = right - 4 - tagsW;
+  const markX = narrow ? tagsLeft - 14 : right - 16;
   const labelX = right + 6;
+  const tagX = (label: string | null) => (narrow ? right - 2 - tagW(label) : labelX);
+  const cushion = narrow ? 40 : 64;
+  const cushionX = candleX == null ? null : narrow ? Math.max(pad.l + 24, Math.min(candleX, tagsLeft - 22)) : Math.max(pad.l + 36, Math.min(candleX, right - 40));
+  const cushionOn = Boolean(wick && wick.phase >= 2 && strikeY != null && cushionX != null);
 
   // Keep the two right-hand labels from colliding.
   // Tags stay inside the plot's height: a line just off the scale keeps its tag on the frame.
-  const inPlot = (v: number | null) => (v == null ? null : Math.min(bottom - 8, Math.max(PAD.t + 8, v)));
+  const inPlot = (v: number | null) => (v == null ? null : Math.min(bottom - 8, Math.max(pad.t + 8, v)));
   let liqLabelY = inPlot(liqY);
   let strikeLabelY = inPlot(strikeY);
   if (liqLabelY != null && strikeLabelY != null && Math.abs(liqLabelY - strikeLabelY) < 15) {
@@ -178,21 +209,30 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <rect width="3.2" height="9" fill="rgba(255, 77, 0, 0.26)" />
           </pattern>
           <clipPath id="airbag-plot">
-            <rect x={PAD.l} y={PAD.t} width={model.plotW} height={model.plotH} />
+            <rect x={pad.l} y={pad.t} width={model.plotW} height={model.plotH} />
           </clipPath>
         </defs>
 
         {/* plot frame + grid */}
-        <rect x={PAD.l} y={PAD.t} width={model.plotW} height={model.plotH} className="fill-bone stroke-ink" strokeOpacity="0.18" />
+        <rect x={pad.l} y={pad.t} width={model.plotW} height={model.plotH} className="fill-bone stroke-ink" strokeOpacity="0.18" />
         {model.ticks.map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-chart-grid" strokeWidth="1" />
+            <line x1={pad.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-chart-grid" strokeWidth="1" />
             {/* an axis tick that would sit under the K / LIQ tag is dropped */}
-            {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > TAG_CLEARANCE) && (
-              <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10" data-part="axis-price">
-                {fmtPrice(symbol, v)}
-              </text>
-            )}
+            {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > TAG_CLEARANCE) &&
+              (narrow ? (
+                // On a phone: inside the plot's right edge, right-aligned, on a backing the gridline stops at.
+                <g data-part="axis-price">
+                  <rect x={right - 4 - textW(fmtPrice(symbol, v).length, 10, 8)} y={y(v) - 7} width={textW(fmtPrice(symbol, v).length, 10, 8)} height="14" className="fill-bone" />
+                  <text x={right - 8} y={y(v) + 3.5} textAnchor="end" className="mono fill-ink-3" fontSize="10">
+                    {fmtPrice(symbol, v)}
+                  </text>
+                </g>
+              ) : (
+                <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10" data-part="axis-price">
+                  {fmtPrice(symbol, v)}
+                </text>
+              ))}
           </g>
         ))}
 
@@ -200,10 +240,10 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           {/* hatched Airbag payout zone: below K for longs, above K for shorts */}
           {zoneY != null && (
             <rect
-              x={PAD.l}
-              y={side === "long" ? zoneY : PAD.t}
+              x={pad.l}
+              y={side === "long" ? zoneY : pad.t}
               width={model.plotW}
-              height={Math.max(0, side === "long" ? bottom - zoneY : zoneY - PAD.t)}
+              height={Math.max(0, side === "long" ? bottom - zoneY : zoneY - pad.t)}
               fill="url(#airbag-hatch)"
               data-part="payout-zone"
               data-side={side}
@@ -211,8 +251,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           )}
           {zoneY != null && (
             <text
-              x={PAD.l + 10}
-              y={side === "long" ? Math.min(bottom - 8, zoneY + 18) : Math.max(PAD.t + 14, zoneY - 10)}
+              x={pad.l + 10}
+              // Beside K, except on a phone while the Catch mark sits on K: then at the zone's far edge, clear of it.
+              y={narrow && cushionOn ? (side === "long" ? bottom - 8 : pad.t + 14) : side === "long" ? Math.min(bottom - 8, zoneY + 18) : Math.max(pad.t + 14, zoneY - 10)}
               className="mono fill-orange"
               fontSize="10"
               fontWeight="700"
@@ -223,10 +264,10 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           )}
 
           {strikeY != null && (
-            <line x1={PAD.l} x2={right} y1={strikeY} y2={strikeY} className="stroke-orange" strokeWidth="1.5" data-part="strike-line" />
+            <line x1={pad.l} x2={right} y1={strikeY} y2={strikeY} className="stroke-orange" strokeWidth="1.5" data-part="strike-line" />
           )}
           {liqY != null && (
-            <line x1={PAD.l} x2={right} y1={liqY} y2={liqY} className="stroke-red" strokeWidth="1.5" strokeDasharray="7 5" data-part="liq-line" />
+            <line x1={pad.l} x2={right} y1={liqY} y2={liqY} className="stroke-red" strokeWidth="1.5" strokeDasharray="7 5" data-part="liq-line" />
           )}
 
           <path d={model.oraclePath} fill="none" className="stroke-ink-3" strokeWidth="1" strokeLinejoin="round" />
@@ -268,34 +309,34 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           </g>
         )}
         {/* deployed: the logo pops at K where the wick was caught */}
-        {wick && wick.phase >= 2 && strikeY != null && candleX != null && (
-          <g transform={`translate(${Math.max(PAD.l + 36, Math.min(candleX, right - 40))} ${strikeY})`} data-part="cushion-mark">
+        {cushionOn && cushionX != null && strikeY != null && (
+          <g transform={`translate(${cushionX} ${strikeY})`} data-part="cushion-mark">
             <g className="cushion" style={{ transformOrigin: "50% 50%", transformBox: "fill-box" as const }}>
-              <CatchMark size={64} />
+              <CatchMark size={cushion} />
             </g>
           </g>
         )}
 
         {/* right-hand line labels */}
-        {strikeLabelY != null && strike != null && (
-          <g transform={`translate(${labelX} ${strikeLabelY})`} data-part="chart-tag">
-            <rect x="-2" y="-8" width="84" height="16" rx="3" className="fill-orange" />
+        {strikeLabelY != null && strikeTag != null && (
+          <g transform={`translate(${tagX(strikeTag)} ${strikeLabelY})`} data-part="chart-tag">
+            <rect x="-2" y="-8" width={tagW(strikeTag)} height="16" rx="3" className="fill-orange" />
             <text x="3" y="3.5" className="mono" fontSize="9.5" fontWeight="700" fill="#111111">
-              K {fmtPrice(symbol, strike)}
+              {strikeTag}
             </text>
           </g>
         )}
-        {liqLabelY != null && liqPrice != null && (
-          <g transform={`translate(${labelX} ${liqLabelY})`} data-part="chart-tag">
-            <rect x="-2" y="-8" width="84" height="16" rx="3" className="fill-card stroke-red" />
+        {liqLabelY != null && liqTag != null && (
+          <g transform={`translate(${tagX(liqTag)} ${liqLabelY})`} data-part="chart-tag">
+            <rect x="-2" y="-8" width={tagW(liqTag)} height="16" rx="3" className="fill-card stroke-red" />
             <text x="3" y="3.5" className="mono fill-red" fontSize="9.5" fontWeight="700">
-              LIQ {fmtPrice(symbol, liqPrice)}
+              {liqTag}
             </text>
           </g>
         )}
 
         {/* legend */}
-        <g transform={`translate(${PAD.l} ${height - 6})`} className="mono fill-ink-3" fontSize="10">
+        <g transform={`translate(${pad.l} ${height - 6})`} className="mono fill-ink-3" fontSize="10">
           <line x1="0" x2="16" y1="-3.5" y2="-3.5" className="stroke-ink" strokeWidth="2" />
           <text x="21" y="0">MARK</text>
           <line x1="62" x2="78" y1="-3.5" y2="-3.5" className="stroke-ink-3" strokeWidth="1" />

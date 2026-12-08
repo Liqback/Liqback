@@ -189,6 +189,9 @@ test.describe("the control-room home page", () => {
     await expect(release).toHaveCount(1);
     await expect(s.locator("[data-part='release']")).toContainText(RELEASE_LABEL);
     await expect(s.locator("[data-part='release']")).toContainText(RELEASE_NOTE);
+    // The note is drawn from `sm` up; a phone's row leads with the label and the keeper instead.
+    if (phone) await expect(s.locator("[data-part='release-note']")).toBeHidden();
+    else await expect(s.locator("[data-part='release-note']")).toBeVisible();
 
     // One row. On a phone it scrolls sideways rather than wrap, the release label first.
     const scroller = s.locator(".scroll-x");
@@ -682,6 +685,135 @@ test.describe("the control-room home page", () => {
       });
       expect(missed, `${name}: a tap 21px off its middle misses it`).toEqual([]);
     }
+  });
+
+  test("phones 360, 390 and 430 wide: no sideways scroll, a one-row bar over two tabs, a strip that is not cut, the chart edge to edge @mobile-only", async ({ page }, info) => {
+    test.setTimeout(300_000);
+    const errors = trackPageErrors(page);
+    for (const width of [360, 390, 430]) {
+      const at = `at ${width}px`;
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 }), at).toHaveText(HEADLINE);
+      await expect(page.locator("#instrument").getByText("Mark", { exact: true }), at).toBeVisible({ timeout: 60_000 });
+      // The page is exactly as wide as the screen.
+      const doc = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+      expect(doc.scroll, `no sideways scroll ${at}`).toBe(doc.client);
+
+      // Status strip: the release label at the left and the keeper's word at the right, both whole; the mainnet
+      // note is for wider screens. No word is cut by the edge: each is wholly on screen, or starts in the fade
+      // (the row's last 28px) or beyond it.
+      const s = strip(page);
+      await expect(s.locator("[data-part='keeper-status'] [data-part='skeleton']"), at).toHaveCount(0, { timeout: 30_000 });
+      await expect(s.locator("[data-part='release-badge']"), at).toBeInViewport({ ratio: 1 });
+      await expect(s.locator("[data-part='keeper-status']"), at).toBeInViewport({ ratio: 1 });
+      await expect(s.locator("[data-part='release-note']"), at).toBeHidden();
+      const cut = await s.locator(".scroll-x").evaluate((row) => {
+        const edge = row.getBoundingClientRect().right;
+        return Array.from(row.querySelectorAll("dt, dd"))
+          .map((el) => ({ text: el.textContent, r: el.getBoundingClientRect() }))
+          .filter((m) => m.r.left < edge - 28 && m.r.right > edge)
+          .map((m) => m.text);
+      });
+      expect(cut, `strip words cut by the edge ${at}`).toEqual([]);
+
+      // The bar: one row (logo, tour key, theme switch, wallet), then two tabs, each half the screen and 44px tall.
+      const row = await page.evaluate(() => {
+        const bar = document.querySelector("[data-part='top-bar']")!;
+        const mid = (sel: string) => {
+          const r = bar.querySelector(sel)!.getBoundingClientRect();
+          return Math.round(r.top + r.height / 2);
+        };
+        return {
+          mids: ["a[aria-label='Airbag home']", "[data-part='tour-button']", "[data-part='theme-toggle']", "button[aria-haspopup='dialog']"].map(mid),
+          height: Math.round(bar.getBoundingClientRect().height),
+        };
+      });
+      expect(Math.max(...row.mids) - Math.min(...row.mids), `the bar is one row ${at}: ${row.mids.join(", ")}`).toBeLessThanOrEqual(2);
+      expect(row.height, `the bar's height ${at}`).toBeLessThanOrEqual(56);
+      const tabs = await mainNav(page)
+        .getByRole("link")
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height) };
+          }),
+        );
+      expect(tabs, `the two tabs ${at}`).toEqual([
+        { x: 0, w: width / 2, h: 44 },
+        { x: width / 2, w: width / 2, h: 44 },
+      ]);
+      await expect(mainNav(page).getByRole("link", { name: "Get Covered" }), at).toHaveCSS("text-decoration-color", ORANGE);
+      // Scrolled, the bar follows and the tabs do not.
+      await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+      await expect(page.locator("header button[aria-haspopup='dialog']"), at).toBeInViewport();
+      await expect(mainNav(page), at).not.toBeInViewport();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+
+      // Hero: the three facts one under another; from 390 wide the two tour links (when the hint is up) share a row.
+      const facts = await page.locator("[data-part='at-a-glance'] li").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+      expect(facts, at).toHaveLength(3);
+      expect(new Set(facts).size, `the facts are one column ${at}: ${facts.join(", ")}`).toBe(1);
+      const hint = page.locator("[data-part='hero'] [data-part='tour-hint']");
+      if (width >= 390 && (await hint.isVisible())) {
+        const [a, b] = [(await page.locator("[data-part='judges-link']").boundingBox())!, (await hint.boundingBox())!];
+        expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)), `the two tour links share a row ${at}`).toBeLessThanOrEqual(3);
+      }
+
+      // The position card: text 16 to 22px from the card's edge, no corner marks, and the chart's plot running that
+      // text column edge to edge with the K / LIQ tags and the axis prices inside it.
+      const instrument = page.locator("#instrument");
+      await instrument.scrollIntoViewIfNeeded();
+      await expect(instrument.locator("[data-part='chart-tag']").first(), at).toBeVisible({ timeout: 60_000 });
+      const chart = await instrument.evaluate((card) => {
+        const header = card.querySelector("header")!;
+        const h = header.getBoundingClientRect();
+        const cs = getComputedStyle(header);
+        const text = { left: h.left + parseFloat(cs.paddingLeft), right: h.right - parseFloat(cs.paddingRight) };
+        const plot = card.querySelector("#wick-stage svg > rect")!.getBoundingClientRect();
+        const outside = (sel: string) =>
+          Array.from(card.querySelectorAll(sel))
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.left < plot.left - 1 || r.right > plot.right + 1).length;
+        const mark = card.querySelector(".crosshair");
+        return {
+          left: plot.left - text.left,
+          right: plot.right - text.right,
+          tagsOut: outside("[data-part='chart-tag'] rect"),
+          tags: card.querySelectorAll("[data-part='chart-tag']").length,
+          pricesOut: outside("[data-part='axis-price']"),
+          marks: mark ? getComputedStyle(mark).display : "none",
+          side: text.left - card.getBoundingClientRect().left,
+        };
+      });
+      expect(Math.abs(chart.left), `the plot starts at the text column ${at}: ${chart.left}px off`).toBeLessThanOrEqual(1);
+      expect(Math.abs(chart.right), `the plot ends at the text column ${at}: ${chart.right}px off`).toBeLessThanOrEqual(1);
+      expect(chart.tags, `K and LIQ tags drawn ${at}`).toBeGreaterThanOrEqual(1);
+      expect(chart.tagsOut, `tags outside the plot ${at}`).toBe(0);
+      expect(chart.pricesOut, `axis prices outside the plot ${at}`).toBe(0);
+      expect(chart.marks, `corner marks ${at}`).toBe("none");
+      expect(chart.side >= 16 && chart.side <= 22, `card side padding ${at}: ${chart.side}px`).toBe(true);
+
+      // Where the position comes from: two keys side by side, the third the full row.
+      const keys = await pills(page, "Position source")
+        .getByRole("button")
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { top: Math.round(r.top), w: Math.round(r.width) };
+          }),
+        );
+      expect(keys, at).toHaveLength(3);
+      expect(keys[0].top, `the first two keys share a row ${at}`).toBe(keys[1].top);
+      expect(Math.abs(keys[0].w - keys[1].w), `the first two keys are the same width ${at}`).toBeLessThanOrEqual(1);
+      expect(keys[2].top, `the third key is on its own row ${at}`).toBeGreaterThan(keys[0].top);
+      expect(keys[2].w, `the third key is the full row ${at}`).toBeGreaterThanOrEqual(keys[0].w + keys[1].w);
+      await expectNoHorizontalOverflow(page);
+      await shot(page, info, `phone-${width}-instrument`, { viewport: true });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await shot(page, info, `phone-${width}-top`, { viewport: true });
+    }
+    expect(errors, "uncaught page errors").toEqual([]);
   });
 
   test("the other pages in the dark default: readable, no light panel left behind", async ({ page }, info) => {

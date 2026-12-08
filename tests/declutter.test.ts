@@ -170,8 +170,11 @@ describe("§2.1: the header is the status strip and one bar, no third row", () =
   it("H7, H8: the cluster line and the traction counts are not in the header", () => {
     expect(bar).toMatch(/<header className="contents"> <StatusStrip \/> <div className="sticky top-0 z-20 border-b-\[1\.5px\] border-ink bg-bone" data-part="top-bar">/);
     expect(bar).not.toMatch(/data-part="status-strip"|aria-label="On-chain traction"|\{CLUSTER_LABEL\}|sm:sticky/);
-    // The bar is the last thing in the header.
-    expect(bar).toMatch(/<\/div> <\/header>/);
+    // After the bar, only a phone's tab row (the bar's own two links, which the bar has no room for there): the
+    // last thing in the header, and not drawn from `sm` up.
+    expect(bar).toMatch(/<\/div> \{\/\*[^*]*\*\/\} <nav aria-label="Main" data-tour="nav" data-part="nav-tabs" className="grid grid-cols-2 border-b border-line bg-bone sm:hidden">/);
+    expect(bar).toMatch(/<\/nav> <\/header>/);
+    expect(bar.match(/<nav /g)).toHaveLength(2);
   });
 
   it("H7: where the position is read and where the cover lives is in every page's footer", () => {

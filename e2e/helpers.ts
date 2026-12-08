@@ -246,7 +246,12 @@ export async function expectChrome(page: Page): Promise<void> {
   const release = page.locator("[data-part='release']:visible");
   await expect(release).toHaveCount(1);
   await expect(release.getByText(RELEASE_LABEL, { exact: true })).toBeVisible();
-  await expect(release.getByText(RELEASE_NOTE, { exact: true })).toBeVisible();
+  // The note beside it is drawn from `sm` up. On a phone the strip's first screen is the label and the keeper's
+  // state (with the note between them the keeper's word was cut by the edge), so there it is in the markup, not drawn.
+  const note = release.getByText(RELEASE_NOTE, { exact: true });
+  await expect(note).toHaveCount(1);
+  if ((page.viewportSize()?.width ?? 1280) < 640) await expect(note).toBeHidden();
+  else await expect(note).toBeVisible();
   // Where the position is read and where the cover lives: once, in the footer (DECLUTTER_SPEC H7), not in the header.
   await expect(page.locator("footer [data-part='cluster-line']")).toHaveText(CLUSTER_LABEL);
   await expect(page.getByText(CLUSTER_LABEL)).toHaveCount(1);

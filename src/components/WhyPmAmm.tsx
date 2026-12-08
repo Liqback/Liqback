@@ -103,7 +103,7 @@ export function HowItWorks() {
       </p>
 
       <Card className="mt-5 p-5 sm:p-7">
-        <div className="px-3">
+        <div className="sm:px-3">
           <span className="label">Why a pm-AMM</span>
           <h3 className="font-display mt-2 text-[22px] font-bold leading-tight">
             A stop-loss sells your position. Airbag pays you for it.

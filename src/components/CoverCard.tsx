@@ -130,7 +130,7 @@ export function CoverCard(p: Props) {
   // DECLUTTER_SPEC §1.1: closed on first load.
   const [adjustOpen, setAdjustOpen] = useState(false);
   return (
-    <Card className="flex w-full flex-1 flex-col p-5 sm:p-7">
+    <Card className="flex w-full flex-1 flex-col px-2 py-5 sm:p-7">
       {keeperUnreachable && (
         // The last good state stays on screen; this says it is not current, and asks again now on a tap.
         <CalmNotice
@@ -694,7 +694,8 @@ function QuotePanel(p: Props & AdjustState) {
                 {fmtUsd(q.premiumUsdc)} <span className="font-medium text-ink-2">→</span>{" "}
                 <span className="text-green">{fmtUsd(q.payoutUsdc)}</span>
               </div>
-              <div className="mono mt-1 truncate text-[10.5px] text-ink-2">
+              {/* Shown whole: it wraps to a second line on a narrow phone rather than be cut. */}
+              <div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2">
                 if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]}
               </div>
             </div>
@@ -851,7 +852,7 @@ function PolicyPanel({
                   {v.error}
                 </div>
               ) : (
-                <div className="mono mt-1 truncate text-[10.5px] text-ink-2">{bar.sub}</div>
+                <div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2">{bar.sub}</div>
               )}
             </div>
             {bar.action === "claim" ? (

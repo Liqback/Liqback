@@ -75,3 +75,75 @@ describe("PriceChart: the wick candle is drawn at the time of the touch", () => 
     expect(inside.cushion).toBe(true);
   });
 });
+
+/**
+ * The phone layout (`compact`): the plot runs the card's text column edge to edge, and the K / LIQ tags and
+ * the axis prices sit inside its right edge, clear of the price line. Drawn here at the 640px the chart
+ * starts from: the plot is 12 … 628, and the tags end 4px inside it.
+ */
+function drawCompact(wick: boolean) {
+  const html = renderToStaticMarkup(
+    createElement(PriceChart, {
+      symbol: "SOL",
+      side: "long",
+      history: HISTORY,
+      liqPrice: 64,
+      strike: 64.6,
+      armed: !wick,
+      wick: wick ? { phase: 3, lowPx: 63.8, atMs: null } : null,
+      compact: true,
+    }),
+  );
+  const tags = [...html.matchAll(/<g transform="translate\(([\d.]+) [\d.]+\)" data-part="chart-tag"><rect x="-2" y="-8" width="(\d+)"/g)].map((m) => ({
+    left: Number(m[1]) - 2,
+    right: Number(m[1]) - 2 + Number(m[2]),
+  }));
+  const x = (part: string) => Number(html.match(new RegExp(`data-part="${part}" data-x="([\\d.]+)"`))?.[1]);
+  const at = (part: string) => Number(html.match(new RegExp(`<g transform="translate\\(([\\d.]+) [\\d.]+\\)" data-part="${part}"`))?.[1]);
+  return { html, tags, live: x("live-dot"), candle: x("wick-candle"), cushion: at("cushion-mark"), armed: at("armed-mark") };
+}
+
+describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", () => {
+  it("the plot is the chart's width less 12px a side, and both tags end 4px inside its right edge", () => {
+    const { html, tags } = drawCompact(false);
+    expect(html).toContain('<rect x="12" y="16" width="616" height="260" class="fill-bone stroke-ink"');
+    expect(tags).toHaveLength(2);
+    for (const t of tags) expect(t.right).toBe(624);
+    // Each tag is as wide as its words (K $64.60, LIQ $64.00), not the wide screen's 84px.
+    expect(tags.map((t) => t.right - t.left).sort()).toEqual([56, 67]);
+  });
+
+  it("the price line, the wick candle and both marks stay left of the tags", () => {
+    const calm = drawCompact(false);
+    const tagsLeft = Math.min(...calm.tags.map((t) => t.left));
+    expect(calm.live + 7, "the live dot and its ring").toBeLessThan(tagsLeft);
+    expect(calm.armed + 11, "the armed mark, 22px").toBeLessThan(tagsLeft);
+    const hit = drawCompact(true);
+    expect(hit.candle - hit.live).toBeCloseTo(14, 0);
+    expect(hit.candle + 5, "the candle, 10px").toBeLessThan(tagsLeft);
+    expect(hit.cushion + 20, "the Catch mark, 40px").toBeLessThan(tagsLeft);
+    expect(hit.html).toContain('<g transform="translate(-20 -20) scale(0.3125)">');
+  });
+
+  it("axis prices are right-aligned inside the plot, each on a backing", () => {
+    const { html } = drawCompact(false);
+    const prices = [...html.matchAll(/<g data-part="axis-price"><rect x="([\d.]+)" y="[\d.]+" width="(\d+)" height="14" class="fill-bone"><\/rect><text x="620" y="[\d.]+" text-anchor="end"/g)];
+    expect(prices.length).toBeGreaterThanOrEqual(1);
+    for (const p of prices) expect(Number(p[1]) + Number(p[2])).toBe(624);
+  });
+
+  it("with the Catch mark on K, the zone's label moves to the zone's far edge, clear of it", () => {
+    expect(drawCompact(false).html).toMatch(/<text x="22" y="(?!268")[\d.]+" class="mono fill-orange"/);
+    expect(drawCompact(true).html).toContain('<text x="22" y="268" class="mono fill-orange"');
+  });
+
+  it("the wide layout is as it was: a 100px gutter beside the plot, 84px tags in it, a 64px Catch mark", () => {
+    const html = renderToStaticMarkup(
+      createElement(PriceChart, { symbol: "SOL", side: "long", history: HISTORY, liqPrice: 64, strike: 64.6, armed: false, wick: { phase: 3, lowPx: 63.8, atMs: null } }),
+    );
+    expect(html).toContain('<rect x="10" y="16" width="530" height="260" class="fill-bone stroke-ink"');
+    expect([...html.matchAll(/<g transform="translate\(546 [\d.]+\)" data-part="chart-tag"><rect x="-2" y="-8" width="84"/g)]).toHaveLength(2);
+    expect(html).toMatch(/<text x="546" y="[\d.]+" class="mono fill-ink-3" font-size="10" data-part="axis-price">/);
+    expect(html).toContain('<g transform="translate(-32 -32) scale(0.5)">');
+  });
+});

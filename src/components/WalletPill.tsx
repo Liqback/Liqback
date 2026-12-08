@@ -79,12 +79,20 @@ export function WalletPill() {
         aria-expanded={open}
         aria-haspopup="dialog"
         data-tour="wallet"
-        className="hit mono flex items-center gap-2 rounded-full border-[1.5px] border-ink bg-card px-3 py-2 text-[11.5px] text-ink hover:bg-bone"
+        className="hit mono flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-2 text-[11.5px] text-ink hover:bg-bone sm:gap-2 sm:px-3"
       >
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
         <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>
         <span className="text-ink-2">
-          {burner.balances ? `${fmtNum(burner.balances.usdc, 2)} mUSDC` : label}
+          {/* On a phone the figure alone: the unit is in the menu, and the bar stays one row. */}
+          {burner.balances ? (
+            <>
+              {fmtNum(burner.balances.usdc, 2)}
+              <span className="hidden sm:inline"> mUSDC</span>
+            </>
+          ) : (
+            label
+          )}
         </span>
         <ChevronDown size={13} aria-hidden />
       </button>

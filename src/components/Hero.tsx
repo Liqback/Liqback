@@ -88,18 +88,22 @@ export function Hero() {
         <button type="button" className="key key-outline w-full px-6 py-4 text-[16px] sm:w-auto" onClick={() => scrollTo("how")}>
           How it works
         </button>
-        {/* GUIDE_AND_TOUR_SPEC §3.2 / §5: in the button row, so the first screen keeps its height. */}
-        <Link
-          href="/guide#judges"
-          data-part="judges-link"
-          className="inline-flex min-h-[44px] items-center px-1 text-[14px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
-        >
-          Judges: 60-second tour →
-        </Link>
-        {/* DECLUTTER_SPEC §1.5: the first-visit hint, on this row's line where it fits and under it where it does not. */}
-        <TourHint />
+        {/* GUIDE_AND_TOUR_SPEC §3.2 / §5: in the button row, so the first screen keeps its height.
+            On a phone the two tour links share one row, in one style (`.tour-links` in globals.css). */}
+        <div className="tour-links contents">
+          <Link
+            href="/guide#judges"
+            data-part="judges-link"
+            className="inline-flex min-h-[44px] items-center px-1 text-[14px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
+          >
+            Judges: 60-second tour →
+          </Link>
+          {/* DECLUTTER_SPEC §1.5: the first-visit hint, on this row's line where it fits and under it where it does not. */}
+          <TourHint />
+        </div>
       </div>
-      <ul aria-label="At a glance" data-part="at-a-glance" className="mono mt-[26px] flex flex-wrap gap-x-[26px] gap-y-2 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2">
+      {/* One column on a phone (three short lines), one row from `sm` up. */}
+      <ul aria-label="At a glance" data-part="at-a-glance" className="mono mt-[26px] flex flex-col gap-x-[26px] gap-y-2 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2 sm:flex-row sm:flex-wrap">
         {AT_A_GLANCE.map((fact) => (
           <li key={fact} className="flex items-center gap-2">
             <Check />

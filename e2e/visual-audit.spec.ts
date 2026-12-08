@@ -247,18 +247,25 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });
     if (phone) await expect(headerSolflare).toBeHidden();
     else await expect(headerSolflare).toBeVisible();
-    const top = await bottom(bar);
-    expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.22 : 0.13);
+    // On a phone the header ends with the two-tab row under the bar (it was two loose rows inside the bar, 22%).
+    const tabs = page.locator("[data-part='nav-tabs']");
+    if (phone) await expect(tabs).toBeVisible();
+    else await expect(tabs).toBeHidden();
+    const top = await bottom(phone ? tabs : bar);
+    expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.16 : 0.13);
 
     await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
     // The status strip scrolls away with the page: what follows is the bar.
     await expect(control).not.toBeInViewport();
-    await expect(nav).toBeInViewport();
     await expect(page.locator("header button[aria-haspopup='dialog']")).toBeInViewport();
+    if (!phone) await expect(nav).toBeInViewport();
     if (phone) {
-      // On a phone only the logo, wallet and nav follow: two rows. It was 228px of 844 (27%).
+      // On a phone one row follows: the logo, the tour key, the theme switch and the wallet. The tab row scrolls
+      // away with the page. It was two rows, 96px of 844 (and 228px, 27%, before that).
+      await expect(nav).not.toBeInViewport();
+      await expect(page.locator("header [data-part='tour-button']:visible")).toBeInViewport();
       const pinned = await bottom(bar);
-      expect(pinned / screen, `pinned bar on a phone: ${pinned}px of ${screen}px`).toBeLessThan(0.15);
+      expect(pinned / screen, `pinned bar on a phone: ${pinned}px of ${screen}px`).toBeLessThan(0.08);
       await shot(page, info, "scrolled-header", { viewport: true });
     } else {
       // On a wide screen the bar follows too, one row.

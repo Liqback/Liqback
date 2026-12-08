@@ -165,7 +165,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
       <span className="crosshair tr" aria-hidden />
       <span className="crosshair bl" aria-hidden />
       <span className="crosshair br" aria-hidden />
-      <div className="px-3">
+      <div className="sm:px-3">
         {DECLUTTER_N2 ? (
           <Fold part="guardian-fold" label={GUARDIAN_ROW_LABEL} note={guardianRowNote(g.on)} defaultOpen={g.on}>
             {body}

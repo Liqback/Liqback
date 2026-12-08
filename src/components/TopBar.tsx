@@ -17,6 +17,25 @@ export const NAV: { href: string; label: string }[] = [
   { href: "/earn", label: "Earn Yield" },
 ];
 
+/** One of the two links, drawn as a word in the bar (from `sm` up) or as a tab (a phone's tab row). */
+function NavLink({ href, label, active, tab, onClick }: { href: string; label: string; active: boolean; tab: boolean; onClick?: () => void }) {
+  const shape = tab ? "flex h-11 items-center justify-center" : "hit -top-[2px] py-1";
+  const idle = tab ? "text-ink-2" : "text-ink-2 hover:text-ink hover:underline hover:decoration-ink/30 hover:decoration-[1.5px]";
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      data-part="nav-link"
+      onClick={onClick}
+      className={`font-display ${shape} text-[16px] font-semibold tracking-[-0.01em] underline-offset-[7px] ${
+        active ? "text-ink underline decoration-orange decoration-[2.5px]" : idle
+      }`}
+    >
+      {label}
+    </Link>
+  );
+}
+
 /**
  * The header, and under it the circuit-breaker banner (FINAL_SWEEP J2) while new cover on any asset is
  * paused: one banner, the same on every page. `width` is the page's own column, so the banner lines up
@@ -35,51 +54,32 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
         said by the release label above and in every page's footer, and the traction counts sit with the
         devnet proof on Get Covered and in full on /stats. The status strip scrolls away with the page; the
         bar follows the scroll. `contents` lets what sticks stick to the page rather than to this (short)
-        element. */}
+        element.
+        On a phone the bar is one row (logo left; tour, theme and wallet right) and the two pages are a tab
+        row under it. Only the bar follows the scroll there: the tabs scroll away with the page, so what stays
+        pinned is 52px, with the wallet and the tour always in reach. */}
     <header className="contents">
       <StatusStrip />
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone" data-part="top-bar">
-        {/* On a phone the two rows' middles are 44px apart (36px keys, a 12px gap, 32px links), so each key's
-            44px place to tap (`.hit`) is its own; 8px above and below keep those places inside the bar,
-            which stays under 100px tall. */}
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-3 gap-y-3 px-4 py-2 sm:flex-nowrap sm:px-6">
+        {/* On a phone the keys are 36px in a 52px row, so each key's 44px place to tap (`.hit`) stays inside
+            the bar; the tour key and the theme switch are 10px apart so those places do not overlap. */}
+        <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-x-3 px-4 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0">
-              <AirbagLockup size={36} />
+              {/* Under 380px the mark stands alone, so the row stays one row. */}
+              <AirbagLockup size={36} wordClass="max-[379px]:hidden" />
             </Link>
           </div>
 
           {/* Safety-manual nav: plain words, the current page underlined in orange. No pills. */}
-          <nav
-            aria-label="Main"
-            data-tour="nav"
-            className="relative order-3 flex w-full items-center justify-center gap-8 sm:order-none sm:ml-8 sm:mr-auto sm:w-auto sm:justify-start"
-          >
-            {NAV.map((x) => {
-              const active = pathname === x.href;
-              return (
-                <Link
-                  key={x.href}
-                  href={x.href}
-                  aria-current={active ? "page" : undefined}
-                  data-part="nav-link"
-                  // "Get Covered" is a tap to trade: the wallet gets its test funds now (FINAL_SWEEP P2-3).
-                  onClick={x.href === "/" ? funding.request : undefined}
-                  className={`hit font-display -top-[2px] py-1 text-[16px] font-semibold tracking-[-0.01em] underline-offset-[7px] ${
-                    active
-                      ? "text-ink underline decoration-orange decoration-[2.5px]"
-                      : "text-ink-2 hover:text-ink hover:underline hover:decoration-ink/30 hover:decoration-[1.5px]"
-                  }`}
-                >
-                  {x.label}
-                </Link>
-              );
-            })}
-            {/* On a phone the tour key sits at the end of the nav row, so the logo and wallet keep one row. */}
-            <TourButton className="absolute right-0 inline-flex sm:hidden" />
+          <nav aria-label="Main" data-tour="nav" className="relative hidden items-center gap-8 sm:ml-8 sm:mr-auto sm:flex">
+            {NAV.map((x) => (
+              // "Get Covered" is a tap to trade: the wallet gets its test funds now (FINAL_SWEEP P2-3).
+              <NavLink key={x.href} {...x} active={pathname === x.href} tab={false} onClick={x.href === "/" ? funding.request : undefined} />
+            ))}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 sm:gap-2">
             {walletKind === "burner" && (
               // Wide screens only (phones connect from the wallet menu). The wrapper does the hiding:
               // `.key` sets its own display and would win over `hidden` on the button itself.
@@ -97,7 +97,7 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
                 </button>
               </span>
             )}
-            <TourButton className="hidden sm:inline-flex" />
+            <TourButton className="inline-flex" />
             <ThemeToggle />
             <WalletPill />
           </div>
@@ -109,7 +109,12 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
           </p>
         )}
       </div>
-
+      {/* A phone's two tabs: each half the row and 44px tall, the current page underlined in orange. */}
+      <nav aria-label="Main" data-tour="nav" data-part="nav-tabs" className="grid grid-cols-2 border-b border-line bg-bone sm:hidden">
+        {NAV.map((x) => (
+          <NavLink key={x.href} {...x} active={pathname === x.href} tab onClick={x.href === "/" ? funding.request : undefined} />
+        ))}
+      </nav>
     </header>
       {banner && (
         <div className={`mx-auto ${width} px-4 sm:px-6`}>
