@@ -45,9 +45,9 @@ describe("the header's keys are one shape", () => {
     expect(bar).not.toContain("key key-outline");
   });
 
-  it("Tour is a drawn question mark, sized and stroked like the sun and moon, with its word set like Connect Solflare", () => {
+  it("Tour is a drawn compass, sized and stroked like the sun and moon, with its word set like Connect Solflare", () => {
     expect(tour).toContain(
-      '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-part="tour-icon">',
+      '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-part="tour-icon"> <circle cx="12" cy="12" r="9" /> <path d="m15.5 8.5-2.1 5-4.9 2 2.1-5z" /> </svg>',
     );
     expect(theme).toContain('<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">');
     // No typed "?" glyph, no mono face on the key.

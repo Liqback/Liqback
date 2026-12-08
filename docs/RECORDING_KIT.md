@@ -105,7 +105,7 @@ Record only after T1 (tour) and T2 (`/guide`) are live. The beats follow the 7 t
 | 1:40–1:55 | Step 6 → Guardian + Wick Tape | Hover | "Guardian can buy small covers for you while the tab is open, within hard daily caps. Wick Tape shows real Phoenix liquidations, live." |
 | 1:55–2:15 | `/earn` | Safe/Boost cards, calculator (Typical/Stress), never Deposit | "To earn instead, back the payouts. Safe is paid first, Boost takes first loss. The calculator shows backtest estimates with the max loss." |
 | 2:15–2:35 | `/replay`, `/safety`, `/stats` (quick hits) | Replay chip; `/safety` status pill + one **vault ↗**; `/stats` | "Replay shows what Liqback would have paid a real trader. Safety shows every pool's vault on chain. Stats counts traction from chain, with our own tests left out." |
-| 2:35–2:50 | `/guide` top (**Judge quick-start**), footer **GUIDE**, **Replay the tour** | Scroll | "The full guide, FAQ and glossary live at slash guide, and you can replay the tour any time from the question-mark button." |
+| 2:35–2:50 | `/guide` top (**Judge quick-start**), footer **GUIDE**, **Replay the tour** | Scroll | "The full guide, FAQ and glossary live at slash guide, and you can replay the tour any time from the compass button." |
 | 2:50–3:00 | End card | Hold | "Liqback for Phoenix. Public beta on devnet." |
 
 Phone insert (optional, 5–8 s, overlay or cut-in): `/?tour=1` at 390×844 showing the tour as a bottom sheet.

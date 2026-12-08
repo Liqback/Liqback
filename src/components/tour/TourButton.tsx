@@ -62,7 +62,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The header's "Take the tour" key (§1.2): a drawn question mark in a 36 px key, the same shape as the theme
+ * The header's "Take the tour" key (§1.2): a drawn compass in a 36 px key, the same shape as the theme
  * switch beside it, with "Tour" beside the mark from 1024 px, set like "Connect Solflare". Not a toggle: no
  * aria-pressed (the theme switch stays the header's only toggle).
  */
@@ -78,10 +78,10 @@ export function TourButton({ className = "" }: { className?: string }) {
       data-part="tour-button"
       className={`hit bar-key w-9 gap-1.5 text-[12px] font-semibold lg:w-auto lg:pl-2.5 lg:pr-3 ${className}`.trim()}
     >
-      {/* A question mark drawn like the theme switch's sun and moon: 18px, a 1.8 stroke, round ends. */}
+      {/* A compass drawn like the theme switch's sun and moon: 18px, a 1.8 stroke, round ends. */}
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-part="tour-icon">
-        <path d="M7.4 6.8a4.8 4.8 0 0 1 9.3 1.7c0 3.1-4.7 4-4.7 6.9" />
-        <path d="M12 20.1h.01" strokeWidth="2.4" />
+        <circle cx="12" cy="12" r="9" />
+        <path d="m15.5 8.5-2.1 5-4.9 2 2.1-5z" />
       </svg>
       <span aria-hidden className="hidden lg:inline">
         Tour

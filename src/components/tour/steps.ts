@@ -77,7 +77,7 @@ export const TOUR_STEPS: TourStep[] = [
     anchors: ["nav"],
     title: "Where to next.",
     body: "Earn Yield: back the payouts and earn estimated yield. Replay: paste a wallet to see what Liqback would have paid. Stats and Safety: the numbers, counted from chain.",
-    note: "Reopen any time with the ? button.",
+    note: "Reopen any time with the compass button.",
     links: [
       { href: "/earn", label: "Earn Yield →" },
       { href: "/replay", label: "Replay →" },
