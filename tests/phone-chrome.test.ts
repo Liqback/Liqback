@@ -24,8 +24,9 @@ describe("the header on a phone", () => {
     expect(bar).toContain("max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden");
     // One tour key at every width, in the bar (it used to float at the end of the phone's nav row).
     expect(count(bar, "<TourButton")).toBe(1);
-    expect(bar).toContain('<TourButton className="inline-flex" /> <ThemeToggle /> <WalletPill /> </div>');
-    // 10px between the 32px tour key and the 36px theme switch, so their 44px places to tap do not overlap.
+    expect(bar).toContain("<TourButton /> <ThemeToggle /> <WalletPill /> </div>");
+    // 10px between the tour key and the theme switch, both 36px (tests/header-keys.test.ts), so their 44px places
+    // to tap do not overlap.
     expect(bar).toContain('<div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">');
     // Under 380px the mark stands alone.
     expect(bar).toContain('wordClass="max-[379px]:hidden" />');
@@ -46,7 +47,9 @@ describe("the header on a phone", () => {
   it("the wallet pill is the figure alone on a phone; the unit is back from `sm` up", () => {
     const pill = read("src/components/WalletPill.tsx");
     expect(pill).toContain('{fmtNum(burner.balances.usdc, 2)} <span className="hidden sm:inline"> mUSDC</span>');
-    expect(pill).toContain("gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-2 text-[11.5px] text-ink hover:bg-bone sm:gap-2 sm:px-3");
+    // The header's one key shape (36px tall), with a phone's tighter gap and sides; under 380px it may grow for a
+    // label that takes two lines.
+    expect(pill).toContain('className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
   });
 
   it("the two pages are a tab row under the bar: each half the row, 44px tall, the current one underlined in orange", () => {

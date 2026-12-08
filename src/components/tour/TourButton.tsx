@@ -62,8 +62,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The header's "Take the tour" key (§1.2): a "?" in a 32 px circle, with "Tour" beside it from 1024 px. Not a toggle:
- * no aria-pressed (the theme switch stays the header's only toggle).
+ * The header's "Take the tour" key (§1.2): a drawn question mark in a 36 px key, the same shape as the theme
+ * switch beside it, with "Tour" beside the mark from 1024 px, set like "Connect Solflare". Not a toggle: no
+ * aria-pressed (the theme switch stays the header's only toggle).
  */
 export function TourButton({ className = "" }: { className?: string }) {
   const { start } = useTour();
@@ -75,12 +76,14 @@ export function TourButton({ className = "" }: { className?: string }) {
       title="Take the tour"
       data-tour-button
       data-part="tour-button"
-      className={`hit mono h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card text-[13px] font-bold text-ink transition-colors hover:bg-bone ${className}`}
+      className={`hit bar-key w-9 gap-1.5 text-[12px] font-semibold lg:w-auto lg:pl-2.5 lg:pr-3 ${className}`.trim()}
     >
-      <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center lg:w-auto lg:pl-2.5">
-        ?
-      </span>
-      <span aria-hidden className="hidden pr-3 text-[12px] lg:inline">
+      {/* A question mark drawn like the theme switch's sun and moon: 18px, a 1.8 stroke, round ends. */}
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-part="tour-icon">
+        <path d="M7.4 6.8a4.8 4.8 0 0 1 9.3 1.7c0 3.1-4.7 4-4.7 6.9" />
+        <path d="M12 20.1h.01" strokeWidth="2.4" />
+      </svg>
+      <span aria-hidden className="hidden lg:inline">
         Tour
       </span>
     </button>

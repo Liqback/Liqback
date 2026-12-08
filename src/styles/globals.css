@@ -349,6 +349,26 @@ body * {
    keys and links). In `components`, so a positioning utility on the same element (`absolute`) still wins. */
 @layer components {
   .hit { position: relative; }
+
+  /* The header's four keys (Connect Solflare, Tour, the theme switch, the wallet) are one shape: 36px tall,
+     a 10px radius, the card's fill, and the same edge as every other key on the page (1.5px on paper, 1px in
+     the control room). In `components`, so a key's own padding, width and type utilities still apply. */
+  .bar-key {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    border: 1.5px solid var(--edge);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background-color 120ms;
+  }
+  .bar-key:hover:not(:disabled) { background: var(--bone); }
+  .bar-key:disabled { opacity: 0.5; cursor: not-allowed; }
+  [data-theme="dark"] .bar-key { border-width: 1px; }
 }
 .hit::after {
   content: "";

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/app-context";
 import { useTxBusy } from "@/lib/in-flight";
+import { SOLFLARE_ICON } from "@/lib/solflare-icon";
 import { AirbagLockup } from "./AirbagLogo";
 import { CircuitBreakerBanner } from "./CircuitBreaker";
 import { StatusStrip } from "./StatusStrip";
@@ -61,8 +62,8 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
     <header className="contents">
       <StatusStrip />
       <div className="sticky top-0 z-20 border-b-[1.5px] border-ink bg-bone" data-part="top-bar">
-        {/* On a phone the keys are 36px in a 52px row, so each key's 44px place to tap (`.hit`) stays inside
-            the bar; the tour key and the theme switch are 10px apart so those places do not overlap. */}
+        {/* The keys are 36px in a 52px row at every width, one shape (`.bar-key`), so each key's 44px place to
+            tap (`.hit`) stays inside the bar; on a phone the keys are 10px apart so those places do not overlap. */}
         <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-x-3 px-4 py-2 sm:px-6">
           {/* On a phone the logo is what gives way, never below the mark's 36px: the keys on the right keep
               their width from 380px up, and when the row has no room for the wordmark beside them (a wallet
@@ -85,23 +86,27 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
 
           <div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">
             {walletKind === "burner" && (
-              // Wide screens only (phones connect from the wallet menu). The wrapper does the hiding:
-              // `.key` sets its own display and would win over `hidden` on the button itself.
+              // Wide screens only (phones connect from the wallet menu).
               <span className="hidden lg:inline-flex">
                 <button
                   type="button"
-                  className="key key-outline px-3 py-2 text-[12px]"
+                  className="bar-key gap-2 px-3 text-[12px] font-semibold"
                   // Not locked while waiting: a closed Solflare window never answers, so a second tap must be able to ask again.
                   disabled={txBusy}
                   aria-busy={solflare.connecting}
                   onClick={() => void solflare.connect()}
                   aria-label="Connect Solflare"
                 >
+                  {/* A 16px place for Solflare's own mark, left of the label: empty (nothing drawn, no gap) until
+                      lib/solflare-icon.ts names the official file. */}
+                  {SOLFLARE_ICON && (
+                    <span aria-hidden data-part="solflare-icon" className="h-4 w-4 shrink-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${SOLFLARE_ICON})` }} />
+                  )}
                   {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
                 </button>
               </span>
             )}
-            <TourButton className="inline-flex" />
+            <TourButton />
             <ThemeToggle />
             <WalletPill />
           </div>

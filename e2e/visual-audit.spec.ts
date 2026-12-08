@@ -250,6 +250,24 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     // On a phone the header ends with the two-tab row under the bar (it was two loose rows inside the bar, 22%).
     const tabs = page.locator("[data-part='nav-tabs']");
     if (phone) await expect(tabs).toBeVisible();
+    // The bar's keys (Connect Solflare on a wide screen, Tour, the theme switch, the wallet) are one shape: 36px
+    // tall, one radius, one border, their middles on one line, the same gap between each.
+    const keys = await bar.locator(".bar-key").evaluateAll((els) =>
+      els
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return { h: r.height, mid: r.top + r.height / 2, left: r.left, right: r.right, radius: cs.borderTopLeftRadius, border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}` };
+        }),
+    );
+    expect(keys.length, "the bar's keys").toBe(phone ? 3 : 4);
+    expect(keys.map((k) => k.h), "each key is 36px tall").toEqual(keys.map(() => 36));
+    expect(Math.max(...keys.map((k) => k.mid)) - Math.min(...keys.map((k) => k.mid)), "the keys' middles are on one line").toBeLessThanOrEqual(1);
+    expect([...new Set(keys.map((k) => k.radius))], "one radius").toEqual(["10px"]);
+    expect(new Set(keys.map((k) => k.border)).size, `one border: ${keys.map((k) => k.border).join(" | ")}`).toBe(1);
+    const gaps = keys.slice(1).map((k, i) => Math.round(k.left - keys[i].right));
+    expect([...new Set(gaps)], `the same gap between the keys: ${gaps.join(", ")}`).toEqual([phone ? 10 : 8]);
     else await expect(tabs).toBeHidden();
     const top = await bottom(phone ? tabs : bar);
     expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.16 : 0.13);

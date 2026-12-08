@@ -79,7 +79,8 @@ export function WalletPill() {
         aria-expanded={open}
         aria-haspopup="dialog"
         data-tour="wallet"
-        className="hit mono flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-2 text-[11.5px] text-ink hover:bg-bone sm:gap-2 sm:px-3"
+        // Under 380px a long label ("Creating wallet…") may take two lines: the key grows for it there, and only there.
+        className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"
       >
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
         <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>
