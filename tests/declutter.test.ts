@@ -227,7 +227,7 @@ describe("§6: #FF4D00 is the only accent, and it means what to do or where you 
     }
   });
 
-  it("orange text is 18px bold or larger: the two headlines, and nothing else", () => {
+  it("orange text is 18px bold or larger: the three headlines, and nothing else", () => {
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(join(ROOT, dir))) {
@@ -238,9 +238,17 @@ describe("§6: #FF4D00 is the only accent, and it means what to do or where you 
     };
     walk("src");
     const orangeText = files.filter((f) => /(?<![:\w-])text-orange/.test(read(f)));
-    // The hero's "pays you." (36px and up) and the policy page's strike in its 30px headline; `Stat` keeps
-    // an "orange" tone nobody passes.
-    expect(orangeText.sort()).toEqual(["src/app/cover/[market]/policy-page.tsx", "src/components/Hero.tsx", "src/components/ui.tsx"]);
+    // The hero's "pays you." (36px and up), Earn Yield's "insuring degens." (40px and up) and the policy page's
+    // strike in its 30px headline; `Stat` keeps an "orange" tone nobody passes.
+    expect(orangeText.sort()).toEqual(["src/app/cover/[market]/policy-page.tsx", "src/components/Hero.tsx", "src/components/UnderwriteView.tsx", "src/components/ui.tsx"]);
+    // On Earn Yield it is the headline's last words and nothing else: the hero's pattern, one span in the 40 / 56px bold h1.
+    const earn = read("src/components/UnderwriteView.tsx");
+    expect(earn.match(/(?<![:\w-])text-orange/g)).toHaveLength(1);
+    expect(earn.replace(/\s+/g, " ")).toContain(
+      '<h1 className="font-display max-w-[18ch] text-[40px] font-bold leading-[1.02] tracking-[-0.02em] sm:text-[56px]"> {EARN_HEADLINE.slice(0, -EARN_HEADLINE_ACCENT.length)} <span className="text-orange">{EARN_HEADLINE_ACCENT}</span> </h1>',
+    );
+    expect(earn).toContain('export const EARN_HEADLINE = "Earn estimated yield insuring degens.";');
+    expect(earn).toContain('export const EARN_HEADLINE_ACCENT = "insuring degens.";');
     // A small warning is ink with the accent under it.
     expect(read("src/components/ui.tsx")).toContain('export const WARN_TEXT = "text-ink underline decoration-orange decoration-2 underline-offset-[3px]";');
     for (const file of ["src/components/StatusStrip.tsx", "src/components/RiskRules.tsx"]) expect(read(file), file).toContain("warn: WARN_TEXT,");

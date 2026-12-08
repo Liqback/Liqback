@@ -99,6 +99,9 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     // Nathan's page title and subtitle stay, and say the promise once: the panel's spec heading is for the
     // outline and screen readers only, with no second subtitle under it.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    // Its last words in the orange, like "pays you." on Get Covered.
+    await expect(page.getByRole("heading", { level: 1 }).locator("span")).toHaveText("insuring degens.");
+    await expect(page.getByRole("heading", { level: 1 }).locator("span")).toHaveCSS("color", ORANGE);
     await expect(page.locator("[data-part='page-subtitle']")).toHaveText("Back the payouts and earn the premiums traders pay (estimated yield).");
     await expect(panel(page).getByRole("heading", { level: 2, name: "Earn Yield" })).toHaveCount(1);
     await expect(page.getByText(/Back the payouts/)).toHaveCount(1);

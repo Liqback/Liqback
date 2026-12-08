@@ -30,6 +30,10 @@ import { Card, Pills, TxLink } from "./ui";
 /** A quick amount under the pool deposit field; "none" when the field holds something else. */
 type PoolChip = number | "max" | "none";
 /** Max's rule, said on the chip: the balance less $1, in whole dollars (DECLUTTER_SPEC §8.5 keeps it). */
+/** The page's headline, and its last words said in orange: the same treatment as the hero's "pays you." on Get Covered. */
+export const EARN_HEADLINE = "Earn estimated yield insuring degens.";
+export const EARN_HEADLINE_ACCENT = "insuring degens.";
+
 const POOL_MAX_TITLE = "Your balance less $1, in whole dollars";
 /**
  * Older pools are read again every 15 seconds while one of them is still open. Declared here, once:
@@ -355,7 +359,8 @@ export function UnderwriteView() {
     <div className="pb-4 pt-10 sm:pt-14">
       {/* No "Earn Yield" eyebrow: the header's nav already says where this is (DECLUTTER_SPEC §2.4 E1). */}
       <h1 className="font-display max-w-[18ch] text-[40px] font-bold leading-[1.02] tracking-[-0.02em] sm:text-[56px]">
-        Earn estimated yield insuring degens.
+        {EARN_HEADLINE.slice(0, -EARN_HEADLINE_ACCENT.length)}
+        <span className="text-orange">{EARN_HEADLINE_ACCENT}</span>
       </h1>
       <p className="mt-5 max-w-[70ch] text-[19px] font-medium leading-snug text-ink sm:text-[21px]" data-part="page-subtitle">
         {EARN_YIELD_SUBTITLE}
