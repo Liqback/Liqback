@@ -16,10 +16,12 @@ import {
 } from "./helpers";
 import { SCREENSHOT_DIR } from "./paths";
 
-/** DEV_POLISH_ROUND P0-7: the "Airbag for Phoenix" brand, the first screen, and the private posture until launch. */
-const BRAND = "Airbag for Phoenix";
-const TITLE = `${BRAND} (${RELEASE_LABEL}) — liquidation cover priced by pm-AMM`;
-const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
+/** DEV_POLISH_ROUND P0-7: the "Liqback for Phoenix" brand, the first screen, and the private posture until launch. */
+const BRAND = "Liqback for Phoenix";
+/** The page title since the rename (src/lib/brand.ts PAGE_TITLE): the name and what it is. */
+const TITLE = "Liqback — liquidation cover for Phoenix perps";
+const X_HANDLE = "@LiqbackTrade";
+const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Liqback pays you.";
 const DIFFERENTIATORS = [
   "Payout locks the second it's touched.",
   "Cover at your exact liquidation price.",
@@ -28,22 +30,32 @@ const DIFFERENTIATORS = [
 
 const meta = (page: Page, selector: string) => page.locator(selector).getAttribute("content");
 
-test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch", () => {
-  test("the title, link previews, Twitter card and manifest say Airbag for Phoenix; the H1 stays the tagline", async ({ page }) => {
+test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch", () => {
+  test("the title, link previews, Twitter card and manifest say Liqback for Phoenix; the H1 stays the tagline", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(TITLE);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-    expect(await meta(page, "meta[name='description']")).toMatch(/^Airbag for Phoenix: one-click liquidation cover/);
+    expect(await meta(page, "meta[name='description']")).toMatch(/^Liqback for Phoenix: one-click liquidation cover/);
     expect(await meta(page, "meta[name='application-name']")).toBe(BRAND);
     expect(await meta(page, "meta[property='og:title']")).toBe(TITLE);
     expect(await meta(page, "meta[property='og:site_name']")).toBe(BRAND);
-    expect(await meta(page, "meta[property='og:description']")).toMatch(/^Airbag for Phoenix: /);
+    expect(await meta(page, "meta[property='og:description']")).toMatch(/^Liqback for Phoenix: /);
     expect(await meta(page, "meta[name='twitter:card']")).toBe("summary_large_image");
     expect(await meta(page, "meta[name='twitter:title']")).toBe(TITLE);
-    expect(await meta(page, "meta[name='twitter:description']")).toMatch(/^Airbag for Phoenix: /);
+    expect(await meta(page, "meta[name='twitter:description']")).toMatch(/^Liqback for Phoenix: /);
+    expect(await meta(page, "meta[name='twitter:site']")).toBe(X_HANDLE);
+    // One address per page: the canonical link and og:url are the page's own path. Their host is the site's one
+    // address in production (src/app/layout.tsx) and this server's own here, so only the path is checked.
+    expect(new URL((await page.locator("link[rel='canonical']").getAttribute("href"))!).pathname).toBe("/");
+    expect(new URL((await meta(page, "meta[property='og:url']"))!).pathname).toBe("/");
+    // Nothing a visitor or a crawler reads on the first page still carries the old name.
+    // (Whole words: the storage keys and ids that keep the old name on purpose are lower case, e.g. `airbag-theme`.)
+    const seen = await page.evaluate(() => ({ head: document.head.innerHTML, text: document.body.innerText }));
+    expect(seen.head).not.toMatch(/\bAirbag\b|\bAIRBAG\b/);
+    expect(seen.text).not.toMatch(/\bAirbag\b|\bAIRBAG\b/);
 
     // The preview picture still renders on brand: a 1200×630 PNG on bone paper, the orange logo, ink type.
-    expect(await meta(page, "meta[property='og:image:alt']")).toBe(TITLE);
+    expect(await meta(page, "meta[property='og:image:alt']")).toBe(`${TITLE} (${RELEASE_LABEL})`);
     const ogUrl = new URL((await meta(page, "meta[property='og:image']"))!);
     expect(ogUrl.pathname).toBe("/opengraph-image");
     const og = await page.request.get(ogUrl.pathname + ogUrl.search);
@@ -67,7 +79,7 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
     // The footer names it too, and frames "no custom program" as a strength.
     const brandLine = page.getByRole("contentinfo").locator("[data-part='brand']");
     await brandLine.scrollIntoViewIfNeeded();
-    await expect(brandLine).toHaveText("Airbag for Phoenix · Built on Predict's pm-AMM — no new on-chain trust.");
+    await expect(brandLine).toHaveText("Liqback for Phoenix · Built on Predict's pm-AMM — no new on-chain trust.");
     await expect(page.getByText(/no custom program/i)).toHaveCount(0);
   });
 
@@ -78,7 +90,7 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
 
     // Who it is for, the headline (its last words in orange), the plain sentence, then the keys: in that order down the page.
     const hero = page.locator("[data-part='hero']");
-    await expect(hero.getByText("AIRBAG FOR PHOENIX", { exact: true })).toBeVisible();
+    await expect(hero.getByText("LIQBACK FOR PHOENIX", { exact: true })).toBeVisible();
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toHaveText(HEADLINE);
     await expect(h1.locator("span")).toHaveText("pays you.");
@@ -86,7 +98,7 @@ test.describe("P0-7: Airbag for Phoenix, the first screen, private until launch"
     await expect(page.locator("[data-part='page-subtitle']")).toHaveText(GET_COVERED_SUBTITLE);
     const cta = page.getByRole("button", { name: CTA });
     const y = async (l: Locator) => (await l.first().boundingBox())!.y;
-    expect(await y(hero.getByText("AIRBAG FOR PHOENIX", { exact: true }))).toBeLessThan(await y(h1));
+    expect(await y(hero.getByText("LIQBACK FOR PHOENIX", { exact: true }))).toBeLessThan(await y(h1));
     expect(await y(h1)).toBeLessThan(await y(page.locator("[data-part='page-subtitle']")));
     expect(await y(page.locator("[data-part='page-subtitle']"))).toBeLessThan(await y(cta));
     await expect(cta, "the call to action is on the first screen").toBeInViewport({ ratio: 1 });

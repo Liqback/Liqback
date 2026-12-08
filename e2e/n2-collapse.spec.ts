@@ -236,13 +236,13 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     await real.locator("summary").click();
     await expect(authority).toBeVisible();
     await expect(authority).toHaveText(
-      /^pm-AMM has no on-chain oracle and no barrier-touch market type\. The Airbag keeper is that missing piece: it\s+creates each cover pool, records the running min\/max of Phoenix mark and oracle, stamps a proof receipt\s+on-chain at the first touch, and resolves the pool at expiry\. On devnet the keeper is the market authority —\s+you are trusting its recorded price path, and it publishes that path so you can check it\.$/,
+      /^pm-AMM has no on-chain oracle and no barrier-touch market type\. The Liqback keeper is that missing piece: it\s+creates each cover pool, records the running min\/max of Phoenix mark and oracle, stamps a proof receipt\s+on-chain at the first touch, and resolves the pool at expiry\. On devnet the keeper is the market authority —\s+you are trusting its recorded price path, and it publishes that path so you can check it\.$/,
     );
     for (const line of [
       "· Prices and positions are read live from Phoenix on mainnet.",
       "· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.",
       "· The wick simulator is labelled and only works on sandbox pools.",
-      "· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.",
+      "· Traction counts come from on-chain Liqback pools, with our own test wallets left out. If it is zero, it says zero.",
     ]) {
       await expect(real.getByText(line, { exact: true })).toBeVisible();
     }
@@ -276,7 +276,7 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
       await expect(text, route).toBeVisible();
       await expect(text, route).toHaveText(TRUST_NOTE);
     }
-    expect(TRUST_NOTE).toContain("on devnet the Airbag keeper is the market authority");
+    expect(TRUST_NOTE).toContain("on devnet the Liqback keeper is the market authority");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
@@ -293,18 +293,18 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     await openFold(page.locator("[data-part='risk-rules']"));
     await openFold(page.getByRole("region", { name: "Guardian", exact: true }));
     await expect(activateKey(page)).toHaveCount(1);
-    await expect(activateKey(page)).toHaveText("Activate Airbag");
+    await expect(activateKey(page)).toHaveText("Activate Liqback");
   });
 
   /**
-   * §7 check 2 asks, at 390×844, for the inline Activate Airbag within 1.5 screens and a page of 3,200px at
+   * §7 check 2 asks, at 390×844, for the inline Activate Liqback within 1.5 screens and a page of 3,200px at
    * most. The approved control-room page puts the hero, the liquidation tape and the position with its chart
    * above the cover card on a phone, and keeps "How a payout happens" and the proof tiles below it, so those
    * two numbers are the approved layout's to give, not this pass's. They are measured and written to the
    * report here; what is asserted is what the approved page promises instead: the call to action is on the
-   * first screen, and one tap on it brings Activate Airbag on screen.
+   * first screen, and one tap on it brings Activate Liqback on screen.
    */
-  test("2: on a phone the call to action is on the first screen and one tap brings Activate Airbag on screen (the spec's two figures are measured) @mobile-only", async ({ page }, info) => {
+  test("2: on a phone the call to action is on the first screen and one tap brings Activate Liqback on screen (the spec's two figures are measured) @mobile-only", async ({ page }, info) => {
     test.skip(!DECLUTTER_N2, OFF_NOTE);
     await page.setViewportSize({ width: 390, height: 844 });
     await blockFunding(page);
@@ -318,15 +318,15 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     const screens = keyTop / 844;
     info.annotations.push({
       type: "declutter-check-2",
-      description: `inline Activate Airbag at ${Math.round(keyTop)}px = ${screens.toFixed(2)} screens (spec: 1.5 at most); page height ${pageHeight}px (spec: 3,200 at most)`,
+      description: `inline Activate Liqback at ${Math.round(keyTop)}px = ${screens.toFixed(2)} screens (spec: 1.5 at most); page height ${pageHeight}px (spec: 3,200 at most)`,
     });
     console.log(`    declutter check 2: key at ${screens.toFixed(2)} screens, page ${pageHeight}px`);
     const cta = page.getByRole("button", { name: CTA });
     await expect(cta).toBeInViewport({ ratio: 1 });
     await cta.click();
     await expect(page.locator("#protect")).toBeInViewport();
-    // After that one tap Activate Airbag is on screen, whole. On a phone the card's own key is still below
-    // the fold there, so the control that shows it is the quick bar ("Activate Airbag for $19.01"), which is
+    // After that one tap Activate Liqback is on screen, whole. On a phone the card's own key is still below
+    // the fold there, so the control that shows it is the quick bar ("Activate Liqback for $19.01"), which is
     // up exactly while the card's key is off screen; were the bar away, the card's key itself must be on screen.
     const quick = page.getByRole("region", { name: "Quick activate" }).getByRole("button", { name: QUICK_ACTIVATE });
     await expect(async () => {

@@ -65,7 +65,7 @@ describe("unlistedPools / withUnlisted: the wallet's pools the keeper's list no 
     expect(unlistedPools(many, listed)).toHaveLength(MAX_MINE);
   });
 
-  it("found pools join the list, none twice; unknown ones (not an Airbag pool) are dropped", () => {
+  it("found pools join the list, none twice; unknown ones (not a Liqback pool) are dropped", () => {
     const listed = [settled("a", 60), open("o", 30)];
     const merged = withUnlisted(listed, [settled("old", 90_000), null, undefined, settled("a", 60), settled("old", 90_000)]);
     expect(pdas(merged)).toEqual(["a", "o", "old"]);

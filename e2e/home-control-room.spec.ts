@@ -666,7 +666,7 @@ test.describe("the control-room home page", () => {
     // The header's keys keep their drawn size and get a 44px place to tap around them: a tap 21px off the
     // middle, up, down, left or right, still lands on the key.
     const header: [string, Locator][] = [
-      ["the logo", page.locator("header").getByRole("link", { name: "Airbag home" })],
+      ["the logo", page.locator("header").getByRole("link", { name: "Liqback home" })],
       ["the wallet", page.locator("header button[aria-haspopup='dialog']")],
       ["the theme switch", themeToggle(page)],
       ["the tour key", page.locator("header [data-part='tour-button']:visible")],
@@ -728,7 +728,7 @@ test.describe("the control-room home page", () => {
           return Math.round(r.top + r.height / 2);
         };
         return {
-          mids: ["a[aria-label='Airbag home']", "[data-part='tour-button']", "[data-part='theme-toggle']", "button[aria-haspopup='dialog']"].map(mid),
+          mids: ["a[aria-label='Liqback home']", "[data-part='tour-button']", "[data-part='theme-toggle']", "button[aria-haspopup='dialog']"].map(mid),
           height: Math.round(bar.getBoundingClientRect().height),
         };
       });
@@ -736,13 +736,13 @@ test.describe("the control-room home page", () => {
       expect(row.height, `the bar's height ${at}`).toBeLessThanOrEqual(56);
       // Whatever the wallet pill says (a balance, "Creating wallet…"), the logo keeps at least its 36px mark and the
       // tour key's 44px place to tap (6px wider than the key on each side) stays clear of it.
-      const [logoBox, tourBox] = [(await page.locator("header a[aria-label='Airbag home']").boundingBox())!, (await page.locator("header [data-part='tour-button']:visible").boundingBox())!];
+      const [logoBox, tourBox] = [(await page.locator("header a[aria-label='Liqback home']").boundingBox())!, (await page.locator("header [data-part='tour-button']:visible").boundingBox())!];
       expect(logoBox.width, `the logo's width ${at}`).toBeGreaterThanOrEqual(36);
       expect(tourBox.x - (logoBox.x + logoBox.width), `the gap between the logo and the tour key ${at}`).toBeGreaterThanOrEqual(6);
       // With a balance of up to four figures in the pill there is room from 390 up: the wordmark is beside the mark.
       const pillText = (await page.locator("header button[aria-haspopup='dialog']").innerText()).trim();
       if (width >= 390 && /^[\d,.]{1,8}$/.test(pillText)) {
-        const word = await page.locator("header a[aria-label='Airbag home']").evaluate((a) => {
+        const word = await page.locator("header a[aria-label='Liqback home']").evaluate((a) => {
           const lockup = a.firstElementChild!;
           const w = lockup.lastElementChild!.getBoundingClientRect();
           return { top: w.top, width: w.width, lockupBottom: lockup.getBoundingClientRect().bottom };

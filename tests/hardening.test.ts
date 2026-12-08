@@ -487,11 +487,11 @@ describe("several prices for one upstream request", () => {
 });
 
 describe("faucet refusals read like a person wrote them", () => {
-  it("a 429 or a rate-limit answer names the faucet's shared daily cap and points to Airbag's own test funds, never a per-wallet hour", () => {
+  it("a 429 or a rate-limit answer names the faucet's shared daily cap and points to Liqback's own test funds, never a per-wallet hour", () => {
     for (const raw of ["faucet 429", "Rate limit exceeded", "Too many requests", "Wallet already claimed. Try again in 43 minutes.", "faucet hit its daily cap — try again in 3 h"]) {
       const copy = faucetErrorCopy(raw);
       expect(copy, raw).toBe(
-        "Predict's test-money faucet is busy: it has a daily cap shared by every wallet and answers 429 once that is hit, so asking it again does not help. Use Get test funds from Airbag instead",
+        "Predict's test-money faucet is busy: it has a daily cap shared by every wallet and answers 429 once that is hit, so asking it again does not help. Use Get test funds from Liqback instead",
       );
       // The button it points to is the one on the page (src/lib/funding.ts, FundingNotice).
       expect(copy).toContain(FALLBACK_LABEL);

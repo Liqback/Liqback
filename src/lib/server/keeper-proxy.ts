@@ -7,6 +7,8 @@
  * keeper's per-caller limits. The keeper believes it only when the call also
  * carries KEEPER_PROXY_SECRET, which this server and the keeper share.
  */
+import { displayBrandDeep } from "../brand";
+
 const WORKER_URL = (process.env.NEXT_PUBLIC_KEEPER_URL || "").replace(/\/+$/, "");
 
 export const hasWorker = (): boolean => WORKER_URL.length > 0;
@@ -41,7 +43,9 @@ export async function forward(
       signal: AbortSignal.timeout(25_000),
     });
     const json = await res.json().catch(() => ({ ok: false, error: `keeper worker ${res.status}` }));
-    return { status: res.status, json };
+    // The deployed keeper was built before the rename and is not redeployed for it: its words (a refusal, a health
+    // alert) still use the old name. They are shown in today's name; nothing but whole words in string values changes.
+    return { status: res.status, json: displayBrandDeep(json) };
   } catch {
     return { status: 502, json: { ok: false, error: "The keeper worker is unreachable right now." } };
   }

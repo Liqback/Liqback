@@ -5,7 +5,7 @@ import { useApp } from "@/lib/app-context";
 import { TEST_FUNDS_LABEL } from "@/lib/test-funds";
 
 /**
- * The one "Get test funds from Airbag" button, whenever the wallet holds less than one cover costs
+ * The one "Get test funds from Liqback" button, whenever the wallet holds less than one cover costs
  * (DEV_PROMPT_TONIGHT Session 2; the rule is src/lib/funding.ts `testFundsOffer`). Renders nothing while a
  * funding notice is up: that notice carries the same button with its reason. A refusal shows under it in
  * the keeper's words ("already claimed, come back in …", "daily limit reached").
@@ -20,7 +20,7 @@ export function TestFundsOffer({ variant, part, className = "" }: { variant: "ca
   return (
     <div data-part={part} className={className}>
       {variant === "card" ? (
-        // An outline key: Activate Airbag stays the card's one filled key (DECLUTTER_SPEC §1.1), and its own tap
+        // An outline key: Activate Liqback stays the card's one filled key (DECLUTTER_SPEC §1.1), and its own tap
         // asks for test funds too.
         <button
           type="button"
@@ -53,7 +53,7 @@ export function TestFundsOffer({ variant, part, className = "" }: { variant: "ca
   );
 }
 
-/** The small toast once a claim has landed ("Airbag sent 100 test mUSDC and 0.02 SOL for fees to this wallet."). */
+/** The small toast once a claim has landed ("Liqback sent 100 test mUSDC and 0.02 SOL for fees to this wallet."). */
 export function TestFundsToast() {
   const { funding } = useApp();
   const text = funding.testFunds.toast;

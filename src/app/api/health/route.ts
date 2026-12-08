@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getHealth } from "@keeper/core";
 import { buildVersion, healthHttpStatus, type KeeperHealth } from "@keeper/health";
+import { displayBrandDeep } from "@/lib/brand";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
 
 export const runtime = "nodejs";
@@ -28,6 +29,7 @@ export async function GET() {
     }
     return NextResponse.json({ ...body, site: SITE_VERSION }, { status: r.status, headers: NO_STORE });
   }
-  const h = await getHealth();
+  // The in-process keeper's words, in today's name, as the proxy does for the worker's (lib/brand displayBrandDeep).
+  const h = displayBrandDeep(await getHealth());
   return NextResponse.json({ ...h, site: SITE_VERSION }, { status: healthHttpStatus(h), headers: NO_STORE });
 }

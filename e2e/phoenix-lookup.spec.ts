@@ -111,7 +111,7 @@ test.describe("live Phoenix wallet lookup", () => {
           await expect(rows.first()).toContainText("no liq price · no cover");
           // The quote card's live line (the proof strip's Wick Tape stat is a live region too).
           await expect(page.locator("#cover-quote [aria-live='polite']").first()).toContainText(
-            "Phoenix reports no liquidation price for this position, so Airbag cannot verify it and sells no cover for it.",
+            "Phoenix reports no liquidation price for this position, so Liqback cannot verify it and sells no cover for it.",
             { timeout: 60_000 },
           );
         } else await expect(rows.first()).toContainText("price-move cover");
@@ -125,7 +125,7 @@ test.describe("live Phoenix wallet lookup", () => {
         .not.toMatch(/^(Finding a cover pool…|Pricing on pm-AMM…)?$/);
       await expect(quoteArea).not.toContainText(/NaN|undefined|Infinity/);
       if (await pay.isVisible()) await expect(pay).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
-      await expect(page.getByText("Read-only. Airbag never asks you to connect the wallet that holds your perp")).toBeVisible();
+      await expect(page.getByText("Read-only. Liqback never asks you to connect the wallet that holds your perp")).toBeVisible();
     }
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "phoenix-lookup");
@@ -189,7 +189,7 @@ test.describe("live Phoenix wallet lookup", () => {
 
     // Armed: the card stays on the insured position and the source cannot be changed from under it.
     const expectInsuredPosition = async () => {
-      await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText("LIQBACK ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
       await expect(heading).toHaveText(title, { timeout: 30_000 });
       await expect(instrument.locator("[data-part='simulated-label']")).toHaveCount(0);
       await expect(positionStat(page, "Entry")).toHaveText(entry);

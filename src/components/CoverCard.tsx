@@ -65,9 +65,9 @@ export const SANDBOX_BADGE_NOTE =
 
 /**
  * The one name of the key that buys cover, on every screen size (DECLUTTER_SPEC §4.5). "Arm" stays only as
- * the step name in Arm → Wick → Paid and in the status AIRBAG ARMED.
+ * the step name in Arm → Wick → Paid and in the status LIQBACK ARMED.
  */
-export const ACTIVATE_LABEL = "Activate Airbag";
+export const ACTIVATE_LABEL = "Activate Liqback";
 /** The key while the wallet is being given its test funds. */
 export const GETTING_FUNDS = "Getting test funds…";
 /** The key after the live pool priced above the estimate: the real price, and one more tap. */
@@ -169,7 +169,7 @@ function QuotePanel(p: Props & AdjustState) {
   const onTrigger = wantTo(p.onTrigger);
   const onRenew = wantTo(p.onRenew);
   const q = cover.quote;
-  // What one cover costs: under it, Airbag's test funds are on offer here and in the wallet menu.
+  // What one cover costs: under it, Liqback's test funds are on offer here and in the wallet menu.
   const setCoverCost = fund.setCoverCost;
   const premium = q?.premiumUsdc ?? null;
   useEffect(() => setCoverCost(premium), [setCoverCost, premium]);
@@ -209,8 +209,8 @@ function QuotePanel(p: Props & AdjustState) {
   // No test funds yet and nobody has asked, or the balance could not be read yet: Activate stays live, and its
   // tap reads the wallet and asks for test funds only if it is low.
   const needsFunds = burner.status === "unfunded" || burner.status === "unavailable";
-  // The faucet refused (or funding failed): the reason and Airbag's own test funds sit right under the key, and
-  // the key stays live (DECLUTTER_SPEC §4.6): its tap uses Airbag's backup when it is on offer, or retries funding.
+  // The faucet refused (or funding failed): the reason and Liqback's own test funds sit right under the key, and
+  // the key stays live (DECLUTTER_SPEC §4.6): its tap uses Liqback's backup when it is on offer, or retries funding.
   const noFunds = burner.status === "waiting" || burner.status === "error";
   const keeperDown = keeper != null && !keeper.configured;
   const blocked = busy || funding || !cover.insurable || !q || keeperDown;
@@ -299,7 +299,7 @@ function QuotePanel(p: Props & AdjustState) {
         <p className="mt-2 rounded-lg border border-ink/25 px-3 py-2 text-[12px] leading-snug text-ink-2">
           {q.depthLimited ? (
             <>
-              You asked for {fmtUsd(q.requestedUsdc, 0)}. This pool is shallow, so Airbag sells{" "}
+              You asked for {fmtUsd(q.requestedUsdc, 0)}. This pool is shallow, so Liqback sells{" "}
               <span className="mono font-medium text-ink">{fmtUsd(q.payoutUsdc, 0)}</span> at a fair price instead of the
               full amount at a poor one. More underwriter liquidity lifts the cap.
             </>
@@ -426,7 +426,7 @@ function QuotePanel(p: Props & AdjustState) {
       <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" />
     </>
   );
-  // Airbag and a stop-loss, by what this cover is a share of.
+  // Liqback and a stop-loss, by what this cover is a share of.
   const stopLossLine = (
     <>
       {coverPaysLine(cover.coverBaseKind)}
@@ -601,7 +601,7 @@ function QuotePanel(p: Props & AdjustState) {
         <>
           <header className="flex items-start justify-between gap-3 px-3">
             <div>
-              <span className="label">Activate Airbag</span>
+              <span className="label">Activate Liqback</span>
               <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
             </div>
             {sandboxBadge}
@@ -700,7 +700,7 @@ function QuotePanel(p: Props & AdjustState) {
               </div>
             </div>
             {noFunds && fund.notice?.offerFallback ? (
-              // The faucet refused: the one tap here is Airbag's own test funds, not a dead key.
+              // The faucet refused: the one tap here is Liqback's own test funds, not a dead key.
               <button type="button" className="key key-primary shrink-0 px-4 py-3 text-[14px]" onClick={fund.getTestFunds}>
                 Get test funds
               </button>
@@ -879,7 +879,7 @@ function PolicyPanel({
       )}
 
       {/* Label and link share the first row; the status gets the full width under them, so the
-          longest one ("AIRBAG DEPLOYED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
+          longest one ("LIQBACK DEPLOYED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
       <header className="px-3" id="policy-top">
         {/* Arm → Wick → Paid: where this policy stands. The one in bold, by the dot, is what comes next. */}
         {steps && (

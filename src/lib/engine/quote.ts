@@ -120,7 +120,7 @@ export interface CoverQuoteInput {
 /**
  * Fair-fill guard. A pm-AMM pool can only sell about its own depth in YES, and
  * the average price climbs steeply as an order approaches that depth. Rather
- * than sell a trader cover at 2x when the pool's own odds say 30x, Airbag
+ * than sell a trader cover at 2x when the pool's own odds say 30x, Liqback
  * shrinks the order to the largest size that still fills within this multiple
  * of the marginal price, and says so. Deeper pools lift the cap by themselves.
  */

@@ -6,10 +6,10 @@ import { TopBar } from "@/components/TopBar";
 export const metadata: Metadata = {
   title: "Replay",
   description:
-    "Real Phoenix liquidations next to what an Airbag cover struck at the liquidation line pays up to, with the modelled cost and its caveats.",
+    "Real Phoenix liquidations next to what a Liqback cover struck at the liquidation line pays up to, with the modelled cost and its caveats.",
 };
 
-/** Airbag Replay: /replay, or /replay?wallet=<Phoenix wallet> to replay that wallet on arrival. */
+/** Liqback Replay: /replay, or /replay?wallet=<Phoenix wallet> to replay that wallet on arrival. */
 export default async function ReplayPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const wallet = typeof sp.wallet === "string" ? sp.wallet.trim().slice(0, 64) : null;

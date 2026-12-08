@@ -10,12 +10,12 @@ import { BURNER_STATE } from "./paths";
 
 /**
  * D1 (DEV_PROMPT_TONIGHT Session 2, DECLUTTER_SPEC §4.6): Predict's devnet faucet refuses a new wallet (its
- * daily cap), and the visitor gets past it with Airbag's own test funds (100 mUSDC + 0.02 SOL from the
+ * daily cap), and the visitor gets past it with Liqback's own test funds (100 mUSDC + 0.02 SOL from the
  * separate test-funds wallet) instead of a dead Activate key; a wallet under one cover's cost is offered them
  * in the wallet menu, and a refusal says why in the keeper's words.
  *
  * Fixtures, at the browser's edge only: Predict's faucet answers 429; the shared test wallet reads as
- * empty until Airbag's test funds are asked for; and the test-funds route answers as the keeper does.
+ * empty until Liqback's test funds are asked for; and the test-funds route answers as the keeper does.
  * No claim is made and no funds move (handoff §0: no e2e on the live keeper wallet; the test keeper's
  * test-funds wallet stays empty). After the claim the real balances of the shared test wallet (already
  * excluded from traction) show through, so the Activate key is the real one, fed by real devnet balances.
@@ -67,7 +67,7 @@ async function walletReadsEmpty(page: Page, w: { owner: string; ata: string }, e
 }
 
 test.describe("faucet fallback (D1)", () => {
-  test("Predict's faucet says 429: the page says so, Activate stays live, Airbag sends test funds, and a toast says so", async ({ page }, info) => {
+  test("Predict's faucet says 429: the page says so, Activate stays live, Liqback sends test funds, and a toast says so", async ({ page }, info) => {
     test.setTimeout(4 * 60_000);
     const errors = trackPageErrors(page);
     const wallet = sharedWallet();
@@ -91,8 +91,8 @@ test.describe("faucet fallback (D1)", () => {
     await pill.click();
     const menu = page.getByRole("dialog", { name: "Burner wallet" });
     await expect(menu.getByText("No test funds yet")).toBeVisible();
-    // Under one cover's cost: the menu offers Airbag's test funds before anything is asked.
-    await expect(menu.getByRole("button", { name: "Get test funds from Airbag" })).toBeVisible();
+    // Under one cover's cost: the menu offers Liqback's test funds before anything is asked.
+    await expect(menu.getByRole("button", { name: "Get test funds from Liqback" })).toBeVisible();
     await page.keyboard.press("Escape");
     expect(faucet.posts(), "the page load asked Predict's faucet").toBe(0);
 
@@ -107,19 +107,19 @@ test.describe("faucet fallback (D1)", () => {
     await expect(dot).toHaveClass(/bg-orange/);
     await expect(dot).not.toHaveClass(/bg-red/);
     await expect(dot).not.toHaveClass(/pulse-dot/);
-    // §4.6: Activate stays live (its tap uses Airbag's backup), with the reason and the way past it right under it.
+    // §4.6: Activate stays live (its tap uses Liqback's backup), with the reason and the way past it right under it.
     const activate = activateKey(page);
     await expect(activate).toBeEnabled();
     // One button: the card's own offer steps aside while the notice carries it.
     await expect(page.locator("[data-part='cover-test-funds']")).toHaveCount(0);
     await expect(card).toContainText("Predict's faucet is asked again at");
-    const getFunds = card.getByRole("button", { name: "Get test funds from Airbag" });
+    const getFunds = card.getByRole("button", { name: "Get test funds from Liqback" });
     await expect(getFunds).toBeEnabled();
     await shot(page, info, "faucet-fallback-offered");
 
     await getFunds.click();
     await expect.poll(() => fallbackAsked, { timeout: 10_000 }).toBe(wallet.owner);
-    await expect(page.locator("[data-part='test-funds-toast']")).toHaveText("Airbag sent 100 test mUSDC and 0.02 SOL for fees to this wallet.");
+    await expect(page.locator("[data-part='test-funds-toast']")).toHaveText("Liqback sent 100 test mUSDC and 0.02 SOL for fees to this wallet.");
     // The real balances of the test wallet now show through, and the key is live.
     await waitForFundedWallet(page, 60, 90_000);
     await expect(card).toHaveCount(0);
@@ -131,7 +131,7 @@ test.describe("faucet fallback (D1)", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("a wallet under one cover's cost: the menu's button asks Airbag, and a refusal says why in the keeper's words", async ({ page }) => {
+  test("a wallet under one cover's cost: the menu's button asks Liqback, and a refusal says why in the keeper's words", async ({ page }) => {
     test.setTimeout(3 * 60_000);
     const errors = trackPageErrors(page);
     const wallet = sharedWallet();
@@ -151,13 +151,13 @@ test.describe("faucet fallback (D1)", () => {
     await expect(pill).toContainText("0.00 mUSDC", { timeout: 60_000 });
     await pill.click();
     const menu = page.getByRole("dialog", { name: "Burner wallet" });
-    const get = menu.getByRole("button", { name: "Get test funds from Airbag" });
+    const get = menu.getByRole("button", { name: "Get test funds from Liqback" });
     await get.click();
     await expect(menu.locator("[data-part='test-funds-refused']")).toHaveText("This wallet already claimed its test funds today. Come back in about 19 hours.");
     // Asking again cannot help for hours: the button rests, the reason stays under it.
     await expect(get).toBeDisabled();
     expect(asked).toBe(1);
-    expect(faucet.posts(), "the button asks Airbag, not Predict's faucet").toBe(0);
+    expect(faucet.posts(), "the button asks Liqback, not Predict's faucet").toBe(0);
     await expect(page.locator("[data-part='test-funds-toast']")).toHaveCount(0);
     expect(errors, "uncaught page errors").toEqual([]);
   });

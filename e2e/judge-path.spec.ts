@@ -37,11 +37,11 @@ import {
 async function downloadShareCard(page: Page, info: TestInfo) {
   const card = page.getByRole("region", { name: "Payout share card" });
   await expect(card).toBeVisible();
-  await expect(card.getByRole("img", { name: /^Airbag payout card: plus \d+\.\d{2} USDC/ })).toBeVisible();
+  await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} USDC/ })).toBeVisible();
   const button = card.getByRole("button", { name: "Download PNG" });
   await expect(button).toBeEnabled({ timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
-  expect(download.suggestedFilename()).toMatch(/^airbag-sol-25x-payout\.png$/);
+  expect(download.suggestedFilename()).toMatch(/^liqback-sol-25x-payout\.png$/);
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
   const file = path.join(DOWNLOAD_DIR, `${info.project.name}-${download.suggestedFilename()}`);
   await download.saveAs(file);
@@ -64,7 +64,7 @@ async function expectResultUnderChart(page: Page) {
   expect(chart, "the chart is drawn").not.toBeNull();
   expect(result, "the result is drawn under the chart").not.toBeNull();
   expect(result!.y, "the result starts where the chart ends").toBeGreaterThanOrEqual(chart!.y + chart!.height - 1);
-  await expect(page.locator("[data-part='wick-result']")).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+  await expect(page.locator("[data-part='wick-result']")).toContainText("LIQBACK DEPLOYED — PAYOUT LOCKED");
   await expect(page.locator("[data-part='wick-overlay']")).not.toContainText("PAYOUT LOCKED");
 }
 
@@ -137,7 +137,7 @@ test.describe("judge path", () => {
     await expect(page.locator("#cover-quote").getByText("Demo tool", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /Simulate -4% Scam Wick/ }).click();
     const instrument = page.locator("#instrument");
-    await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 60_000 });
+    await expect(instrument.getByText("LIQBACK DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 60_000 });
     await expect(instrument.getByText("Simulated trigger", { exact: true })).toBeVisible();
     // The badge (the status line under it also starts "Simulated wick").
     await expect(instrument.getByText("Simulated wick", { exact: true })).toBeVisible();
@@ -148,12 +148,12 @@ test.describe("judge path", () => {
     await expect(counter).toHaveText(`+${heldText} USDC`, { timeout: 15_000 });
     // On a wide screen the result sits over the chart's empty left half: nothing is added under the chart.
     await expect(page.locator("[data-part='wick-result']")).toHaveCount(0);
-    await expect(page.locator("[data-part='wick-overlay']")).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+    await expect(page.locator("[data-part='wick-overlay']")).toContainText("LIQBACK DEPLOYED — PAYOUT LOCKED");
     // And the policy is beside the chart, so there is no fixed bar to bring it within reach.
     await expect(page.getByRole("region", { name: "Policy status" })).toHaveCount(0);
 
     // Honest settlement: payout is locked, the on-chain claim opens at expiry.
-    await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
+    await expect(page.getByText("LIQBACK DEPLOYED — PAYOUT LOCKED").nth(1)).toBeVisible();
     await expect(page.getByText(/Simulated wick · the on-chain claim opens at expiry/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Claim in \d+:\d{2}$/ })).toBeDisabled();
     // §3.3: locked, the countdown is the only key and it cannot be pressed; the policy waits to be paid.
@@ -216,7 +216,7 @@ test.describe("judge path", () => {
     await expect(touchedPool.getByText("Deposit confirmed")).toBeVisible({ timeout: 150_000 });
     info.annotations.push({ type: "lp deposit tx", description: (await touchedPool.getByRole("link", { name: "tx ↗" }).getAttribute("href")) as string });
     await goToGetCovered(page);
-    await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 30_000 });
+    await expect(instrument.getByText("LIQBACK DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 30_000 });
     // Coming back from Earn Yield (Underwrite, before cycle 28) used to re-open the demo position at the current price, which moved
     // the liquidation line under the policy that had been bought against it.
     await expect(positionStat(page, "Entry")).toHaveText(entryAtPurchase);
@@ -386,9 +386,9 @@ test.describe("judge path", () => {
     await expect(bar).toBeInViewport();
     await shot(page, info, "protect-quickbar", { viewport: true });
     const funded = (await walletBalance(page)) ?? 0;
-    // One name on every screen (DECLUTTER_SPEC §4.5): the bar's key says Activate Airbag, and its name adds the price.
+    // One name on every screen (DECLUTTER_SPEC §4.5): the bar's key says Activate Liqback, and its name adds the price.
     const barKey = bar.getByRole("button", { name: QUICK_ACTIVATE });
-    await expect(barKey).toHaveText("Activate Airbag");
+    await expect(barKey).toHaveText("Activate Liqback");
     await expect(page.getByRole("button", { name: /Arm now|Arm cover now/ })).toHaveCount(0);
     const coverTx = await activate(page, barKey);
     info.annotations.push({ type: "cover tx", description: coverTx });
@@ -409,7 +409,7 @@ test.describe("judge path", () => {
     expect((await policyLink.boundingBox())?.height ?? 99, "the Policy page link stays on one line on a phone").toBeLessThan(24);
     await policyLink.click();
     await expect(page).toHaveURL(/\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
-    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("LIQBACK ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: "Early exit: sell this cover back to the pool" }).click();
     // The cost is said before the tap, not after.
     await expect(page.getByText(/Selling now pays the pool.s current price for YES, minus the 2% fee\. This cannot be undone\./)).toBeVisible();
@@ -444,7 +444,7 @@ test.describe("judge path", () => {
     // and leads back to it; with the policy on screen the bar steps aside.
     const status = page.getByRole("region", { name: "Policy status" });
     const sim = page.getByRole("button", { name: /Simulate -4% Scam Wick/ });
-    await page.getByText("AIRBAG ARMED", { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByText("LIQBACK ARMED", { exact: true }).scrollIntoViewIfNeeded();
     await expect(status).toHaveCount(0);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await expect(status).toBeVisible();
@@ -453,7 +453,7 @@ test.describe("judge path", () => {
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "policy-bar", { viewport: true });
     await status.getByRole("button", { name: "Show my policy" }).click();
-    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeInViewport();
+    await expect(page.getByText("LIQBACK ARMED", { exact: true })).toBeInViewport();
     await expect(status).toHaveCount(0);
 
     // In the cover card: the home page's story panel shows the same label on its example ticket.
@@ -469,7 +469,7 @@ test.describe("judge path", () => {
     // The page goes to the chart, under the pinned bar, and the wick plays there.
     await expect(stage).toBeInViewport({ ratio: 1, timeout: 5_000 });
     const instrument = page.locator("#instrument");
-    const banner = instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+    const banner = instrument.getByText("LIQBACK DEPLOYED — PAYOUT LOCKED");
     await expect(banner).toBeVisible({ timeout: 60_000 });
     await expect(banner).toBeInViewport();
     const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();
@@ -527,7 +527,7 @@ test.describe("judge path", () => {
     if (await open.isVisible()) await open.click();
 
     const instrument = page.locator("#instrument");
-    await expect(instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 30_000 });
+    await expect(instrument.getByText("LIQBACK DEPLOYED — PAYOUT LOCKED")).toBeVisible({ timeout: 30_000 });
     await expect(instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first()).toBeVisible();
     // On a phone the result is under the chart, not over it.
     await expectResultUnderChart(page);

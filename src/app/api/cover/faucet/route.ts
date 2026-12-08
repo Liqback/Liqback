@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 /**
- * POST Airbag's test funds (DEV_PROMPT_TONIGHT Session 2): 100 test mUSDC, and 0.02 SOL for fees to a
- * wallet short of it, out of Airbag's test-funds wallet (never the keeper's). One claim per wallet per
+ * POST Liqback's test funds (DEV_PROMPT_TONIGHT Session 2): 100 test mUSDC, and 0.02 SOL for fees to a
+ * wallet short of it, out of Liqback's test-funds wallet (never the keeper's). One claim per wallet per
  * 24 hours, a per-network limit and a global daily cap (keeper/test-funds.ts). The keeper keeps the
  * caller's IP only as a keyed hash, for 24 hours. Devnet only.
  */

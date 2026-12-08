@@ -11,7 +11,7 @@ export function PoolNotFound({ address }: { address?: string }) {
   return (
     <>
       <Link href="/" className="mono inline-flex items-center gap-1.5 text-[12px] text-ink-2 underline decoration-ink/30 underline-offset-2">
-        <ArrowLeft size={13} aria-hidden /> Back to Airbag
+        <ArrowLeft size={13} aria-hidden /> Back to Liqback
       </Link>
       <Card className="mt-5 max-w-[640px] p-5 sm:p-7" part="pool-not-found">
         <div className="px-3">

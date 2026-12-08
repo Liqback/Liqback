@@ -3,12 +3,13 @@
  *
  * The card is a plain HTML document with inline CSS and no script at all. It is served by a route
  * handler outside the app's layout, so a page that frames it never loads the wallet app: no burner,
- * no signing, no browser storage. Its one action is a link that opens Airbag in a new tab.
+ * no signing, no browser storage. Its one action is a link that opens Liqback in a new tab.
  *
  * The price on it is an estimate, and says so: what a new pool at the position's liquidation strike
  * would open at (the keeper's `seedPriceBps` over the cover window), plus the pool fee.
  */
 import { EMBED } from "../../config/embed";
+import { BRAND_NAME } from "../brand";
 import { DEFAULT_VOL, seedPriceBps } from "../engine/barrier";
 import { coverBase } from "../engine/cover-base";
 import { LIQ_BUFFER, MAX_LIQ_DISTANCE, STRIKE_BAND_MIN, liqDistance, roundStrike } from "../engine/strikes";
@@ -131,7 +132,7 @@ const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ESC[c]);
 
 /** The quote is an estimate; every card says where its data comes from and what network cover is on. */
-export const EMBED_FOOT_QUOTE = "estimate; final quote on Airbag · Public Beta · Devnet";
+export const EMBED_FOOT_QUOTE = "estimate; final quote on Liqback · Public Beta · Devnet";
 export const EMBED_FOOT = "Phoenix mainnet read · Public Beta · Devnet";
 
 const logo = (size: number) =>
@@ -166,8 +167,8 @@ function body(s: EmbedState): { inner: string; badge: string | null } {
         inner:
           rowHtml(s.row) +
           `<p class="price" data-part="embed-quote">Cover this for <b class="mono">${fmtUsd(q.premiumUsdc)}</b> → pays up to <b class="mono pay">${fmtUsd(q.payoutUsdc)}</b> <span class="win">(${esc(EMBED.windowLabel)})</span></p>` +
-          `<p class="sub">if ${s.row.symbol} touches ${fmtPrice(s.row.symbol, q.strike)}${q.capped ? " · capped at the per-policy limit" : ""}${s.others > 0 ? ` · +${s.others} more position${s.others === 1 ? "" : "s"} on Airbag` : ""}</p>` +
-          cta(link(s.wallet, s.row.symbol, true), "Get cover on Airbag"),
+          `<p class="sub">if ${s.row.symbol} touches ${fmtPrice(s.row.symbol, q.strike)}${q.capped ? " · capped at the per-policy limit" : ""}${s.others > 0 ? ` · +${s.others} more position${s.others === 1 ? "" : "s"} on Liqback` : ""}</p>` +
+          cta(link(s.wallet, s.row.symbol, true), "Get cover on Liqback"),
       };
     }
     case "no-liq":
@@ -175,8 +176,8 @@ function body(s: EmbedState): { inner: string; badge: string | null } {
         badge: null,
         inner:
           rowHtml(s.row) +
-          note("Phoenix shows no liquidation price for this position.", "There is no liquidation line to cover. Price-move cover is on Airbag.") +
-          cta(link(s.wallet, s.row.symbol, false), "Open on Airbag"),
+          note("Phoenix shows no liquidation price for this position.", "There is no liquidation line to cover. Price-move cover is on Liqback.") +
+          cta(link(s.wallet, s.row.symbol, false), "Open on Liqback"),
       };
     case "out-of-range":
       return {
@@ -184,9 +185,9 @@ function body(s: EmbedState): { inner: string; badge: string | null } {
         inner:
           rowHtml(s.row) +
           (s.reason === "far"
-            ? note("Liquidation is too far away for liquidation cover.", "Price-move cover for this position is on Airbag.")
+            ? note("Liquidation is too far away for liquidation cover.", "Price-move cover for this position is on Liqback.")
             : note("Too close to liquidation to place cover before it.", "Nothing is offered this near the line.")) +
-          cta(link(s.wallet, s.row.symbol, false), "Open on Airbag"),
+          cta(link(s.wallet, s.row.symbol, false), "Open on Liqback"),
       };
     case "no-position":
       return {
@@ -195,32 +196,32 @@ function body(s: EmbedState): { inner: string; badge: string | null } {
           note(
             `No open ${s.symbol ? `${s.symbol} perp` : "SOL, BTC or ETH perps"} on Phoenix for ${shortAddr(s.wallet)}.`,
             "When this wallet opens one, its cover shows here.",
-          ) + cta(link(s.wallet, s.symbol, false), "Open Airbag"),
+          ) + cta(link(s.wallet, s.symbol, false), "Open Liqback"),
       };
     case "no-account":
       return {
         badge: null,
-        inner: note(`No Phoenix account for ${shortAddr(s.wallet)}.`, "Check the wallet in the embed link.") + cta("/", "Open Airbag"),
+        inner: note(`No Phoenix account for ${shortAddr(s.wallet)}.`, "Check the wallet in the embed link.") + cta("/", "Open Liqback"),
       };
     case "invalid":
       return {
         badge: null,
-        inner: note("This embed link has no valid Solana wallet.", "Set wallet= to the trader's 32–44 character public key.") + cta("/", "Open Airbag"),
+        inner: note("This embed link has no valid Solana wallet.", "Set wallet= to the trader's 32–44 character public key.") + cta("/", "Open Liqback"),
       };
     case "busy":
       return {
         badge: null,
-        inner: note("Phoenix is busy right now.", `This card reloads in ${s.retryAfterSecs}s.`) + cta(link(s.wallet, null, false), "Open Airbag"),
+        inner: note("Phoenix is busy right now.", `This card reloads in ${s.retryAfterSecs}s.`) + cta(link(s.wallet, null, false), "Open Liqback"),
       };
     case "rate-limited":
       return {
         badge: null,
-        inner: note("Too many card loads from this connection.", `This card reloads in ${s.retryAfterSecs}s.`) + cta("/", "Open Airbag"),
+        inner: note("Too many card loads from this connection.", `This card reloads in ${s.retryAfterSecs}s.`) + cta("/", "Open Liqback"),
       };
     case "unavailable":
       return {
         badge: null,
-        inner: note("Phoenix can't be read right now.", "This card reloads in 30s.") + cta(link(s.wallet, null, false), "Open Airbag"),
+        inner: note("Phoenix can't be read right now.", "This card reloads in 30s.") + cta(link(s.wallet, null, false), "Open Liqback"),
       };
   }
 }
@@ -276,12 +277,12 @@ export function renderEmbedHtml(s: EmbedState, opts: { theme?: EmbedTheme } = {}
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<meta name="robots" content="noindex">',
     reload ? `<meta http-equiv="refresh" content="${reload}">` : "",
-    "<title>Airbag cover</title>",
+    "<title>Liqback cover</title>",
     `<style>${CSS}</style>`,
     "</head>",
     "<body>",
     `<main class="card" data-part="embed-card" data-state="${s.kind}">`,
-    `<header class="top"><a class="brand" href="/" target="_blank" rel="noopener">${logo(22)}<span>Airbag</span><small>liquidation cover</small></a>${
+    `<header class="top"><a class="brand" href="/" target="_blank" rel="noopener">${logo(22)}<span>${BRAND_NAME}</span><small>liquidation cover</small></a>${
       badge ? `<span class="badge">${badge}</span>` : ""
     }</header>`,
     inner,

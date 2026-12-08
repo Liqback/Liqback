@@ -65,7 +65,7 @@ export default function Home() {
           {/* F1: the way into Replay (the header keeps its two links, P0-4). */}
           <section className="card px-6 py-5" aria-label="Replay a liquidation" data-part="replay-entry">
             <p className="text-[16px] leading-[1.4] text-ink-2">
-              <span className="font-semibold text-ink">Liquidated on Phoenix before?</span> See what Airbag would have paid{" "}
+              <span className="font-semibold text-ink">Liquidated on Phoenix before?</span> See what Liqback would have paid{" "}
               <span aria-hidden>→</span>{" "}
               <Link href="/replay" className={ENTRY_LINK}>
                 Replay

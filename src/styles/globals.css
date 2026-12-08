@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * AIRBAG — the control room (dark) is the default and what every visitor sees first: dark-gray paper,
+ * LIQBACK — the control room (dark) is the default and what every visitor sees first: dark-gray paper,
  * bone ink, one rescue-orange accent. <html> carries data-theme="dark" from the server (app/layout.tsx).
  * Option D, the Swiss safety manual on bone paper, is the opt-in light theme (header toggle,
  * lib/theme.ts): its tokens are the :root values below, and it is drawn exactly as before. The system's

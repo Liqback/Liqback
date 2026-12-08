@@ -92,7 +92,7 @@ test.describe("Solflare wallet", () => {
     await expect(sol).toBeVisible();
     await expect(sol.getByText("Solflare · devnet")).toBeVisible();
     await expect(sol.getByText(wallet.address)).toBeVisible();
-    // A wallet Airbag does not hold the key of: nothing to export or reset.
+    // A wallet Liqback does not hold the key of: nothing to export or reset.
     await expect(sol.getByRole("button", { name: /Export key/ })).toHaveCount(0);
     await expect(sol.getByRole("button", { name: "Reset wallet" })).toHaveCount(0);
     await expect(page.locator("header").getByRole("button", { name: "Connect Solflare" })).toHaveCount(0);
@@ -115,7 +115,7 @@ test.describe("Solflare wallet", () => {
     const errors = trackPageErrors(page);
     const wallet = await installSolflare(page, { alreadyConnected: true });
 
-    // Never connected to Airbag in this browser: the page must not help itself to the wallet.
+    // Never connected to Liqback in this browser: the page must not help itself to the wallet.
     await page.goto("/");
     await waitForFundedWallet(page);
     await page.waitForTimeout(3200); // past the last look for the extension (2.5 s)
@@ -199,7 +199,7 @@ test.describe("Solflare wallet", () => {
     await tapUntil(page.getByText("Signature cancelled in the wallet. Nothing was sent."));
     expect((await wallet.calls()).sign, "Solflare was asked to sign").toBeGreaterThanOrEqual(1);
     expect(sends, "a refused signature sends nothing").toBe(0);
-    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("LIQBACK ARMED", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/\[object Object\]/)).toHaveCount(0);
     await shot(page, info, "solflare-refused");
 
@@ -208,12 +208,12 @@ test.describe("Solflare wallet", () => {
     await tapUntil(page.getByText(/^Solflare did not sign as .{4}….{4}\. Switch back to that account in Solflare, or reconnect\. Nothing was sent\.$/));
     expect(sends, "an unsigned transaction is never sent").toBe(0);
     expect(wallet.signatures()).toBe(0);
-    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("LIQBACK ARMED", { exact: true })).toHaveCount(0);
 
-    // 3. Approved: one real swap on devnet, signed by the wallet and sent by Airbag.
+    // 3. Approved: one real swap on devnet, signed by the wallet and sent by Liqback.
     await wallet.setSign("approve");
     const funded = (await walletBalance(page)) ?? 0;
-    await tapUntil(page.getByText("AIRBAG ARMED", { exact: true }));
+    await tapUntil(page.getByText("LIQBACK ARMED", { exact: true }));
     const coverTx = page.getByRole("link", { name: /^cover tx / });
     await expect(coverTx).toHaveAttribute("href", SOLSCAN_DEVNET_TX);
     info.annotations.push({ type: "cover tx (Solflare)", description: (await coverTx.getAttribute("href")) as string });
@@ -227,7 +227,7 @@ test.describe("Solflare wallet", () => {
     const before = (await walletBalance(page)) ?? 0;
     await page.getByRole("link", { name: /Policy page/ }).click();
     await expect(page).toHaveURL(/\/cover\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
-    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("LIQBACK ARMED", { exact: true })).toBeVisible({ timeout: 60_000 });
     await pill(page).click();
     await expect(solflareDialog(page)).toBeVisible();
     await page.keyboard.press("Escape");

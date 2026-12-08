@@ -5,7 +5,7 @@ import { SafetyLive } from "./SafetyLive";
 
 export const metadata: Metadata = {
   title: "Proof of Solvency",
-  description: "Every open Airbag cover pool, with its vault balance and what it owes, checkable on Solscan (devnet). Plus a crash test on the live pools.",
+  description: "Every open Liqback cover pool, with its vault balance and what it owes, checkable on Solscan (devnet). Plus a crash test on the live pools.",
 };
 
 /** `/safety` (F4): the solvency ledger and the crash test. Public, no wallet needed. */

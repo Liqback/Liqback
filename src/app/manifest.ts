@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { BRAND_NAME } from "@/lib/brand";
 import { BRAND, BRAND_LINE } from "@/lib/config";
 import { THEME_COLOR } from "@/lib/theme";
 
@@ -6,7 +7,7 @@ import { THEME_COLOR } from "@/lib/theme";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: BRAND,
-    short_name: "Airbag",
+    short_name: BRAND_NAME,
     description: `${BRAND}: ${BRAND_LINE}.`,
     start_url: "/",
     display: "standalone",

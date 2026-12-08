@@ -101,7 +101,7 @@ describe("chips", () => {
 
 describe("banner", () => {
   it("the title is J2's", () => {
-    expect(BREAKER_TITLE).toBe("Circuit breaker on — Airbag's safety system is working");
+    expect(BREAKER_TITLE).toBe("Circuit breaker on — Liqback's safety system is working");
   });
 
   it("no banner while nothing is paused, or when the keeper cannot be read", () => {

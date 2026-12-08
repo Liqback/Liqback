@@ -29,7 +29,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "welcome",
     anchors: [],
-    title: "Airbag pays you when a wick hits your liquidation line.",
+    title: "Liqback pays you when a wick hits your liquidation line.",
     body: "You pay a small premium. If price touches your line, the payout locks, and you claim it once the cover window ends. This is a 60-second tour.",
     chip: "PUBLIC BETA · DEVNET",
     note: "Test money only. No real funds.",
@@ -52,8 +52,8 @@ export const TOUR_STEPS: TourStep[] = [
     id: "cover",
     anchors: ["cover"],
     title: "Choose your cover, then tap Activate.",
-    body: "Here is your price and your payout. Tap Activate Airbag. Want to change the window or trigger? Open Adjust.",
-    note: "Airbag pays when price touches your line (parametric), not when your account is liquidated.",
+    body: "Here is your price and your payout. Tap Activate Liqback. Want to change the window or trigger? Open Adjust.",
+    note: "Liqback pays when price touches your line (parametric), not when your account is liquidated.",
   },
   {
     id: "safety",
@@ -76,7 +76,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: "nav",
     anchors: ["nav"],
     title: "Where to next.",
-    body: "Earn Yield: back the payouts and earn estimated yield. Replay: paste a wallet to see what Airbag would have paid. Stats and Safety: the numbers, counted from chain.",
+    body: "Earn Yield: back the payouts and earn estimated yield. Replay: paste a wallet to see what Liqback would have paid. Stats and Safety: the numbers, counted from chain.",
     note: "Reopen any time with the ? button.",
     links: [
       { href: "/earn", label: "Earn Yield →" },

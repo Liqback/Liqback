@@ -38,7 +38,7 @@ describe("the header on a phone", () => {
     expect(bar).toContain('<div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">');
     // The logo's box can shrink, to the mark's 36px and no further; the link shrinks with it on a phone only.
     expect(bar).toContain('<div className="flex min-w-0 items-center gap-3 max-sm:min-w-9">');
-    expect(bar).toContain('<Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">');
+    expect(bar).toContain('<Link href="/" aria-label="Liqback home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">');
     // The lockup is one 36px line that wraps: a wordmark with no room goes to a second line, which is cut off.
     expect(bar).toContain('<AirbagLockup size={36} className="max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden" wordClass="max-[379px]:hidden" />');
     expect(read("src/components/AirbagLogo.tsx")).toContain("<span className={`inline-flex items-center gap-3 ${className}`.trim()}>");

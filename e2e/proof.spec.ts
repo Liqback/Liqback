@@ -169,7 +169,7 @@ test.describe("Session 4: /proof and the /stats traction split", () => {
     await expect(sim.locator("[data-part='proof-sim-live-today']")).toHaveText([/^No: /, /^No: /]);
     await expect(sim.locator("[data-part='proof-sim-bases']")).toHaveText(["SOL 0.85 · BTC 0.55 · ETH 0.65", "SOL 0.85 · BTC 0.75 · ETH 0.80"]);
     await expect(sim).not.toContainText("Live rules");
-    await expect(sim.locator("[data-part='proof-sim-doc']")).toContainText("docs/WHY_AIRBAG_WORKS.md");
+    await expect(sim.locator("[data-part='proof-sim-doc']")).toContainText("docs/WHY_LIQBACK_WORKS.md");
     await expect(live).not.toContainText("840");
     const liveBox = (await live.boundingBox())!;
     const simBox = (await sim.boundingBox())!;

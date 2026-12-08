@@ -169,7 +169,7 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
         <span className="label">Proof · Solana devnet</span>
         <h1 className="font-display mt-3 text-[36px] font-bold leading-[1.02] tracking-[-0.03em] text-ink sm:text-[52px]">Check it yourself.</h1>
         <p className="mt-4 max-w-[70ch] text-[16px] leading-relaxed text-ink-2">
-          Two kinds of numbers, kept apart. <b className="font-semibold text-ink">Live</b> figures are read right now from the Airbag keeper and from
+          Two kinds of numbers, kept apart. <b className="font-semibold text-ink">Live</b> figures are read right now from the Liqback keeper and from
           Solana devnet, and each names the field it comes from. <b className="font-semibold text-ink">Simulated</b> figures come from a backtest on
           recorded prices and are labelled so. A zero is a real 0. A figure that could not be read says unavailable.
         </p>
@@ -212,7 +212,7 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
               id="created"
               label="pm-AMM markets created"
               value={show(int(m?.created), sSrc)}
-              sub="every Airbag cover pool is its own pm-AMM market; demo pools included"
+              sub="every Liqback cover pool is its own pm-AMM market; demo pools included"
               field="stats.pools.created"
             />
             <Fig

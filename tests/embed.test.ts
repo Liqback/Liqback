@@ -309,7 +309,7 @@ describe("embed HTML", () => {
     expect(html).toContain(">ESTIMATE<");
     expect(html).toMatch(/Cover this for <b class="mono">\$\d+\.\d\d<\/b> → pays up to <b class="mono pay">\$12\.08<\/b> <span class="win">\(1h window\)<\/span>/);
     expect(html).toContain(`href="/?wallet=${HUB}&amp;symbol=SOL&amp;autostart=1"`);
-    expect(html).toContain("Get cover on Airbag");
+    expect(html).toContain("Get cover on Liqback");
     expect(html).not.toMatch(/would have saved/i);
   });
 

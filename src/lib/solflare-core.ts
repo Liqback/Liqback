@@ -8,7 +8,7 @@ import { errorText } from "./engine/guards";
 
 export type AnyTx = Transaction | VersionedTransaction;
 
-/** What the Solflare extension injects as `window.solflare` (the parts Airbag uses). */
+/** What the Solflare extension injects as `window.solflare` (the parts Liqback uses). */
 export interface SolflareProvider {
   isSolflare?: boolean;
   isConnected?: boolean;

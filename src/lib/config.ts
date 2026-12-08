@@ -5,6 +5,8 @@
  * USDC), so the only thing standing between this app and real money is the
  * cluster + mint pair. We refuse to run on anything but devnet mUSDC.
  */
+import { BRAND_LONG, BRAND_NAME } from "./brand";
+
 export const DEVNET_USDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
 export const MAINNET_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const PM_AMM_PROGRAM_ID_DEFAULT = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
@@ -41,12 +43,12 @@ export interface AppConfig {
 export function assertDevnet(cluster: string | undefined, mint: string | undefined): void {
   if ((cluster ?? "devnet") !== "devnet") {
     throw new Error(
-      `Airbag v1 is devnet-only. NEXT_PUBLIC_SOLANA_CLUSTER="${cluster}" is refused.`,
+      `Liqback v1 is devnet-only. NEXT_PUBLIC_SOLANA_CLUSTER="${cluster}" is refused.`,
     );
   }
   if ((mint ?? DEVNET_USDC_MINT) !== DEVNET_USDC_MINT) {
     throw new Error(
-      `Airbag v1 only accepts the devnet mUSDC mint ${DEVNET_USDC_MINT}. Got "${mint}".`,
+      `Liqback v1 only accepts the devnet mUSDC mint ${DEVNET_USDC_MINT}. Got "${mint}".`,
     );
   }
 }
@@ -86,9 +88,9 @@ export const CLUSTER_LABEL =
 export const TAGLINE = "One tap and your liquidation pays you.";
 /**
  * The product's name wherever it stands on its own: the page title, link previews, the manifest, the footer and the
- * README. It sets us apart from another hackathon project also called Airbag. The on-page H1 stays the TAGLINE.
+ * README: the name (./brand) and whose traders it is for. The on-page H1 stays the TAGLINE.
  */
-export const BRAND = "Airbag for Phoenix";
+export const BRAND = BRAND_LONG;
 /** What the product is, in the words the page title and link previews use. */
 export const BRAND_LINE = "liquidation cover priced by pm-AMM";
 /** The release label: the header badge, the page title, link previews and the README. */
@@ -114,9 +116,9 @@ export const DECLUTTER_N2: boolean = true;
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
 /** The honest line next to Activate (SOLVENCY_ANTIGAMING_SPEC F1): the payout is parametric. */
-export const PARAMETRIC_LINE = "Airbag pays on a price touch (parametric), not on your account's liquidation event.";
+export const PARAMETRIC_LINE = `${BRAND_NAME} pays on a price touch (parametric), not on your account's liquidation event.`;
 /** The header nav's two pages, each with a one-line subtitle under its title. */
-export const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
+export const GET_COVERED_SUBTITLE = `Pay a small premium. If you get liquidated, ${BRAND_NAME} pays you.`;
 export const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 /**
  * Safe and Boost deposits (YIELD_SPEC Y4). Off: P-W2 keeps them off until after Dec 15, and there is no deposit

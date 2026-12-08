@@ -108,10 +108,10 @@ describe("the simulated solvency result matches the data it comes from", () => {
     for (const r of SIM_RULE_SETS) expect(pick(r), r.id).toEqual(fromFile(text, r.id));
   });
 
-  it("and the one in the rerun kept with Why Airbag works, wherever that file is in the repo", () => {
+  it("and the one in the rerun kept with Why Liqback works, wherever that file is in the repo", () => {
     // The rerun's summary carries the same totals with each worst case named. It lands in docs/ with the
-    // "Why Airbag works" document; the totals file above is always checked.
-    const files = [SIM_DATA, "docs/why-airbag-verify/lp-grid-summary.txt"].filter((f) => fs.existsSync(path.join(root, f)));
+    // "Why Liqback works" document; the totals file above is always checked.
+    const files = [SIM_DATA, "docs/why-liqback-verify/lp-grid-summary.txt"].filter((f) => fs.existsSync(path.join(root, f)));
     expect(files).toContain(SIM_DATA);
     for (const f of files) for (const r of SIM_RULE_SETS) expect(pick(r), `${f} ${r.id}`).toEqual(fromFile(read(f), r.id));
   });
@@ -484,12 +484,12 @@ describe("the /proof page", () => {
     expect(sim).not.toMatch(/Live rules|live rule set|rules the keeper runs today/i);
     expect((sim.match(/data-part="proof-sim-live-today">No: /g) ?? []).length).toBe(2);
     // The document and the data file it comes from, linked when the source repository is public.
-    expect(SIM_DOC).toBe("docs/WHY_AIRBAG_WORKS.md");
-    expect(sim).toContain('href="https://github.com/example/airbag/blob/main/docs/WHY_AIRBAG_WORKS.md"');
+    expect(SIM_DOC).toBe("docs/WHY_LIQBACK_WORKS.md");
+    expect(sim).toContain('href="https://github.com/example/airbag/blob/main/docs/WHY_LIQBACK_WORKS.md"');
     expect(sim).toContain('href="https://github.com/example/airbag/blob/main/docs/pause-study/results-final-lp.txt"');
     // No source link set: the paths are named as text, never a dead link.
     const plain = halves(render({})).sim;
-    expect(plain).toMatch(/<span[^>]*data-part="proof-sim-doc">docs\/WHY_AIRBAG_WORKS\.md<\/span>/);
+    expect(plain).toMatch(/<span[^>]*data-part="proof-sim-doc">docs\/WHY_LIQBACK_WORKS\.md<\/span>/);
     expect(plain).not.toContain("github.com");
     // The simulated block is the same whatever the live reads did.
     expect(halves(render({ statsFailed: true, reportFailed: true })).sim).toBe(plain);

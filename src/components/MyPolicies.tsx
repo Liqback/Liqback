@@ -51,7 +51,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
     seen.current = v.status;
     if (prev == null || prev === v.status || now - policy.createdAt > ALERT_MAX_AGE_SECS) return;
     const name = `${policy.symbol} ${fmtPrice(policy.symbol, policy.strike)}`;
-    if (v.status === "triggered") announce(`Airbag deployed: ${payout} locked`, `${name} was touched. Claimable at settlement.`, policy.id);
+    if (v.status === "triggered") announce(`Liqback deployed: ${payout} locked`, `${name} was touched. Claimable at settlement.`, policy.id);
     else if (v.status === "claimable") announce(`Claim ${payout} now`, `${name} resolved YES on-chain.`, policy.id);
     else if (v.status === "expired") announce("Cover window closed", `${name} was not touched. Your position survived.`, policy.id);
   }, [v.status]); // eslint-disable-line react-hooks/exhaustive-deps

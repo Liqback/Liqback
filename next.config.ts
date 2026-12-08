@@ -24,7 +24,7 @@ function buildSha(): string {
 /**
  * /embed: framable from anywhere, and a document that may not run script, load objects or rebase.
  * `chrome-extension:` is named because Chrome does not count an extension page under `*` (it covers
- * network schemes only), and the Airbag for Phoenix extension (extension/) frames the card in its popup.
+ * network schemes only), and the Liqback for Phoenix extension (extension/) frames the card in its popup.
  * The card is read-only, runs no script and was already framable by any website, so this widens
  * nothing that matters.
  */

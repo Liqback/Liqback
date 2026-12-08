@@ -1,5 +1,5 @@
 /**
- * Airbag Replay: every number the "what Airbag would have paid" model uses, in
+ * Liqback Replay: every number the "what Liqback would have paid" model uses, in
  * one place. The pricing itself is the keeper's (`touchProbability` and its
  * seed clamp in lib/engine/barrier.ts); this file only holds the inputs.
  */

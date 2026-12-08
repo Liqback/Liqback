@@ -107,7 +107,7 @@ describe("what the card says the cover is a share of", () => {
     expect(coverSizeLabel("move-loss", "+", 5)).toBe("Cover — share of the loss at +5%");
   });
 
-  it("and what Airbag pays in place of a stop-loss", () => {
+  it("and what Liqback pays in place of a stop-loss", () => {
     expect(coverPaysLine("margin")).toContain("pays the margin instead");
     expect(coverPaysLine("move-loss")).toContain("leaves it open and pays the loss instead");
     expect(coverPaysLine("liq-loss")).toContain("pays what this position loses on the way to its liquidation price instead");

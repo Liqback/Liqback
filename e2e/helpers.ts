@@ -14,7 +14,7 @@ export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlemen
 /** The payout row's name (DECLUTTER_SPEC R6). */
 export const YOU_GET = DECLUTTER_V2 ? "You get if touched" : "You receive if touched";
 export const CLUSTER_LABEL = "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
-export const FOOTER = "AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT";
+export const FOOTER = "LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT";
 export const RELEASE_LABEL = "Public Beta · Devnet";
 export const RELEASE_NOTE = "Mainnet coming soon";
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";
@@ -241,7 +241,7 @@ export const tractionBar = (page: Page): Locator => page.locator("[data-part='pr
 
 /** The frame every page keeps: logo, release label, cluster honesty (in the footer), footer and its money disclosure. */
 export async function expectChrome(page: Page): Promise<void> {
-  await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
+  await expect(page.getByRole("img", { name: "Liqback" }).first()).toBeVisible();
   // One release label shows: beside the logo from lg up, in the status strip below that.
   const release = page.locator("[data-part='release']:visible");
   await expect(release).toHaveCount(1);
@@ -393,7 +393,7 @@ export const SOLSCAN_DEVNET_TX = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-
 export async function openDemoInstrument(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-  await expect(page.getByRole("img", { name: "Airbag" }).first()).toBeVisible();
+  await expect(page.getByRole("img", { name: "Liqback" }).first()).toBeVisible();
   const instrument = await ctaToInstrument(page);
   await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
   // The card's one label (DECLUTTER_SPEC §5.3): "Simulated", only while the demo position is on it.
@@ -574,11 +574,11 @@ export async function waitForSolRoom(page: Page, info: TestInfo, maxWait = 8 * 6
 
 /**
  * The cover card's own key, by its one name (DECLUTTER_SPEC §4.5). Exact: the phone's quick bar names its key
- * "Activate Airbag for $19.01", and while that bar is up a looser match would find two.
+ * "Activate Liqback for $19.01", and while that bar is up a looser match would find two.
  */
-export const activateKey = (page: Page): Locator => page.getByRole("button", { name: "Activate Airbag", exact: true });
+export const activateKey = (page: Page): Locator => page.getByRole("button", { name: "Activate Liqback", exact: true });
 /** The key in the phone's quick bar: the same words, and the price. */
-export const QUICK_ACTIVATE = /^Activate Airbag for \$[\d.,]+$/;
+export const QUICK_ACTIVATE = /^Activate Liqback for \$[\d.,]+$/;
 /** The key once the live pool priced above the estimate: the real number, and one more tap (both screen sizes). */
 export const ACCEPT_REQUOTE = /^Accept \$[\d.,]+ and activate$/;
 /** The key while the wallet gets its test funds. */
@@ -586,7 +586,7 @@ export const GETTING_FUNDS = "Getting test funds…";
 
 /** One tap. If the live pool priced above the estimate the button asks once more, with the real number. */
 export async function activate(page: Page, key: Locator = activateKey(page)) {
-  const armed = page.getByText("AIRBAG ARMED", { exact: true });
+  const armed = page.getByText("LIQBACK ARMED", { exact: true });
   await key.click();
   // The first of them: on a phone the card's key and the quick bar's can both carry the accept words.
   const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();

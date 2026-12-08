@@ -168,7 +168,7 @@ describe("the wallet says its balance is unavailable until a read succeeds (src/
     expect(fundingView(input({ balances: { sol: 0.05, usdc: 250 } })).status).toBe("ready");
   });
 
-  it("loading, funding and Airbag's test funds on the way still say so", () => {
+  it("loading, funding and Liqback's test funds on the way still say so", () => {
     expect(fundingView(input({ rawStatus: "loading" })).status).toBe("loading");
     expect(fundingView(input({ rawStatus: "funding", wanted: true })).status).toBe("funding");
     expect(fundingView(input({ fallback: { phase: "sending", error: null, retryable: false } })).notice?.kind).toBe("fallback-sending");

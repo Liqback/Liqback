@@ -6,7 +6,7 @@ import { Card } from "./ui";
 
 /**
  * Three cards under "How it works". The hero's Arm → Wick → Paid strip already says how cover triggers and pays, so
- * these say what else sets Airbag apart. "Both sides of the market" is a differentiator line: said once on the page.
+ * these say what else sets Liqback apart. "Both sides of the market" is a differentiator line: said once on the page.
  */
 const BULLETS = [
   {
@@ -27,7 +27,7 @@ const BULLETS = [
 ];
 
 const ROWS: { alt: string; why: string; win?: boolean }[] = [
-  { alt: "Stop-loss", why: "Closes the perp on a wick and kills the rebound. Airbag pays the lost margin and the position can still be re-entered." },
+  { alt: "Stop-loss", why: "Closes the perp on a wick and kills the rebound. Liqback pays the lost margin and the position can still be re-entered." },
   { alt: "Options / order book", why: "Short-dated, exact-strike insurance is illiquid. Spreads eat the hedge." },
   { alt: "CPMM (Uniswap-style)", why: "Underwriters bleed to LVR as expiry nears and volatility explodes." },
   {
@@ -42,7 +42,7 @@ const REAL = (
     <div>
       <span className="label">Who resolves it</span>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-        pm-AMM has no on-chain oracle and no barrier-touch market type. The Airbag keeper is that missing piece: it
+        pm-AMM has no on-chain oracle and no barrier-touch market type. The Liqback keeper is that missing piece: it
         creates each cover pool, records the running min/max of Phoenix mark and oracle, stamps a proof receipt
         on-chain at the first touch, and resolves the pool at expiry. On devnet the keeper is the market authority —
         you are trusting its recorded price path, and it publishes that path so you can check it.
@@ -54,7 +54,7 @@ const REAL = (
         <li>· Prices and positions are read live from Phoenix on mainnet.</li>
         <li>· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.</li>
         <li>· The wick simulator is labelled and only works on sandbox pools.</li>
-        <li>· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.</li>
+        <li>· Traction counts come from on-chain Liqback pools, with our own test wallets left out. If it is zero, it says zero.</li>
       </ul>
     </div>
   </div>
@@ -106,7 +106,7 @@ export function HowItWorks() {
         <div className="sm:px-3">
           <span className="label">Why a pm-AMM</span>
           <h3 className="font-display mt-2 text-[22px] font-bold leading-tight">
-            A stop-loss sells your position. Airbag pays you for it.
+            A stop-loss sells your position. Liqback pays you for it.
           </h3>
           {/* The math is for nerds: collapsed by default, and drawn once (one list, laid out as a table from sm up). */}
           <details className="group mt-4" data-part="for-nerds">

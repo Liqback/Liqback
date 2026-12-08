@@ -70,7 +70,7 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
               label such as "Creating wallet…", a long balance) the wordmark drops to a second line that the
               lockup's 36px height cuts off. So no key's place to tap ever lands on the logo's. */}
           <div className="flex min-w-0 items-center gap-3 max-sm:min-w-9">
-            <Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">
+            <Link href="/" aria-label="Liqback home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">
               {/* Under 380px the mark stands alone, so the row stays one row. */}
               <AirbagLockup size={36} className="max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden" wordClass="max-[379px]:hidden" />
             </Link>

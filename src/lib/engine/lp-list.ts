@@ -58,7 +58,7 @@ export function poolsToRead<T extends ListedPool>(all: T[], now: number, mine: R
 /**
  * Pools the wallet has a position in that the keeper's list does not carry (it lists the newest 80):
  * each is asked for by address. Sorted, so the same set always makes the same request; capped like
- * the wallet's own pools. Anything that is not an Airbag pool comes back unknown and is dropped.
+ * the wallet's own pools. Anything that is not a Liqback pool comes back unknown and is dropped.
  */
 export function unlistedPools(mine: Iterable<string>, listed: ReadonlySet<string>, limit = MAX_MINE): string[] {
   return [...new Set(mine)]

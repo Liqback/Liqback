@@ -42,14 +42,14 @@ export type ActiveWallet = Omit<LazyWallet, "status" | "refresh"> & { status: Fu
 interface AppCtx {
   /** The ACTIVE wallet: the burner (funded on the first tap), or Solflare once connected. */
   burner: ActiveWallet;
-  /** Funding: lazy on the first tap, with Airbag's own test funds when Predict's faucet refuses (./use-funding). */
+  /** Funding: lazy on the first tap, with Liqback's own test funds when Predict's faucet refuses (./use-funding). */
   funding: {
     notice: FundingNotice | null;
     /** The visitor wants to trade: fund the wallet now if it needs it. */
     request: () => void;
-    /** Airbag's own test funds (POST /api/cover/faucet). */
+    /** Liqback's own test funds (POST /api/cover/faucet). */
     getTestFunds: () => void;
-    /** The "Get test funds from Airbag" button on its own, and the toast after a claim (./use-funding). */
+    /** The "Get test funds from Liqback" button on its own, and the toast after a claim (./use-funding). */
     testFunds: Funding["testFunds"];
     /** The cover card's quote: what one cover costs right now (null when none is on screen). */
     setCoverCost: (usdc: number | null) => void;
@@ -127,7 +127,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [policies, setPolicies] = useState<PolicyReceipt[]>([]);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  // What one cover costs (the cover card's quote, to the cent): under it, Airbag's test funds are on offer.
+  // What one cover costs (the cover card's quote, to the cent): under it, Liqback's test funds are on offer.
   const [coverCost, setCoverCostRaw] = useState<number | null>(null);
   const setCoverCost = useCallback(
     (usdc: number | null) => setCoverCostRaw(usdc != null && Number.isFinite(usdc) && usdc > 0 ? Math.ceil(usdc * 100) / 100 : null),
@@ -212,7 +212,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshKeeper = useCallback(() => void mutate(), [mutate]);
 
   // ---- wallet funding ------------------------------------------------------
-  // Lazy (the first tap to trade asks Predict's faucet, not the page load), with Airbag's own test
+  // Lazy (the first tap to trade asks Predict's faucet, not the page load), with Liqback's own test
   // funds when the faucet refuses, and the keeper's fee grant for mUSDC without SOL. Connecting
   // Solflare is itself a tap, so it funds at once.
   const fundingState = useFunding(rawBurner, {

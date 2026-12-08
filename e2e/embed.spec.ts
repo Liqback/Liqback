@@ -14,7 +14,7 @@ import { PHOENIX_FIXTURE_AUTHORITY } from "./paths";
 const HOST = "http://embed-host.test/";
 // The test page stands in for a public site, and Edge stops a public page from framing localhost (Local
 // Network Access) unless the visitor allows it, a permission it refuses to grant this page. Production
-// frames a public Airbag from a public site, where that check never applies, so this file's browser runs
+// frames a public Liqback from a public site, where that check never applies, so this file's browser runs
 // without it.
 test.use({ launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] } });
 const EMPTY_WALLET = "11111111111111111111111111111111";
@@ -54,7 +54,7 @@ async function cardWallet(page: Page, info: TestInfo): Promise<{ wallet: string;
 
 /** A wallet with an open SOL/BTC/ETH perp right now, and that perp's symbol; null when none has one. */
 /**
- * A candidate wallet with an open perp, preferring one Airbag would sell cover for now: P0-3's margin check
+ * A candidate wallet with an open perp, preferring one Liqback would sell cover for now: P0-3's margin check
  * passes (src/lib/risk/margin.ts, the page's own) and its asset is not in CRISIS. Otherwise the first
  * position found, with the reason the page should give for selling none.
  */
@@ -86,7 +86,7 @@ async function frameOf(page: Page, selector: string): Promise<Frame> {
 }
 
 test.describe("F6 cover link + embed", () => {
-  test("a site frames the card at 360×220: no overflow, no script, no storage, button opens Airbag", async ({ page }, info) => {
+  test("a site frames the card at 360×220: no overflow, no script, no storage, button opens Liqback", async ({ page }, info) => {
     test.setTimeout(150_000);
     const origin = await siteOrigin(page);
     const { wallet, state, symbol } = await cardWallet(page, info);
@@ -117,7 +117,7 @@ test.describe("F6 cover link + embed", () => {
     const frames = cards
       .map(
         (c) =>
-          `<figure><figcaption>${c.label}</figcaption><iframe id="${c.id}" src="${origin}${c.src}" width="360" height="220" style="border:0" title="Airbag cover" onload="this.dataset.loaded='1'"></iframe></figure>`,
+          `<figure><figcaption>${c.label}</figcaption><iframe id="${c.id}" src="${origin}${c.src}" width="360" height="220" style="border:0" title="Liqback cover" onload="this.dataset.loaded='1'"></iframe></figure>`,
       )
       .join("");
     await page.route(HOST, (route) =>
@@ -169,13 +169,13 @@ test.describe("F6 cover link + embed", () => {
     await expect(cta).toHaveAttribute("rel", "noopener");
     if (state === "quote") {
       await expect(card.locator("[data-part='embed-quote']")).toHaveText(/^Cover this for \$\d[\d,]*\.\d\d → pays up to \$\d[\d,]*\.\d\d \(1h window\)$/);
-      await expect(card.getByText("estimate; final quote on Airbag", { exact: false })).toBeVisible();
-      await expect(cta).toHaveText(/Get cover on Airbag/);
+      await expect(card.getByText("estimate; final quote on Liqback", { exact: false })).toBeVisible();
+      await expect(cta).toHaveText(/Get cover on Liqback/);
       await expect(cta).toHaveAttribute("href", `/?wallet=${wallet}&symbol=${symbol}&autostart=1`);
     }
     await shot(page, info, "embed-host");
 
-    // The button opens Airbag in a new tab, with no way back into the host page.
+    // The button opens Liqback in a new tab, with no way back into the host page.
     const [popup] = await Promise.all([page.waitForEvent("popup"), cta.click()]);
     await popup.waitForLoadState("domcontentloaded");
     expect(popup.url().startsWith(`${origin}/?wallet=${wallet}`) || popup.url() === `${origin}/`).toBe(true);
@@ -233,14 +233,14 @@ test.describe("F6 cover link + embed", () => {
         // Focus waits for the quote and the funded test wallet, as a visitor's tab would.
         await expect(key).toBeFocused({ timeout: 120_000 });
         await expect(key).toBeInViewport();
-        await expect(key).toHaveText(/Activate Airbag/);
+        await expect(key).toHaveText(/Activate Liqback/);
       } else {
-        // No candidate position Airbag would cover right now: the card says why, and Activate stays off.
+        // No candidate position Liqback would cover right now: the card says why, and Activate stays off.
         info.annotations.push({ type: "cover link", description: `no coverable candidate position: checked the refusal for ${symbol}` });
         await expect(page.locator("#cover-quote [aria-live='polite']").first()).toContainText(target.refusal, { timeout: 60_000 });
         await expect(key).toBeDisabled();
       }
-      await expect(page.getByText(/AIRBAG ARMED/)).toHaveCount(0);
+      await expect(page.getByText(/LIQBACK ARMED/)).toHaveCount(0);
     } else {
       await expect(instrument.getByText(/^No open SOL, BTC or ETH perps on /)).toBeVisible();
     }
@@ -266,8 +266,8 @@ test.describe("F6 cover link + embed", () => {
     const errors = trackPageErrors(page);
     const wallet = REPLAY_EXAMPLES[0].wallet;
     await page.goto(`/embed/docs?wallet=${wallet}&symbol=SOL`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Airbag as a URL");
-    await expect(page.locator("[data-part='embed-pitch']")).toHaveText("Add Airbag cover to any perp UI with one URL.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Liqback as a URL");
+    await expect(page.locator("[data-part='embed-pitch']")).toHaveText("Add Liqback cover to any perp UI with one URL.");
     await expect(page.locator("[data-part='snippet-iframe']")).toContainText(`<iframe src="${origin}/embed?wallet=${wallet}&symbol=SOL"`);
     await expect(page.locator("[data-part='snippet-iframe']")).toContainText('width="360" height="220"');
     await expect(page.locator("[data-part='snippet-link']")).toContainText(`${origin}/?wallet=${wallet}&symbol=SOL&autostart=1`);

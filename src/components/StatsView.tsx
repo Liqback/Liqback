@@ -87,7 +87,7 @@ export function StatsView() {
         <span className="label">Public stats · Solana devnet</span>
         <h1 className="font-display mt-3 text-[36px] font-bold leading-[1.02] tracking-[-0.03em] text-ink sm:text-[52px]">Counted from chain.</h1>
         <p className="mt-4 max-w-[70ch] text-[16px] leading-relaxed text-ink-2">
-          Every number here is counted by the Airbag keeper from its own <span className="mono">ABG:</span> pools on Solana devnet and the
+          Every number here is counted by the Liqback keeper from its own <span className="mono">ABG:</span> pools on Solana devnet and the
           transactions on them. Nothing is typed in by hand. Open any number for its transactions on Solscan.
         </p>
         <p className="mono mt-3 text-[11.5px] text-ink-3" data-part="stats-freshness">
@@ -242,7 +242,7 @@ export function StatsView() {
       <Section
         id="pm-amm"
         title="Predict pm-AMM"
-        note="Every Airbag cover is its own pm-AMM market: the premium is a swap into YES, and the payout is the market settling YES."
+        note="Every Liqback cover is its own pm-AMM market: the premium is a swap into YES, and the payout is the market settling YES."
       >
         <Stat id="pm-markets" label="pm-AMM markets created" value={v(count(s?.pmAmm.markets))}>
           {s && <LinkList list={s.lists.pools} now={now} />}

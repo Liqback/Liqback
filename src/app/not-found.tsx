@@ -10,8 +10,8 @@ const NOT_FOUND_LINKS: { href: string; label: string; line: string }[] = [
   { href: "/", label: "Get Covered", line: "Arm cover on a demo or a real Phoenix position." },
   { href: "/earn", label: "Earn Yield", line: "Back the payouts and earn the premiums (estimates)." },
   { href: "/safety", label: "Safety", line: "Every open pool's vault, checkable on Solscan." },
-  { href: "/replay", label: "Replay", line: "See what Airbag would have paid a liquidated trader." },
-  { href: "/guide", label: "Guide", line: "How Airbag works, and the 60-second judge path." },
+  { href: "/replay", label: "Replay", line: "See what Liqback would have paid a liquidated trader." },
+  { href: "/guide", label: "Guide", line: "How Liqback works, and the 60-second judge path." },
 ];
 
 /**

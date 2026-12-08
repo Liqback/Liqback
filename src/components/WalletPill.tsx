@@ -14,7 +14,7 @@ import { TestFundsOffer, TestFundsToast } from "./TestFundsOffer";
 /**
  * The active wallet. Default: a devnet burner, funded on the first tap to trade (truncated address,
  * mUSDC, SOL, export / reset). One tap switches to Solflare and back. A wallet waiting for Predict's
- * faucet shows an amber dot, never red, and the way to Airbag's own test funds, which the menu also offers
+ * faucet shows an amber dot, never red, and the way to Liqback's own test funds, which the menu also offers
  * whenever the wallet holds less than one cover costs. The toast after a claim shows from here.
  */
 export function WalletPill() {
@@ -213,8 +213,8 @@ export function WalletPill() {
           </div>
           <p className="mt-3 text-[11px] leading-snug text-ink-3">
             {isSolflare
-              ? "Airbag only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet (or Airbag's own test funds when the faucet is busy). Switch Solflare's network to Devnet to see the balances there."
-              : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Airbag's own test funds when the faucet is busy). Test funds only — never send real assets here."}
+              ? "Liqback only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet (or Liqback's own test funds when the faucet is busy). Switch Solflare's network to Devnet to see the balances there."
+              : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Liqback's own test funds when the faucet is busy). Test funds only — never send real assets here."}
           </p>
           {note && <p className="mono mt-2 text-[11px] text-green">{note}</p>}
         </div>

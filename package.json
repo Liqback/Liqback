@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "One tap and your liquidation pays you. One-click liquidation insurance for Phoenix perps, priced by Predict's pm-AMM.",
+  "description": "Liqback, liquidation cover for Phoenix perps. One tap and your liquidation pays you. Priced by Predict's pm-AMM, on Solana devnet.",
+  "homepage": "https://liqback.vercel.app",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

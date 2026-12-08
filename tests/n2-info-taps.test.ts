@@ -18,7 +18,7 @@ describe("§4.4, C6: the real trader's note", () => {
     expect(REAL_TRADER_LINE).toBe("A public Phoenix trader, read live from mainnet. Read-only.");
     expect(TIPS.realTrader.title).toBe("Real trader");
     expect(TIPS.realTrader.body).toBe(
-      "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Airbag never asks you to connect the wallet that holds your perp.",
+      "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Liqback never asks you to connect the wallet that holds your perp.",
     );
     expect(TIPS.realTrader.body.split(/\s+/).length, "a tap's body is 45 words at most (§4)").toBeLessThanOrEqual(45);
     expect(REAL_TRADER_LINE.split(/\s+/).length, "a hint is 18 words at most (§4)").toBeLessThanOrEqual(18);
@@ -50,7 +50,7 @@ describe("§4.4, C6: the real trader's note", () => {
 
   it("a pasted wallet keeps the read-only promise at its field; the long note comes back with the switch off", () => {
     expect(card).toContain('{!(DECLUTTER_N2 && p.mode === "real") && (');
-    expect(card).toContain("Read-only. Airbag never asks you to connect the wallet that holds your perp, and never touches the position.");
+    expect(card).toContain("Read-only. Liqback never asks you to connect the wallet that holds your perp, and never touches the position.");
     expect(card).toContain('read live from mainnet. {realTraderWhy(p.realSource)}{" "} Read-only: nothing here is simulated or touched.');
     expect(card, "the reason is written once, in cover-face, not a second time in the card").not.toContain("Picked from a short list");
   });

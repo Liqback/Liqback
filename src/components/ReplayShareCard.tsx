@@ -26,7 +26,7 @@ export function ReplayShareCard({ rows, totals }: { rows: ReplayRow[]; totals: R
     try {
       return new URL(config.appUrl).host;
     } catch {
-      return "airbag";
+      return "liqback";
     }
   }, []);
 
@@ -65,7 +65,7 @@ export function ReplayShareCard({ rows, totals }: { rows: ReplayRow[]; totals: R
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "airbag-replay.png";
+      a.download = "liqback-replay.png";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -87,7 +87,7 @@ export function ReplayShareCard({ rows, totals }: { rows: ReplayRow[]; totals: R
           height={CARD_H}
           className="block h-auto w-full"
           role="img"
-          aria-label={`Airbag Replay card: ${text}`}
+          aria-label={`Liqback Replay card: ${text}`}
           data-ready={ready ? "1" : "0"}
         />
       </div>

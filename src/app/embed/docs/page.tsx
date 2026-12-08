@@ -3,13 +3,14 @@ import { headers } from "next/headers";
 import { Footer } from "@/components/Footer";
 import { TopBar } from "@/components/TopBar";
 import { EMBED } from "@/config/embed";
+import { SITE_HOST, SITE_HOSTS, SITE_URL } from "@/lib/brand";
 import { coverLinkHref, linkSymbol } from "@/lib/cover-link";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { SYMBOLS } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Embed",
-  description: "Add Airbag cover to any perp UI with one URL: a cover link, an embeddable card and a link button.",
+  description: "Add Liqback cover to any perp UI with one URL: a cover link, an embeddable card and a link button.",
 };
 
 const PLACEHOLDER = "<WALLET>";
@@ -17,7 +18,9 @@ const PLACEHOLDER = "<WALLET>";
 /** Where this site is served from, for snippets a reader copies onto another site. */
 async function siteOrigin(): Promise<string> {
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "airbag-seven.vercel.app";
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? SITE_HOST;
+  // Either production host (the old one still serves the site): the snippet a reader copies names the site's own address.
+  if (SITE_HOSTS.includes(host)) return SITE_URL;
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
   const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim() || (local ? "http" : "https");
   return `${proto}://${host}`;
@@ -37,7 +40,7 @@ function Snippet({ label, code, part }: { label: string; code: string; part: str
   );
 }
 
-/** /embed/docs: how another perp front end puts Airbag on a position row. */
+/** /embed/docs: how another perp front end puts Liqback on a position row. */
 export default async function EmbedDocsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const raw = typeof sp.wallet === "string" ? sp.wallet.trim().slice(0, 64) : "";
@@ -49,8 +52,8 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
   const embedQuery = `wallet=${wallet ? encodeURIComponent(wallet) : PLACEHOLDER}&symbol=${symbol}${dark ? "&theme=dark" : ""}`;
   const linkHref = wallet ? coverLinkHref({ wallet, symbol, autostart: true }, origin) : `${origin}/?wallet=${PLACEHOLDER}&symbol=${symbol}&autostart=1`;
 
-  const iframe = `<iframe src="${origin}/embed?${embedQuery}"\n  width="${EMBED.width}" height="${EMBED.height}" style="border:0"\n  title="Airbag cover" loading="lazy"></iframe>`;
-  const button = `<a href="${linkHref}"\n  target="_blank" rel="noopener">Get cover on Airbag</a>`;
+  const iframe = `<iframe src="${origin}/embed?${embedQuery}"\n  width="${EMBED.width}" height="${EMBED.height}" style="border:0"\n  title="Liqback cover" loading="lazy"></iframe>`;
+  const button = `<a href="${linkHref}"\n  target="_blank" rel="noopener">Get cover on Liqback</a>`;
 
   return (
     <>
@@ -59,10 +62,10 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
         <section className="pt-6 sm:pt-10" aria-labelledby="embed-title">
           <span className="label">For perp front ends</span>
           <h1 id="embed-title" className="font-display mt-2 text-[26px] font-bold leading-tight tracking-tight text-ink sm:text-[36px]">
-            Airbag as a URL
+            Liqback as a URL
           </h1>
           <p className="mt-3 max-w-[640px] text-[15px] leading-relaxed text-ink-2" data-part="embed-pitch">
-            Add Airbag cover to any perp UI with one URL.
+            Add Liqback cover to any perp UI with one URL.
           </p>
         </section>
 
@@ -70,7 +73,7 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
           <div className="card p-5 sm:p-7 lg:col-span-7">
             <h2 className="font-display text-[20px] font-bold leading-tight">1 · Cover link</h2>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-              Opens Airbag on the trader&apos;s Phoenix position (read-only) with the quote on screen. <span className="mono">autostart=1</span>{" "}
+              Opens Liqback on the trader&apos;s Phoenix position (read-only) with the quote on screen. <span className="mono">autostart=1</span>{" "}
               puts focus on the Activate key; the trader still taps it. Nothing is bought by the link.
             </p>
             <Snippet label="Link button" code={button} part="snippet-link" />
@@ -79,7 +82,7 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
             <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
               A {EMBED.width}×{EMBED.height} card for a position row: side, leverage, distance to liquidation, and an estimated price for{" "}
               {EMBED.coverPct}% liquidation cover over a {EMBED.windowLabel.replace(" window", "")} window. It runs no script, holds no wallet and
-              signs nothing; its button opens Airbag in a new tab.
+              signs nothing; its button opens Liqback in a new tab.
             </p>
             <Snippet label="Iframe" code={iframe} part="snippet-iframe" />
 
@@ -103,7 +106,7 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
 
             <p className="mt-6 text-[12.5px] leading-relaxed text-ink-3" data-part="embed-honesty">
               The card&apos;s price is an estimate: what a new cover pool at the position&apos;s liquidation strike opens at, plus the pool fee.
-              The final quote is on Airbag. Positions are read from Phoenix mainnet, read-only; cover runs on Solana devnet (Public Beta ·
+              The final quote is on Liqback. Positions are read from Phoenix mainnet, read-only; cover runs on Solana devnet (Public Beta ·
               Devnet).
             </p>
           </div>
@@ -155,7 +158,7 @@ export default async function EmbedDocsPage({ searchParams }: { searchParams: Pr
                   // colorScheme: the card's document is light-scheme; said here so the dark page does not make
                   // the browser paint an opaque backdrop behind the card's rounded corners.
                   style={{ border: 0, display: "block", colorScheme: "light" }}
-                  title="Airbag cover card preview"
+                  title="Liqback cover card preview"
                   data-part="embed-preview"
                 />
               ) : (

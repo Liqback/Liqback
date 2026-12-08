@@ -35,14 +35,14 @@ const tagClass = "mono ml-2 whitespace-nowrap rounded-full border border-ink/25 
 /**
  * DECLUTTER_SPEC §5.3: the section is labelled once, and a row carries a chip only where it differs.
  * A row with no chip is a sandbox pool (its wick comes from the demo tool); a pool that runs on live
- * prices says "Live". Neither the sandbox pools nor Airbag's own test wallets are in the traction counts.
+ * prices says "Live". Neither the sandbox pools nor Liqback's own test wallets are in the traction counts.
  */
 export const FEED_SECTION_LABEL = "Sandbox · test wallets";
 export const FEED_SECTION_NOTE =
-  "Rows without a chip are sandbox pools: the wick comes from the demo tool. A pool on live prices is marked Live. Sandbox pools and Airbag's own test wallets are real devnet transactions, but the traction counts leave them out.";
+  "Rows without a chip are sandbox pools: the wick comes from the demo tool. A pool on live prices is marked Live. Sandbox pools and Liqback's own test wallets are real devnet transactions, but the traction counts leave them out.";
 export const FEED_LIVE_LABEL = "Live";
 const FEED_LIVE_NOTE = "A live-prices pool: it resolves from recorded Phoenix prices only. There is no simulator on it.";
-const TEST_WALLET_NOTE = "This is one of Airbag's own test wallets. Its trades are real devnet transactions, but the traction counts leave them out.";
+const TEST_WALLET_NOTE = "This is one of Liqback's own test wallets. Its trades are real devnet transactions, but the traction counts leave them out.";
 
 /** What a feed row's pool is: "sandbox" (a demo pool), "live", or "unknown" when the keeper no longer lists it. */
 export function feedPoolKind(m: Pick<KeeperMarket, "demo"> | null | undefined): "sandbox" | "live" | "unknown" {

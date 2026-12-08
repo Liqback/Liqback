@@ -10,6 +10,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReactElement, ReactNode } from "react";
+import { WORDMARK } from "@/lib/brand";
 import { BRAND, BRAND_LINE, CLUSTER_LABEL, RELEASE_LABEL, TAGLINE } from "@/lib/config";
 import { LOGO_BAR, LOGO_DOME_PATH, LOGO_TILE_RX } from "@/lib/logo";
 import type { KeeperMarket } from "@/lib/types";
@@ -138,7 +139,7 @@ function Frame({
           <div style={{ display: "flex", alignItems: "center" }}>
             <Logo size={64} />
             <div style={{ display: "flex", marginLeft: 20, fontFamily: DISPLAY, fontWeight: 700, fontSize: 38, letterSpacing: 3, color: C.ink }}>
-              AIRBAG
+              {WORDMARK}
             </div>
           </div>
           {right}
@@ -249,7 +250,7 @@ export function payoutCard(m: KeeperMarket): ReactElement {
   const mode = simulated ? "SIMULATED WICK" : "ON-CHAIN · DEVNET";
   const px = (v: number) => `$${v.toFixed(v >= 1000 ? 1 : v >= 10 ? 2 : 4)}`;
 
-  const stamp = touched ? "AIRBAG DEPLOYED" : expiredClean ? "WINDOW CLOSED · NOT TOUCHED" : "AIRBAG ARMED";
+  const stamp = touched ? "LIQBACK DEPLOYED" : expiredClean ? "WINDOW CLOSED · NOT TOUCHED" : "LIQBACK ARMED";
   const headline = touched
     ? `${m.symbol} ${side} cover: touched.`
     : expiredClean
@@ -271,7 +272,7 @@ export function payoutCard(m: KeeperMarket): ReactElement {
       : "Payout locks in on touch, claimable at settlement.";
 
   return (
-    <Frame right={<Pill>{mode}</Pill>} footerRight="AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM">
+    <Frame right={<Pill>{mode}</Pill>} footerRight="LIQBACK PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM">
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 30, flex: 1 }}>
         <div style={{ display: "flex", flexDirection: "column", width: 640 }}>
           <div style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 700, fontSize: 30, letterSpacing: 0.5, color: touched ? C.orange : C.ink }}>

@@ -3,7 +3,7 @@
  *
  * Source: the LP solvency grid of the pause study (`docs/pause-study/lpgrid.cjs`, run with
  * `SETS=current,P3e`). Its totals are in `docs/pause-study/results-final-lp.txt`, and the rerun kept
- * with "Why Airbag works" agrees (`docs/why-airbag-verify/lp-grid-summary.txt`, from
+ * with "Why Liqback works" agrees (`docs/why-liqback-verify/lp-grid-summary.txt`, from
  * `lp-grid-rerun.json`: 210 rows × 4 seeds per rule set). tests/proof.test.ts reads the totals file
  * and fails if a number here differs from it.
  *
@@ -97,7 +97,7 @@ export const SIM_RULE_SETS: readonly SimRuleSet[] = [
 export const SIM_LABEL = "Simulated";
 
 /** The repo paths the simulated block names, and links when the source link is set. */
-export const SIM_DOC = "docs/WHY_AIRBAG_WORKS.md";
+export const SIM_DOC = "docs/WHY_LIQBACK_WORKS.md";
 export const SIM_DATA = "docs/pause-study/results-final-lp.txt";
 
 /** The headline, built from the numbers above so the sentence cannot drift from them. */

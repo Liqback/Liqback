@@ -109,7 +109,7 @@ test.describe("resilience", () => {
     await page.goto("/");
     await expect(page.locator("#instrument").getByText(/^Phoenix is not answering\. Retrying every 2 seconds/)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#instrument [data-part='feed-notice']").getByRole("button", { name: "Retry now" })).toBeEnabled();
-    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Airbag|${GETTING_FUNDS})$`));
+    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Liqback|${GETTING_FUNDS})$`));
     await expect(page.locator("#activate-key")).toBeDisabled();
     await expect(page.getByText("You pay")).toHaveCount(0);
 
@@ -222,7 +222,7 @@ test.describe("resilience", () => {
     await activate.click();
     const alert = page.locator("section.card").filter({ hasText: "Crash cover" }).getByRole("alert");
     await expect(alert).toHaveText(/Devnet RPC is rate-limiting\. Wait a few seconds and tap again\.|not visible on devnet yet|Devnet was slow to confirm/, { timeout: 120_000 });
-    await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("LIQBACK ARMED", { exact: true })).toHaveCount(0);
     // Said calmly, with the tap again as a key of its own beside the words.
     await expect(page.locator("section.card [data-part='activate-retry']").getByRole("button", { name: "Try again" })).toBeVisible();
     // Not stuck on "Arming…": the key is back on its idle label (the locator above only matches that label).
@@ -257,7 +257,7 @@ test.describe("resilience", () => {
     await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeDisabled();
     await expect(wallet.getByRole("button", { name: "Connect Solflare" })).toBeDisabled();
 
-    const armed = page.getByText("AIRBAG ARMED", { exact: true });
+    const armed = page.getByText("LIQBACK ARMED", { exact: true });
     const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();
     await expect(armed.or(accept).first()).toBeVisible({ timeout: 150_000 });
     if (await accept.isVisible()) {
@@ -308,7 +308,7 @@ test.describe("resilience", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("faucet rate limit: a funded wallet keeps working; a new one is funded lazily and gets calm copy, Airbag's test funds and a retry @desktop-only", async ({ page, browser, baseURL }, info) => {
+  test("faucet rate limit: a funded wallet keeps working; a new one is funded lazily and gets calm copy, Liqback's test funds and a retry @desktop-only", async ({ page, browser, baseURL }, info) => {
     const refuse = (p: Page) =>
       p.route(/\/api\/faucet/, (route) =>
         route.request().method() === "POST"
@@ -330,7 +330,7 @@ test.describe("resilience", () => {
     fresh.on("request", (r) => {
       if (/\/api\/faucet/.test(r.url()) && r.method() === "POST") faucetPosts += 1;
     });
-    // Airbag's own test funds are e2e/faucet-fallback.spec.ts; this fresh wallet must never be funded by a keeper.
+    // Liqback's own test funds are e2e/faucet-fallback.spec.ts; this fresh wallet must never be funded by a keeper.
     await fresh.route("**/api/cover/faucet", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Not part of this spec." } }));
     await fresh.goto("/");
     await expect(fresh.getByText("You pay")).toBeVisible({ timeout: 90_000 });
@@ -340,25 +340,25 @@ test.describe("resilience", () => {
     await fresh.getByRole("button", { name: /Try it now/ }).click();
     const notice = fresh.locator("[data-part='wallet-funding']");
     await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 90_000 });
-    await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
+    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toBeEnabled();
     expect(faucetPosts).toBe(1);
-    // DECLUTTER_SPEC §4.6: the key stays live; its tap uses Airbag's test funds (not part of this spec).
+    // DECLUTTER_SPEC §4.6: the key stays live; its tap uses Liqback's test funds (not part of this spec).
     await expect(activateKey(fresh)).toBeEnabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await expect(fresh.getByText("You pay")).toBeVisible();
 
-    // The wallet menu: waiting (not "Not funded"), Airbag's test funds, and a retry that really asks the faucet again.
+    // The wallet menu: waiting (not "Not funded"), Liqback's test funds, and a retry that really asks the faucet again.
     await fresh.locator("header button[aria-haspopup='dialog']").click();
     const wallet = fresh.getByRole("dialog", { name: "Burner wallet" });
     await expect(wallet.getByText("Waiting for faucet")).toBeVisible();
-    await expect(wallet.getByRole("button", { name: "Get test funds from Airbag" })).toBeVisible();
+    await expect(wallet.getByRole("button", { name: "Get test funds from Liqback" })).toBeVisible();
     const askedAgain = fresh.waitForRequest((r) => /\/api\/faucet/.test(r.url()) && r.method() === "POST", { timeout: 30_000 });
     await wallet.getByRole("button", { name: "Retry funding" }).click();
     await askedAgain;
     // Refused again, as it would be for an hour: still calm, still offering the way past it.
     await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 30_000 });
-    await expect(notice.getByRole("button", { name: "Get test funds from Airbag" })).toBeEnabled();
+    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toBeEnabled();
     await shot(fresh, info, "resilience-faucet-limited");
     expect(errors, "uncaught page errors").toEqual([]);
     await context.close();
@@ -580,7 +580,7 @@ test.describe("resilience", () => {
     await expect(rows.first()).toBeVisible({ timeout: 30_000 });
     const chip = feed.locator("[data-part='feed-section-chip']");
     await expect(chip).toHaveText("Sandbox · test wallets");
-    await expect(chip).toHaveAttribute("title", /Sandbox pools and Airbag's own test wallets are real devnet transactions, but the traction counts leave them out\./);
+    await expect(chip).toHaveAttribute("title", /Sandbox pools and Liqback's own test wallets are real devnet transactions, but the traction counts leave them out\./);
 
     mode = "first";
     await expect(flagged).toHaveCount(1, { timeout: 30_000 });

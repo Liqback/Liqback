@@ -4,7 +4,7 @@
  *   - lazily: nothing asks Predict's faucet, or the keeper for fee SOL, until the visitor taps to trade
  *     (`requestFunds`), FINAL_SWEEP P2-3;
  *   - a refused faucet is asked again after its retry-after, a few times per page view;
- *   - Airbag's own test funds (`getTestFunds`, POST /api/cover/faucet) when the faucet will not, or whenever
+ *   - Liqback's own test funds (`getTestFunds`, POST /api/cover/faucet) when the faucet will not, or whenever
  *     the wallet holds less than one cover costs (`testFunds.offer`), with a small toast once they land;
  *   - the keeper's fee grant (POST /api/cover/gas) for a wallet with mUSDC but no SOL.
  * What it all means on screen is ./funding (pure).
@@ -31,7 +31,7 @@ import {
 } from "./funding";
 
 const GAS_MAX_TRIES = 8;
-/** How long the "Airbag sent …" toast stays up. */
+/** How long the "Liqback sent …" toast stays up. */
 const TOAST_MS = 6000;
 const GAS_RETRY_MS = 12_000;
 
@@ -51,9 +51,9 @@ export interface Funding {
   requestFunds: () => void;
   /** Ask Predict's faucet again now. */
   retryFunding: () => void;
-  /** Airbag's own test funds, when the faucet will not fund this wallet. */
+  /** Liqback's own test funds, when the faucet will not fund this wallet. */
   getTestFunds: () => void;
-  /** The "Get test funds from Airbag" button on its own (./funding `testFundsOffer`), and the toast after a claim. */
+  /** The "Get test funds from Liqback" button on its own (./funding `testFundsOffer`), and the toast after a claim. */
   testFunds: {
     offer: boolean;
     phase: FallbackState["phase"];
@@ -82,7 +82,7 @@ export function useFunding(
   const faucetRetries = useRef(0);
   const currentWallet = useRef<string | null>(null);
 
-  // A different wallet starts over (Airbag's test funds are one claim per wallet per 24 hours, so their answer is per wallet too).
+  // A different wallet starts over (Liqback's test funds are one claim per wallet per 24 hours, so their answer is per wallet too).
   useEffect(() => {
     currentWallet.current = walletKey;
     setFallback(FALLBACK_IDLE);

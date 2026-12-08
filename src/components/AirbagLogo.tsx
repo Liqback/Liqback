@@ -1,11 +1,13 @@
 // Logo C, "Catch": rescue-orange tile, a white bar falling onto a white dome cushion that catches it.
 // The geometry lives in lib/logo.ts, shared with the favicon, the link previews and the share card.
+// The name and the wordmark's text come from lib/brand, so a new mark or wordmark is a change in those two files.
+import { BRAND_NAME, WORDMARK } from "@/lib/brand";
 import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
 
 export function AirbagLogo({
   size = 32,
   className,
-  title = "Airbag",
+  title = BRAND_NAME,
 }: {
   size?: number;
   className?: string;
@@ -32,7 +34,7 @@ export function AirbagLogo({
   );
 }
 
-/** Navbar lockup: logo + AIRBAG wordmark (Space Grotesk 700, 0.08em). */
+/** Navbar lockup: logo + LIQBACK wordmark (Space Grotesk 700, 0.08em). */
 export function AirbagLockup({
   size = 36,
   className = "",
@@ -51,7 +53,7 @@ export function AirbagLockup({
         className={`font-display font-bold text-ink ${wordClass}`.trim()}
         style={{ letterSpacing: "0.08em", fontSize: Math.round(size * 0.56) }}
       >
-        AIRBAG
+        {WORDMARK}
       </span>
     </span>
   );

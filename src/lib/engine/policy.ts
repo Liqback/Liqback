@@ -23,8 +23,8 @@ export function policyStatus(
 }
 
 export const STATUS_LABEL: Record<PolicyStatus, string> = {
-  active: "AIRBAG ARMED",
-  triggered: "AIRBAG DEPLOYED — PAYOUT LOCKED",
+  active: "LIQBACK ARMED",
+  triggered: "LIQBACK DEPLOYED — PAYOUT LOCKED",
   settling: "SETTLING",
   claimable: "CLAIMABLE",
   claimed: "CLAIMED",
