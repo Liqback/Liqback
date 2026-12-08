@@ -28,10 +28,12 @@ Each PNG also exists at `@2x` (same name + `@2x`). A light ("bone") set with the
 
 `src/config.json` holds the name (`name`: Liqback), the wordmark (`wordmark`: LIQBACK), the tagline (`tagline`: "Liqback, liquidation cover for Phoenix perps.", the line over the clip's end card), the long form (`displayName`), the X handle (`handle`), the site address printed on the assets (`siteUrl`) and the address the live numbers are read from (`liveBase`). Change a value and render again; every card, the clip and the footage frame pick it up, and the video file names start with the name in lower case.
 
-The logo is drawn in one function (`lockup` in `src/common.js`), used by every card's header, the clip and the footage frame. Today it is the site's own mark (`src/lib/logo.ts`) beside the wordmark. To use a new logo, drop one file into `src/brand/` and render again; no other file changes:
+The logo is drawn in one function (`lockup` in `src/common.js`), used by every card's header, the clip and the footage frame. The mark is `src/brand/mark.svg`: logo C, "Return" (the Return-key arrow, white on the `#FF4D00` square), chosen Dec 7, 2026. The wordmark beside it is set by the page in Space Grotesk 700, the same proportions as the logo's own lockup drawing (mark 36, letters 20, 0.08em apart), so it is light on the dark set and dark on the light one. To change the logo, replace that one file and render again; no other file changes:
 
-- `src/brand/mark.svg`: the mark alone, square. It takes the mark's place beside the wordmark.
-- `src/brand/lockup.svg`: mark and wordmark as one drawing. It takes the place of both; draw the letters in `currentColor` so they are light on the dark set and dark on the light one.
+- `src/brand/mark.svg`: the mark alone, square.
+- `src/brand/lockup.svg` (not there today): mark and wordmark as one drawing. If present it takes the place of both; draw the letters in `currentColor` so they follow the theme.
+
+With no `mark.svg` the kit falls back to the shapes in the site's `src/lib/logo.ts`, while that file still has them.
 
 The words on the cards that quote the page (`Activate Liqback`, and `LIQBACK ARMED` in the take script) are typed as the page prints them.
 
@@ -49,7 +51,7 @@ No number is typed into a card. Each is one of three kinds, and a card never mix
 | $400.00 payout, $14.56 cost, 1-hour window, liquidation 5% below price, $400 margin (cards 01, 02, 06, the clip) | **Example** | Computed by `src/repo-data.ts` with the repo's pricing functions, the same chain the cover card uses for its indicative quote: `chooseStrike` → `seedPriceBps` (SOL base volatility 0.85 × `PRICE_MULT` 1.3, floored at 3%) → `syntheticMarket` (5,000 seed, the devnet default) → `quoteCover` (2% fee and price impact included). A made-up SOL long at a made-up $60 price. Labelled "example" beside each figure and "not a quote" in the footer. | At render, from the repo |
 | "Windows start at 5 min", "The demo window is 5 min" (cards 03, 04) | Product constant | `src/lib/cover-face.ts` (`ADJUST_DEFAULTS.duration`, `WINDOW_WORDS`) | At render, from the repo |
 
-The colours are read from `src/styles/globals.css` at render time, the fonts are the three files in `src/assets/webfonts`, the logo is `src/lib/logo.ts`, and the candle chart is the home page's own illustration (`src/lib/home/story.ts`), stretched vertically on some cards.
+The colours are read from `src/styles/globals.css` at render time, the fonts are the three files in `src/assets/webfonts`, the logo is `src/brand/mark.svg` (see "The name and the logo: one place"), and the candle chart is the home page's own illustration (`src/lib/home/story.ts`), stretched vertically on some cards.
 
 ## Refresh the live numbers on launch morning
 
@@ -143,7 +145,7 @@ launch-assets/v2/
   liqback-product-1920x1080.mp4, liqback-product-1080x1080.mp4   real product footage (H.264)
   src/
     config.json                  the name, wordmark, tagline, X handle, site address
-    brand/                       not there until a drawn logo is dropped in: mark.svg or lockup.svg
+    brand/mark.svg               the mark: logo C, "Return" (a lockup.svg here would replace mark and wordmark)
     render.mjs                   the one render command (cards)
     record.mjs                   the clip recorder (WebM)
     mp4.mjs                      WebM to H.264 MP4, with a full ffmpeg

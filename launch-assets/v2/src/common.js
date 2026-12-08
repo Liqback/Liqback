@@ -43,14 +43,16 @@
   const lag = (s) => (s < 90 ? `${Number.isInteger(s) ? s : s.toFixed(1)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
   // ---- the logo: the one place the kit draws it ----------------------------------------------------
-  // The name and the wordmark are config.json's `name` and `wordmark`. The mark is the site's own
-  // (src/lib/logo.ts) until a drawn one is dropped into brand/ (lib.mjs readBrand): mark.svg takes the
-  // mark's place beside the wordmark, lockup.svg takes the place of both. A dropped lockup should draw
-  // its letters in currentColor so they follow the theme.
+  // The name and the wordmark are config.json's `name` and `wordmark`. The mark is brand/mark.svg (lib.mjs
+  // readBrand): logo C, "Return", chosen Dec 7, 2026. The wordmark beside it is set here in the page's own
+  // Space Grotesk, so it follows the theme. A brand/lockup.svg, if one is ever dropped in, takes the place of
+  // both and should draw its letters in currentColor. With no brand/mark.svg the site's mark is drawn from
+  // the shapes in src/lib/logo.ts, while that file still has them.
   const dropped = (svg, size, square) => `<span class="logo-file" role="img" aria-label="${D.config.name}" style="height:${size}px${square ? `;width:${size}px` : ""}">${svg}</span>`;
   function logoSvg(size) {
     if (D.brand?.mark) return dropped(D.brand.mark, size, true);
     const L = D.repo.logo;
+    if (!L?.bar || !L.dome) throw new Error("no logo to draw: brand/mark.svg is missing and src/lib/logo.ts has no mark shapes");
     return `<svg width="${size}" height="${size}" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${D.config.name}">
       <rect width="128" height="128" rx="${L.rx}" fill="${L.orange}"/>
       <rect x="${L.bar.x}" y="${L.bar.y}" width="${L.bar.width}" height="${L.bar.height}" rx="${L.bar.rx}" fill="#FFFFFF"/>

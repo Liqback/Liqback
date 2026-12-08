@@ -2,7 +2,7 @@
  * Shared by render.mjs (the cards) and record.mjs (the clip): builds data/data.js, the one data file every
  * page reads, from four sources and nothing typed in by hand:
  *   config.json                 the name, the wordmark, the tagline, the X handle and the site address
- *   brand/mark.svg, lockup.svg  a drawn logo, when one has been dropped in (none: the site's own mark)
+ *   brand/mark.svg              the mark (logo C, "Return"); a lockup.svg beside it would replace mark and wordmark
  *   src/styles/globals.css      the site's colour tokens, light and dark
  *   repo-data.ts (run by tsx)   brand words, the logo, the story candles, the simulated result, the worked example
  *   the live site               GET /api/stats and GET /api/health, with the time they were read
