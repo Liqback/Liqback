@@ -120,7 +120,9 @@ Then, in any order:
 
 - **Short side.** Switch the demo position to Short. The wick button becomes +4% and the cover pays on an up-wick.
 - **Real positions.** **Try a real trader** opens a public Phoenix mainnet account, and **Paste Phoenix wallet**
-  reads yours. Both are read-only.
+  reads yours. Both are read-only. The account **Try a real trader** opens comes from a fixed list, read live. If no
+  account on the list holds a position, it is one of the most recent traders on Phoenix: the signers of the newest
+  fills, looked up on Solana mainnet's public RPC (`api.mainnet-beta.solana.com`, read-only, public transactions only).
 - **Cash-Out.** An armed policy shows **Cover value now** and can be sold back to the pool before a touch.
 - **Guardian.** Turn it on and it arms cover by itself for new positions and ones near liquidation (details above, under *How it works*).
 - **Earn Yield** (`/earn`). The underwriter's side of the same pools.

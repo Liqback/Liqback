@@ -556,8 +556,8 @@ describe("where the button and the numbers live (source pins)", () => {
 
   it("the README's and docs/TECHNICAL.md's figures are the code's", () => {
     const readme = read("README.md").replace(/\s+/g, " ");
-    expect(readme).toContain(`sends ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead`);
     const tech = read("docs/TECHNICAL.md").replace(/\s+/g, " ");
+    expect(tech).toContain(`sends ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead`);
     expect(tech).toContain(`sends it ${TEST_FUNDS_USDC} test mUSDC, and ${TEST_FUNDS_SOL} SOL for fees to a wallet holding less`);
     expect(tech).toContain(
       `one claim per wallet per 24 hours, ${TEST_FUNDS_PER_IP_DAY} per network (a hashed IP, kept 24 hours) and ${TEST_FUNDS_GLOBAL_DAY} in all per 24 hours`,
@@ -573,11 +573,11 @@ describe("where the button and the numbers live (source pins)", () => {
     expect(offer).not.toContain("key-primary");
   });
 
-  it("the guide's Test funds step, the README's try-it and the guide spec name the same claim: 100 mUSDC + 0.02 SOL, one per wallet per 24 hours", () => {
+  it("the guide's Test funds step, docs/TECHNICAL.md's try-it and the guide spec name the same claim: 100 mUSDC + 0.02 SOL, one per wallet per 24 hours", () => {
     const claim = `${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees, one claim per wallet per 24 hours`;
     const step = getCoveredSteps(guideNumbers()).find((s) => s.title === "Test funds.");
     expect(step?.body).toContain(`Liqback sends ${claim}.`);
-    expect(read("README.md").replace(/\s+/g, " ")).toContain(`sends ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, one claim per wallet per 24 hours.`);
+    expect(read("docs/TECHNICAL.md").replace(/\s+/g, " ")).toContain(`sends ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, one claim per wallet per 24 hours.`);
     expect(read("docs/GUIDE_AND_TOUR_SPEC.md").replace(/\s+/g, " ")).toContain(`Liqback sends ${claim}`);
     expect(TEST_FUNDS_WALLET_SECS).toBe(24 * 3600);
   });

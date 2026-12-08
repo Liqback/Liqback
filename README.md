@@ -29,25 +29,13 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 
 No wallet, no extension, no sign-up, and no real money. Open https://liqback.vercel.app in a fresh private window.
 
-1. **Get test funds.** Tap `Try it now — no wallet needed`. The site makes a throwaway wallet in your browser and
-   asks Predict's faucet for test mUSDC. Wait for a balance in the wallet pill (top right). If the faucet is busy,
-   tap **Get test funds from Liqback**, and Liqback's own test-funds wallet sends 100 test mUSDC and 0.02 SOL for
-   fees instead, one claim per wallet per 24 hours.
-2. **Activate cover on the demo position.** The card shows a simulated **25x Long SOL** position ($500 collateral,
-   opened at the live Phoenix price, so its liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h)
-   and a cover level (50% / 80% / 100%), or keep what the card offers, and tap **Activate Liqback**. That is one real
-   transaction on Solana devnet, and the card reads **LIQBACK ARMED** with a link to it on Solscan. The premium is a
-   live quote: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed
-   ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool.
-3. **See the payout lock.** Tap the badged **Demo tool · Simulate -4% Scam Wick**. It simulates a price spike on
-   your sandbox pool only, and the payout locks. The claim opens when the pool ends (a 5-minute pool runs
-   5 min 25 s). **Claim** pays $1.00 for each YES share.
+1. **Get test funds.** Tap `Try it now — no wallet needed`. The site makes a throwaway wallet in your browser, and Predict's faucet fills it with test mUSDC.
+2. **Activate cover.** On the sample 25x Long SOL position, tap **Activate Liqback**. The card reads **LIQBACK ARMED** with a link to the transaction on Solscan.
+3. **See the payout lock.** Tap **Simulate -4% Scam Wick**, the demo tool. The payout locks, and you claim it when the 5-minute pool ends.
 
-Then:
+Stuck, or want the detail? See the [guide](https://liqback.vercel.app/guide), or [`docs/HOW_TO_USE_LIQBACK.md`](docs/HOW_TO_USE_LIQBACK.md) here, with screenshots. Each step in full is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#try-it-step-by-step).
 
-- **Read the guide:** https://liqback.vercel.app/guide, or [`docs/HOW_TO_USE_LIQBACK.md`](docs/HOW_TO_USE_LIQBACK.md) here, with screenshots.
-- **Check your own position:** **Paste Phoenix wallet** reads a real Phoenix account, read-only.
-- **See the other side:** [Earn Yield](https://liqback.vercel.app/earn) is for underwriters, the people who fund the pools.
+Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [Earn Yield](https://liqback.vercel.app/earn) shows the underwriters' side.
 
 ## How it works
 
@@ -75,7 +63,7 @@ The site is Next.js on Vercel and the keeper runs on Fly.io. The full diagram, e
 |---|---|---|
 | Prices, candles, positions | Phoenix mainnet, read-only | — |
 | The default position | Opened at the live Phoenix price | The position itself: badged SIMULATED · DEMO |
-| **Try a real trader** | A public Phoenix mainnet account from a fixed list, read live. If no account on the list holds a position, one of the most recent traders on Phoenix: the signers of the newest fills, looked up on Solana mainnet's public RPC (`api.mainnet-beta.solana.com`, read-only, public transactions only) | — |
+| **Try a real trader** | A public Phoenix mainnet account, read live and read-only | — |
 | Cover, pools, resolution, claims | Real transactions on Solana devnet, through Predict's pm-AMM program | — |
 | Money | — | mUSDC is devnet test money from Predict's faucet, with no value |
 | The −4% / +4% wick | — | The Demo tool button: sandbox pools (`:D`) only, memo `sim=1` |
@@ -98,8 +86,7 @@ The site is Next.js on Vercel and the keeper runs on Fly.io. The full diagram, e
 
 ### Why a pm-AMM
 
-A liquidation is a *barrier event*: did the price touch K before T? That is a yes-or-no market, and its payout is
-fixed and held in the pool before anyone buys.
+A liquidation is a *barrier event*: did the price touch K before T? That is a yes-or-no market, and its payout is fixed and held in the pool before anyone buys.
 
 | For short-dated liquidation cover | What goes wrong |
 |---|---|
@@ -146,15 +133,12 @@ The keeper needs about 2 devnet SOL, from https://faucet.solana.com. The other c
 - **[Pyth](https://pyth.network)** — optional third price source via Hermes. It is off on the public beta.
 - **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. On the public beta the keeper reads through Helius's devnet RPC; the site and visitors' browsers use the public devnet RPC, and OrbitFlare is not in use.
 - **Solana Spark** — the PREDICT bounty.
-- **[Solflare](https://solflare.com)** — the Solflare mark (`public/brand/solflare.svg`, Solflare's own app icon,
-  unmodified) belongs to Solflare. It is shown only beside "Connect Solflare", to identify the wallet.
+- **[Solflare](https://solflare.com)** — the Solflare mark (`public/brand/solflare.svg`, Solflare's own app icon, unmodified) belongs to Solflare. It is shown only beside "Connect Solflare", to identify the wallet.
 
-On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint
-`3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Liqback deploys no program of its own.
+On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Liqback deploys no program of its own.
 
 ## License
 
-[MIT](LICENSE). Two parts keep their own terms: `src/lib/pmamm-kit/`, copied unmodified from Predict's pm-AMM
-hackathon kit, and the fonts in `src/assets/`, under the SIL Open Font License 1.1.
+[MIT](LICENSE). Two parts keep their own terms: `src/lib/pmamm-kit/`, copied unmodified from Predict's pm-AMM hackathon kit, and the fonts in `src/assets/`, under the SIL Open Font License 1.1.
 
 `LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`

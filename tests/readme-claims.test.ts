@@ -58,14 +58,18 @@ describe("the README's and docs/TECHNICAL.md's figures are the code's figures", 
 
   it("the demo position: 25x Long SOL on $500, liquidation 4% below its entry", () => {
     const { leverage, side, symbol, collateralUsd } = DEMO_PRESET;
-    expect(prose).toContain(`**${leverage}x ${side === "long" ? "Long" : "Short"} ${symbol}** position ($${collateralUsd} collateral`);
+    const sideWord = side === "long" ? "Long" : "Short";
+    // The README names it in its example and in step 2; the step in full is in docs/TECHNICAL.md.
+    expect(prose).toContain(`a ${leverage}x ${sideWord.toLowerCase()} on ${symbol} with $${collateralUsd} of margin`);
+    expect(prose).toContain(`On the sample ${leverage}x ${sideWord} ${symbol} position`);
+    expect(techProse).toContain(`**${leverage}x ${sideWord} ${symbol}** position ($${collateralUsd} collateral`);
     const drop = (1 - liqPriceIsolated(side, 100, leverage) / 100) * 100;
     expect(drop).toBeCloseTo(4, 9);
-    expect(prose).toContain(`its liquidation line starts ${Math.round(drop)}% below it`);
+    expect(techProse).toContain(`its liquidation line starts ${Math.round(drop)}% below it`);
   });
 
   it("windows, triggers and the liquidation band", () => {
-    expect(prose).toContain(`Pick a window (${DURATIONS.join(" / ")})`);
+    expect(techProse).toContain(`Pick a window (${DURATIONS.join(" / ")})`);
     expect(techProse).toContain(`Pick a trigger of ${MOVE_OPTIONS.join(" / ")}% from the live price`);
     expect(techProse).toContain(`The barrier sits ${LIQ_BUFFER * 100}% to ${MAX_STRIKE_GAP * 100}% on the safe side of the liquidation price`);
     expect(techProse).toContain(`${LIQ_BUFFER * 100}% from liquidation otherwise`);
@@ -79,8 +83,10 @@ describe("the README's and docs/TECHNICAL.md's figures are the code's figures", 
     const total = DURATION_SECS["5m"] + CREATE_PAD_SECS;
     const said = `${Math.floor(total / 60)} min ${total % 60} s`;
     expect(said).toBe("5 min 25 s");
-    expect(prose).toContain(said); // the README's third step
-    expect(techProse.split(said).length - 1).toBeGreaterThanOrEqual(2); // the demo notes and the deviations list
+    expect(techProse.split(said).length - 1).toBeGreaterThanOrEqual(2); // the third step in full and the deviations list
+    // The README's third step gives the pool by its window's name and no length of its own.
+    expect(prose).toContain("you claim it when the 5-minute pool ends");
+    expect(prose).not.toMatch(/\d+ min \d+ s/);
     expect(prose).not.toMatch(/5-minute pools get a/);
     expect(techProse).not.toMatch(/5-minute pools get a/);
   });
@@ -113,7 +119,9 @@ describe("the README's and docs/TECHNICAL.md's figures are the code's figures", 
 
     const full = ask(5000, 500);
     expect(full.clamped).toBe(false);
-    expect(prose).toContain(`about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($${full.premiumUsdc.toFixed(2)} for $500)`);
+    expect(techProse).toContain(`about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed ($${full.premiumUsdc.toFixed(2)} for $500)`);
+    // The README's example quotes the same figure.
+    expect(prose).toContain(`Full cover on a 5-minute window is quoted at about $${full.premiumUsdc.toFixed(2)} when the pool holds its full $5,000, and it pays $500`);
     expect(full.premiumPctOfMargin).toBeGreaterThan(3.5);
     expect(full.premiumPctOfMargin).toBeLessThan(4.2);
     // "under half that at 50%"
