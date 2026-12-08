@@ -88,6 +88,18 @@ describe("cards on a phone", () => {
     }
   });
 
+  it("Earn Yield's tranche and deposit cards and the policy page's two cards: the same 20px", () => {
+    const earn = read("src/components/EarnYieldPanel.tsx");
+    expect(earn).toContain('<Card className="flex flex-col p-5 sm:p-6" part={`tranche-${tranche}`} labelledBy={`tranche-${tranche}-name`}> <div className="sm:px-3">');
+    expect(earn).toContain('<div className="mt-auto pt-4 sm:px-3">');
+    expect(earn).toContain('<Card className="h-full p-5 sm:p-6" part="deposit-form" labelledBy="deposit-title"> <div className="sm:px-3">');
+    expect(earn).toContain('<Card className="mt-6 p-5 sm:p-6" part="backtest-unavailable"> <p className="text-[15px] text-ink sm:px-3">');
+    const policy = read("src/app/cover/[market]/policy-page.tsx");
+    expect(policy).toContain('<Card className="p-5 sm:p-7 lg:col-span-7"> <div className="sm:px-3">');
+    expect(policy).toContain('<Card className="p-5 sm:p-7 lg:col-span-5"> <div className="sm:px-3">');
+    for (const text of [earn, policy]) expect(text).not.toMatch(/<(?:div|p) className="(?:mt-auto )?px-3[ "]/);
+  });
+
   it("the corner marks are not drawn", () => {
     expect(phoneCss).toContain(".crosshair { display: none; }");
   });

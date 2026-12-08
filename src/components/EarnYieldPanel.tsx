@@ -194,8 +194,8 @@ export function EarnYieldPanel() {
 
 function BacktestUnavailable() {
   return (
-    <Card className="mt-6 p-6" part="backtest-unavailable">
-      <p className="px-3 text-[15px] text-ink">
+    <Card className="mt-6 p-5 sm:p-6" part="backtest-unavailable">
+      <p className="text-[15px] text-ink sm:px-3">
         Backtest figures unavailable: the data file could not be read, so no estimate is shown.
       </p>
     </Card>
@@ -282,7 +282,7 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
   const copy = safe ? EARN_COPY.safe : EARN_COPY.boost;
   return (
     <Card className="flex flex-col p-5 sm:p-6" part={`tranche-${tranche}`} labelledBy={`tranche-${tranche}-name`}>
-      <div className="px-3">
+      <div className="sm:px-3">
         {/* §2.4 E4: both cards weigh the same. No orange badge and no hatch: orange marks only the tranche picked in the form. */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id={`tranche-${tranche}-name`} className="font-display text-[30px] font-bold leading-none">
@@ -330,7 +330,7 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
         </details>
       </div>
 
-      <div className="mt-auto px-3 pt-4">
+      <div className="mt-auto pt-4 sm:px-3">
         {/* Not a deposit: it picks this tranche in the form below and moves there (§8.2). */}
         <button type="button" className="key key-outline w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
           Deposit in {trancheName(tranche)}
@@ -414,7 +414,7 @@ function DepositForm({
 
   return (
     <Card className="h-full p-5 sm:p-6" part="deposit-form" labelledBy="deposit-title">
-      <div className="px-3">
+      <div className="sm:px-3">
         <span className="label">Deposit</span>
         <h3 id="deposit-title" className="font-display mt-1 text-[22px] font-bold leading-tight">
           Any amount from ${AMOUNT_MIN}

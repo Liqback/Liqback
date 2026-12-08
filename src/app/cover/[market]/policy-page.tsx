@@ -176,7 +176,7 @@ export default function PolicyPage() {
 
         <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
           <Card className="p-5 sm:p-7 lg:col-span-7">
-            <div className="px-3">
+            <div className="sm:px-3">
               <span className="label">Resolution proof</span>
               <p className="font-display mt-2 text-[19px] font-bold">{poolStatus}</p>
               {/* GUIDE_AND_TOUR_SPEC §3.4. */}
@@ -228,7 +228,7 @@ export default function PolicyPage() {
           </Card>
 
           <Card className="p-5 sm:p-7 lg:col-span-5">
-            <div className="px-3">
+            <div className="sm:px-3">
               <span className="label block">Your policy</span>
               {!policy ? (
                 <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
