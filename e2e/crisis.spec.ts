@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, expectNoHorizontalOverflow, openFold, ORANGE, pickCheapestCover, pills, policyPayout, positionStat, shot, SOLSCAN_DEVNET_TX, trackPageErrors, waitForFundedWallet } from "./helpers";
+import { activate, expectNoHorizontalOverflow, openFold, ORANGE, pickCheapestCover, pills, policyPayout, positionPriceText, positionStat, shot, SOLSCAN_DEVNET_TX, trackPageErrors, waitForFundedWallet } from "./helpers";
 import { blockFunding, crisisState, editKeeperState, SYMS } from "./fixtures";
 
 /**
@@ -123,7 +123,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
     const body = (await (await answered).json()) as { ok: boolean; authority?: string | null; reason?: string };
     if (body.ok && body.authority) {
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
-      await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      await expect(positionStat(page, "Liq price")).toHaveText(await positionPriceText(page));
       const key = page.locator("#activate-key");
       await expect(key).toBeDisabled({ timeout: 30_000 });
       const paused = page.locator("#cover-quote [data-part='breaker-paused']");

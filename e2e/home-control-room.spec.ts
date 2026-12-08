@@ -14,6 +14,7 @@ import {
   mainNav,
   ORANGE,
   pills,
+  positionPriceText,
   positionStat,
   shot,
   themeToggle,
@@ -286,7 +287,7 @@ test.describe("the control-room home page", () => {
     const body = (await (await answered).json()) as { ok: boolean; authority?: string | null; reason?: string };
     if (body.ok && body.authority) {
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
-      await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      await expect(positionStat(page, "Liq price")).toHaveText(await positionPriceText(page));
       const hold = quote.locator("[data-part='cover-blocker']");
       await expect(hold).toBeVisible({ timeout: 30_000 });
       await expect(page.locator("#activate-key")).toBeDisabled();

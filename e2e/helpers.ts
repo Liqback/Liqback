@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { DECLUTTER_N2, DECLUTTER_V2 } from "../src/lib/config";
+import { fmtPrice } from "../src/lib/format";
 import type { KeeperMarket, Sym } from "../src/lib/types";
 import { SCREENSHOT_DIR } from "./paths";
 
@@ -262,6 +263,28 @@ export async function expectChrome(page: Page): Promise<void> {
 /** One of the four figures on the position card (Mark, Entry, Liq price, Margin): the value under its label. */
 export const positionStat = (page: Page, label: "Mark" | "Entry" | "Liq price" | "Margin" | "Position value"): Locator =>
   page.locator("#instrument").getByText(label, { exact: true }).locator("xpath=following-sibling::div[1]");
+
+/**
+ * A price exactly as the page writes it for that asset: `fmtPrice`'s own decimals (two for SOL, none for
+ * BTC, one for ETH), no more and no fewer. Read from `fmtPrice` itself, so a change to the page's rule
+ * changes this with it. Margin and other dollar amounts are not prices: they are `fmtUsd`, two decimals.
+ */
+export function priceText(symbol: Sym): RegExp {
+  const decimals = (fmtPrice(symbol, 1).split(".")[1] ?? "").length;
+  return new RegExp(`^\\$\\d[\\d,]*${decimals > 0 ? `\\.\\d{${decimals}}` : ""}$`);
+}
+
+/**
+ * `priceText` for the position on the card right now. The asset is read from the card's own heading
+ * ("12.5x Short BTC", "Long ETH"), so a live position of any of the three is held to its own decimals.
+ */
+export async function positionPriceText(page: Page): Promise<RegExp> {
+  const heading = page.locator("#instrument").getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText(/(Long|Short) (SOL|BTC|ETH)$/);
+  const asset = /(SOL|BTC|ETH)$/.exec(((await heading.textContent()) ?? "").trim());
+  if (!asset) throw new Error("the position card's heading names no asset");
+  return priceText(asset[1] as Sym);
+}
 
 /** mUSDC balance shown on the wallet pill, or null while the wallet is still being funded. */
 export async function walletBalance(page: Page): Promise<number | null> {

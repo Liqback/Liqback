@@ -16,6 +16,7 @@ import {
   pills,
   policyPayout,
   policyStrike,
+  positionPriceText,
   positionStat,
   trackPageErrors,
   waitForFundedWallet,
@@ -337,8 +338,8 @@ test.describe("instant judge path", () => {
       await expect(instrument.getByText(/on-chain · mainnet read/i)).toBeVisible({ timeout: 60_000 });
       await expect(instrument.locator("[data-part='simulated-label']")).toHaveCount(0);
       await expect(instrument.getByRole("heading", { level: 2 })).toHaveText(/^((<0\.1|\d+(\.\d)?)x )?(Long|Short) (SOL|BTC|ETH)$/);
-      await expect(positionStat(page, "Entry")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
-      await expect(positionStat(page, "Liq price")).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
+      await expect(positionStat(page, "Entry")).toHaveText(await positionPriceText(page));
+      await expect(positionStat(page, "Liq price")).toHaveText(await positionPriceText(page));
       const margin = (await instrument.getByText("Margin", { exact: true }).count()) > 0 ? "Margin" : "Position value";
       await expect(positionStat(page, margin)).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       info.annotations.push({
