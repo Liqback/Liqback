@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Airbag launch clip: one wick, armed, locked, claimed (illustration)</title>
+<title>Liqback launch clip: one wick, armed, locked, claimed (illustration)</title>
 <link rel="stylesheet" href="base.css">
 <style>
   /*
@@ -95,7 +95,7 @@
             <div class="row"><span class="k" data-bind="repo.face.youGet"></span><span class="v green" data-bind="repo.example.payoutUsd" data-fmt="usd"></span></div>
             <div class="row pay"><span class="k">You pay</span><span class="v" data-bind="repo.example.premiumUsd" data-fmt="usd"></span></div>
           </div>
-          <div class="key key-primary" id="key">Activate Airbag</div>
+          <div class="key key-primary" id="key">Activate Liqback</div>
           <p class="under" id="under"></p>
         </div>
         <div class="tap" id="tap"></div>
@@ -106,7 +106,7 @@
       <div class="steps"><span id="s1">01 ACTIVATE</span><span id="s2">02 WICK</span><span id="s3">03 CLAIM</span></div>
     </div>
     <div class="end" id="end">
-      <div class="eyebrow">Airbag for Phoenix perp traders</div>
+      <div class="eyebrow" data-bind="config.tagline"></div>
       <h1 class="h1" id="end-line"></h1>
       <p class="sub">Try it with free test money. No wallet needed.</p>
       <div class="key key-primary" data-bind="config.siteUrl"></div>
@@ -134,7 +134,7 @@
     total: 26,
     lead: [-0.7, 3.0], // the first ten candles: price drifts down toward the line (two are drawn on the first frame)
     line: 0, // the liquidation line is there from the first frame: it is the clip's thumbnail
-    tap1: 4.5, // the tap on Activate Airbag
+    tap1: 4.5, // the tap on Activate Liqback
     armed: 4.9,
     drift: [7.7, 10.9], // seven more candles
     wick: [10.9, 11.5], // the wick candle falls through the line
@@ -205,7 +205,7 @@
       : touched
         ? `<span class="badge badge-orange">Payout locked</span>`
         : armed
-          ? `<span class="badge badge-strong">Airbag armed</span>`
+          ? `<span class="badge badge-strong">Liqback armed</span>`
           : `<span class="badge badge-muted">Not armed</span>`;
     $("state").innerHTML = state;
     $("big").textContent = touched ? AB.usd(ex.payoutUsd) : "";
@@ -226,7 +226,7 @@
       key.className = "key";
       key.style.cssText = "color:var(--ink-2);background:transparent";
     } else {
-      key.textContent = "Activate Airbag";
+      key.textContent = "Activate Liqback";
       key.className = "key key-primary";
       key.style.cssText = "";
     }

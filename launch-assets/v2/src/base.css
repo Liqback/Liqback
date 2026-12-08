@@ -1,5 +1,5 @@
 /*
- * Airbag launch kit v2: the shared look of the cards and the clip.
+ * Liqback launch kit v2: the shared look of the cards and the clip.
  *
  * The colours are NOT written here. render.mjs reads the site's own tokens out of src/styles/globals.css
  * (:root = the light "bone" theme, [data-theme="dark"] = the control room) and common.js sets them as CSS
@@ -42,6 +42,9 @@ body {
 .head { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex: none; }
 .lockup { display: inline-flex; align-items: center; gap: 13px; }
 .lockup svg { display: block; }
+/* A drawn logo dropped into brand/ (common.js): the file's own SVG, sized by its box's height. */
+.logo-file { display: inline-block; line-height: 0; color: var(--ink); }
+.logo-file > svg { display: block; height: 100%; width: auto; }
 .lockup .word { font-family: "Space Grotesk", sans-serif; font-weight: 700; letter-spacing: 0.08em; font-size: 23px; color: var(--ink); }
 .head .badges { display: flex; align-items: center; gap: 8px; }
 .body { flex: 1; min-height: 0; display: flex; }

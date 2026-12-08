@@ -1,5 +1,6 @@
 {
   "about": "The cut of the take in product-take.json. Times are seconds on the take's clock. Pieces play at recorded speed; a card marks every cut.",
+  "take": "2026-12-07T21:21:38.289Z",
   "square": true,
   "clockZero": 5.739,
   "segments": [

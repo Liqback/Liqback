@@ -6,7 +6,8 @@
  *   node launch-assets/v2/src/product-cut.mjs --take=<folder> --stills=<folder>     PNGs at each step, to look at
  *   ... --size=1920x1080                                                            one size only
  *
- * THE EDIT is data/product-edit.json. When it is missing it is written from the take's marks: everything
+ * THE EDIT is data/product-edit.json, and it belongs to one take (its `take` is that take's start time):
+ * with another take's edit this script stops and says so. When it is missing it is written from the take's marks: everything
  * from the loaded page to the claim countdown, a card for the wait, then from just before the claim opens
  * to the end. Every piece plays at the speed it was recorded (each output frame shows the screencast frame
  * that was on screen at that moment of the take); a cut is always a card that says how long was skipped.
@@ -23,7 +24,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildData, launchChromium, OUT, SRC } from "./lib.mjs";
+import { buildData, FILE_PREFIX, launchChromium, OUT, SRC } from "./lib.mjs";
 
 const arg = (name) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const take = arg("take");
@@ -60,6 +61,7 @@ function defaultEdit() {
   const wickTap = tapAt(/Scam Wick/) ?? at("wick-sent");
   return {
     about: "The cut of the take in product-take.json. Times are seconds on the take's clock. Pieces play at recorded speed; a card marks every cut.",
+    take: manifest.startedAt,
     square: true,
     clockZero: loaded,
     segments: [
@@ -69,7 +71,7 @@ function defaultEdit() {
     ],
     captions: [
       { at: loaded, text: "The real page, on a <span class='orange'>sandbox position.</span>" },
-      { at: tapAt(/^Activate Airbag$/) ?? at("quoted"), text: "One tap: <span class='orange'>Activate Airbag.</span>" },
+      { at: tapAt(/^Activate Liqback$/) ?? at("quoted"), text: "One tap: <span class='orange'>Activate Liqback.</span>" },
       { at: at("armed"), text: "Cover is armed at the <span class='orange'>liquidation price.</span>" },
       { at: wickTap, text: "A <span class='orange'>simulated wick</span> hits the line." },
       { at: at("locked"), text: "The payout <span class='orange'>locks at the touch.</span>" },
@@ -97,6 +99,13 @@ if (!existsSync(EDIT)) {
   console.log(`wrote the default edit to ${EDIT}`);
 }
 const edit = JSON.parse(readFileSync(EDIT, "utf8"));
+// An edit's times, captions and covers are one take's. On another take they would land in the wrong places
+// (and carry that take's words), so a mismatch stops here instead of cutting.
+if (edit.take !== manifest.startedAt)
+  throw new Error(
+    `data/product-edit.json is the edit of the take started ${edit.take ?? "(not recorded)"}, and this take started ${manifest.startedAt}: ` +
+      "delete the file to have a new edit written from this take's marks, or cut the take it belongs to",
+  );
 // Each card stands where the next piece of the take starts.
 edit.segments.forEach((s, i) => {
   if (s.card) s.resumeAt = edit.segments[i + 1]?.from ?? edit.segments[i - 1]?.to ?? 0;
@@ -115,7 +124,7 @@ const CUT = {
   edit,
 };
 const SIZES = [{ w: 1920, h: 1080 }, ...(edit.square ? [{ w: 1080, h: 1080 }] : [])].filter((s) => !only || only === `${s.w}x${s.h}`);
-const fileName = (s) => `airbag-product-${s.w}x${s.h}.mp4`;
+const fileName = (s) => `${FILE_PREFIX}-product-${s.w}x${s.h}.mp4`;
 const besideFfmpeg = join(dirname(ffmpeg), process.platform === "win32" ? "ffprobe.exe" : "ffprobe");
 const ffprobe = existsSync(besideFfmpeg) ? besideFfmpeg : "ffprobe";
 

@@ -15,12 +15,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { OUT } from "./lib.mjs";
+import { FILE_PREFIX, OUT } from "./lib.mjs";
 
 const ffmpeg = process.argv[2] ?? process.env.FFMPEG ?? "ffmpeg";
 const besideFfmpeg = join(dirname(ffmpeg), process.platform === "win32" ? "ffprobe.exe" : "ffprobe");
 const ffprobe = existsSync(besideFfmpeg) ? besideFfmpeg : "ffprobe";
-const CLIPS = ["airbag-clip-1920x1080", "airbag-clip-1080x1080"];
+const CLIPS = [`${FILE_PREFIX}-clip-1920x1080`, `${FILE_PREFIX}-clip-1080x1080`];
 const FPS = 30;
 
 const run = (bin, args) => {

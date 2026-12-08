@@ -1,7 +1,8 @@
 /**
  * Shared by render.mjs (the cards) and record.mjs (the clip): builds data/data.js, the one data file every
  * page reads, from four sources and nothing typed in by hand:
- *   config.json                 the X handle and the site address
+ *   config.json                 the name, the wordmark, the tagline, the X handle and the site address
+ *   brand/mark.svg, lockup.svg  a drawn logo, when one has been dropped in (none: the site's own mark)
  *   src/styles/globals.css      the site's colour tokens, light and dark
  *   repo-data.ts (run by tsx)   brand words, the logo, the story candles, the simulated result, the worked example
  *   the live site               GET /api/stats and GET /api/health, with the time they were read
@@ -19,6 +20,33 @@ const DATA = join(SRC, "data");
 const require = createRequire(import.meta.url);
 
 export const config = JSON.parse(readFileSync(join(SRC, "config.json"), "utf8"));
+/** What every video file's name starts with: the name in config.json, lower case ("liqback-clip-...", "liqback-product-..."). */
+export const FILE_PREFIX = config.name.toLowerCase();
+
+/**
+ * The name the product had before Dec 7, 2026, in any spelling. The pages take words from the site's code
+ * (repo-data.ts), so a render on a build that is not fully renamed could print it: render.mjs and record.mjs
+ * test what each page shows against this and fail the run.
+ */
+export const EARLIER_NAME = "air[ _-]?bag";
+
+/**
+ * A drawn logo dropped into src/brand/: each file's own SVG, or null when the file is not there.
+ *   mark.svg     the mark alone, square; drawn beside the wordmark in place of the site's mark (src/lib/logo.ts)
+ *   lockup.svg   mark and wordmark as one drawing; drawn in place of both
+ * common.js draws them (logoSvg, lockup); nothing else in the kit draws a logo.
+ */
+export function readBrand() {
+  const svg = (file) => {
+    const path = join(SRC, "brand", file);
+    if (!existsSync(path)) return null;
+    const text = readFileSync(path, "utf8");
+    const at = text.indexOf("<svg");
+    if (at < 0) throw new Error(`${path} is not an SVG`);
+    return text.slice(at).trim();
+  };
+  return { mark: svg("mark.svg"), lockup: svg("lockup.svg") };
+}
 
 /** The declarations of the first `selector { ... }` block in the stylesheet: { "--bone": "#F4F1EA", ... }. */
 function tokens(css, selector) {
@@ -103,7 +131,7 @@ export async function buildData({ offline = false } = {}) {
     live = await readLive();
     writeFileSync(livePath, JSON.stringify(live, null, 2) + "\n");
   }
-  const data = { config, theme: readTheme(), repo: readRepo(), live };
+  const data = { config, brand: readBrand(), theme: readTheme(), repo: readRepo(), live };
   writeFileSync(join(DATA, "data.js"), `// Written by lib.mjs (render.mjs / record.mjs). Do not edit: change the sources and render again.\nwindow.__DATA__ = ${JSON.stringify(data, null, 1)};\n`);
   return data;
 }

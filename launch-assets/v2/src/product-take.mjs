@@ -1,6 +1,11 @@
 /**
- * One take of the real product, for the launch kit: the sandbox position on the home page, Activate Airbag,
- * the simulated wick, "AIRBAG DEPLOYED — PAYOUT LOCKED", the wait for the window to end, the claim.
+ * One take of the real product, for the launch kit: the sandbox position on the home page, Activate Liqback,
+ * the simulated wick, the payout-locked banner, the wait for the window to end, the claim.
+ *
+ * WHAT IT FINDS THE PAGE BY. The page's own labels, as the renamed site prints them: "Try it now — no wallet
+ * needed", "Activate Liqback", "LIQBACK ARMED", "Simulate ±N% Scam Wick", "Claim in m:ss", "Claim $N". The
+ * banner that says the payout is locked is found by its part name (data-part="payout-locked",
+ * src/components/PositionCard.tsx), not by its words, so a change of its wording does not stop a take.
  *
  *   node launch-assets/v2/src/product-take.mjs --state=<.data/e2e/burner.json> --keeper=<test keeper address> --out=<folder for the frames>
  *
@@ -151,9 +156,9 @@ try {
   await hold(3500);
 
   // 2. One tap. If the live pool priced above the estimate the key asks once more, with the real number.
-  const armed = page.getByText("AIRBAG ARMED", { exact: true });
+  const armed = page.getByText("LIQBACK ARMED", { exact: true });
   const accept = page.getByRole("button", { name: /^Accept \$[\d.,]+ and activate$/ }).first();
-  await tap(page.getByRole("button", { name: "Activate Airbag", exact: true }), "Activate Airbag");
+  await tap(page.getByRole("button", { name: "Activate Liqback", exact: true }), "Activate Liqback");
   for (let i = 0; i < 3; i++) {
     await armed.or(accept).first().waitFor({ timeout: 120_000 });
     if (await armed.isVisible()) break;
@@ -193,8 +198,10 @@ try {
   // on this build is localhost:3100. In the Dec 7 take, at 150, that line sat on the last 11 px of the screen;
   // 60 px more room above keeps it below the screen. Check a new take all the same (README, `covers`).
   if (!together) await scrollTo(stageBox.top - headerH - 210);
-  await instrument.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first().waitFor({ timeout: 120_000 });
+  const lockedBanner = instrument.locator("[data-part='payout-locked']").first();
+  await lockedBanner.waitFor({ timeout: 120_000 });
   mark("locked");
+  manifest.shown.lockedBanner = (await textIf(lockedBanner.locator("div"))) ?? null;
   manifest.shown.simulatedTrigger = await instrument.getByText("Simulated trigger", { exact: true }).isVisible().catch(() => false);
   manifest.shown.simulatedWick = await instrument.getByText("Simulated wick", { exact: true }).isVisible().catch(() => false);
   const counter = instrument.locator(".text-green", { hasText: /^\+\$[\d,.]+\s*USDC$/ }).first();

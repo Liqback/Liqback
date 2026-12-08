@@ -1,6 +1,9 @@
 {
-  "handle": "@AirBagTrade",
-  "displayName": "Airbag for Phoenix",
-  "siteUrl": "airbag-seven.vercel.app",
-  "liveBase": "https://airbag-seven.vercel.app"
+  "name": "Liqback",
+  "wordmark": "LIQBACK",
+  "tagline": "Liqback, liquidation cover for Phoenix perps.",
+  "displayName": "Liqback for Phoenix",
+  "handle": "@LiqbackTrade",
+  "siteUrl": "liqback.vercel.app",
+  "liveBase": "https://liqback.vercel.app"
 }

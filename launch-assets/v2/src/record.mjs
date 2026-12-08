@@ -21,7 +21,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildData, bundledFfmpeg, launchChromium, OUT, SRC } from "./lib.mjs";
+import { buildData, bundledFfmpeg, EARLIER_NAME, FILE_PREFIX, launchChromium, OUT, SRC } from "./lib.mjs";
 
 const SIZES = [
   { w: 1920, h: 1080 },
@@ -33,7 +33,7 @@ const flag = (name) => args.find((a) => a === `--${name}` || a.startsWith(`--${n
 const only = args.find((a) => /^[0-9]+x[0-9]+$/.test(a));
 const stillsDir = flag("stills")?.split("=")[1];
 const realtime = Boolean(flag("realtime"));
-const fileName = (s) => `airbag-clip-${s.w}x${s.h}.webm`;
+const fileName = (s) => `${FILE_PREFIX}-clip-${s.w}x${s.h}.webm`;
 const encoders = (ffmpeg) => spawnSync(ffmpeg, ["-hide_banner", "-encoders"], { encoding: "utf8" }).stdout ?? "";
 const clipUrl = (query) => `${pathToFileURL(join(SRC, "clip.html")).href}${query}`;
 
@@ -65,6 +65,9 @@ try {
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(clipUrl("?frames"));
     const total = await page.evaluate(() => window.__clip.ready.then(() => window.__clip.total));
+    // Every word the clip can show is in the page from the start (the end card is only hidden) or in its script.
+    const earlier = await page.evaluate((re) => document.documentElement.textContent.match(new RegExp(`.{0,30}${re}.{0,30}`, "i"))?.[0] ?? null, EARLIER_NAME);
+    if (earlier) throw new Error(`the clip prints the earlier name: "${earlier}"`);
     const seek = (t) => page.evaluate((x) => window.__clip.draw(x), t);
 
     if (stillsDir) {

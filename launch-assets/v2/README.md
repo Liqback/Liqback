@@ -1,8 +1,10 @@
-# Airbag launch kit v2 (Public Beta · Devnet)
+# Liqback launch kit v2 (Public Beta · Devnet)
 
 Six cards and one silent clip (MP4 and WebM), drawn in the look of the site as it is now: the dark "control room" home page, one price / one payout / one key, `#FF4D00` as the only accent. Built Mon Dec 7, 2026. Nothing has been posted. The first kit (`launch-assets/*.png`, the light "bone" look) is untouched.
 
 Every card and every frame of the clip carries **Public Beta · Devnet** and **Test money**.
+
+**Renamed Dec 7, 2026.** The product's name changed at 10:19 PM CST and the sources in `src/` now say Liqback. The PNGs and videos in this folder were rendered before that and still show the earlier name: do not post them. They are replaced, and the old video files removed, when the kit is rendered again on the renamed build; the file names in the table below are the ones that render writes, and the figures in the footage rows are still the Dec 7 take's.
 
 ## The assets
 
@@ -10,19 +12,28 @@ Each PNG also exists at `@2x` (same name + `@2x`). A light ("bone") set with the
 
 | File | Size | Use it for | Headline on the card | Alt text | Suggested post line |
 |---|---|---|---|---|---|
-| `01-promise-1200x675.png` | 1200×675 | Thread post 1: the promise | Liquidated by a wick? Airbag pays you. | Headline "Liquidated by a wick? Airbag pays you." beside an illustrated candle chart: a wick touches a dashed liquidation line marked "payout locked". Example: pay $14.56, get $400.00 if touched. Public Beta, Devnet, test money. | Liquidated by a wick, then price bounces without you? Airbag is cover at your own liquidation price on Phoenix perps. Public beta on devnet, test money only. |
-| `02-same-wick-1200x675.png` | 1200×675 | Post 2: why a trader wants it | Same wick. Different ending. | Two panels with the same candle chart. Without Airbag: margin lost −$400.00, you end up −$400.00. With Airbag: margin lost −$400.00, Airbag payout +$400.00, cover cost −$14.56, you end up −$14.56. Labelled illustration and example. | Same wick, two endings. An example with our own pricing code: a $400 margin, a 1-hour cover, $14.56. Not a quote; devnet test money. |
+| `01-promise-1200x675.png` | 1200×675 | Thread post 1: the promise | Liquidated by a wick? Liqback pays you. | Headline "Liquidated by a wick? Liqback pays you." beside an illustrated candle chart: a wick touches a dashed liquidation line marked "payout locked". Example: pay $14.56, get $400.00 if touched. Public Beta, Devnet, test money. | Liquidated by a wick, then price bounces without you? Liqback is cover at your own liquidation price on Phoenix perps. Public beta on devnet, test money only. |
+| `02-same-wick-1200x675.png` | 1200×675 | Post 2: why a trader wants it | Same wick. Different ending. | Two panels with the same candle chart. Without Liqback: margin lost −$400.00, you end up −$400.00. With Liqback: margin lost −$400.00, Liqback payout +$400.00, cover cost −$14.56, you end up −$14.56. Labelled illustration and example. | Same wick, two endings. An example with our own pricing code: a $400 margin, a 1-hour cover, $14.56. Not a quote; devnet test money. |
 | `03-how-it-works-1200x675.png` | 1200×675 | Post 3: how it works | How a payout happens | A candle chart with three markers (01 Activate, 02 Wick · payout locked, 03 Claim · window ends) over three steps: one tap arms cover at your liquidation price; price touches your line and the payout locks, recorded on-chain; when the window ends, claim your payout. | Three steps: one tap arms cover at your liquidation price. A wick touches the line and the payout locks. When the window ends, you claim it. |
-| `04-try-it-1200x675.png` | 1200×675 | Tester call to action | Try it in a minute. Free test money. | "Try it in a minute. Free test money." with the site address and four steps: open the site and tap Try it now; tap Activate Airbag; run the simulated wick; claim when the window ends. | Try it in a minute, no wallet to install: airbag-seven.vercel.app. Free test mUSDC on devnet; the wick in the sandbox is simulated and labelled so. |
-| `05-proof-1200x675.png` | 1200×675 | Judges: proof by numbers | Check it yourself. | Two blocks kept apart. Live, read from Solana devnet with the read time: pm-AMM markets created, settled on-chain, average settle lag, outside wallets and policies (0 · 0), Phoenix liquidation fills in 24 hours. Simulated: 0 underfunded pools and 0 losses beyond seed in 840 runs per rule set, marked "not a test of the rules live today". Where to verify: /proof, /stats, /safety. | For judges: live numbers and simulated numbers, kept apart, each with where to check it. airbag-seven.vercel.app/proof |
-| `06-promise-square-1080x1080.png` | 1080×1080 | Square placements (the strongest card, 01) | Liquidated by a wick? Airbag pays you. | Same as card 01, square. | Same as card 01. |
-| `airbag-clip-1920x1080.mp4` | 1920×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.5 MB | Thread post 2 or the pinned post on X | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at airbag-seven.vercel.app |
-| `airbag-clip-1080x1080.mp4` | 1080×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.2 MB | Square placements on X | Same captions | Same as above, square. | Same as above. |
-| `airbag-clip-1920x1080.webm`, `airbag-clip-1080x1080.webm` | The same two clips as VP9 WebM, 1.8 MB and 1.6 MB | The recordings the MP4s are made from; for a web page that plays WebM | Same captions | Same as above. | Same as above. |
-| `airbag-product-1920x1080.mp4` | 1920×1080, 59.7 s, 30 fps, H.264 MP4, no audio track, 3.3 MB. Nothing is cut but the 5-minute wait; one word is covered (the local build's address on the share receipt, 20.5 s to 25.2 s, under a plain box) | The real product after the clip's illustration: a reply in the thread, or for judges | Captions, in order: "The real page, on a sandbox position." / "One tap: Activate Airbag." / "Cover is armed at the liquidation price." / "A simulated wick hits the line." / "The payout locks at the touch." / "The claim opens when the window ends." / card "5 minutes later" / "The window ended. Claim." / "Claimed: $500.29 in test mUSDC." | Screen recording of the Airbag home page on a local build, framed with "Real product footage", "Public Beta · Devnet" and "Test money": a simulated 25x SOL long on a sandbox pool, one tap on Activate Airbag, the simulated wick, "AIRBAG DEPLOYED — PAYOUT LOCKED" at +$500.29, a card for the 5-minute window, then $500.29 claimed for a $19.03 premium. | The real page, not an illustration: one tap arms cover, a simulated wick locks a $500.29 payout, and it is claimed when the 5-minute window ends. Devnet, test mUSDC. |
-| `airbag-product-1080x1080.mp4` | 1080×1080, 59.7 s, 30 fps, H.264 MP4, no audio track, 2.4 MB. The same cut and the same cover | Square placements | Same captions | Same as above, square. | Same as above. |
+| `04-try-it-1200x675.png` | 1200×675 | Tester call to action | Try it in a minute. Free test money. | "Try it in a minute. Free test money." with the site address and four steps: open the site and tap Try it now; tap Activate Liqback; run the simulated wick; claim when the window ends. | Try it in a minute, no wallet to install: liqback.vercel.app. Free test mUSDC on devnet; the wick in the sandbox is simulated and labelled so. |
+| `05-proof-1200x675.png` | 1200×675 | Judges: proof by numbers | Check it yourself. | Two blocks kept apart. Live, read from Solana devnet with the read time: pm-AMM markets created, settled on-chain, average settle lag, outside wallets and policies (0 · 0), Phoenix liquidation fills in 24 hours. Simulated: 0 underfunded pools and 0 losses beyond seed in 840 runs per rule set, marked "not a test of the rules live today". Where to verify: /proof, /stats, /safety. | For judges: live numbers and simulated numbers, kept apart, each with where to check it. liqback.vercel.app/proof |
+| `06-promise-square-1080x1080.png` | 1080×1080 | Square placements (the strongest card, 01) | Liquidated by a wick? Liqback pays you. | Same as card 01, square. | Same as card 01. |
+| `liqback-clip-1920x1080.mp4` | 1920×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.5 MB | Thread post 2 or the pinned post on X | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at liqback.vercel.app |
+| `liqback-clip-1080x1080.mp4` | 1080×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.2 MB | Square placements on X | Same captions | Same as above, square. | Same as above. |
+| `liqback-clip-1920x1080.webm`, `liqback-clip-1080x1080.webm` | The same two clips as VP9 WebM, 1.8 MB and 1.6 MB | The recordings the MP4s are made from; for a web page that plays WebM | Same captions | Same as above. | Same as above. |
+| `liqback-product-1920x1080.mp4` | 1920×1080, 59.7 s, 30 fps, H.264 MP4, no audio track, 3.3 MB. Nothing is cut but the 5-minute wait; one word is covered (the local build's address on the share receipt, 20.5 s to 25.2 s, under a plain box) | The real product after the clip's illustration: a reply in the thread, or for judges | Captions, in order: "The real page, on a sandbox position." / "One tap: Activate Liqback." / "Cover is armed at the liquidation price." / "A simulated wick hits the line." / "The payout locks at the touch." / "The claim opens when the window ends." / card "5 minutes later" / "The window ended. Claim." / "Claimed: $500.29 in test mUSDC." | Screen recording of the Liqback home page on a local build, framed with "Real product footage", "Public Beta · Devnet" and "Test money": a simulated 25x SOL long on a sandbox pool, one tap on Activate Liqback, the simulated wick, the payout locked at +$500.29, a card for the 5-minute window, then $500.29 claimed for a $19.03 premium. | The real page, not an illustration: one tap arms cover, a simulated wick locks a $500.29 payout, and it is claimed when the 5-minute window ends. Devnet, test mUSDC. |
+| `liqback-product-1080x1080.mp4` | 1080×1080, 59.7 s, 30 fps, H.264 MP4, no audio track, 2.4 MB. The same cut and the same cover | Square placements | Same captions | Same as above, square. | Same as above. |
 
-The X handle and display name are in one place: `src/config.json` (`handle`, `displayName`, `siteUrl`). Change it and render again; every card and the clip pick it up.
+## The name and the logo: one place
+
+`src/config.json` holds the name (`name`: Liqback), the wordmark (`wordmark`: LIQBACK), the tagline (`tagline`: "Liqback, liquidation cover for Phoenix perps.", the line over the clip's end card), the long form (`displayName`), the X handle (`handle`), the site address printed on the assets (`siteUrl`) and the address the live numbers are read from (`liveBase`). Change a value and render again; every card, the clip and the footage frame pick it up, and the video file names start with the name in lower case.
+
+The logo is drawn in one function (`lockup` in `src/common.js`), used by every card's header, the clip and the footage frame. Today it is the site's own mark (`src/lib/logo.ts`) beside the wordmark. To use a new logo, drop one file into `src/brand/` and render again; no other file changes:
+
+- `src/brand/mark.svg`: the mark alone, square. It takes the mark's place beside the wordmark.
+- `src/brand/lockup.svg`: mark and wordmark as one drawing. It takes the place of both; draw the letters in `currentColor` so they are light on the dark set and dark on the light one.
+
+The words on the cards that quote the page (`Activate Liqback`, and `LIQBACK ARMED` in the take script) are typed as the page prints them.
 
 ## Where every number comes from
 
@@ -85,7 +96,7 @@ node launch-assets/v2/src/mp4.mjs "E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essential
 The MP4s are H.264 High, yuv420p, a constant 30 fps (780 frames, 26.00 s), with faststart and no audio track. The script also takes care of colour: the WebM holds BT.601 colour (the recorder feeds it JPEG screenshots), so the script marks each WebM as BT.601 without re-encoding it and converts to BT.709 for the MP4, which is what players expect of HD video. Without that step the orange plays slightly yellow (#FE5800 for #FF4D00). What it runs for each clip, should you need it by hand:
 
 ```powershell
-ffmpeg -i airbag-clip-1920x1080.webm -an -vf "scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv" -c:v libx264 -preset slow -crf 18 -profile:v high -level:v 4.2 -r 30 -fps_mode cfr -movflags +faststart airbag-clip-1920x1080.mp4
+ffmpeg -i liqback-clip-1920x1080.webm -an -vf "scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv" -c:v libx264 -preset slow -crf 18 -profile:v high -level:v 4.2 -r 30 -fps_mode cfr -movflags +faststart liqback-clip-1920x1080.mp4
 ```
 
 After a new recording (`record.mjs`), run `mp4.mjs` again.
@@ -98,25 +109,25 @@ Recorded on Dec 7, 2026, in one take from 15:21 to 15:27 CST, on a local e2e bui
 2. The take, on that build:
 
 ```powershell
-node launch-assets/v2/src/product-take.mjs --state=.data/e2e/burner.json --keeper=<test keeper address> --out=E:/Claude/scratch/airbag-product-take
+node launch-assets/v2/src/product-take.mjs --state=.data/e2e/burner.json --keeper=<test keeper address> --out=E:/Claude/scratch/liqback-product-take
 ```
 
-It refuses any address but `http://localhost:3100` and any keeper but the one named. It opens the sandbox position, taps Activate Airbag, sends the simulated wick, waits for "AIRBAG DEPLOYED — PAYOUT LOCKED", waits out the 5-minute window and claims: real devnet transactions with test mUSDC. It records the page as the browser drew it, in real time, and draws nothing onto it. Since the first take it leaves 60 px more of the page above the chart after the wick, so that the receipt's footer and its host stay below the screen; that change has not been run yet, so look at the receipt seconds of a new take before posting it.
+It refuses any address but `http://localhost:3100` and any keeper but the one named. It opens the sandbox position, taps Activate Liqback, waits for LIQBACK ARMED, sends the simulated wick, waits for the payout-locked banner (found by its part name, `data-part="payout-locked"`, not by its words), waits out the 5-minute window and claims: real devnet transactions with test mUSDC. It records the page as the browser drew it, in real time, and draws nothing onto it. Since the first take it leaves 60 px more of the page above the chart after the wick, so that the receipt's footer and its host stay below the screen; that change has not been run yet, so look at the receipt seconds of a new take before posting it.
 
 3. The cut, which needs no server:
 
 ```powershell
-node launch-assets/v2/src/product-cut.mjs --take=E:/Claude/scratch/airbag-product-take --ffmpeg="E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
+node launch-assets/v2/src/product-cut.mjs --take=E:/Claude/scratch/liqback-product-take --ffmpeg="E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
 ```
 
-It writes `airbag-product-1920x1080.mp4` and `airbag-product-1080x1080.mp4` (H.264, the same settings and colour handling as `mp4.mjs`): the footage inside the kit's frame with "Real product footage", "Public Beta · Devnet" and "Test money", captions, a ring on each tap and the take's clock. Every piece plays at the speed it was recorded; the wait for the window is cut, and the cut is a card that says how long was skipped. The page's own "SANDBOX", "Simulated" and "Simulated wick" labels stay in frame because the browser window is shown whole, never cropped. The only thing the cut can draw over the footage, besides the tap ring, is a plain box listed under `covers` in the edit (the take's clock from and to, a rectangle in the take's pixels, and why); a new edit has none. The edit is written to `src/data/product-edit.json` and the take's marks, figures and transaction links to `src/data/product-take.json`; after a new take, commit both with the MP4s and update their rows in the table above.
+It writes `liqback-product-1920x1080.mp4` and `liqback-product-1080x1080.mp4` (H.264, the same settings and colour handling as `mp4.mjs`): the footage inside the kit's frame with "Real product footage", "Public Beta · Devnet" and "Test money", captions, a ring on each tap and the take's clock. Every piece plays at the speed it was recorded; the wait for the window is cut, and the cut is a card that says how long was skipped. The page's own "SANDBOX", "Simulated" and "Simulated wick" labels stay in frame because the browser window is shown whole, never cropped. The only thing the cut can draw over the footage, besides the tap ring, is a plain box listed under `covers` in the edit (the take's clock from and to, a rectangle in the take's pixels, and why); a new edit has none. The edit is written to `src/data/product-edit.json` and the take's marks, figures and transaction links to `src/data/product-take.json`; after a new take, commit both with the MP4s and update their rows in the table above. An edit belongs to one take (its `take` is the take's start time): delete `src/data/product-edit.json` before cutting a new take, or the cut stops and says whose edit it is.
 
 ## What the kit does not claim
 
 - No users, volume or traction: the live site counts 0 outside wallets and 0 policies, and card 05 prints both zeros. The 373 markets are the system's own activity (sandbox pools and our tests), and the card says so.
 - The simulated result is not presented as a test of today's rules; the card says it is not.
 - The example price is not a quote and is not the price a trader will see: a live quote reads the live price, today's volatility and the real pool.
-- "Airbag pays you" means the payout locks when price touches your line and is claimable when the window ends. The cards say "locks" and "claim when the window ends", and card 03's footer says Airbag pays on a price touch.
+- "Liqback pays you" means the payout locks when price touches your line and is claimable when the window ends. The cards say "locks" and "claim when the window ends", and card 03's footer says Liqback pays on a price touch.
 - "Try it in a minute" covers arming cover and seeing the payout lock in the sandbox; the claim opens when the 5-minute window ends, and card 04's step 4 says so.
 - Words not used anywhere: token, airdrop, reward, "money is safe", instant, guaranteed, risk-free, insurance. No personal names.
 - The product footage is not the live site and not real money: one take on a local build with the test keeper, on a sandbox pool, so the wick is simulated and the payout is test mUSDC. Every frame carries "Public Beta · Devnet" and "Test money", the page's own "Sandbox" and "Simulated" labels stay in frame, and the local build's address on the share receipt is under a plain box (see "Real product footage" above).
@@ -127,11 +138,12 @@ It writes `airbag-product-1920x1080.mp4` and `airbag-product-1080x1080.mp4` (H.2
 launch-assets/v2/
   01..06 *.png, *@2x.png        the dark set (post these)
   light/                         the same six on the light theme
-  airbag-clip-1920x1080.mp4, airbag-clip-1080x1080.mp4     the clip for X (H.264)
-  airbag-clip-1920x1080.webm, airbag-clip-1080x1080.webm   the recordings (VP9)
-  airbag-product-1920x1080.mp4, airbag-product-1080x1080.mp4   real product footage (H.264)
+  liqback-clip-1920x1080.mp4, liqback-clip-1080x1080.mp4     the clip for X (H.264)
+  liqback-clip-1920x1080.webm, liqback-clip-1080x1080.webm   the recordings (VP9)
+  liqback-product-1920x1080.mp4, liqback-product-1080x1080.mp4   real product footage (H.264)
   src/
-    config.json                  the X handle, display name, site address
+    config.json                  the name, wordmark, tagline, X handle, site address
+    brand/                       not there until a drawn logo is dropped in: mark.svg or lockup.svg
     render.mjs                   the one render command (cards)
     record.mjs                   the clip recorder (WebM)
     mp4.mjs                      WebM to H.264 MP4, with a full ffmpeg

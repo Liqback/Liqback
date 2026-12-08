@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Airbag launch card 01: the promise</title>
+<title>Liqback launch card 01: the promise</title>
 <link rel="stylesheet" href="base.css">
 <style>
   .body { gap: 44px; align-items: center; padding: 6px 0 0; }
   .say { flex: none; width: 520px; }
-  .h1 { font-size: 66px; margin-top: 18px; }
+  /* 61px: "Liqback pays you." is 502px of the 520px column at this size (66px, the size under the earlier, shorter name, would wrap it). */
+  .h1 { font-size: 61px; margin-top: 18px; }
   .sub { font-size: 20.5px; margin-top: 22px; max-width: 24em; }
   .facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 24px; font-size: 12.5px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
   .facts span::before { content: "✓"; color: var(--green); font-weight: 700; margin-right: 8px; }
@@ -27,7 +28,7 @@
   <div class="body">
     <div class="say">
       <div class="eyebrow">For Phoenix perp traders</div>
-      <h1 class="h1">Liquidated<br>by a wick?<br><span class="orange">Airbag pays you.</span></h1>
+      <h1 class="h1">Liquidated<br>by a wick?<br><span class="orange">Liqback pays you.</span></h1>
       <p class="sub">Cover at your own liquidation price. Pay a small premium; if price touches your line, the payout locks.</p>
       <div class="facts mono"><span>One tap</span><span>Settles on-chain</span><span>Claim when the window ends</span></div>
     </div>
@@ -40,7 +41,7 @@
       </div>
     </div>
   </div>
-  <div class="foot" data-foot>Example, not a quote: a <span data-bind="repo.example.window" data-fmt="hyphen"></span> cover on a SOL long, priced with Airbag's own pricing code at base volatility. Devnet, test mUSDC. Claimable when the window ends.</div>
+  <div class="foot" data-foot>Example, not a quote: a <span data-bind="repo.example.window" data-fmt="hyphen"></span> cover on a SOL long, priced with Liqback's own pricing code at base volatility. Devnet, test mUSDC. Claimable when the window ends.</div>
 </div>
 <script src="data/data.js"></script>
 <script src="common.js"></script>

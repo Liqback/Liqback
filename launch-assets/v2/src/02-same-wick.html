@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Airbag launch card 02: the same wick, without and with Airbag</title>
+<title>Liqback launch card 02: the same wick, without and with Liqback</title>
 <link rel="stylesheet" href="base.css">
 <style>
   .body { flex-direction: column; padding: 16px 0 12px; }
@@ -27,28 +27,28 @@
     <h1 class="h1">Same wick. <span class="orange">Different ending.</span></h1>
     <div class="pair">
       <div class="card panel">
-        <div class="top"><span class="badge badge-muted">Without Airbag</span><span class="label">Liquidated. Price recovers without you.</span></div>
+        <div class="top"><span class="badge badge-muted">Without Liqback</span><span class="label">Liquidated. Price recovers without you.</span></div>
         <div class="plot" id="without"></div>
         <div class="rows">
           <div class="row"><span class="k">Margin lost</span><span class="v red" id="lost-a"></span></div>
-          <div class="row"><span class="k">Airbag payout</span><span class="v ink3">$0.00</span></div>
+          <div class="row"><span class="k">Liqback payout</span><span class="v ink3">$0.00</span></div>
           <div class="row"><span class="k">Cover cost</span><span class="v ink3">$0.00</span></div>
           <div class="row net"><span class="k">You end up</span><span class="v red" id="net-a"></span></div>
         </div>
       </div>
       <div class="card panel with">
-        <div class="top"><span class="badge badge-orange">With Airbag</span><span class="label">Liquidated. Payout locked at the touch.</span></div>
+        <div class="top"><span class="badge badge-orange">With Liqback</span><span class="label">Liquidated. Payout locked at the touch.</span></div>
         <div class="plot" id="with"></div>
         <div class="rows">
           <div class="row"><span class="k">Margin lost</span><span class="v red" id="lost-b"></span></div>
-          <div class="row"><span class="k">Airbag payout</span><span class="v green" id="paid-b"></span></div>
+          <div class="row"><span class="k">Liqback payout</span><span class="v green" id="paid-b"></span></div>
           <div class="row"><span class="k">Cover cost</span><span class="v" id="cost-b"></span></div>
           <div class="row net"><span class="k">You end up</span><span class="v" id="net-b"></span></div>
         </div>
       </div>
     </div>
   </div>
-  <div class="foot" data-foot>Illustration and example, not a quote: SOL long, <span data-bind="repo.example.marginUsd" data-fmt="usd0"></span> margin, liquidation <span data-bind="repo.example.inputs.liqPctBelow"></span>% below price, <span data-bind="repo.example.window" data-fmt="hyphen"></span> cover; cost from Airbag's own pricing code at base volatility. Claimable when the window ends.</div>
+  <div class="foot" data-foot>Illustration and example, not a quote: SOL long, <span data-bind="repo.example.marginUsd" data-fmt="usd0"></span> margin, liquidation <span data-bind="repo.example.inputs.liqPctBelow"></span>% below price, <span data-bind="repo.example.window" data-fmt="hyphen"></span> cover; cost from Liqback's own pricing code at base volatility. Claimable when the window ends.</div>
 </div>
 <script src="data/data.js"></script>
 <script src="common.js"></script>

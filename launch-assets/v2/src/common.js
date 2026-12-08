@@ -1,8 +1,9 @@
 /*
- * Airbag launch kit v2: what every card and the clip share.
+ * Liqback launch kit v2: what every card and the clip share.
  *
  * window.__DATA__ is written by render.mjs into data/data.js before a page is opened:
- *   config   config.json (the X handle and the site address: one place)
+ *   config   config.json (the name, the wordmark, the tagline, the X handle and the site address: one place)
+ *   brand    a drawn logo dropped into brand/ (mark.svg, lockup.svg), or nulls: the site's own mark is drawn
  *   theme    the site's colour tokens, read from src/styles/globals.css ({ light, dark })
  *   repo     repo-data.ts: brand words, logo geometry, the story illustration's candles, the simulated
  *            result, the worked example
@@ -41,15 +42,24 @@
   /** Seconds as the proof strip says them (src/components/ProofStrip.tsx fmtLag). */
   const lag = (s) => (s < 90 ? `${Number.isInteger(s) ? s : s.toFixed(1)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
-  // ---- the logo (src/lib/logo.ts) ------------------------------------------------------------------
+  // ---- the logo: the one place the kit draws it ----------------------------------------------------
+  // The name and the wordmark are config.json's `name` and `wordmark`. The mark is the site's own
+  // (src/lib/logo.ts) until a drawn one is dropped into brand/ (lib.mjs readBrand): mark.svg takes the
+  // mark's place beside the wordmark, lockup.svg takes the place of both. A dropped lockup should draw
+  // its letters in currentColor so they follow the theme.
+  const dropped = (svg, size, square) => `<span class="logo-file" role="img" aria-label="${D.config.name}" style="height:${size}px${square ? `;width:${size}px` : ""}">${svg}</span>`;
   function logoSvg(size) {
+    if (D.brand?.mark) return dropped(D.brand.mark, size, true);
     const L = D.repo.logo;
-    return `<svg width="${size}" height="${size}" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Airbag">
+    return `<svg width="${size}" height="${size}" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${D.config.name}">
       <rect width="128" height="128" rx="${L.rx}" fill="${L.orange}"/>
       <rect x="${L.bar.x}" y="${L.bar.y}" width="${L.bar.width}" height="${L.bar.height}" rx="${L.bar.rx}" fill="#FFFFFF"/>
       <path d="${L.dome}" fill="#FFFFFF"/></svg>`;
   }
-  const lockup = (size = 40) => `<span class="lockup">${logoSvg(size)}<span class="word" style="font-size:${Math.round(size * 0.56)}px">AIRBAG</span></span>`;
+  const lockup = (size = 40) =>
+    D.brand?.lockup
+      ? `<span class="lockup">${dropped(D.brand.lockup, size, false)}</span>`
+      : `<span class="lockup">${logoSvg(size)}<span class="word" style="font-size:${Math.round(size * 0.56)}px">${D.config.wordmark}</span></span>`;
 
   /** The header every card carries: the lockup, and the release label with what money it is. */
   function head(size) {
@@ -68,7 +78,7 @@
    *   liqLabel    the words on the liquidation line ("" for none)
    *   touch       draw the ring where the wick touches the line
    *   touchLabel  the words under the ring
-   *   fadeAfter   candles after the wick are drawn faint (the "without Airbag" panel: price recovers without you)
+   *   fadeAfter   candles after the wick are drawn faint (the "without Liqback" panel: price recovers without you)
    *   stroke      line weight in chart units
    *   font        label size in chart units
    *   yScale      stretches the candles away from the liquidation line (1 = the site's drawing), so the same

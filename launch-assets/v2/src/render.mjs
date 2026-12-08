@@ -6,12 +6,13 @@
  *   node launch-assets/v2/src/render.mjs --offline       reuse the last live read (data/live.json)
  *   node launch-assets/v2/src/render.mjs --theme=light   the light ("bone") set, into ../light/
  *
- * One browser, one page at a time. A card whose content leaves its frame fails the run.
+ * One browser, one page at a time. A card whose content leaves its frame fails the run, and so does a card
+ * that prints the product's earlier name.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildData, launchChromium, OUT, SRC } from "./lib.mjs";
+import { buildData, EARLIER_NAME, launchChromium, OUT, SRC } from "./lib.mjs";
 
 export const CARDS = [
   { file: "01-promise.html", name: "01-promise-1200x675", w: 1200, h: 675 },
@@ -66,6 +67,8 @@ try {
       const families = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family));
       for (const f of ["Space Grotesk", "Inter", "JetBrains Mono"]) if (!families.some((x) => x.includes(f))) errors.push(`font not loaded: ${f}`);
       if (scale === 1) errors.push(...(await page.evaluate(overflow, [card.w, card.h])));
+      const earlier = await page.evaluate((re) => document.body.innerText.match(new RegExp(`.{0,30}${re}.{0,30}`, "i"))?.[0] ?? null, EARLIER_NAME);
+      if (earlier) errors.push(`the card prints the earlier name: "${earlier}"`);
       await page.screenshot({ path: join(outDir, `${card.name}${suffix}.png`), clip: { x: 0, y: 0, width: card.w, height: card.h } });
       await context.close();
       if (errors.length) {
