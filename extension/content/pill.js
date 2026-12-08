@@ -185,7 +185,7 @@
     count.textContent = lib.watch.badgeText(n);
     count.title = n > 0 ? `${n} Phoenix position${n === 1 ? "" : "s"} not covered` : "";
 
-    const entry = lib.watch.pickCardEntry(watch, lib.airbag.symbolFromPhoenixPath(location.pathname), dismissed);
+    const entry = lib.watch.pickCardEntry(watch, lib.core.symbolFromPhoenixPath(location.pathname), dismissed);
     shown = entry;
     if (!entry || !entry.coverUrl || !panel.hidden) {
       card.hidden = true;
@@ -231,8 +231,8 @@
   }
 
   async function start() {
-    const [airbag, watchLib] = await Promise.all([import(chrome.runtime.getURL("lib/airbag.js")), import(chrome.runtime.getURL("lib/watch.js"))]);
-    lib = { airbag, watch: watchLib };
+    const [core, watchLib] = await Promise.all([import(chrome.runtime.getURL("lib/airbag.js")), import(chrome.runtime.getURL("lib/watch.js"))]);
+    lib = { core, watch: watchLib };
     const got = await chrome.storage.local.get([watchLib.WATCH_KEY, watchLib.DISMISS_KEY]);
     watch = watchLib.readWatch(got[watchLib.WATCH_KEY]);
     dismissed = watchLib.readDismissed(got[watchLib.DISMISS_KEY]);

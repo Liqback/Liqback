@@ -196,3 +196,18 @@ export function nudgeLine(p: Pick<Portfolio, "uncovered" | "cheapest">): string 
 
 /** Where the site remembers a closed notification card, per wallet (localStorage). */
 export const nudgeDismissKey = (authority: string): string => `liqback:portfolio-nudge-closed:${authority}`;
+
+/**
+ * What is stored under nudgeDismissKey: how many positions were not covered when the card was closed.
+ * Anything else (nothing stored, a damaged value) reads as never closed.
+ */
+export function readNudgeClosed(raw: string | null): number | null {
+  if (raw == null || !/^\d{1,6}$/.test(raw)) return null;
+  return Number(raw);
+}
+
+/**
+ * Whether the notification card shows. It must not nag: once closed for a wallet it stays closed until
+ * that wallet has more uncovered positions than when it was closed (a new one opened).
+ */
+export const nudgeVisible = (uncovered: number, closedAt: number | null): boolean => uncovered > 0 && (closedAt == null || uncovered > closedAt);

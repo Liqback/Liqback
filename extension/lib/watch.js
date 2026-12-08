@@ -32,7 +32,7 @@
  * Only "not-covered" counts toward the badge. A price-move cover (a trigger a set % from the price,
  * not at the liquidation line) is not matched: such a position still reads "not-covered".
  */
-import { AIRBAG_ORIGIN, SYMBOLS, cleanWallet, coverLinkUrl, isSolanaAddress } from "./airbag.js";
+import { SITE_ORIGIN, SYMBOLS, cleanWallet, coverLinkUrl, isSolanaAddress } from "./airbag.js";
 
 /** The site's join rule for a liquidation-line pool (src/lib/engine/strikes.ts; a test pins the values to it). */
 export const LIQ_BUFFER = 0.005;
@@ -91,19 +91,19 @@ export const STATES = Object.freeze(Object.keys(STATUS_WORDS));
 export function portfolioUrl(wallet) {
   const w = cleanWallet(wallet);
   if (!isSolanaAddress(w)) return null;
-  return `${AIRBAG_ORIGIN}/api/portfolio?${new URLSearchParams({ wallet: w }).toString()}`;
+  return `${SITE_ORIGIN}/api/portfolio?${new URLSearchParams({ wallet: w }).toString()}`;
 }
 
 /** The site's position read for this wallet, or null when it is not an address. */
 export function positionsUrl(wallet) {
   const w = cleanWallet(wallet);
   if (!isSolanaAddress(w)) return null;
-  return `${AIRBAG_ORIGIN}/api/phoenix/position?${new URLSearchParams({ authority: w }).toString()}`;
+  return `${SITE_ORIGIN}/api/phoenix/position?${new URLSearchParams({ authority: w }).toString()}`;
 }
 
 /** The keeper's public pool list, through the site. */
 export function poolsUrl() {
-  return `${AIRBAG_ORIGIN}/api/keeper/state`;
+  return `${SITE_ORIGIN}/api/keeper/state`;
 }
 
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -230,9 +230,9 @@ export function readPortfolioAnswer(status, body, wallet) {
   return { ok: false, reason: "down" };
 }
 
-/** "Est. $3.10 for a 1h window (test money)". */
+/** "$3.10 (estimate) · 1h window · test money", word for word as the site's Portfolio rows. */
 export function estimateText(estimate) {
-  return estimate ? `Est. $${estimate.premiumUsdc.toFixed(2)} for a ${estimate.window.replace(/ window$/, "")} window (test money)` : null;
+  return estimate ? `$${estimate.premiumUsdc.toFixed(2)} (estimate) · ${estimate.window} · test money` : null;
 }
 
 /**

@@ -10,6 +10,7 @@ import { isRetrying, nextReadMs, positionsInHand, READ_EVERY_MS, type KeptRead, 
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import { modeDuration, modeLiqOk, modeMoveChoices } from "@/lib/risk/modes";
+import type { PortfolioRow } from "@/lib/portfolio";
 import type { CoverPct, DurationPreset, PerpPosition, Side, Sym } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
@@ -18,6 +19,7 @@ import { bringIntoView } from "@/lib/viewport";
 import { CoverCard } from "./CoverCard";
 import { GuardianPanel } from "./GuardianPanel";
 import { MyPolicies } from "./MyPolicies";
+import { PortfolioPanel } from "./PortfolioPanel";
 import { PositionCard, type WickOverlay } from "./PositionCard";
 import { ShareCard } from "./ShareCard";
 
@@ -67,7 +69,7 @@ const readJson = <T,>(key: string): T | null => {
  * for that asset only (DECLUTTER_SPEC B1).
  */
 export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: ReactNode | ((asset: Sym | null) => ReactNode) } = {}) {
-  const { prices, policies, setHistorySymbol, now, burner, keeper, funding } = useApp();
+  const { prices, policies, setHistorySymbol, now, burner, keeper, funding, walletKind } = useApp();
   const requestFunds = funding.request;
   const [mode, setMode] = useState<PositionMode>("demo");
   /** Side of the simulated position. Long is the default and the demo video's path. */
@@ -435,6 +437,29 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     [setCurrent],
   );
 
+  // ---- Portfolio: the pasted wallet, else the connected Solflare wallet ----
+  // "Try a real trader" is someone else's wallet: it gets no portfolio of its own.
+  const solflareAddress = useMemo(() => (walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null), [walletKind, burner.publicKey]);
+  const portfolioWallet = mode === "live" && isSolanaAddress(authority) ? authority : solflareAddress;
+  // The card's own read when the card is on that wallet (no second read of Phoenix); else the panel reads it.
+  const portfolioPositions = portfolioWallet != null && mode !== "demo" && portfolioWallet === authority ? livePositions : undefined;
+  // "Cover this": the same steps as a cover link, through the view's own state, then the quote on screen.
+  const onPortfolioCover = useCallback(
+    (wallet: string, row: PortfolioRow) => {
+      if (!leavePolicy()) return;
+      requestFunds(); // a tap to trade, as "Try a real trader"
+      realAsk.current++;
+      setRealBusy(false);
+      setRealNote(null);
+      setMode("live");
+      setAuthority(wallet);
+      setSelectedId(row.id);
+      setDuration("1h");
+      requestAnimationFrame(() => bringIntoView(document.getElementById("cover-quote"), { jump: true }));
+    },
+    [leavePolicy, requestFunds],
+  );
+
   const onReset = useCallback(() => {
     setCurrent(null);
     setWickStart(null);
@@ -595,6 +620,15 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
           </div>
         </div>
       </div>
+
+      <PortfolioPanel
+        wallet={portfolioWallet}
+        positions={portfolioPositions}
+        givenFailed={portfolioPositions !== undefined && live != null && !live.ok && !liveWaiting}
+        locked={sourceLocked}
+        onCover={onPortfolioCover}
+        onOpenPolicy={onOpenPolicy}
+      />
 
       {showShare && policy && (
         <section className="mt-5" aria-label="Payout share card">

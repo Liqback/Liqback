@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { AIRBAG_ORIGIN } from "./airbag.js";
+import { SITE_ORIGIN } from "./airbag.js";
 import {
   DISMISS_MAX,
   LIQ_BUFFER,
@@ -69,8 +69,8 @@ describe("the site's rules, mirrored", () => {
 
   it("reads only from the Liqback origin", () => {
     const w = ONE.authority;
-    expect(positionsUrl(w)).toBe(`${AIRBAG_ORIGIN}/api/phoenix/position?authority=${w}`);
-    expect(poolsUrl()).toBe(`${AIRBAG_ORIGIN}/api/keeper/state`);
+    expect(positionsUrl(w)).toBe(`${SITE_ORIGIN}/api/phoenix/position?authority=${w}`);
+    expect(poolsUrl()).toBe(`${SITE_ORIGIN}/api/keeper/state`);
     for (const bad of ["", "abc", `${w}&x=1`, null, undefined]) expect(positionsUrl(bad)).toBeNull();
     expect(new URL(positionsUrl(w)).origin).toBe("https://liqback.fun");
   });
@@ -175,7 +175,7 @@ describe("the watch record", () => {
     expect(btc.size).toBe("0.0004 BTC");
     expect(btc.liqText).toBe("Liquidation $43,591 · 8.3% away");
     expect(btc.chip).toBe("Not covered");
-    expect(btc.coverUrl).toBe(`${AIRBAG_ORIGIN}/?wallet=${w}&symbol=BTC&autostart=1&window=1h`);
+    expect(btc.coverUrl).toBe(`${SITE_ORIGIN}/?wallet=${w}&symbol=BTC&autostart=1&window=1h`);
     expect(watch.entries[1].title).toBe("ETH long · 7.8x");
     expect(watch.entries[1].liqText).toBe("Liquidation $1,280.30 · 11.0% away");
     expect(readWatch(JSON.parse(JSON.stringify(watch)))).toEqual(watch);
@@ -277,7 +277,7 @@ describe("the site's portfolio answer (GET /api/portfolio)", () => {
     const strip = (e) => ({ ...e, premiumUsdc: null, estimateText: null });
     expect(viaSite.entries.map(strip)).toEqual(viaReads.entries.map(strip));
     expect(viaSite.uncovered).toBe(3);
-    expect(viaSite.entries[0].estimateText).toBe("Est. $0.06 for a 1h window (test money)");
+    expect(viaSite.entries[0].estimateText).toBe("$0.06 (estimate) · 1h window · test money");
     expect(viaSite.cheapest).toEqual({ symbol: "BTC", premiumUsdc: 0.06 });
     expect(viaSite.nudge).toBe("3 open positions not covered · Cover from $0.06 (estimate)");
     // The fallback has no estimate, so its line stops after the count.
@@ -289,7 +289,7 @@ describe("the site's portfolio answer (GET /api/portfolio)", () => {
     expect(readPortfolioAnswer(429, { ok: false, retrying: true }, w)).toEqual({ ok: false, reason: "busy" });
     expect(readPortfolioAnswer(400, { ok: false }, w)).toEqual({ ok: false, reason: "refused" });
     expect(readPortfolioAnswer(200, PF, ONE.authority)).toEqual({ ok: false, reason: "down" });
-    expect(portfolioUrl(w)).toBe(`${AIRBAG_ORIGIN}/api/portfolio?wallet=${w}`);
+    expect(portfolioUrl(w)).toBe(`${SITE_ORIGIN}/api/portfolio?wallet=${w}`);
     expect(portfolioUrl("nope")).toBeNull();
   });
 

@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { embedQuote } from "@/lib/embed/card";
 import {
   PORTFOLIO_FOOT,
@@ -16,6 +16,8 @@ import {
   estimateFor,
   nudgeDismissKey,
   nudgeLine,
+  nudgeVisible,
+  readNudgeClosed,
   receiptFor,
 } from "@/lib/portfolio";
 import type { KeeperMarket, PerpPosition, PolicyReceipt } from "@/lib/types";
@@ -173,6 +175,19 @@ describe("the portfolio", () => {
     expect(nudgeDismissKey(W)).toBe(`liqback:portfolio-nudge-closed:${W}`);
   });
 
+  it("shows the card once per wallet: closed, it comes back only for a new uncovered position", () => {
+    expect(nudgeVisible(2, null)).toBe(true);
+    expect(nudgeVisible(0, null)).toBe(false); // nothing to say
+    expect(nudgeVisible(2, 2)).toBe(false); // closed at 2
+    expect(nudgeVisible(1, 2)).toBe(false); // one was covered or closed since
+    expect(nudgeVisible(3, 2)).toBe(true); // a new one opened
+    expect(nudgeVisible(1, 0)).toBe(true);
+    expect(readNudgeClosed(null)).toBeNull();
+    expect(readNudgeClosed("2")).toBe(2);
+    expect(readNudgeClosed("0")).toBe(0);
+    for (const bad of ["", "x", "-1", "1.5", "NaN"]) expect(readNudgeClosed(bad), bad).toBeNull();
+  });
+
   it("says the network, the money and where positions are read", () => {
     expect(PORTFOLIO_FOOT).toMatch(/Public Beta · Devnet · test money/);
     expect(PORTFOLIO_FOOT).toMatch(/Phoenix mainnet, read-only/);
@@ -233,6 +248,15 @@ describe("GET /api/portfolio", () => {
       return { markets: reads.markets };
     },
   }));
+
+  // The route reads the clock; the pools above are built around NOW. Only Date is faked.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW * 1000);
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
 
   const get = async (q: string) => {
     const { GET } = await import("@/app/api/portfolio/route");
