@@ -228,7 +228,10 @@ test.describe("the control-room home page", () => {
     await expect(s.locator("[data-part='strip-liq24']")).toHaveAttribute("data-state", "unavailable");
     await expect(s.locator("[data-part='strip-liq24'] dd")).toHaveText("unavailable", { ignoreCase: true });
     await expect(s.locator("[data-part='keeper-status']")).toHaveText(/^(RETRYING|OFFLINE)$/);
-    expect(await s.locator("dl").innerText(), "no figure is shown for a read that failed").not.toMatch(/\d+ fills|\$\d/);
+    // The strip's readings are two lists (the keeper; cover and liquidations). Both are read, so the check is whole.
+    const lists = await s.locator("dl").allInnerTexts();
+    expect(lists, "the strip's two lists of readings").toHaveLength(2);
+    expect(lists.join(" "), "no figure is shown for a read that failed").not.toMatch(/\d+ fills|\$\d/);
     // The tape on the page says the same, with no row made up.
     const t = tape(page);
     await expect(t).toHaveAttribute("data-state", "unavailable");
