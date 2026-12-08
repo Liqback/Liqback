@@ -2670,3 +2670,39 @@ there is no smoke.
 - The served `/opengraph-image` and the payout and replay cards the specs downloaded are flat, with no grid.
 
 Test keeper SOL: 3.7428 before, 3.7156 after.
+
+### 2026-12-08 02:40 CST — Train 12: copy a judge would notice (no "insurance" or "instant" on the site), docs fixes, guide screenshots retaken after the rename
+
+A copy-and-docs train with a fast gate, from the submission pack's review of what a judge would notice. The base
+is train 11's tip 439a8c8 (the kit README); the tip is this entry's commit. keeper/ is untouched, so there is no
+smoke.
+
+- **Site copy** (session rename-site, `a458612` `b45303f`):
+  - the home page's "How it works" heading reads "Cover that triggers before the liquidation does.";
+  - `WhyPmAmm` and `/earn` no longer say "insurance" or "instant";
+  - the guide's judge stop at 0:50 and its wick-tool paragraph name the labels the screen shows (LIQBACK ARMED,
+    PAYOUT LOCKED, SIMULATED WICK).
+  - `BANNED_COPY` now holds the whole words "insurance" and "instant(ly)", and a test reads every file under src/
+    for them (`tests/guide.test.ts`, 5 new tests).
+- **Docs** (session rename-docs, `ba04ee2`, merged as `d978979`):
+  - the judge doc's touch-probability formula renders as one table cell on GitHub (PDF rebuilt; no number changed);
+  - the README's LMSR and parimutuel rows;
+  - this file's top block;
+  - RECORDING_KIT's header.
+- **Guide screenshots retaken after the rename** (this commit): all 21 files in `docs/guide-shots/` showed the old
+  wordmark.
+  - 18 are from `scripts/guide-shots.ts`.
+  - `policy-d.png`, `policy-m.png` and `replay-result-d.png` were shot by a small read-only script with the same
+    pages, sizes and light theme as before.
+  - All were taken at 02:37 CST on the train 12 build with its test keeper, SOL/BTC/ETH NORMAL, and the Phoenix
+    tape read once by the keeper's own tape job.
+  - `docs/HOW_TO_USE_LIQBACK.md` and `docs/GUIDE_AND_TOUR_SPEC.md` say so: the pools, balances and counts are the
+    test keeper's, so the solvency ledger shows no open pool.
+
+**Fast gate** on `d978979`, 02:27 to 02:36 CST, one run each, nothing re-run:
+- `scripts/check-brand.sh` 0 (47 rules), tsc 0, lint 0;
+- vitest 120 files / 1931 tests; the extension's 19; eslint on extension/ 0; build OK;
+- on the built site with the test keeper, `e2e/brand.spec.ts`, `home-control-room.spec.ts`, `earn-yield.spec.ts`
+  and `guide.spec.ts`: 38/38 desktop and 41/41 phone.
+
+Test keeper SOL: 3.6333 before and after. The full suite on this tip follows; its result goes in the next entry.

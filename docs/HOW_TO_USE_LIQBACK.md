@@ -4,7 +4,7 @@
 
 > **Public Beta · Devnet.** Everything you buy, earn or claim here uses free test mUSDC on Solana devnet. Positions and prices are read from Phoenix mainnet, read-only. **No real money is involved.** Mainnet is coming soon, after an audit and with small caps. There is no token.
 
-Live site: <https://liqback.vercel.app> · Written Dec 6, 2026 · Screenshots are in [`guide-shots/`](guide-shots/) (captured live on Dec 7, 2026, about 1:00 PM CST, with SOL, BTC and ETH all NORMAL, so the cover card shows a live quote; the policy proof and replay result shots are from Dec 6. A paused card is explained in section 7).
+Live site: <https://liqback.vercel.app> · Written Dec 6, 2026 · Screenshots are in [`guide-shots/`](guide-shots/) (retaken Dec 8, 2026, about 2:37 AM CST, on a local build of the renamed site with its own test keeper, with SOL, BTC and ETH all NORMAL, so the cover card shows a quote; the pools, balances and counts in them are that test keeper's, not the live site's, which is why the solvency ledger shows no open pool. The policy proof and replay result shots are in the light theme. A paused card is explained in section 7).
 
 ---
 
