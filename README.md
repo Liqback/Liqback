@@ -6,6 +6,8 @@
 
 **Live site:** https://liqback.vercel.app · **Judges start here:** https://liqback.vercel.app/guide#judges
 
+**Built during the hackathon:** everything in this repository was written during the hackathon; the first commit is dated Dec 3, 2026. Three parts are not ours: Predict's pm-AMM hackathon kit (`src/lib/pmamm-kit/`), unmodified apart from one comment line in `burner.ts`; three open fonts; and the Solflare mark (`public/brand/solflare.svg`), unmodified.
+
 ## What it is
 
 Liqback (formerly Airbag) is liquidation cover for traders on [Phoenix](https://phoenix.trade), a perpetual futures exchange on Solana.
