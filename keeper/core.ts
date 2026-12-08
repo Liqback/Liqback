@@ -43,7 +43,7 @@ import { keeperEnv } from "./env";
 import { sandboxRunsInCrisis } from "./profile";
 import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./adopt";
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
-import { claimsToday, cleanTestFundsLog, forgetClaim, netHash, reserveClaim, settleClaim, testFundsRefusal } from "./test-funds";
+import { claimsToday, cleanTestFundsLog, forgetClaim, netHash, reserveClaim, settleClaim, testFundsRefusal, type TestFundsLog } from "./test-funds";
 import { testFundsIpSalt, testFundsWallet } from "./test-funds-wallet";
 import { claimSolCost, TEST_FUNDS_COPY, TEST_FUNDS_FUNDED_USDC, TEST_FUNDS_RESERVE_SOL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "../src/lib/test-funds";
 import { haltCheck, haltPctFromEnv, openDistancePct, riskModesOn } from "./halt";
@@ -1475,15 +1475,27 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
   }
 
   const store = loadStore();
-  const now = nowSecs();
   const key = to.toBase58();
-  const log = pruneGasLog(store.gas, now);
-  store.gas = log;
-  store.gasLifetime ??= {};
-  const refusal = gasRefusal(log, key, now, { lifetime: store.gasLifetime[key] ?? 0, dailyBudgetSol: env.gasDailyBudgetSol });
-  if (refusal) {
-    return { ok: false, status: 429, error: refusal.error, ...(refusal.retryAfter != null ? { retryAfter: refusal.retryAfter } : {}) };
-  }
+  /**
+   * The limits as the store holds them right now. Synchronous: Node runs it to the end without letting
+   * another request in, so a look and the reservation right after it are never split by an await.
+   */
+  const gasLimits = () => {
+    const at = nowSecs();
+    const log = pruneGasLog(store.gas, at);
+    store.gas = log;
+    const lifetime = (store.gasLifetime ??= {});
+    return { at, log, lifetime, refusal: gasRefusal(log, key, at, { lifetime: lifetime[key] ?? 0, dailyBudgetSol: env.gasDailyBudgetSol }) };
+  };
+  const refused = (r: NonNullable<ReturnType<typeof gasRefusal>>): GasResponse => ({
+    ok: false,
+    status: 429,
+    error: r.error,
+    ...(r.retryAfter != null ? { retryAfter: r.retryAfter } : {}),
+  });
+  // A first look, so a refused wallet costs no keeper-balance read.
+  const first = gasLimits();
+  if (first.refusal) return refused(first.refusal);
   // Read the keeper balance directly: a failed read must not look like "0 SOL".
   let keeperSol: number;
   try {
@@ -1495,9 +1507,12 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
     return { ok: false, status: 503, error: "The keeper is low on devnet SOL and cannot sponsor fees right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
   }
 
-  // Reserve the slot before sending so parallel requests cannot double-grant.
+  // Look again now that the await is over, and reserve in the same synchronous step: parallel requests
+  // used to pass the per-wallet, hourly and daily limits together on one stale look (SECURITY_REVIEW H1).
+  const { at: now, log, lifetime, refusal } = gasLimits();
+  if (refusal) return refused(refusal);
   (log[key] ??= []).push(now);
-  store.gasLifetime[key] = (store.gasLifetime[key] ?? 0) + 1;
+  lifetime[key] = (lifetime[key] ?? 0) + 1;
   markDirty();
   try {
     const tx = new Transaction().add(
@@ -1512,13 +1527,19 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
     flushStore(true);
     return { ok: true, sent: true, sol: sol + GAS_GRANT_SOL, sig };
   } catch (e) {
-    // The grant never landed: hand the slot back.
-    const mine = (log[key] ?? []).filter((ts) => ts !== now);
-    if (mine.length) log[key] = mine;
-    else delete log[key];
-    const life = (store.gasLifetime[key] ?? 1) - 1;
-    if (life > 0) store.gasLifetime[key] = life;
-    else delete store.gasLifetime[key];
+    // The grant never landed: hand the slot back, in the store's log as it is now (another request may
+    // have rebuilt it while this one was sending; editing the old copy would be lost).
+    const cur = pruneGasLog(store.gas, nowSecs());
+    const mine = cur[key] ?? [];
+    const i = mine.lastIndexOf(now);
+    if (i >= 0) mine.splice(i, 1);
+    if (mine.length) cur[key] = mine;
+    else delete cur[key];
+    store.gas = cur;
+    const lives = (store.gasLifetime ??= {});
+    const life = (lives[key] ?? 1) - 1;
+    if (life > 0) lives[key] = life;
+    else delete lives[key];
     markDirty();
     return { ok: false, status: 502, error: `Fee grant failed: ${redactError((e as Error).message).slice(0, 140)}` };
   }
@@ -1546,6 +1567,13 @@ function testFundsSigner(): { wallet: Keypair; salt: string } | null {
 /** The test-funds wallet's address, or null where the keeper has no key (./indexer leaves it out of traction). */
 export function testFundsAddress(): string | null {
   return testFundsSigner()?.wallet.publicKey.toBase58() ?? null;
+}
+
+/** The store's test-funds log as it is now, cleaned and kept on the store (settle and hand-back edit it). */
+function cleanStoreFundsLog(store: ReturnType<typeof loadStore>): TestFundsLog {
+  const log = cleanTestFundsLog(store.testFunds, nowSecs());
+  store.testFunds = log;
+  return log;
 }
 
 /** A wallet's SOL and test mUSDC. No token account is 0 mUSDC; a failed read throws, never 0. */
@@ -1608,13 +1636,20 @@ export async function sendTestFunds(wallet: string, caller: Caller): Promise<Tes
 
   // The limits first: they need no RPC.
   const store = loadStore();
-  const now = nowSecs();
   const key = to.toBase58();
-  const log = cleanTestFundsLog(store.testFunds, now);
-  store.testFunds = log;
   const net = caller.operator ? null : netHash(signer.salt, caller.netKey ?? caller.ipKey);
-  const refusal = testFundsRefusal(log, key, net, now);
-  if (refusal) return { ok: false, status: 429, error: refusal.error, retryAfter: refusal.retryAfter };
+  /**
+   * The limits as the store holds them right now. Synchronous: Node runs it to the end without letting
+   * another request in, so a look and the reservation right after it are never split by an await.
+   */
+  const fundsLimits = () => {
+    const at = nowSecs();
+    const log = cleanTestFundsLog(store.testFunds, at);
+    store.testFunds = log;
+    return { at, log, refusal: testFundsRefusal(log, key, net, at) };
+  };
+  const first = fundsLimits();
+  if (first.refusal) return { ok: false, status: 429, error: first.refusal.error, retryAfter: first.refusal.retryAfter };
 
   const { connection } = chain();
   let mine: { sol: number; usdc: number; hasTokenAccount: boolean };
@@ -1634,7 +1669,10 @@ export async function sendTestFunds(wallet: string, caller: Caller): Promise<Tes
     return { ok: false, status: 503, error: TEST_FUNDS_COPY.walletShort, retryAfter: UNDERFUNDED_RETRY_SECS };
   }
 
-  // Reserve the claim before sending, so parallel requests cannot both pass the limits.
+  // Look again now that the reads are over, and reserve in the same synchronous step: parallel requests
+  // used to pass the per-wallet, per-network and daily limits together on one stale look (SECURITY_REVIEW H1).
+  const { at: now, log, refusal } = fundsLimits();
+  if (refusal) return { ok: false, status: 429, error: refusal.error, retryAfter: refusal.retryAfter };
   const claim = reserveClaim(log, { wallet: key, ts: now, usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 }, net);
   markDirty();
   try {
@@ -1647,15 +1685,16 @@ export async function sendTestFunds(wallet: string, caller: Caller): Promise<Tes
     if (sendsSol) tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Math.round(TEST_FUNDS_SOL * LAMPORTS_PER_SOL) }));
     // The test-funds wallet signs and pays the fee: the keeper's wallet is not in this transaction.
     const sig = await sendAndConfirmTransaction(connection, tx, [signer.wallet], { commitment: "confirmed" });
-    settleClaim(claim, sig);
+    // On the store's log as it is now: another request may have rebuilt it while this one was sending.
+    settleClaim(claim, sig, cleanStoreFundsLog(store));
     testFundsRead = null;
     flushStore(true);
     console.log(`[keeper] test funds: ${TEST_FUNDS_USDC} mUSDC${sendsSol ? ` + ${TEST_FUNDS_SOL} SOL` : ""} to ${key.slice(0, 4)}…${key.slice(-4)} (${costSol.toFixed(5)} SOL spent)`);
     const grant = { usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 };
     return { ok: true, sent: true, usdc: mine.usdc + grant.usdc, sol: mine.sol + grant.sol, grant, sig };
   } catch (e) {
-    // Nothing landed: hand the claim back.
-    forgetClaim(log, claim, net);
+    // Nothing landed: hand the claim back, in the store's log as it is now.
+    forgetClaim(cleanStoreFundsLog(store), claim, net);
     markDirty();
     return { ok: false, status: 502, error: `Sending test funds failed: ${redactError((e as Error).message).slice(0, 140)}` };
   }
