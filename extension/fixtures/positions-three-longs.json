@@ -1,0 +1,58 @@
+{
+ "_note": "GET https://liqback.fun/api/phoenix/position?authority=A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN, recorded 2026-12-08 ~13:27 CST. A public wallet from src/config/real-traders.ts.",
+ "ok": true,
+ "authority": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN",
+ "positions": [
+  {
+   "id": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN:1:ETH",
+   "source": "phoenix-live",
+   "authority": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN",
+   "symbol": "ETH",
+   "side": "long",
+   "sizeBase": 0.012,
+   "notionalUsd": 17.2668,
+   "entryPrice": 1458.9,
+   "markPrice": 1438.9,
+   "oraclePrice": 1439.3,
+   "leverage": 7.8120489820737475,
+   "collateralUsd": 2.210278,
+   "liqPrice": 1280.3,
+   "distanceToLiqPct": 11.022308708040873,
+   "unrealizedPnlUsd": -0.24
+  },
+  {
+   "id": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN:2:SOL",
+   "source": "phoenix-live",
+   "authority": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN",
+   "symbol": "SOL",
+   "side": "long",
+   "sizeBase": 0.28,
+   "notionalUsd": 16.909200000000002,
+   "entryPrice": 61.04,
+   "markPrice": 60.39,
+   "oraclePrice": 60.38,
+   "leverage": 6.586166992744747,
+   "collateralUsd": 2.567381,
+   "liqPrice": 52.26,
+   "distanceToLiqPct": 13.462493790362648,
+   "unrealizedPnlUsd": -0.1819999999999996
+  },
+  {
+   "id": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN:3:BTC",
+   "source": "phoenix-live",
+   "authority": "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN",
+   "symbol": "BTC",
+   "side": "long",
+   "sizeBase": 0.0004,
+   "notionalUsd": 19.006800000000002,
+   "entryPrice": 47508,
+   "markPrice": 47517,
+   "oraclePrice": 47522,
+   "leverage": 10.630153780072574,
+   "collateralUsd": 1.788008,
+   "liqPrice": 43591,
+   "distanceToLiqPct": 8.262306122019487,
+   "unrealizedPnlUsd": 0.0036000000000000003
+  }
+ ]
+}
