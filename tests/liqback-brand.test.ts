@@ -47,7 +47,7 @@ describe("the name, in one module (src/lib/brand.ts)", () => {
     expect(SITE_HOST).toBe("liqback.vercel.app");
     expect(SITE_HOSTS).toEqual(["liqback.vercel.app", "airbag-seven.vercel.app"]);
     expect(X_HANDLE).toBe("@LiqbackTrade");
-    expect(REPO).toBe("nsbirkes/Liqback");
+    expect(REPO).toBe("Liqback/Liqback");
   });
 
   it("the strings the video script and the tester packet quote come out exactly", () => {
@@ -137,7 +137,7 @@ describe("text the site shows but did not write (the deployed keeper's words, na
       "https://airbag-keeper.fly.dev",
       "ABG:SOL:DN:67.5900:1765238400",
       "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn",
-      "nsbirkes/AirBag",
+      "someone/AirBag",
       "AirbagLogo",
       "Airbags",
       "",

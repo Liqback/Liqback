@@ -32,7 +32,7 @@ export const SITE_HOSTS: readonly string[] = [SITE_HOST, new URL(OLD_SITE_URL).h
 /** The X account (twitter:site). */
 export const X_HANDLE = "@LiqbackTrade";
 /** The GitHub repository, owner/name. */
-export const REPO = "nsbirkes/Liqback";
+export const REPO = "Liqback/Liqback";
 
 const OLD_NAME = /\b(A|a)n\s+Airbag\b|\bAirbag\b|\bAIRBAG\b/g;
 
