@@ -5,24 +5,26 @@
 ## Current
 - Phase: 8 (perpetual hardening)
 - Status: in-progress
-- Last update: 2026-12-05 11:42 CST
+- Last update: 2026-12-08 02:30 CST (this block). The newest entry in the log is train 11, 2026-12-08 01:39 CST.
 - Branch: main
 - Last commit: (see `git log -1`)
 
 ## Gate scores (latest)
-- tsc --noEmit: pass
-- lint: pass (0 warnings)
-- vitest: 400/400
-- playwright: 67/67 (desktop 1440×900 + mobile 390×844, real devnet; fault injection only in the resilience suite) — log `artifacts/e2e-latest.log`
-- next build: pass
-- smoke-devnet: GREEN 2026-12-04 18:37 CST (full log: `artifacts/smoke-latest.log`)
-- lighthouse (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
-- visual audit (390×844 + 1440×900, light and the opt-in dark theme): pass — screenshots in `artifacts/screenshots/`
+Each line names the train that recorded it. The trains' entries are at the end of the log.
+- scripts/check-brand.sh: 0, no old name outside the allow-list (48 rules) — train 11. The list has 47 rules since f8e67a3 (a docs commit after train 11) dropped one, and the check still passes
+- tsc --noEmit: pass — train 11
+- lint: pass (0) — train 11
+- vitest: 120 files / 1926 tests; the extension's own vitest 19 tests; eslint on `extension/` 0 problems — train 11
+- next build: pass — train 11
+- playwright, the full suite, on the test keeper and the public devnet RPC — train 10: desktop part A 136 passed; the phone 133 passed and 1 failed; desktop part B (the eight tests that open their own SOL pools) 6 passed and 2 failed. All three failures passed when run alone; each had met a burst of devnet RPC 429s, and the train 10 entry names them. Train 11 was a fast gate: `e2e/brand.spec.ts` and `e2e/replay.spec.ts` 12/12 on desktop and 12/12 on the phone, and two named tests passed. `artifacts/e2e-latest.log` is an older run (2026-12-05, 67 tests).
+- smoke-devnet: last run in train 8 (2026-12-07, on the test keeper): green, expected net 241.49, got 241.49. Trains 10 and 11 changed nothing under `keeper/` and ran no smoke. `artifacts/smoke-latest.log` is an older run (2026-12-04).
+- lighthouse, as last recorded here on 2026-12-05 (production build, `next start`, default simulated): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100 (Performance / Accessibility / Best Practices / SEO). Real throttled mobile: first paint 1.58 s, was 2.21 s — `artifacts/lighthouse/summary.json`
+- visual audit: `e2e/visual-audit.spec.ts`, part of the Playwright suite above. The screenshots in `artifacts/screenshots/` were taken before the rename of Dec 7 and show the old wordmark.
 
 ## Standing notes
 - `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` lived in Nathan's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them. On 4 Dec 2026 (cycle 27) they were no longer there; §7 was taken from the copy read earlier in the session.
 - **Deliberate deviation from spec §5.3 ("skip rows with `liqPrice === null`").** Nathan approved price-move cover on 2026-12-03 after live mainnet reads showed real Phoenix accounts are cross-margin with no usable liquidation price. Such rows are never offered *liquidation* cover (that pill is disabled); they can buy cover on a 1–8% price move instead. Recorded in the README under "Deviations from the build spec". **Superseded 2026-12-05 by P0-3 item 1** (DEV_POLISH_ROUND: the server-side quote "requires … a valid liq price (not `-1`)"): a live row with no liquidation price now gets no cover and says Airbag cannot verify it; a row with a far liquidation price still gets price-move cover. The rule is one branch in `src/lib/risk/margin.ts`; Nathan can restore the Dec 3 behaviour there.
-- Production: web https://airbag-seven.vercel.app (Vercel, manual CLI deploys), keeper https://airbag-keeper.fly.dev (Fly). RPC is the public devnet endpoint: no Helius / OrbitFlare URL has been provided, so neither is credited as a live integration.
+- Production: web https://liqback.vercel.app (Vercel, manual CLI deploys; the first host, https://airbag-seven.vercel.app, still serves the same site, with no redirect), keeper https://airbag-keeper.fly.dev (Fly). The keeper reads through Helius's devnet RPC; the site and visitors' browsers use the public devnet RPC, and OrbitFlare is not in use (the README's credits say the same).
 
 ## Log
 

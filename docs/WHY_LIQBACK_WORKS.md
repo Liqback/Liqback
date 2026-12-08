@@ -51,7 +51,7 @@ margin.
 | Trigger (strike) | 0.5% on the **safe side** of liquidation, rounded to the $0.01 grid toward safety (`strikes.ts`: `LIQ_BUFFER = 0.005`, `roundStrike`) | 54.765 × 1.005 = 55.0388 → **$55.04** (9.55% below the price) |
 | Payout | `α × margin`, with α = 1.0, capped at $500 per cover (`RISK.ALPHA_MAX`, `MAX_PAYOUT_PER_COVER_USDC`) | **$500** |
 | Volatility input | σ_eff = max(base σ, 1.25 × 15-minute realized σ). SOL's base σ is 0.85 (`barrier.ts` `DEFAULT_VOL`). This example uses a calm market, so σ = 0.85. | **0.85** |
-| Touch probability | `2·Φ(−|ln(S/K)| / (σ·√T))`, with T in years (`touchProbability`) | ln(60.85/55.04) = 0.10035; σ√T = 0.85 × √(1/365) = 0.04449; d = **2.2555**; p = 2·Φ(−2.2555) = **2.41%** |
+| Touch probability | `2·Φ(−abs(ln(S/K)) / (σ·√T))`, with T in years (`touchProbability`) | ln(60.85/55.04) = 0.10035; σ√T = 0.85 × √(1/365) = 0.04449; d = **2.2555**; p = 2·Φ(−2.2555) = **2.41%** |
 | Pool opening price | `clamp(1.3 × p, 3%, 95%)`, in whole basis points (`seedPriceBps`, `RISK.PRICE_MULT = 1.3`) | 1.3 × 2.41% = **3.13%** (313 bps) |
 | Buy-page floor | The page refuses a pool priced under `0.85 × 1.3 × p = 1.105 × p` (`model-floor.ts`) | floor 2.66% < pool 3.13% → **sells** |
 | Premium | The smallest mUSDC amount whose exact pm-AMM quote (2% fee included) returns ≥ 500 YES (`quote.ts` `solvePremium`) | **$19.76** (fee $0.40; average 3.95¢ per $1 of payout) |
@@ -105,7 +105,7 @@ arbitrage by expiry, which is why Liqback adds a markup, a minimum price and the
 | Piece | Rule | Code |
 |---|---|---|
 | Volatility input | σ_eff = max(base σ, 1.25 × realized σ over 15 min of 1-minute returns). Base σ: SOL 0.85, BTC 0.75, ETH 0.80. BTC and ETH were 0.55 and 0.65 until Dec 6 2026, which is what the snapshot ran on. | `keeper/halt.ts`, `barrier.ts` |
-| Touch probability | 2·Φ(−|ln(S/K)| / (σ√T)), the reflection-principle probability that a driftless log-normal price touches K | `barrier.ts` |
+| Touch probability | 2·Φ(−abs(ln(S/K)) / (σ√T)), the reflection-principle probability that a driftless log-normal price touches K | `barrier.ts` |
 | Markup | Live pools open at 1.3 × the touch probability | `RISK.PRICE_MULT` |
 | Busy-side surcharge | × min(3, 1 + imbalance + 0.5 × each 1% the price moved toward that side's trigger in the last hour) | `src/lib/risk/pricing.ts` |
 | Minimum price | 3% (and at most 95%) when a pool opens | `RISK.SEED_BPS_MIN/MAX` |
