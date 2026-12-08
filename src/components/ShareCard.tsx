@@ -117,7 +117,7 @@ export function ShareCard({
 
   const tweet = useMemo(() => {
     const lev = Math.max(1, Math.round(policy.leverage));
-    const text = `My ${lev}x ${policy.symbol} ${policy.side} got wicked. Liqback deployed: +$${payoutUsdc.toFixed(2)} for $${costUsdc.toFixed(2)}.\n\nOne tap and your liquidation pays you.`;
+    const text = `My ${lev}x ${policy.symbol} ${policy.side} got wicked. Liqback triggered: +$${payoutUsdc.toFixed(2)} for $${costUsdc.toFixed(2)}.\n\nOne tap and your liquidation pays you.`;
     // Link the policy page. Its preview shows the pool's facts from the keeper's record and no amount:
     // a number in a link is only the sharer's word, so none is put there.
     const origin = typeof window !== "undefined" ? window.location.origin : config.appUrl;

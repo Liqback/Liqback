@@ -24,7 +24,7 @@ export function policyStatus(
 
 export const STATUS_LABEL: Record<PolicyStatus, string> = {
   active: "LIQBACK ARMED",
-  triggered: "LIQBACK DEPLOYED — PAYOUT LOCKED",
+  triggered: "LIQBACK TRIGGERED — PAYOUT LOCKED",
   settling: "SETTLING",
   claimable: "CLAIMABLE",
   claimed: "CLAIMED",

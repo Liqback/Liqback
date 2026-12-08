@@ -250,7 +250,7 @@ export function payoutCard(m: KeeperMarket): ReactElement {
   const mode = simulated ? "SIMULATED WICK" : "ON-CHAIN · DEVNET";
   const px = (v: number) => `$${v.toFixed(v >= 1000 ? 1 : v >= 10 ? 2 : 4)}`;
 
-  const stamp = touched ? "LIQBACK DEPLOYED" : expiredClean ? "WINDOW CLOSED · NOT TOUCHED" : "LIQBACK ARMED";
+  const stamp = touched ? "LIQBACK TRIGGERED" : expiredClean ? "WINDOW CLOSED · NOT TOUCHED" : "LIQBACK ARMED";
   const headline = touched
     ? `${m.symbol} ${side} cover: touched.`
     : expiredClean

@@ -217,11 +217,11 @@ test.describe("instant judge path", () => {
       mark("locked");
       timing.pageToLockedMs = timing.marks.locked;
       timing.keeperToLockedMs = timing.marks.locked - timing.marks.keeper;
-      await expect(stamp).toContainText("LIQBACK DEPLOYED — PAYOUT LOCKED");
+      await expect(stamp).toContainText("LIQBACK TRIGGERED — PAYOUT LOCKED");
       await expect(stamp).toContainText("Simulated trigger");
       await expect(amount).toContainText(`+${heldText} USDC`);
       await expect(lockedAmount).toContainText(`+${heldText} USDC`);
-      await expect(page.getByText("LIQBACK DEPLOYED — PAYOUT LOCKED", { exact: true }).last()).toBeVisible();
+      await expect(page.getByText("LIQBACK TRIGGERED — PAYOUT LOCKED", { exact: true }).last()).toBeVisible();
       await expect(page.getByText("LIQBACK ARMED", { exact: true })).toHaveCount(0);
 
       // "Claim opens at expiry" is there, in smaller type than the amount.

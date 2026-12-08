@@ -97,7 +97,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
       const keeperAnswer = page.waitForResponse((r) => r.url().endsWith("/api/sim/wick") && r.request().method() === "POST", { timeout: 90_000 });
       await page.getByRole("button", { name: /^Simulate [+-]\d+% Scam Wick$/}).click();
       expect((await keeperAnswer).status(), "the keeper took the wick during the circuit breaker").toBe(200);
-      await expect(instrument.locator("[data-part='payout-locked']")).toContainText("LIQBACK DEPLOYED — PAYOUT LOCKED", { timeout: 5_000 });
+      await expect(instrument.locator("[data-part='payout-locked']")).toContainText("LIQBACK TRIGGERED — PAYOUT LOCKED", { timeout: 5_000 });
       await shot(page, info, "crisis-sandbox-locked");
 
       if (variant.claim) {

@@ -53,7 +53,7 @@ describe("the name, in one module (src/lib/brand.ts)", () => {
   it("the strings the video script and the tester packet quote come out exactly", () => {
     expect(read("src/components/CoverCard.tsx")).toContain('export const ACTIVATE_LABEL = "Activate Liqback";');
     expect(STATUS_LABEL.active).toBe("LIQBACK ARMED");
-    expect(STATUS_LABEL.triggered).toBe("LIQBACK DEPLOYED — PAYOUT LOCKED");
+    expect(STATUS_LABEL.triggered).toBe("LIQBACK TRIGGERED — PAYOUT LOCKED");
     expect(TEST_FUNDS_LABEL).toBe("Get test funds from Liqback");
     expect(JUDGES_TITLE).toBe("Judging Liqback? Sixty seconds, in this order.");
     expect(BRAND).toBe("Liqback for Phoenix");

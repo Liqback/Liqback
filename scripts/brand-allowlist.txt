@@ -126,6 +126,8 @@
 ##    The kit's sources under launch-assets/v2/src say Liqback. Images and videos are binary and are not scanned;
 ##    every render in the folder is from before the rename and is made again after the renamed site is live, when
 ##    the six launch-assets/v2/airbag-{clip,product}-* videos are replaced by liqback-* files.
+##    Every rule in this section is temporary; none protects an identifier. Delete the three v2 rules in the commit
+##    that carries the new render, take and cut, and the first-kit rule if the first kit is removed.
 ## ---------------------------------------------------------------------------------------------------------------
 
 # WIDE. The first kit (Dec 6): its README and sources, left as they were when its images and two clips were made. The v2 kit replaces it.

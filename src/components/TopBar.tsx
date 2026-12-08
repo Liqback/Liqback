@@ -72,7 +72,7 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
           <div className="flex min-w-0 items-center gap-3 max-sm:min-w-9">
             <Link href="/" aria-label="Liqback home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">
               {/* Under 380px the mark stands alone, so the row stays one row. */}
-              <AirbagLockup size={36} className="max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden" wordClass="max-[379px]:hidden" />
+              <AirbagLockup size={36} className="max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden max-sm:gap-2" wordClass="max-[379px]:hidden" />
             </Link>
           </div>
 

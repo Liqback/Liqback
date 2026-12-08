@@ -207,7 +207,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
     {
       title: "What triggers the payout.",
       body: "If the Phoenix mark price (the price Phoenix liquidates on) touches your line during the window, in two samples at least 2 seconds apart, the payout locks in at once. One stray print doesn't count. Your policy page (/cover/<pool>) shows the proof: pool opened, line touched, resolved on-chain.",
-      see: "LIQBACK DEPLOYED — PAYOUT LOCKED.",
+      see: "LIQBACK TRIGGERED — PAYOUT LOCKED.",
     },
     {
       title: "Claim.",

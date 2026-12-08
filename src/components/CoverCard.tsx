@@ -879,7 +879,7 @@ function PolicyPanel({
       )}
 
       {/* Label and link share the first row; the status gets the full width under them, so the
-          longest one ("LIQBACK DEPLOYED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
+          longest one ("LIQBACK TRIGGERED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
       <header className="px-3" id="policy-top">
         {/* Arm → Wick → Paid: where this policy stands. The one in bold, by the dot, is what comes next. */}
         {steps && (

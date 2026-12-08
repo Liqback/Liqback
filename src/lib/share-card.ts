@@ -224,7 +224,7 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   // stamp (straight, not a crooked rubber stamp)
   ctx.fillStyle = C.orange;
   ctx.font = `700 34px ${display}`;
-  ctx.fillText("LIQBACK DEPLOYED", L, 214);
+  ctx.fillText("LIQBACK TRIGGERED", L, 214);
 
   // headline
   ctx.fillStyle = C.ink;

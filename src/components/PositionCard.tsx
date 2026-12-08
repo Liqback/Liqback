@@ -123,7 +123,7 @@ export function PositionCard(p: Props) {
     p.wick && p.wick.phase >= 2 ? (
       <>
         <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2" data-part="payout-locked">
-          <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">LIQBACK DEPLOYED — PAYOUT LOCKED</div>
+          <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">LIQBACK TRIGGERED — PAYOUT LOCKED</div>
           <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
             {p.wick.simulated ? "Simulated trigger" : "Phoenix price trigger verified"}
           </div>
