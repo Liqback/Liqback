@@ -1,9 +1,9 @@
+# The same checks (type-check, lint, unit tests, build) run locally before every push to main.
+# This workflow is manual for now: it runs only when started by hand from the Actions tab.
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -507,10 +507,11 @@ is set, nor on a Vercel preview.
 - Once the worker is live, add the same `NEXT_PUBLIC_KEEPER_URL` to your local `.env.local`, so `npm run dev` on
   your laptop does not act as a second keeper on the same key.
 
-`.github/workflows/ci.yml` runs the type-check, the linter, the unit tests and a production build on every push to
-`main` and on every pull request. From 4 Dec 2026 GitHub stopped starting those runs on this repository (a GitHub
-account setting, not the code), so a red or missing check on a commit says nothing about it. The record of each
-change is the full local gate, Playwright suite included, logged with its results in [`PROGRESS.md`](PROGRESS.md).
+The type-check, the linter, the unit tests and a production build run locally before every push to `main`.
+`.github/workflows/ci.yml` runs the same four checks on GitHub, but only when started by hand from the Actions tab.
+From 4 Dec 2026 GitHub stopped starting those runs on this repository (a GitHub account setting, not the code), so
+on 8 Dec 2026 the workflow's push and pull-request triggers were removed, and a missing check on a commit says
+nothing about it. The record of each change is the local gate, logged with its results in [`PROGRESS.md`](PROGRESS.md).
 The three fonts are files in the repo (`src/assets/webfonts`), so the build downloads nothing.
 
 ## Credits

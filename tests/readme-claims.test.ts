@@ -204,8 +204,12 @@ describe("README figures are the code's figures", () => {
     expect(readme).toContain(`pm-AMM program \`${PM_AMM_PROGRAM_ID_DEFAULT}\``);
     expect(prose).toContain(`mUSDC mint \`${DEVNET_USDC_MINT}\``);
     const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8").replace(/\r\n/g, "\n");
-    expect(ci).toMatch(/on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:/);
-    expect(prose).toContain("on every push to `main` and on every pull request");
+    // Manual only since 8 Dec 2026: no push or pull_request trigger, so a push records no run.
+    expect(ci).toMatch(/^on:\s+workflow_dispatch:\s*$/m);
+    expect(ci).not.toMatch(/^\s+(push|pull_request|schedule):/m);
+    expect(prose).toContain("run locally before every push to `main`");
+    expect(prose).toContain("only when started by hand from the Actions tab");
+    expect(prose).not.toContain("on every push to `main` and on every pull request");
   });
 });
 
