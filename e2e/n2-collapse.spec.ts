@@ -186,12 +186,21 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
       info.annotations.push({ type: "wick-tape", description: `${total} rows, state ${await view.getAttribute("data-state")}: nothing to fold` });
     } else {
       expect(await isOpen(more), "closed on load").toBe(false);
-      await expect(more.locator("summary")).toHaveText(`Show ${total - TAPE_FOLD_ROWS} more`);
+      // The key says "Show n more" for the n rows it opens. The arrow in front of the words is decoration, hidden
+      // from a screen reader (aria-hidden), so the key's name is the words alone; nothing else is in the key.
+      const key = more.locator("summary");
+      const name = await key.evaluate((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll("[aria-hidden='true']").forEach((x) => x.remove());
+        return copy.textContent;
+      });
+      expect(name, "the key's name, without the decorative arrow").toBe(`Show ${total - TAPE_FOLD_ROWS} more`);
+      await expect(key).toHaveText(`▸Show ${total - TAPE_FOLD_ROWS} more`);
       for (let i = 0; i < total; i++) {
         if (i < TAPE_FOLD_ROWS) await expect(rows.nth(i), `row ${i + 1}`).toBeVisible();
         else await expect(rows.nth(i), `row ${i + 1}`).toBeHidden();
       }
-      await more.locator("summary").click();
+      await key.click();
       for (let i = 0; i < total; i++) await expect(rows.nth(i), `row ${i + 1}`).toBeVisible();
       // Every row keeps its mainnet proof link.
       await expect(view.locator("[data-part='wick-tape-tx']")).toHaveCount(total);
