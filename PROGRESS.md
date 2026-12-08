@@ -2636,3 +2636,35 @@ The commit after the gated tip is this entry. On this tip: tsc, lint and the ful
 **Not deployed** by this train's gate session, which set no Helius variable. The live site runs train 8; the
 coordinating session deploys train 10 on this push, under Nathan's 00:28 CST word for overnight deploys of site-only
 trains (the keeper is not restarted).
+
+### 2026-12-08 01:39 CST — Train 11: flat link previews and share cards; the launch kit rendered on the renamed build, with a captioned demo video
+
+A looks-only train with a fast gate, at the coordinating session's word (site-only, overnight deploys allowed by
+Nathan at 00:28 CST). The base is train 10's tip d1550c1; the tip is this entry's commit. keeper/ is untouched, so
+there is no smoke.
+
+- **Flat link previews and share cards** (session rename-site, `da2c780`, merged as `0e872bd`): the faint 24px grid
+  is gone from the margin of the site and policy link previews (`src/lib/server/og.tsx`, next/og) and of the payout
+  and replay share cards (`src/lib/share-card.ts`, canvas), like the page since train 8. The frame, the four corner
+  marks and everything inside them are unchanged; `tests/share-card.test.ts` pins it.
+- **The launch kit can cut a captioned demo with no voice** (session launch-visuals, `c1a26b8` as `9ad0ae2`, sources
+  only): `demo-take.mjs`, `demo-plan.mjs`, `demo-cut.mjs`, `demo.html` and a README section.
+- **The launch kit, rendered again on the renamed build** (`2d2fc06`, docs/media only): the 24 cards in both themes
+  (live figures read from liqback.vercel.app at 00:40 CST), the 26 s clip, the 61.6 s product footage from a new
+  take on the train 10 build with the test keeper (a sandbox 25x SOL long: LIQBACK TRIGGERED — PAYOUT LOCKED,
+  $500.42 claimed for a $19.03 premium) and `liqback-demo-captioned-1920x1080.mp4`, 1:54.9, all 11 of the demo
+  script's rows (a real 25x BTC long read from Phoenix mainnet; its devnet pool resolved NO; premium $4.67). The six
+  videos under the earlier file names are removed with the two allow-list rules for the kit's generated data
+  (`scripts/check-brand.sh`: 48 rules). The v2 README's number table still cites the earlier address until
+  launch-visuals rewrites it, so its rule stays.
+
+**Fast gate** on `2d2fc06`, 01:28 to 01:38 CST, one run each, nothing re-run:
+- `scripts/check-brand.sh` 0 (48 rules), tsc 0, lint 0;
+- vitest 120 files / 1926 tests; the extension's 19; eslint on extension/ 0; build OK;
+- on the built site with the test keeper:
+  - `e2e/brand.spec.ts` and `e2e/replay.spec.ts`: 12/12 desktop and 12/12 phone;
+  - "the paid-out receipt and share card on a phone": passed in 5.1 s;
+  - "zero-wallet demo: activate, wick, share card, on-chain claim" on desktop: passed in 5.9 min.
+- The served `/opengraph-image` and the payout and replay cards the specs downloaded are flat, with no grid.
+
+Test keeper SOL: 3.7428 before, 3.7156 after.
