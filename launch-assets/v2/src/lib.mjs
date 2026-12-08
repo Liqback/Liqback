@@ -7,8 +7,8 @@
  *   repo-data.ts (run by tsx)   brand words, the logo, the story candles, the simulated result, the worked example
  *   the live site               GET /api/stats and GET /api/health, with the time they were read
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -222,6 +222,21 @@ export async function frameCapture({ context, page, out, t0, scale = 1, viewport
     });
   }
   return {
+    /** One frame to look at later, written to `path` (JPEG). Never Playwright's page.screenshot during a take:
+        taken while these grabs run, it leaves the page laid out 2560 px wide at a pixel ratio of 1. */
+    async still(path) {
+      const shot = await grab().catch(() => null);
+      if (shot) writeFileSync(path, Buffer.from(shot.data, "base64"));
+    },
+    /**
+     * Throws unless the page is still laid out at the take's CSS width. Not its pixel ratio: after the first
+     * grab the page reports 1 between grabs (Chrome puts back its own metrics), while each grab is drawn at
+     * the scale, so text and SVG come out at real 2x. Only a canvas sized by devicePixelRatio stays at 1x.
+     */
+    async layout() {
+      const w = await page.evaluate(() => window.innerWidth);
+      if (w !== viewport.width) throw new Error(`the page is laid out ${w} px wide, not ${viewport.width}: refusing to go on`);
+    },
     async check() {
       const size = jpegSize(Buffer.from((await grab()).data, "base64"));
       const want = { w: viewport.width * scale, h: viewport.height * scale };
@@ -259,4 +274,46 @@ export function bundledFfmpeg() {
   if (!dir) return null;
   const exe = join(dir, process.platform === "win32" ? "ffmpeg-win64.exe" : process.platform === "darwin" ? "ffmpeg-mac" : "ffmpeg-linux");
   return existsSync(exe) ? exe : null;
+}
+
+/**
+ * A narration folder (durations.json: { lines: [{ key, caption, spoken, file, seconds }] } and its WAVs), each
+ * line with where its phrases begin: 0, then the end of each pause of 0.12 s or more inside it (silencedetect).
+ */
+export function readVoice(ffmpeg, dir) {
+  const voice = {};
+  for (const l of JSON.parse(readFileSync(join(dir, "durations.json"), "utf8")).lines) {
+    const file = join(dir, l.file);
+    if (!existsSync(file)) throw new Error(`the voice folder lists ${l.file}, and it is not there`);
+    const err = spawnSync(ffmpeg, ["-hide_banner", "-nostats", "-i", file, "-af", "silencedetect=noise=-38dB:d=0.12", "-f", "null", "-"], { encoding: "utf8" }).stderr;
+    const ends = [...err.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1])).filter((t) => t < Number(l.seconds) - 0.15);
+    voice[l.key] = { secs: Number(l.seconds), phrases: [0, ...ends], caption: l.caption, spoken: l.spoken, file };
+  }
+  return voice;
+}
+
+/**
+ * Puts a narration on a finished video: every line at its moment (lines: [{ file, at }]), mixed into one track
+ * (nothing else on it), brought to about -16 LUFS (loudnorm, two passes, linear), AAC 192 kbit/s, the video
+ * stream copied as it is. Writes `out` (or replaces `video`), and returns ffmpeg's volumedetect and
+ * silencedetect lines for the track, to read.
+ */
+export function addVoice({ ffmpeg, video, lines, total, out = video }) {
+  const tmp = `${out}.voice.mp4`;
+  const inputs = lines.flatMap((l) => ["-i", l.file]);
+  const mix = `${lines.map((l, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round(l.at * 1000)}:all=1[a${i}]`).join(";")};${lines.map((_, i) => `[a${i}]`).join("")}amix=inputs=${lines.length}:normalize=0:dropout_transition=0,apad=whole_dur=${total.toFixed(3)}`;
+  const measure = spawnSync(ffmpeg, ["-hide_banner", "-nostats", "-i", video, ...inputs, "-filter_complex", `${mix},loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json`, "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const m = JSON.parse(measure.stderr.slice(measure.stderr.lastIndexOf("{"), measure.stderr.lastIndexOf("}") + 1));
+  const norm = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+  const run = spawnSync(
+    ffmpeg,
+    ["-hide_banner", "-loglevel", "error", "-y", "-i", video, ...inputs, "-filter_complex", `${mix},${norm},aresample=48000[voice]`, "-map", "0:v", "-map", "[voice]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", total.toFixed(3), "-movflags", "+faststart", tmp],
+    { encoding: "utf8" },
+  );
+  if (run.status !== 0) throw new Error(`ffmpeg could not add the voice: ${run.stderr}`);
+  renameSync(tmp, out);
+  const detect = (af) => spawnSync(ffmpeg, ["-hide_banner", "-nostats", "-i", out, "-map", "0:a", "-af", af, "-f", "null", "-"], { encoding: "utf8" }).stderr.split("\n");
+  const volume = detect("volumedetect").filter((x) => /volumedetect/.test(x)).map((x) => x.replace(/^\[[^\]]*\]\s*/, ""));
+  const silence = detect("silencedetect=noise=-45dB:d=0.3").filter((x) => /silence_(start|end)/.test(x)).map((x) => x.replace(/^\[[^\]]*\]\s*/, ""));
+  return { measured: Number(m.input_i), volume, silence };
 }

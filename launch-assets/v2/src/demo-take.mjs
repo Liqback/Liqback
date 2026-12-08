@@ -117,12 +117,13 @@ try {
   };
 
   const hold = (ms) => page.waitForTimeout(ms);
-  const still = (name) => page.screenshot({ path: join(out, `still-${name}.png`) }).catch(() => {});
+  const still = (name) => frames.still(join(out, `still-${name}.jpg`));
   /** Moves the pointer to the control, notes where and when (the cut draws a ring there), then presses it. */
   const tap = async (locator, label) => {
     await locator.scrollIntoViewIfNeeded();
     const box = await locator.boundingBox();
     if (!box) throw new Error(`nothing to tap: ${label}`);
+    await frames.layout();
     // On the control's left third (at least 24 px in), so the cut's ring does not sit on the label's figures.
     const dx = Math.max(box.width / 6, Math.min(box.width / 2, 24));
     const x = box.x + dx;
@@ -162,7 +163,7 @@ try {
       const why = String(e?.message ?? e).split("\n")[0].slice(0, 300);
       manifest.scenes[name] = { ok: false, why };
       mark(`${name}-left-out`, { label: why });
-      await page.screenshot({ path: join(out, `still-${name}-left-out.png`) }).catch(() => {});
+      await frames.still(join(out, `still-${name}-left-out.jpg`));
     }
     save();
     return manifest.scenes[name].ok;
