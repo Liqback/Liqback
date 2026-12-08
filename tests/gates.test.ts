@@ -303,7 +303,7 @@ describe("payout and LP estimate copy", () => {
     expect(SETTLEMENT_LINE).toBe("Payout locks in on touch, claimable at settlement.");
     expect(CLUSTER_LABEL).toBe("Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)");
     expect(read("src/components/Hero.tsx")).toMatch(/Try it now — no wallet needed/);
-    expect(read("src/components/Footer.tsx")).toMatch(/AIRBAG PROTOCOL v0\.1 · NON-CUSTODIAL SOLANA INSTRUMENT/);
+    expect(read("src/components/Footer.tsx")).toMatch(/LIQBACK PROTOCOL v0\.1 · NON-CUSTODIAL SOLANA INSTRUMENT/);
   });
 
   it("the release is labelled Public Beta · Devnet everywhere, never Demo", () => {
@@ -318,7 +318,10 @@ describe("payout and LP estimate copy", () => {
     expect(read("src/components/TopBar.tsx")).toMatch(/<header className="contents">\s+<StatusStrip \/>/);
     expect(read("src/components/Footer.tsx")).toMatch(/\{FUNDS_DISCLOSURE\}/);
     const layout = read("src/app/layout.tsx");
-    expect(layout).toMatch(/const title = `\$\{BRAND\} \(\$\{RELEASE_LABEL\}\) — \$\{BRAND_LINE\}`/);
+    // Since the rename (Dec 7) the page title is the name and what it is (lib/brand PAGE_TITLE), with no release label
+    // in it; the label stays in the status strip, in the link-preview picture and in that picture's alt text.
+    expect(layout).toMatch(/const title = PAGE_TITLE;/);
+    expect(read("src/app/opengraph-image.tsx")).toMatch(/export const alt = `\$\{PAGE_TITLE\} \(\$\{RELEASE_LABEL\}\)`;/);
     expect(layout).toMatch(/openGraph: \{ title,/);
     expect(layout).toMatch(/twitter: \{ card: "summary_large_image", title,/);
     expect(read("src/app/opengraph-image.tsx")).toMatch(/RELEASE_LABEL/);
@@ -342,7 +345,7 @@ describe("payout and LP estimate copy", () => {
   });
 
   it("the header nav is two links with their subtitles, not tabs (cycle 28)", () => {
-    expect(GET_COVERED_SUBTITLE).toBe("Pay a small premium. If you get liquidated, Airbag pays you.");
+    expect(GET_COVERED_SUBTITLE).toBe("Pay a small premium. If you get liquidated, Liqback pays you.");
     expect(EARN_YIELD_SUBTITLE).toBe("Back the payouts and earn the premiums traders pay (estimated yield).");
     // Estimated, never a promise: the subtitle passes the same rule as the rest of the LP copy.
     expect(EARN_YIELD_SUBTITLE).toMatch(/estimated yield/);

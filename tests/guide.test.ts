@@ -37,7 +37,7 @@ const allCopy = (): string => {
 };
 
 /** The only sentences that may mention a token: the negations and the Earn Yield line (MASTER_DEV_HANDOFF §0). */
-const TOKEN_OK = ["“Token boost: not live.”", "No token.", "Airbag has no token.", "Is there a token?"];
+const TOKEN_OK = ["“Token boost: not live.”", "No token.", "Liqback has no token.", "Is there a token?"];
 
 /** A site path is a real page when the app router has a page file for it. */
 const pageExists = (href: string) => {
@@ -80,23 +80,34 @@ describe("E1: the 60-second judge path", () => {
 
 describe("the written proof, linked from the judge card", () => {
   it("is one link, named as the README names it", () => {
-    expect(guide.WHY_DOC).toEqual({ href: "/why-airbag-works.md", label: "Why Airbag works (math + proof)", note: "Opens as a text file." });
+    expect(guide.WHY_DOC).toEqual({ href: "/why-liqback-works.md", label: "Why Liqback works (math + proof)", note: "Opens as a text file." });
     const page = read("src/app/guide/page.tsx");
     expect(page.match(/href=\{WHY_DOC\.href\}/g)).toHaveLength(1);
     expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeLessThan(page.indexOf('id="what"'));
-    expect(read("README.md")).toContain(`[${guide.WHY_DOC.label}](docs/WHY_AIRBAG_WORKS.md)`);
+    expect(read("README.md")).toContain(`[${guide.WHY_DOC.label}](docs/WHY_LIQBACK_WORKS.md)`);
   });
 
   it("the site serves the committed document itself, as UTF-8 text", async () => {
     expect(existsSync(join(ROOT, "src/app", guide.WHY_DOC.href, "route.ts"))).toBe(true);
-    const { GET, dynamic } = await import("@/app/why-airbag-works.md/route");
+    const { GET, dynamic, WHY_DOC_FILE } = await import("@/app/why-liqback-works.md/route");
+    expect(WHY_DOC_FILE).toBe("docs/WHY_LIQBACK_WORKS.md");
     expect(dynamic).toBe("force-static");
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     const text = (await res.text()).replace(/\r\n/g, "\n");
-    expect(text).toBe(read("docs/WHY_AIRBAG_WORKS.md"));
-    expect(text).toMatch(/^# Why Airbag works/);
+    expect(text).toBe(read("docs/WHY_LIQBACK_WORKS.md"));
+    expect(text).toMatch(/^# Why Liqback works/);
+  });
+
+  it("the address it had before the rename still serves the same document, not a redirect", async () => {
+    expect(existsSync(join(ROOT, "src/app/why-airbag-works.md/route.ts"))).toBe(true);
+    const old = await import("@/app/why-airbag-works.md/route");
+    expect(old.dynamic).toBe("force-static");
+    const res = await old.GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect((await res.text()).replace(/\r\n/g, "\n")).toBe(read("docs/WHY_LIQBACK_WORKS.md"));
   });
 });
 
@@ -174,7 +185,7 @@ describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
   });
 
   it("#why-paused uses the circuit-breaker words of FINAL_SWEEP J2 and the surge words of PAUSE_REDUCTION_SPEC §4.5", () => {
-    expect(guide.CIRCUIT_BREAKER_TITLE).toBe("Circuit breaker on — Airbag's safety system is working");
+    expect(guide.CIRCUIT_BREAKER_TITLE).toBe("Circuit breaker on — Liqback's safety system is working");
     expect(guide.whyPaused(n).banner).toContain(guide.CIRCUIT_BREAKER_TITLE);
     expect(guide.whyPaused(n).banner).toMatch(/never red/);
     expect(guide.SURGE_TERMS).toContain(
@@ -199,7 +210,7 @@ describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
 describe("T1: the tour (GUIDE_AND_TOUR_SPEC §1)", () => {
   it("seven steps with the spec's titles, eyebrow-free copy under 28 words, no banned claims", () => {
     expect(TOUR_STEPS.map((s) => s.id)).toEqual(["welcome", "wallet", "position", "cover", "safety", "extras", "nav"]);
-    expect(TOUR_STEPS[0].title).toBe("Airbag pays you when a wick hits your liquidation line.");
+    expect(TOUR_STEPS[0].title).toBe("Liqback pays you when a wick hits your liquidation line.");
     expect(TOUR_STEPS[6].links?.map((l) => l.href)).toEqual(["/earn", "/replay", "/safety", "/guide"]);
     for (const s of TOUR_STEPS) {
       expect(s.body.split(/\s+/).length, s.id).toBeLessThanOrEqual(28);

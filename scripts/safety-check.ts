@@ -14,7 +14,7 @@
  *
  * Read-only: no transaction, nothing written. Never prints an RPC URL.
  *
- *   npx tsx scripts/safety-check.ts [--local] [--site https://airbag-seven.vercel.app]
+ *   npx tsx scripts/safety-check.ts [--local] [--site https://liqback.vercel.app]
  *     [--keeper https://airbag-keeper.fly.dev] [--json out.json]
  */
 import "../keeper/load-env";
@@ -35,7 +35,7 @@ const arg = (name: string, fallback: string | null) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const site = (arg("site", "https://airbag-seven.vercel.app") as string).replace(/\/+$/, "");
+const site = (arg("site", "https://liqback.vercel.app") as string).replace(/\/+$/, "");
 const keeperUrl = (arg("keeper", "https://airbag-keeper.fly.dev") as string).replace(/\/+$/, "");
 const local = process.argv.includes("--local");
 const out = arg("json", null);

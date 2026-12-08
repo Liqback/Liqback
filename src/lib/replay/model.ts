@@ -1,6 +1,6 @@
 /**
- * Airbag Replay model (pure, no network): for a position Phoenix liquidated,
- * what an Airbag cover struck just before the liquidation fill pays, and what
+ * Liqback Replay model (pure, no network): for a position Phoenix liquidated,
+ * what a Liqback cover struck just before the liquidation fill pays, and what
  * it is modelled to cost.
  *
  *   loss    = max(0, −netPnl)

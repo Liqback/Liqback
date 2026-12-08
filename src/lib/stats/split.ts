@@ -23,7 +23,7 @@
 import type { PublicStats } from "@keeper/stats";
 
 export interface ActivitySplit {
-  /** Every swap in Airbag's pm-AMM markets, our own tests and demo pools included. */
+  /** Every swap in Liqback's pm-AMM markets, our own tests and demo pools included. */
   all: { swaps: number; volumeUsd: number; feesUsd: number };
   /** Swaps by the keeper, its derived test wallets and the operator's listed wallets. */
   ours: { swaps: number };

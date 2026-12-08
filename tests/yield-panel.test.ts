@@ -356,7 +356,7 @@ describe("panel copy (§4.3)", () => {
       .filter((s) => /token/i.test(s));
     expect(tokenSentences).toEqual(["Token boost: not live."]);
     expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/no token today|if one launches/i);
-    expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/\$AIRBAG|token launch/i);
+    expect(read("src/components/EarnYieldPanel.tsx")).not.toMatch(/\$LIQBACK|token launch/i);
     // DECLUTTER_SPEC §2.4 E2: the beta banner said what the header's release pill says, and is gone from the panel.
     expect(EARN_COPY).not.toHaveProperty("devnet");
     expect(html).not.toContain('data-part="devnet-banner"');
@@ -737,7 +737,7 @@ describe("the deposit form on the page (§8.2–8.4)", () => {
 
   it("each card's Deposit key picks its tranche in the form; it deposits nothing", () => {
     for (const t of ["Safe", "Boost"]) expect(html).toMatch(new RegExp(`data-part="tranche-pick"[^>]*>Deposit in ${t}<`));
-    // Both are the orange primary key, the class of "Try it now" and "Activate Airbag"; never shut.
+    // Both are the orange primary key, the class of "Try it now" and "Activate Liqback"; never shut.
     const picks = [...html.matchAll(/<button type="button" class="([^"]*)" data-part="tranche-pick">/g)].map((m) => m[1]);
     expect(picks).toEqual(["key key-primary w-full py-3 text-[14px]", "key key-primary w-full py-3 text-[14px]"]);
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*data-part="tranche-pick"/);

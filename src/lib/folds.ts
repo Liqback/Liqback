@@ -36,4 +36,4 @@ export const REAL_ROW_LABEL = "What is real here";
 /** Ft4: the footer's trust note, word for word, behind `Trust note` on every page. */
 export const TRUST_ROW_LABEL = "Trust note";
 export const TRUST_NOTE =
-  "Trust note: on devnet the Airbag keeper is the market authority and resolves each pool from recorded Phoenix (and optional Pyth) prices. pm-AMM has no on-chain oracle; Airbag is that oracle adapter for one-touch barrier markets. Resolution proofs — touch price, time and the min/max path — are published on every policy page. Not financial advice.";
+  "Trust note: on devnet the Liqback keeper is the market authority and resolves each pool from recorded Phoenix (and optional Pyth) prices. pm-AMM has no on-chain oracle; Liqback is that oracle adapter for one-touch barrier markets. Resolution proofs — touch price, time and the min/max path — are published on every policy page. Not financial advice.";

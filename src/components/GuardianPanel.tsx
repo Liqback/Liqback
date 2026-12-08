@@ -51,7 +51,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
         </div>
 
         <p className="mt-3 max-w-[760px] text-[13.5px] leading-snug text-ink-2">
-          Turn it on and Airbag buys cover for you: on each new position, and on any position without cover that comes within{" "}
+          Turn it on and Liqback buys cover for you: on each new position, and on any position without cover that comes within{" "}
           {GUARDIAN.RISKY_LIQ_DISTANCE * 100}% of its liquidation price. Each cover is a {GUARDIAN.DURATION} window on {GUARDIAN.COVER_PCT}% of the
           margin, paid from this browser&apos;s wallet, at the same quote as the Activate button. It works only while this tab stays open.
         </p>

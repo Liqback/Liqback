@@ -9,19 +9,20 @@ import type { GuideNumbers } from "./guideNumbers";
 /** SESSION M, M1: the one quiet roadmap line, exactly as Nathan decided it on Dec 6. Plain text, nothing else. */
 export const ROADMAP_LINE = "Multi-venue next: Drift, Jupiter Perps, Hyperliquid.";
 
-export const GUIDE_TITLE = "How Airbag works";
+export const GUIDE_TITLE = "How Liqback works";
 
-export const JUDGES_TITLE = "Judging Airbag? Sixty seconds, in this order.";
+export const JUDGES_TITLE = "Judging Liqback? Sixty seconds, in this order.";
 
 /** What every stop but the cover purchase needs: nothing. Said once, above the list. */
 export const JUDGES_NO_PURCHASE =
   "Stops 1 to 4 and the last one need no wallet, no test funds and no purchase, so they work while cover is paused or the faucet is busy.";
 
 /**
- * The written argument (docs/WHY_AIRBAG_WORKS.md), linked once under the judge list. The site serves it as plain
- * text from src/app/why-airbag-works.md/route.ts; the label is the README's.
+ * The written argument (docs/WHY_LIQBACK_WORKS.md), linked once under the judge list. The site serves it as plain
+ * text from src/app/why-liqback-works.md/route.ts (and still at /why-airbag-works.md, its address before the
+ * rename); the label is the README's.
  */
-export const WHY_DOC = { href: "/why-airbag-works.md", label: "Why Airbag works (math + proof)", note: "Opens as a text file." };
+export const WHY_DOC = { href: "/why-liqback-works.md", label: "Why Liqback works (math + proof)", note: "Opens as a text file." };
 
 export interface JudgeStop {
   /** Stable id: the anchor (`#judge-<id>`) and the test hook. */
@@ -79,8 +80,8 @@ export const JUDGE_STOPS: JudgeStop[] = [
     at: "0:50",
     page: "Get Covered",
     href: "/",
-    todo: "Tap “Try it now — no wallet needed”, then “Activate Airbag”, then simulate a wick on the demo position.",
-    see: "AIRBAG ARMED, then PAYOUT LOCKED, labelled SIMULATED · DEMO. The claim opens when the 5-minute window ends.",
+    todo: "Tap “Try it now — no wallet needed”, then “Activate Liqback”, then simulate a wick on the demo position.",
+    see: "LIQBACK ARMED, then PAYOUT LOCKED, labelled SIMULATED · DEMO. The claim opens when the 5-minute window ends.",
     buys: true,
   },
   {
@@ -100,17 +101,17 @@ export const JUDGE_COVER_PAUSED =
 
 /** Under the list: the pause, read as the system working (FINAL_SWEEP §3 J6). */
 export const JUDGES_PAUSE_NOTE =
-  "If you see “Cover paused” or “Circuit breaker on”, the market is moving fast and Airbag has paused new cover on purpose. That is the safety system working: covers already bought keep tracking and settle as usual.";
+  "If you see “Cover paused” or “Circuit breaker on”, the market is moving fast and Liqback has paused new cover on purpose. That is the safety system working: covers already bought keep tracking and settle as usual.";
 
-/** §2.2, What Airbag is. */
+/** §2.2, What Liqback is. */
 export const WHAT_PARAGRAPHS: { lead: string; body: string }[] = [
   {
-    lead: "Airbag is liquidation cover for Phoenix perp traders.",
+    lead: "Liqback is liquidation cover for Phoenix perp traders.",
     body: "You pay a small premium. If the price touches a line you chose, usually just above your liquidation price for a long (just below it for a short), your payout locks in. When the cover window ends you claim it.",
   },
   {
     lead: "Why it exists.",
-    body: "A stop-loss sells your position at the bottom. Airbag leaves your position alone and pays you instead.",
+    body: "A stop-loss sells your position at the bottom. Liqback leaves your position alone and pays you instead.",
   },
   {
     lead: "How it's priced.",
@@ -136,7 +137,7 @@ export const WHAT_BEATS: { n: string; word: string; line: string }[] = [
 /** §2.0: the table of contents, in reading order. The judge path is first so it is the first thing a judge sees. */
 export const TOC: { id: string; label: string }[] = [
   { id: "judges", label: "Judge quick-start" },
-  { id: "what", label: "What Airbag is" },
+  { id: "what", label: "What Liqback is" },
   { id: "get-covered", label: "Getting covered" },
   { id: "earn", label: "Earning yield" },
   { id: "safety", label: "Safety and solvency" },
@@ -160,17 +161,17 @@ const pctList = (xs: number[], sign: string) => xs.map((x) => `${sign}${x}%`).jo
 export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
   return [
     {
-      title: "Open Airbag.",
+      title: "Open Liqback.",
       body: "Look for the PUBLIC BETA · DEVNET badge at the top. It means test money only.",
     },
     {
       title: "Your devnet wallet.",
-      body: "Airbag makes a throwaway wallet in your browser and funds it with test mUSDC from Predict's devnet faucet, plus a little devnet SOL for fees. Prefer your own? Connect Solflare, and switch Solflare's network to Devnet to see the balances there. The throwaway wallet lives in this browser only: clearing site data deletes it, which is fine because it is test money.",
+      body: "Liqback makes a throwaway wallet in your browser and funds it with test mUSDC from Predict's devnet faucet, plus a little devnet SOL for fees. Prefer your own? Connect Solflare, and switch Solflare's network to Devnet to see the balances there. The throwaway wallet lives in this browser only: clearing site data deletes it, which is fine because it is test money.",
       see: "a pill like 39VZ…sJFr 1,000.00 mUSDC in the top right.",
     },
     {
       title: "Test funds.",
-      body: `If the balance is still 0 after your first tap, Predict's test-money faucet is busy: it has a daily cap shared by everyone, so asking it again does not help. Tap Get test funds from Airbag on the cover card or in the wallet pill's menu: Airbag sends ${n.testFundsUsdc} test mUSDC and ${n.testFundsSol} SOL for fees, one claim per wallet per 24 hours.`,
+      body: `If the balance is still 0 after your first tap, Predict's test-money faucet is busy: it has a daily cap shared by everyone, so asking it again does not help. Tap Get test funds from Liqback on the cover card or in the wallet pill's menu: Liqback sends ${n.testFundsUsdc} test mUSDC and ${n.testFundsSol} SOL for fees, one claim per wallet per 24 hours.`,
     },
     {
       title: "Pick a position.",
@@ -180,7 +181,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
         "Try a real trader: loads a real Phoenix trader's open position.",
         "Paste Phoenix wallet: any Phoenix wallet's open SOL, BTC or ETH positions. Read-only: it never asks for a signature or keys.",
       ],
-      see: "entry, mark, LIQ PRICE and how far away it is, and the AIRBAG PAYOUT ZONE under your liquidation price on the chart.",
+      see: "entry, mark, LIQ PRICE and how far away it is, and the LIQBACK PAYOUT ZONE under your liquidation price on the chart.",
     },
     {
       title: "Choose your window.",
@@ -200,13 +201,13 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
     },
     {
       title: "Read the quote, then pay.",
-      body: "The card shows the premium and the payout. Tap Activate Airbag: your wallet signs a normal devnet swap for YES shares of that cover pool.",
-      see: "AIRBAG ARMED and a transaction link.",
+      body: "The card shows the premium and the payout. Tap Activate Liqback: your wallet signs a normal devnet swap for YES shares of that cover pool.",
+      see: "LIQBACK ARMED and a transaction link.",
     },
     {
       title: "What triggers the payout.",
       body: "If the Phoenix mark price (the price Phoenix liquidates on) touches your line during the window, in two samples at least 2 seconds apart, the payout locks in at once. One stray print doesn't count. Your policy page (/cover/<pool>) shows the proof: pool opened, line touched, resolved on-chain.",
-      see: "AIRBAG DEPLOYED — PAYOUT LOCKED.",
+      see: "LIQBACK TRIGGERED — PAYOUT LOCKED.",
     },
     {
       title: "Claim.",
@@ -255,7 +256,7 @@ export function earnParagraphs(n: GuideNumbers): { lead: string; body: string }[
       lead: "In this beta.",
       body: `Tranche deposits are switched off. Earn Yield shows a read-only live house book (the keeper's own test capital, split about ${n.safeSharePct}% Safe and ${n.boostSharePct}% Boost, with the waterfall run on real settlements). You can also back one pool directly under "Advanced". The calculator shows what a year in the backtest would have done for an amount you choose, with the max loss next to it.`,
     },
-    { lead: "No token.", body: "Airbag has no token. Earn Yield's yield figures are USDC only." },
+    { lead: "No token.", body: "Liqback has no token. Earn Yield's yield figures are USDC only." },
   ];
 }
 
@@ -292,7 +293,7 @@ export function safetyParagraphs(n: GuideNumbers): { lead: string; body: string 
     },
     {
       lead: "Who resolves it.",
-      body: "On devnet the Airbag keeper is the market authority. pm-AMM has no on-chain oracle, so the keeper records the Phoenix price path, stamps a proof on-chain at the first touch, and resolves at expiry. You are trusting its recorded path, which is published on every policy page.",
+      body: "On devnet the Liqback keeper is the market authority. pm-AMM has no on-chain oracle, so the keeper records the Phoenix price path, stamps a proof on-chain at the first touch, and resolves at expiry. You are trusting its recorded path, which is published on every policy page.",
     },
   ];
 }
@@ -301,11 +302,11 @@ export function safetyParagraphs(n: GuideNumbers): { lead: string; body: string 
  * §2.6, with PAUSE_REDUCTION_SPEC §4.5 and FINAL_SWEEP §3 J2's words: the circuit breaker is the safety system
  * working, never a fault.
  */
-export const CIRCUIT_BREAKER_TITLE = "Circuit breaker on — Airbag's safety system is working";
+export const CIRCUIT_BREAKER_TITLE = "Circuit breaker on — Liqback's safety system is working";
 
 export function whyPaused(n: GuideNumbers): { intro: string; steps: string[]; banner: string; example: string } {
   return {
-    intro: `When a market moves too fast, prices are least reliable and cover is easiest to game. Airbag watches SOL, BTC and ETH separately. An asset's circuit breaker turns on when its volatility passes ${n.crisisX}× its usual level, or its price moves ${n.move5Pct}% in 5 minutes or ${n.move60Pct}% in an hour. Then:`,
+    intro: `When a market moves too fast, prices are least reliable and cover is easiest to game. Liqback watches SOL, BTC and ETH separately. An asset's circuit breaker turns on when its volatility passes ${n.crisisX}× its usual level, or its price moves ${n.move5Pct}% in 5 minutes or ${n.move60Pct}% in an hour. Then:`,
     steps: [
       "New cover on that asset pauses. Other assets keep selling if they are calm.",
       "The keeper pulls its liquidity from that asset's open pools within seconds.",
@@ -335,7 +336,7 @@ export function faqs(n: GuideNumbers): Faq[] {
   return [
     {
       id: "what",
-      q: "What is Airbag, in one sentence?",
+      q: "What is Liqback, in one sentence?",
       a: "Cover that pays you if price touches a line you choose near your Phoenix liquidation price, priced by a live pm-AMM market.",
     },
     {
@@ -355,7 +356,7 @@ export function faqs(n: GuideNumbers): Faq[] {
     },
     {
       id: "liquidated",
-      q: "Does Airbag pay if I'm actually liquidated?",
+      q: "Does Liqback pay if I'm actually liquidated?",
       a: "It pays if price touches your cover line during the window (parametric). That is usually just before liquidation, but a line touched with no liquidation still pays, and a liquidation without a touch of your line doesn't. It is not insurance on your Phoenix account.",
     },
     {
@@ -371,7 +372,7 @@ export function faqs(n: GuideNumbers): Faq[] {
     {
       id: "touch",
       q: "Who decides that price touched my line?",
-      a: "The Airbag keeper, from recorded Phoenix mark and oracle prices: a touch needs two samples at least 2 seconds apart, so one stray print doesn't count. It publishes the touch price, time and min/max path on your policy page. On devnet you are trusting that record; you can check it, but it is the keeper's record.",
+      a: "The Liqback keeper, from recorded Phoenix mark and oracle prices: a touch needs two samples at least 2 seconds apart, so one stray print doesn't count. It publishes the touch price, time and min/max path on your policy page. On devnet you are trusting that record; you can check it, but it is the keeper's record.",
     },
     {
       id: "yield",
@@ -381,12 +382,12 @@ export function faqs(n: GuideNumbers): Faq[] {
     {
       id: "token",
       q: "Is there a token?",
-      a: "No. Airbag has no token.",
+      a: "No. Liqback has no token.",
     },
     {
       id: "custody",
       q: "Do you hold my funds or my Phoenix position?",
-      a: "No. Your Phoenix position stays in your Phoenix account; Airbag only reads it. Cover is a pm-AMM position held by your own wallet.",
+      a: "No. Your Phoenix position stays in your Phoenix account; Liqback only reads it. Cover is a pm-AMM position held by your own wallet.",
     },
     {
       id: "demo",
@@ -399,7 +400,6 @@ export function faqs(n: GuideNumbers): Faq[] {
 /** §2.8: the glossary, alphabetical. */
 export function glossary(n: GuideNumbers): { term: string; def: string }[] {
   return [
-    { term: "Airbag Replay", def: "Paste a Phoenix wallet to see its real liquidations next to what a cover would have paid. Modelled, not a quote." },
     { term: "Backtest estimate", def: "A simulated result on past prices with assumed demand. Not a forecast." },
     { term: "Boost", def: "The junior, first-loss tranche. Higher potential yield, loses first, can lose everything." },
     { term: "Circuit breaker", def: `The market pause. New cover on the asset stops, liquidity is pulled, and it resumes after ${n.calmMin} calm minutes. The keeper calls this state CRISIS.` },
@@ -408,7 +408,8 @@ export function glossary(n: GuideNumbers): { term: string; def: string }[] {
     { term: "Epoch", def: "The daily 6 PM CST close when the tranche books update and withdrawals are paid." },
     { term: "Guardian", def: "An opt-in helper that buys small covers for you while the tab stays open, within hard daily caps. Off by default." },
     { term: "Halt zone", def: `The stretch within ${n.haltPct}% of a pool's trigger where no cover is sold.` },
-    { term: "Keeper", def: "Airbag's server that opens pools, tracks prices, stamps proofs and settles." },
+    { term: "Keeper", def: "Liqback's server that opens pools, tracks prices, stamps proofs and settles." },
+    { term: "Liqback Replay", def: "Paste a Phoenix wallet to see its real liquidations next to what a cover would have paid. Modelled, not a quote." },
     { term: "Liquidation price", def: "The price at which Phoenix closes your position." },
     { term: "mUSDC", def: "Free test USDC on Solana devnet." },
     { term: "Parametric", def: "Pays on a price event (a touch), not on a loss in your account." },
@@ -427,4 +428,4 @@ export function glossary(n: GuideNumbers): { term: string; def: string }[] {
  * §4: words the tour and the guide never use (the tests grep the page for them). "APY" is left to the yield page's
  * backtest context; the guide says "%/yr".
  */
-export const BANNED_COPY = /guaranteed|risk-free|can.t lose|instant(ly)? paid|instant payout|trustless|\$AIRBAG|\bAPY\b/i;
+export const BANNED_COPY = /guaranteed|risk-free|can.t lose|instant(ly)? paid|instant payout|trustless|\$LIQBACK|\bAPY\b/i;

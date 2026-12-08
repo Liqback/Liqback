@@ -3,7 +3,7 @@
  * tour off (`?tour=0`). Reads pages only: it buys, deposits and simulates nothing, and it refuses both faucets, the
  * keeper's gas grant, pool opens and wicks, so no wallet is funded and no keeper SOL is spent.
  *
- *   npx tsx scripts/guide-shots.ts https://airbag-seven.vercel.app   (the deployed site: the live keeper's numbers)
+ *   npx tsx scripts/guide-shots.ts https://liqback.vercel.app   (the deployed site: the live keeper's numbers)
  *   npx tsx scripts/guide-shots.ts [http://localhost:3100]             (a local server; take the e2e lock)
  *
  * The README shows the product, so prefer the deployed site: a local e2e build runs the in-process test keeper,
@@ -26,7 +26,7 @@ const VIEWS = [
   { suffix: "m", width: 390, height: 844, mobile: true },
 ] as const;
 
-/** Nothing here may fund a wallet or spend keeper SOL: Predict's faucet, the gas grant, Airbag's own faucet, buys, wicks. */
+/** Nothing here may fund a wallet or spend keeper SOL: Predict's faucet, the gas grant, Liqback's own faucet, buys, wicks. */
 async function block(page: Page) {
   await page.route(/pm-amm-devnet\.vercel\.app\/api\/faucet/, (r) => r.abort());
   await page.route("**/api/cover/gas", (r) => r.abort());

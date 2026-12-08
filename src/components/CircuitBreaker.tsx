@@ -20,7 +20,7 @@ import type { Sym } from "@/lib/types";
 import { RegimeChips } from "./RegimeChip";
 
 /**
- * "Circuit breaker on — Airbag's safety system is working" (FINAL_SWEEP §3 J2): one calm banner, on
+ * "Circuit breaker on — Liqback's safety system is working" (FINAL_SWEEP §3 J2): one calm banner, on
  * every page under the header, while new cover on any asset is paused. An orange rule and a shield,
  * never red: the pause is the product doing its job. Nothing while no asset is paused, or while the
  * keeper cannot be read (the header says so).

@@ -74,7 +74,7 @@ function Row({ r }: { r: ReplayRow }) {
         Lost {money(-r.lossUsdc)}
       </p>
       <p className="mt-1 text-[14px] font-semibold text-green" data-part="replay-row-payout">
-        Airbag pays up to {money(r.payoutUsdc)} if price touches {fmtPrice(r.symbol, r.strike)} (parametric)
+        Liqback pays up to {money(r.payoutUsdc)} if price touches {fmtPrice(r.symbol, r.strike)} (parametric)
         {r.payoutCapped && <span className="font-normal text-ink-3"> · one cover pays at most this</span>}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -146,7 +146,7 @@ function Summary({ data, onShare, sharing }: { data: ReplayResult; onShare: () =
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="label">Airbag pays up to</dt>
+          <dt className="label">Liqback pays up to</dt>
           <dd className="mono mt-1 text-[20px] font-bold text-green" data-part="replay-total-payout">
             {money(t.payoutUsdc)}
           </dd>
@@ -193,7 +193,7 @@ function Summary({ data, onShare, sharing }: { data: ReplayResult; onShare: () =
   );
 }
 
-/** /replay: real Phoenix liquidations next to what an Airbag cover would have paid. */
+/** /replay: real Phoenix liquidations next to what a Liqback cover would have paid. */
 export function ReplayView({ initialWallet }: { initialWallet: string | null }) {
   const [input, setInput] = useState(initialWallet ?? "");
   const [view, setView] = useState<View>({ kind: "idle" });
@@ -263,10 +263,10 @@ export function ReplayView({ initialWallet }: { initialWallet: string | null }) 
     <div className="py-5 sm:py-8">
       <Card className="px-4 py-5 sm:px-7 sm:py-6" crosshairs>
         <p className="label flex items-center gap-1.5">
-          <History size={13} aria-hidden /> Airbag Replay
+          <History size={13} aria-hidden /> Liqback Replay
         </p>
         <h1 className="font-display mt-1 text-[21px] font-bold leading-tight text-ink sm:text-[32px]">
-          What Airbag would have paid
+          What Liqback would have paid
         </h1>
         <p className="mt-1 hidden text-[13.5px] text-ink-2 sm:block">Real Phoenix liquidations, next to the cover that pays on a touch of the line.</p>
 

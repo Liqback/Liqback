@@ -34,7 +34,7 @@ async function scrollSettled(page: Page) {
 }
 
 /** The only sentences on /guide that may mention a token (MASTER_DEV_HANDOFF §0). */
-const TOKEN_OK = /^(“?Token boost: not live”?|No token|Airbag has no token|Is there a token\?)$/;
+const TOKEN_OK = /^(“?Token boost: not live”?|No token|Liqback has no token|Is there a token\?)$/;
 
 test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
   test.beforeEach(async ({ page }) => noFunding(page));
@@ -43,8 +43,8 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
     const errors = trackPageErrors(page);
     const res = await page.goto("/guide#judges");
     expect(res!.status()).toBe(200);
-    await expect(page).toHaveTitle(/^How Airbag works · /);
-    await expect(page.getByRole("heading", { level: 1, name: "How Airbag works" })).toBeVisible();
+    await expect(page).toHaveTitle(/^How Liqback works · /);
+    await expect(page.getByRole("heading", { level: 1, name: "How Liqback works" })).toBeVisible();
     await expect(page.locator("[data-part='guide-beta']")).toHaveText(RELEASE_LABEL);
 
     const card = page.locator("#judges");
@@ -140,7 +140,7 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
 
     await nav.getByRole("link", { name: "Guide" }).click();
     await expect(page).toHaveURL(/\/guide$/);
-    await expect(page.getByRole("heading", { level: 1, name: "How Airbag works" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "How Liqback works" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 });
@@ -151,7 +151,7 @@ test.describe("T2: /guide", () => {
   test("renders with the required sections, devnet label, TOC anchors and the tour link", async ({ page }) => {
     const res = await page.goto("/guide?tour=0");
     expect(res!.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1, name: /How Airbag works/i })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /How Liqback works/i })).toBeVisible();
     await expect(page.locator("[data-part='guide-beta']")).toHaveText(RELEASE_LABEL);
     for (const id of ["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]) {
       await expect(page.locator(`#${id}`)).toBeAttached();
@@ -182,11 +182,11 @@ test.describe("T2: /guide", () => {
     expect(text).not.toMatch(BANNED_COPY);
     expect(text).toMatch(/backtest estimate/i);
     expect(text).toMatch(/can lose its whole deposit|You can lose your deposit/);
-    expect(text).toMatch(/Airbag has no token/);
+    expect(text).toMatch(/Liqback has no token/);
     expect(text).toMatch(/parametric/i);
     expect(text).toMatch(/test money only|no real money/i);
-    expect(text).toContain("Circuit breaker on — Airbag's safety system is working");
-    expect(text).not.toMatch(/\$AIRBAG/);
+    expect(text).toContain("Circuit breaker on — Liqback's safety system is working");
+    expect(text).not.toMatch(/\$LIQBACK/);
     for (const m of text.match(/[^.\n]*\btoken\b[^.\n]*/gi) ?? []) expect(m.trim(), m).toMatch(TOKEN_OK);
   });
 
@@ -274,7 +274,7 @@ test.describe("T1: the guided tour", () => {
       return b != null && box.x < b.x + b.width && b.x < box.x + box.width && box.y < b.y + b.height && b.y < box.y + box.height;
     };
     await expect(page.locator("[data-part='hero'] [data-part='tour-hint']")).toHaveCount(1);
-    expect(await overlaps("#activate-key"), "over Activate Airbag").toBe(false);
+    expect(await overlaps("#activate-key"), "over Activate Liqback").toBe(false);
     expect(await overlaps("[data-part='proof-strip']"), "over the proof row").toBe(false);
     expect(box.y, "below the call to action's top").toBeGreaterThanOrEqual((await page.getByRole("button", { name: "Try it now — no wallet needed" }).boundingBox())!.y);
     await expectNoHorizontalOverflow(page);

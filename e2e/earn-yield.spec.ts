@@ -170,7 +170,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     // No slider and no lock pills (DECLUTTER_SPEC §2.4 E7): the field is the calculator.
     await expect(page.getByRole("slider")).toHaveCount(0);
     await expect(pills(page, "Lock")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText(/\$AIRBAG|token launch|no token today|if one launches/i);
+    await expect(page.locator("body")).not.toContainText(/\$LIQBACK|token launch|no token today|if one launches/i);
 
     // §2.4 E8: the split card is gone; its rule is one info tap, with the guide's walk-through.
     await expect(page.locator("[data-part='split']")).toHaveCount(0);

@@ -109,7 +109,7 @@ test.describe("cash out: cover value meter and sell back", () => {
 
     // The keeper withdraws a touched pool's liquidity, so a sale would fail: the offer goes away.
     await page.getByRole("button", { name: /Simulate -4% Scam Wick/ }).click();
-    await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("LIQBACK TRIGGERED — PAYOUT LOCKED").first()).toBeVisible({ timeout: 60_000 });
     const closed = page.locator("[data-part='cashout-closed']");
     await expect(closed).toHaveText(
       new RegExp(

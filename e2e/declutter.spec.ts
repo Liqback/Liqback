@@ -50,7 +50,7 @@ async function openHome(page: Page) {
 }
 
 test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
-  test("1: at 1440×900 the price, the payout and Activate Airbag are on the first screen, with no scroll @desktop-only", async ({ page }, info) => {
+  test("1: at 1440×900 the price, the payout and Activate Liqback are on the first screen, with no scroll @desktop-only", async ({ page }, info) => {
     test.skip(!DECLUTTER_V2, "DECLUTTER_V2 is off: the old layout's card is taller than a 900px screen, as its own test says");
     const errors = trackPageErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -68,7 +68,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(card.locator("[data-part='adjust-summary']")).toHaveText(DEFAULT_SUMMARY);
     await expect(card.locator("[data-part='adjust-summary']")).toBeInViewport({ ratio: 1 });
     await expect(card.locator("[data-part='under-key']")).toHaveText(HONEST_LINE);
-    await expect(card.getByText("Activate Airbag", { exact: true }), "the label over the title is gone: only the key says it").toHaveCount(1);
+    await expect(card.getByText("Activate Liqback", { exact: true }), "the label over the title is gone: only the key says it").toHaveCount(1);
     await expect(card.locator(".pill:visible"), "no choice is on the card's face").toHaveCount(0);
     await expect(card).not.toContainText(/pool price|avg fill|x payout|of margin \(|parametric|A stop-loss closes/);
     // No hole above the key. Beside the hero the card is as tall as the hero; what it does not need is under
@@ -184,7 +184,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
 
     const trigger = infoTip(page, "tip-trigger");
     await trigger.key.click();
-    await expect(trigger.panel.locator("[data-part='parametric-line']")).toHaveText("Airbag pays when price touches the line. It does not check your account or your liquidation.");
+    await expect(trigger.panel.locator("[data-part='parametric-line']")).toHaveText("Liqback pays when price touches the line. It does not check your account or your liquidation.");
     await expect(trigger.panel).toContainText(SETTLEMENT_LINE);
     // The demo's line is not its liquidation price (the strike rule keeps it 0.5% to 1.5% on the safe side): the tap says why.
     await expect(trigger.panel.locator("[data-part='info-tip-title']")).toHaveText(/^Why \$\d+\.\d{2} and not \$\d+\.\d{2}\?$/);
@@ -197,7 +197,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await stop.key.scrollIntoViewIfNeeded();
     await stop.key.click();
     await expect(stop.panel.locator("[data-part='stop-loss-line']")).toHaveText(
-      "A stop-loss closes your perp on the wick. Airbag pays the margin instead, priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.",
+      "A stop-loss closes your perp on the wick. Liqback pays the margin instead, priced by a pm-AMM whose liquidity decays to expiry so underwriters are not wiped at the bell.",
     );
     // A tap outside closes it. No tip opens the tour, and the tour's key closes a tip.
     await card.locator("h2").click();
@@ -228,7 +228,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("4: nothing is named Arm now, and at most one Activate Airbag key is on screen at a time", async ({ page }) => {
+  test("4: nothing is named Arm now, and at most one Activate Liqback key is on screen at a time", async ({ page }) => {
     const errors = trackPageErrors(page);
     await openHome(page);
     await expect(page.getByRole("button", { name: /Arm now|Arm cover now/ })).toHaveCount(0);
@@ -236,13 +236,13 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(page.getByText(/\bArm now\b/)).toHaveCount(0);
     // The key on the card has exactly this name; the phone's quick bar adds the price to its own.
     await expect(activateKey(page)).toHaveCount(1);
-    await expect(page.locator("#activate-key")).toHaveText("Activate Airbag");
+    await expect(page.locator("#activate-key")).toHaveText("Activate Liqback");
 
-    /** Keys named "Activate Airbag…" that are on screen right now. */
+    /** Keys named "Activate Liqback…" that are on screen right now. */
     const onScreen = () =>
       page.evaluate(() =>
         Array.from(document.querySelectorAll("button"))
-          .filter((b) => /^Activate Airbag/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()))
+          .filter((b) => /^Activate Liqback/.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()))
           .filter((b) => {
             const r = b.getBoundingClientRect();
             return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
@@ -262,7 +262,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
       await settle();
       const keys = await onScreen();
       expect(keys.length, `${where}: ${JSON.stringify(keys)}`).toBeLessThanOrEqual(1);
-      if (where === "the key on the card") expect(keys, where).toEqual(["Activate Airbag"]);
+      if (where === "the key on the card") expect(keys, where).toEqual(["Activate Liqback"]);
     }
     expect(errors, "uncaught page errors").toEqual([]);
   });
@@ -359,7 +359,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("8: Predict's faucet answers 429: the key still reads Activate Airbag, the page says why it waits, and never 'one claim per wallet per hour'", async ({ browser, baseURL }, info) => {
+  test("8: Predict's faucet answers 429: the key still reads Activate Liqback, the page says why it waits, and never 'one claim per wallet per hour'", async ({ browser, baseURL }, info) => {
     test.setTimeout(3 * 60_000);
     // A wallet of its own, never funded: a fresh browser state mints one. Nothing reaches the keeper for it.
     const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = info.project.use;
@@ -388,11 +388,11 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(notice).toContainText("Predict's test-money faucet is busy.");
     expect(claims).toBeGreaterThanOrEqual(1);
     // The key keeps its one name while it waits: not "Arm", not "Funding…", not a second label.
-    await expect(page.locator("#activate-key")).toHaveText("Activate Airbag");
-    // §7.8 / §4.6: and it stays enabled; its tap uses Airbag's own test funds (e2e/faucet-fallback.spec.ts).
+    await expect(page.locator("#activate-key")).toHaveText("Activate Liqback");
+    // §7.8 / §4.6: and it stays enabled; its tap uses Liqback's own test funds (e2e/faucet-fallback.spec.ts).
     // Only once a quote is on the card (`!q` holds the key): the quote gets 90 s, as everywhere in this file.
     await expect(page.locator("#activate-key")).toBeEnabled({ timeout: 90_000 });
-    await expect(page.getByRole("button", { name: /^Activate Airbag/ })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /^Activate Liqback/ })).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Arm now|Funding wallet|Funding…/ })).toHaveCount(0);
     // Waiting is said calmly: no red dot on the wallet, and the old wrong sentence is nowhere.
     await expect(page.locator("header button[aria-haspopup='dialog'] span.rounded-full").first()).not.toHaveClass(/bg-red/);
@@ -433,7 +433,7 @@ test.describe("DECLUTTER_SPEC B1 / RR2: a pause on another asset is a chip, not 
     // The position on screen is SOL, which is open: no page-wide banner, and its cover is for sale.
     await expect(page.locator("[data-part='crisis-banner']")).toHaveCount(0);
     await expect(pay(page)).toHaveText(MONEY, { timeout: 90_000 });
-    await expect(page.locator("#activate-key")).toHaveText("Activate Airbag");
+    await expect(page.locator("#activate-key")).toHaveText("Activate Liqback");
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "declutter-btc-paused-chip");
     // A page with no position on it still says a breaker is on, in the banner's own words.

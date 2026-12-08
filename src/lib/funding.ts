@@ -3,10 +3,10 @@
  *
  * The burner is funded lazily: a page view that never trades never asks Predict's faucet (P2-3).
  * When the faucet refuses a new wallet (it has a daily cap), the page says so in plain words
- * (DECLUTTER_SPEC §4.6) and offers Airbag's own test funds (POST /api/cover/faucet, keeper/test-funds.ts),
+ * (DECLUTTER_SPEC §4.6) and offers Liqback's own test funds (POST /api/cover/faucet, keeper/test-funds.ts),
  * which the Activate key also uses. A wallet that is only waiting for the faucet's next try is "waiting",
  * never a red error. Whenever a wallet holds less than one cover costs, the one "Get test funds from
- * Airbag" button is on offer (`testFundsOffer`).
+ * Liqback" button is on offer (`testFundsOffer`).
  */
 import type { Balances } from "./pmamm-kit/burner";
 import type { FaucetAnswer, WalletStatus } from "./burner-wallet";
@@ -14,7 +14,7 @@ import { faucetErrorCopy } from "./engine/guards";
 import { TEST_FUNDS_FUNDED_USDC, TEST_FUNDS_LABEL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "./test-funds";
 
 /**
- * "waiting": the faucet said not now and asks again later; Airbag's test funds are on offer meanwhile.
+ * "waiting": the faucet said not now and asks again later; Liqback's test funds are on offer meanwhile.
  * "unavailable": no balance read has succeeded for this wallet (the devnet RPC refused them), so what it
  * holds is not known: never "No test funds yet" and never 0. The wallet reads again with backoff, and a tap
  * reads (and funds) again.
@@ -31,13 +31,13 @@ export const GAS_LOW_SOL = 0.003;
 export const FALLBACK_LABEL = TEST_FUNDS_LABEL;
 /** DECLUTTER_SPEC §4.6: Predict's faucet refused (its daily cap, or a 429). */
 export const FAUCET_LIMITED_TITLE = "Predict's test-money faucet is busy.";
-/** §4.6: Airbag's backup is on its way after Predict's faucet refused. */
-export const BACKUP_SENDING = "Using Airbag's backup — one moment.";
-/** §4.6: both Predict's faucet and Airbag's backup failed for a passing reason. */
+/** §4.6: Liqback's backup is on its way after Predict's faucet refused. */
+export const BACKUP_SENDING = "Using Liqback's backup — one moment.";
+/** §4.6: both Predict's faucet and Liqback's backup failed for a passing reason. */
 export const BOTH_FAILED = "Test funds are busy right now. Try again in a minute.";
 /** The small toast after a claim landed. */
 export function testFundsToast(grant: { usdc: number; sol: number }): string {
-  return `Airbag sent ${grant.usdc} test mUSDC${grant.sol > 0 ? ` and ${grant.sol} SOL for fees` : ""} to this wallet.`;
+  return `Liqback sent ${grant.usdc} test mUSDC${grant.sol > 0 ? ` and ${grant.sol} SOL for fees` : ""} to this wallet.`;
 }
 /** Retries of Predict's faucet per page view, each after its retry-after. */
 export const FAUCET_MAX_RETRIES = 4;
@@ -82,7 +82,7 @@ export function grantOf(body: unknown): { usdc: number; sol: number } | null {
 }
 
 /**
- * The mUSDC under which a wallet is offered Airbag's test funds: what one cover costs (the quote on
+ * The mUSDC under which a wallet is offered Liqback's test funds: what one cover costs (the quote on
  * screen), or one claim's worth where no quote is on screen; never above what a claim tops up to (a wallet
  * holding TEST_FUNDS_FUNDED_USDC is refused a claim).
  */
@@ -91,7 +91,7 @@ export function lowFundsUsdc(coverCostUsdc: number | null): number {
 }
 
 /**
- * Show the "Get test funds from Airbag" button on its own (cover card, wallet menu)? Yes while a claim is on
+ * Show the "Get test funds from Liqback" button on its own (cover card, wallet menu)? Yes while a claim is on
  * its way, and whenever the wallet's balance is known and under one cover's cost, unless a funding notice is
  * up (it carries the one button and its words), the keeper is offline, or a claim already landed for it.
  */
@@ -197,7 +197,7 @@ export interface FundingNotice {
   kind: "faucet-limited" | "faucet-failed" | "fallback-sending" | "fallback-sent" | "fallback-refused";
   title: string;
   detail: string;
-  /** Show the "Get test funds from Airbag" button. */
+  /** Show the "Get test funds from Liqback" button. */
   offerFallback: boolean;
 }
 
@@ -239,21 +239,21 @@ export function fundingView(i: FundingInput): FundingView {
   if (i.rawStatus === "funding") return { status: "funding", error: null, notice: null };
 
   const faucetRefused = Boolean(i.lastFund && !i.lastFund.funded);
-  // Airbag's own test funds are on the way, or have landed and the balance read has not caught up.
+  // Liqback's own test funds are on the way, or have landed and the balance read has not caught up.
   if (i.fallback.phase === "sending") {
     return {
       status: "funding",
       error: null,
       notice: faucetRefused
         ? { kind: "fallback-sending", title: FAUCET_LIMITED_TITLE, detail: BACKUP_SENDING, offerFallback: false }
-        : { kind: "fallback-sending", title: "Getting test funds from Airbag.", detail: `${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees — one moment.`, offerFallback: false },
+        : { kind: "fallback-sending", title: "Getting test funds from Liqback.", detail: `${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees — one moment.`, offerFallback: false },
     };
   }
   if (i.fallback.phase === "sent" && !hasUsdc) {
     return {
       status: "funding",
       error: null,
-      notice: { kind: "fallback-sent", title: "Test funds sent from Airbag.", detail: "Waiting for devnet to show them in the wallet…", offerFallback: false },
+      notice: { kind: "fallback-sent", title: "Test funds sent from Liqback.", detail: "Waiting for devnet to show them in the wallet…", offerFallback: false },
     };
   }
 
@@ -284,12 +284,12 @@ export function fundingView(i: FundingInput): FundingView {
     return {
       status: i.faucetRetryAt != null || canFallback ? "waiting" : "error",
       error: title.replace(/\.$/, ""),
-      notice: { kind: "fallback-refused", title, detail: `${i.fallback.error ?? "Airbag could not send test funds."}${retry}`, offerFallback: canFallback },
+      notice: { kind: "fallback-refused", title, detail: `${i.fallback.error ?? "Liqback could not send test funds."}${retry}`, offerFallback: canFallback },
     };
   }
   const offer = i.keeperOffline
-    ? `Airbag's own test funds are sent by its keeper, which is offline right now.${retry}`
-    : `Airbag can send ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, one claim per wallet per 24 hours.${retry}`;
+    ? `Liqback's own test funds are sent by its keeper, which is offline right now.${retry}`
+    : `Liqback can send ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, one claim per wallet per 24 hours.${retry}`;
   return {
     status: i.faucetRetryAt != null || canFallback ? "waiting" : "error",
     error: title.replace(/\.$/, ""),

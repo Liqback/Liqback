@@ -1,0 +1,4 @@
+# Shell scripts keep LF line endings on every checkout: bash cannot run a script with CRLF, and this repo is
+# checked out with core.autocrlf=true on Windows.
+scripts/*.sh text eol=lf
+scripts/brand-allowlist.txt text eol=lf

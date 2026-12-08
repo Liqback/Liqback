@@ -2,6 +2,7 @@
  * Payout share card — 1200×675 PNG drawn on an HTML canvas (Option D receipt:
  * bone paper, ink frame, corner crosshairs, rescue-orange stamp, emerald payout).
  */
+import { WORDMARK } from "./brand";
 import { TAGLINE } from "./config";
 import { LOGO_BAR, LOGO_DOME, LOGO_ORANGE, LOGO_TILE_RX } from "./logo";
 import type { Side, Sym } from "./types";
@@ -223,7 +224,7 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   // stamp (straight, not a crooked rubber stamp)
   ctx.fillStyle = C.orange;
   ctx.font = `700 34px ${display}`;
-  ctx.fillText("AIRBAG DEPLOYED", L, 214);
+  ctx.fillText("LIQBACK TRIGGERED", L, 214);
 
   // headline
   ctx.fillStyle = C.ink;
@@ -263,7 +264,7 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   if (d.liqPrice != null) ctx.fillText(`LIQ $${d.liqPrice.toFixed(2)}`, R, 488);
   ctx.fillStyle = C.orange;
   ctx.textAlign = "left";
-  ctx.fillText(`AIRBAG STRIKE $${d.strike.toFixed(2)}`, sx, 488);
+  ctx.fillText(`LIQBACK STRIKE $${d.strike.toFixed(2)}`, sx, 488);
 }
 
 /** Left and right edges of the card's content column. */
@@ -272,7 +273,7 @@ export const CARD_R = CARD_W - 88;
 export { C as CARD_COLORS, money as cardMoney, pill as cardPill };
 
 /**
- * What every Airbag card shares: bone paper with a faint grid, the inset ink frame with corner
+ * What every Liqback card shares: bone paper with a faint grid, the inset ink frame with corner
  * crosshairs, the logo lockup top left, and the footer (host · tagline, protocol line).
  */
 export function drawCardFrame(ctx: CanvasRenderingContext2D, d: Pick<ShareCardData, "fonts" | "host">): void {
@@ -320,7 +321,7 @@ export function drawCardFrame(ctx: CanvasRenderingContext2D, d: Pick<ShareCardDa
   ctx.fillStyle = C.ink;
   ctx.font = `700 40px ${display}`;
   ctx.textAlign = "left";
-  const word = "AIRBAG";
+  const word = WORDMARK;
   let wx = L + 68 + 20;
   for (const ch of word) {
     ctx.fillText(ch, wx, 124);
@@ -352,7 +353,7 @@ export function drawCardFrame(ctx: CanvasRenderingContext2D, d: Pick<ShareCardDa
   ctx.textAlign = "left";
 }
 
-export const FOOTER_RIGHT = "AIRBAG PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM";
+export const FOOTER_RIGHT = "LIQBACK PROTOCOL v0.1 · PHOENIX × PREDICT pm-AMM";
 /** Clear space between the footer's two texts, in card px. */
 export const FOOTER_GAP = 28;
 

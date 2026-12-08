@@ -27,7 +27,7 @@ import {
 } from "./helpers";
 import { calmState, editKeeperState } from "./fixtures";
 
-const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Airbag pays you.";
+const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Liqback pays you.";
 const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
 
 test.describe("visual audit: the control room (dark by default) and Option D (the light theme)", () => {
@@ -69,13 +69,13 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
 
     // The hero: who it is for, then the headline with its last words in orange.
     const hero = page.locator("[data-part='hero']");
-    await expect(hero.getByText("AIRBAG FOR PHOENIX", { exact: true })).toBeVisible();
+    await expect(hero.getByText("LIQBACK FOR PHOENIX", { exact: true })).toBeVisible();
     await expect(h1.locator("span")).toHaveText("pays you.");
     await expect(h1.locator("span")).toHaveCSS("color", ORANGE);
     await expect(h1).toHaveCSS("color", BONE);
 
     // Logo C ("Catch"), in the header: rescue-orange tile, a white bar falling onto a white dome cushion.
-    const logo = page.locator("header").getByRole("img", { name: "Airbag" }).first();
+    const logo = page.locator("header").getByRole("img", { name: "Liqback" }).first();
     await expect(logo).toBeVisible();
     await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
     await expect(logo.locator("rect")).toHaveCount(2);
@@ -182,7 +182,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
     await expectOptionD(page);
     await expectNoHorizontalOverflow(page);
-    const logo = page.locator("header").getByRole("img", { name: "Airbag" }).first();
+    const logo = page.locator("header").getByRole("img", { name: "Liqback" }).first();
     await expect(logo.locator("rect").first()).toHaveAttribute("fill", "#FF4D00");
     await expect(page.locator("section.card").first()).toHaveCSS("background-color", "rgb(250, 248, 243)");
     // Orange keys keep jet ink in both themes (bone on orange would fail contrast).
@@ -479,7 +479,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await page.goto("/");
     await expect(page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("#activate-key")).toBeVisible();
-    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Airbag|${GETTING_FUNDS})$`));
+    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Liqback|${GETTING_FUNDS})$`));
   });
 
   test("policy page for an unknown market fails soft", async ({ page }, info) => {

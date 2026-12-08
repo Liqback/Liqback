@@ -332,7 +332,7 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
 
       <div className="mt-auto pt-4 sm:px-3">
         {/* Not a deposit: it picks this tranche in the form below and moves there (§8.2). The orange primary
-            key, the same as "Try it now" and "Activate Airbag"; always live, so it has no disabled or busy look. */}
+            key, the same as "Try it now" and "Activate Liqback"; always live, so it has no disabled or busy look. */}
         <button type="button" className="key key-primary w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
           Deposit in {trancheName(tranche)}
         </button>
@@ -725,7 +725,7 @@ export function AmountLine({
           </>
         )}
       </p>
-      {/* No mUSDC yet: the way to some is Airbag's own test funds, the same claim the cover card offers. */}
+      {/* No mUSDC yet: the way to some is Liqback's own test funds, the same claim the cover card offers. */}
       {message?.action === "get-test-funds" && funds && (
         <div className="mt-2">
           <button

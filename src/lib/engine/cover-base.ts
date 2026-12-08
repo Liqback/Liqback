@@ -49,10 +49,10 @@ export function coverSizeLabel(kind: CoverBaseKind, sign: string, movePct: numbe
   return "Cover — share of margin";
 }
 
-/** The sentence under the key: what Airbag pays in place of a stop-loss. */
+/** The sentence under the key: what Liqback pays in place of a stop-loss. */
 export function coverPaysLine(kind: CoverBaseKind): string {
-  if (kind === "move-loss") return "A stop-loss closes your perp on the wick. Airbag leaves it open and pays the loss instead, ";
+  if (kind === "move-loss") return "A stop-loss closes your perp on the wick. Liqback leaves it open and pays the loss instead, ";
   if (kind === "liq-loss")
-    return "A stop-loss closes your perp on the wick. Airbag pays what this position loses on the way to its liquidation price instead, ";
-  return "A stop-loss closes your perp on the wick. Airbag pays the margin instead, ";
+    return "A stop-loss closes your perp on the wick. Liqback pays what this position loses on the way to its liquidation price instead, ";
+  return "A stop-loss closes your perp on the wick. Liqback pays the margin instead, ";
 }

@@ -48,7 +48,7 @@ export function ShareCard({
     try {
       return new URL(config.appUrl).host;
     } catch {
-      return "airbag";
+      return "liqback";
     }
   }, []);
 
@@ -107,7 +107,7 @@ export function ShareCard({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `airbag-${policy.symbol.toLowerCase()}-${Math.round(policy.leverage)}x-payout.png`;
+      a.download = `liqback-${policy.symbol.toLowerCase()}-${Math.round(policy.leverage)}x-payout.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -117,7 +117,7 @@ export function ShareCard({
 
   const tweet = useMemo(() => {
     const lev = Math.max(1, Math.round(policy.leverage));
-    const text = `My ${lev}x ${policy.symbol} ${policy.side} got wicked. Airbag deployed: +$${payoutUsdc.toFixed(2)} for $${costUsdc.toFixed(2)}.\n\nOne tap and your liquidation pays you.`;
+    const text = `My ${lev}x ${policy.symbol} ${policy.side} got wicked. Liqback triggered: +$${payoutUsdc.toFixed(2)} for $${costUsdc.toFixed(2)}.\n\nOne tap and your liquidation pays you.`;
     // Link the policy page. Its preview shows the pool's facts from the keeper's record and no amount:
     // a number in a link is only the sharer's word, so none is put there.
     const origin = typeof window !== "undefined" ? window.location.origin : config.appUrl;
@@ -134,7 +134,7 @@ export function ShareCard({
           height={CARD_H}
           className="block h-auto w-full"
           role="img"
-          aria-label={`Airbag payout card: plus ${payoutUsdc.toFixed(2)} USDC on a ${Math.round(policy.leverage)}x ${policy.symbol} ${policy.side}`}
+          aria-label={`Liqback payout card: plus ${payoutUsdc.toFixed(2)} USDC on a ${Math.round(policy.leverage)}x ${policy.symbol} ${policy.side}`}
         />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">

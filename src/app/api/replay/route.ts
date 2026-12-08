@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/replay?wallet=<Phoenix mainnet wallet>: that wallet's recent Phoenix liquidations next to
- * what an Airbag cover would have paid and its modelled cost. Public, read-only, 10 lookups a minute
+ * what a Liqback cover would have paid and its modelled cost. Public, read-only, 10 lookups a minute
  * per visitor, each wallet's answer kept 60 s. Only `wallet` is read from the query: prices, sizes
  * and PnL all come from Phoenix.
  */

@@ -3,7 +3,7 @@
  * Solflare as a first-class wallet, next to the burner.
  *
  * Talks to the Solflare extension's injected provider (`window.solflare`)
- * directly: connect, sign, disconnect. Airbag builds and sends every
+ * directly: connect, sign, disconnect. Liqback builds and sends every
  * transaction itself over its own DEVNET connection, so the wallet only ever
  * signs — it is never asked to send, and nothing here can reach mainnet (the
  * app refuses any cluster but devnet and any mint but mUSDC, see config.ts).

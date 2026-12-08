@@ -47,7 +47,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
       <div className="border-t border-ink/15">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
           <span className="mono text-[10.5px] tracking-[0.08em] text-ink-3">
-            AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT
+            LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT
           </span>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {/* The judge-facing proof page: live figures with their sources, simulated results apart. */}

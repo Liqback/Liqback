@@ -64,7 +64,7 @@ const textW = (chars: number, fontSize: number, pad: number) => Math.ceil(chars 
 /** An axis price closer than this to a K / LIQ tag is dropped, so the tag never sits on it. */
 const TAG_CLEARANCE = 18;
 
-/** Custom SVG chart: mark vs red dashed LIQ line + hatched Airbag payout zone. */
+/** Custom SVG chart: mark vs red dashed LIQ line + hatched Liqback payout zone. */
 export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wick, height: minHeight = 300, fill = false, compact = false, topRoom = 0 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -246,7 +246,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         ))}
 
         <g clipPath="url(#airbag-plot)">
-          {/* hatched Airbag payout zone: below K for longs, above K for shorts */}
+          {/* hatched Liqback payout zone: below K for longs, above K for shorts */}
           {zoneY != null && (
             <rect
               x={pad.l}
@@ -268,7 +268,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
               fontWeight="700"
               letterSpacing="0.08em"
             >
-              AIRBAG PAYOUT ZONE
+              LIQBACK PAYOUT ZONE
             </text>
           )}
 

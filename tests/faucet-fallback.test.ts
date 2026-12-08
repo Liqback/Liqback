@@ -1,12 +1,12 @@
 /**
  * D1, as Nathan's Dec 6 pack changes it (DEV_PROMPT_TONIGHT Session 2, DECLUTTER_SPEC §0.1, §4.6):
- * Airbag's test funds come out of a separate test-funds wallet, never the keeper's.
+ * Liqback's test funds come out of a separate test-funds wallet, never the keeper's.
  *   - src/lib/test-funds.ts: 100 mUSDC + 0.02 SOL a claim; one claim per wallet per 24 h, 15 per network,
  *     40 in all per 24 h; health warns under 20 claims left; every refusal word for word.
  *   - keeper/test-funds.ts: the limits, the claim log, the keyed network hash with a 24 h life.
  *   - keeper/test-funds-wallet.ts: the wallet and the salt, derived from the keeper key.
  *   - keeper/health.ts: the test-funds block on /health; amber under 20; an unread balance is unavailable.
- *   - src/lib/funding.ts: §4.6's copy; the one "Get test funds from Airbag" button whenever the wallet holds
+ *   - src/lib/funding.ts: §4.6's copy; the one "Get test funds from Liqback" button whenever the wallet holds
  *     less than one cover costs; the toast; a wallet that is only waiting is never a red error.
  */
 import fs from "node:fs";
@@ -86,7 +86,7 @@ describe("test-funds amounts (src/lib/test-funds.ts)", () => {
     expect(TEST_FUNDS_GLOBAL_DAY).toBe(40);
     expect(TEST_FUNDS_WARN_CLAIMS).toBe(20);
     expect(TEST_FUNDS_FUNDED_USDC).toBe(TEST_FUNDS_USDC);
-    expect(TEST_FUNDS_LABEL).toBe("Get test funds from Airbag");
+    expect(TEST_FUNDS_LABEL).toBe("Get test funds from Liqback");
     expect(FALLBACK_LABEL).toBe(TEST_FUNDS_LABEL);
   });
 
@@ -117,12 +117,12 @@ describe("test-funds amounts (src/lib/test-funds.ts)", () => {
     expect(TEST_FUNDS_COPY.alreadyClaimed(19 * H)).toBe("This wallet already claimed its test funds today. Come back in about 19 hours.");
     expect(TEST_FUNDS_COPY.alreadyClaimed(30 * 60)).toBe("This wallet already claimed its test funds today. Come back in about 30 minutes.");
     expect(TEST_FUNDS_COPY.perIp(3 * H)).toBe("This network has claimed test funds 15 times in the last 24 hours, its limit. Try again in about 3 hours.");
-    expect(TEST_FUNDS_COPY.dailyLimit(H)).toBe("Daily limit reached: Airbag has sent its 40 test-fund claims for the last 24 hours. Try again in about 60 minutes.");
-    expect(TEST_FUNDS_COPY.walletShort).toBe("Airbag's test-funds wallet is empty right now, so it cannot send test funds until it is refilled.");
+    expect(TEST_FUNDS_COPY.dailyLimit(H)).toBe("Daily limit reached: Liqback has sent its 40 test-fund claims for the last 24 hours. Try again in about 60 minutes.");
+    expect(TEST_FUNDS_COPY.walletShort).toBe("Liqback's test-funds wallet is empty right now, so it cannot send test funds until it is refilled.");
     expect(TEST_FUNDS_COPY.alreadyFunded).toBe("This wallet already holds 100 test mUSDC or more: enough for cover.");
-    expect(TEST_FUNDS_COPY.off).toBe("Airbag's test funds are for devnet wallets, which are off on this deployment.");
-    expect(TEST_FUNDS_COPY.notConfigured).toBe("Airbag's test-funds wallet is not configured on this deployment.");
-    expect(TEST_FUNDS_COPY.ownWallet).toBe("That is one of Airbag's own wallets.");
+    expect(TEST_FUNDS_COPY.off).toBe("Liqback's test funds are for devnet wallets, which are off on this deployment.");
+    expect(TEST_FUNDS_COPY.notConfigured).toBe("Liqback's test-funds wallet is not configured on this deployment.");
+    expect(TEST_FUNDS_COPY.ownWallet).toBe("That is one of Liqback's own wallets.");
     expect(TEST_FUNDS_COPY.rpc).toBe("Devnet RPC is rate-limiting; try again in a few seconds.");
   });
 
@@ -175,7 +175,7 @@ describe("claim limits (keeper/test-funds.ts)", () => {
     for (let i = 0; i < TEST_FUNDS_GLOBAL_DAY; i++) log.claims.push(claim(other(i), NOW - 20 * H + i * 60));
     const r = testFundsRefusal(log, W, null, NOW);
     expect(r?.retryAfter).toBe(4 * H);
-    expect(r?.error).toBe("Daily limit reached: Airbag has sent its 40 test-fund claims for the last 24 hours. Try again in about 4 hours.");
+    expect(r?.error).toBe("Daily limit reached: Liqback has sent its 40 test-fund claims for the last 24 hours. Try again in about 4 hours.");
     log.claims.shift();
     expect(testFundsRefusal(log, W, null, NOW)).toBeNull();
   });
@@ -376,14 +376,14 @@ const base = (over: Partial<FundingInput> = {}): FundingInput => ({
 });
 
 describe("what the wallet's funding state says (src/lib/funding.ts, DECLUTTER_SPEC §4.6)", () => {
-  it("a Predict faucet 429: §4.6's words, Airbag's button, and an amber wait, not a red error", () => {
+  it("a Predict faucet 429: §4.6's words, Liqback's button, and an amber wait, not a red error", () => {
     const v = fundingView(base());
     expect(v.status).toBe("waiting");
     expect(v.notice?.kind).toBe("faucet-limited");
     expect(v.notice?.title).toBe(FAUCET_LIMITED_TITLE);
     expect(FAUCET_LIMITED_TITLE).toBe("Predict's test-money faucet is busy.");
     expect(v.notice?.offerFallback).toBe(true);
-    expect(v.notice?.detail).toBe(`Airbag can send 100 test mUSDC and 0.02 SOL for fees instead, one claim per wallet per 24 hours. Predict's faucet is asked again at @${NOW + 2400}.`);
+    expect(v.notice?.detail).toBe(`Liqback can send 100 test mUSDC and 0.02 SOL for fees instead, one claim per wallet per 24 hours. Predict's faucet is asked again at @${NOW + 2400}.`);
     // The wrong reason is gone from this copy (s1-accuracy fixes guards.ts/burner.ts).
     expect(JSON.stringify(v)).not.toMatch(/per wallet per hour/);
   });
@@ -394,7 +394,7 @@ describe("what the wallet's funding state says (src/lib/funding.ts, DECLUTTER_SP
     expect(faucetRateLimited(null)).toBe(false);
   });
 
-  it("an unreachable faucet says so, and still offers Airbag's test funds", () => {
+  it("an unreachable faucet says so, and still offers Liqback's test funds", () => {
     const v = fundingView(base({ lastFund: unreachable, rawError: unreachable.funded ? null : unreachable.reason }));
     expect(v.notice?.kind).toBe("faucet-failed");
     expect(v.notice?.title).toBe("Predict's devnet faucet is unreachable right now.");
@@ -402,13 +402,13 @@ describe("what the wallet's funding state says (src/lib/funding.ts, DECLUTTER_SP
     expect(v.status).toBe("waiting");
   });
 
-  it("Airbag's backup in flight (§4.6 words), landed but not yet read, and landed and read", () => {
+  it("Liqback's backup in flight (§4.6 words), landed but not yet read, and landed and read", () => {
     const sending = fundingView(base({ fallback: { phase: "sending", error: null, retryable: false } }));
     expect(sending.status).toBe("funding");
-    expect(sending.notice).toEqual({ kind: "fallback-sending", title: "Predict's test-money faucet is busy.", detail: "Using Airbag's backup — one moment.", offerFallback: false });
+    expect(sending.notice).toEqual({ kind: "fallback-sending", title: "Predict's test-money faucet is busy.", detail: "Using Liqback's backup — one moment.", offerFallback: false });
     // Asked from the button with no faucet refusal: no word about Predict.
     const direct = fundingView(base({ rawStatus: "unfunded", lastFund: null, faucetRetryAt: null, fallback: { phase: "sending", error: null, retryable: false } }));
-    expect(direct.notice).toEqual({ kind: "fallback-sending", title: "Getting test funds from Airbag.", detail: "100 test mUSDC and 0.02 SOL for fees — one moment.", offerFallback: false });
+    expect(direct.notice).toEqual({ kind: "fallback-sending", title: "Getting test funds from Liqback.", detail: "100 test mUSDC and 0.02 SOL for fees — one moment.", offerFallback: false });
     const sent = fundingView(base({ fallback: fallbackAnswer(200, { ok: true, sent: true }) }));
     expect(sent.status).toBe("funding");
     expect(sent.notice?.kind).toBe("fallback-sent");
@@ -418,7 +418,7 @@ describe("what the wallet's funding state says (src/lib/funding.ts, DECLUTTER_SP
 
   it("a refused claim: the keeper's words; offered again only when that can help soon; red only with nothing left to wait for", () => {
     const busy = fallbackAnswer(429, { ok: false, error: TEST_FUNDS_COPY.dailyLimit(300), retryAfter: 300 });
-    expect(busy).toEqual({ phase: "refused", error: "Daily limit reached: Airbag has sent its 40 test-fund claims for the last 24 hours. Try again in about 5 minutes.", retryable: true });
+    expect(busy).toEqual({ phase: "refused", error: "Daily limit reached: Liqback has sent its 40 test-fund claims for the last 24 hours. Try again in about 5 minutes.", retryable: true });
     const v1 = fundingView(base({ fallback: busy }));
     expect(v1.notice?.kind).toBe("fallback-refused");
     expect(v1.notice?.detail).toContain("Daily limit reached");
@@ -541,8 +541,8 @@ describe("the one button and the toast (src/lib/funding.ts testFundsOffer)", () 
   });
 
   it("the toast says what landed, and only what landed", () => {
-    expect(testFundsToast({ usdc: 100, sol: 0.02 })).toBe("Airbag sent 100 test mUSDC and 0.02 SOL for fees to this wallet.");
-    expect(testFundsToast({ usdc: 100, sol: 0 })).toBe("Airbag sent 100 test mUSDC to this wallet.");
+    expect(testFundsToast({ usdc: 100, sol: 0.02 })).toBe("Liqback sent 100 test mUSDC and 0.02 SOL for fees to this wallet.");
+    expect(testFundsToast({ usdc: 100, sol: 0 })).toBe("Liqback sent 100 test mUSDC to this wallet.");
     expect(grantOf({ ok: true, sent: true, usdc: 100, sol: 0.02, grant: { usdc: 100, sol: 0.02 }, sig: "s" })).toEqual({ usdc: 100, sol: 0.02 });
     expect(grantOf({ ok: true, grant: { usdc: 100 } })).toEqual({ usdc: 100, sol: 0 });
     expect(grantOf({ ok: true })).toBeNull();
@@ -565,7 +565,7 @@ describe("where the button and the numbers live (source pins)", () => {
     expect(readme).not.toMatch(/250 test mUSDC/);
   });
 
-  it("the card's test-funds button is an outline key, so Activate Airbag stays the card's one filled key (§1.1)", () => {
+  it("the card's test-funds button is an outline key, so Activate Liqback stays the card's one filled key (§1.1)", () => {
     const offer = read("src/components/TestFundsOffer.tsx");
     expect(offer).toContain('className="key key-outline w-full px-3 py-2.5 text-[13.5px]"');
     expect(offer).not.toContain("key-primary");
@@ -574,9 +574,9 @@ describe("where the button and the numbers live (source pins)", () => {
   it("the guide's Test funds step, the README's try-it and the guide spec name the same claim: 100 mUSDC + 0.02 SOL, one per wallet per 24 hours", () => {
     const claim = `${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees, one claim per wallet per 24 hours`;
     const step = getCoveredSteps(guideNumbers()).find((s) => s.title === "Test funds.");
-    expect(step?.body).toContain(`Airbag sends ${claim}.`);
+    expect(step?.body).toContain(`Liqback sends ${claim}.`);
     expect(read("README.md").replace(/\s+/g, " ")).toContain(`sends ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead, one claim per wallet per 24 hours.`);
-    expect(read("docs/GUIDE_AND_TOUR_SPEC.md").replace(/\s+/g, " ")).toContain(`Airbag sends ${claim}`);
+    expect(read("docs/GUIDE_AND_TOUR_SPEC.md").replace(/\s+/g, " ")).toContain(`Liqback sends ${claim}`);
     expect(TEST_FUNDS_WALLET_SECS).toBe(24 * 3600);
   });
 

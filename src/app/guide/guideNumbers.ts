@@ -32,7 +32,7 @@ export interface GuideNumbers {
   /** The cover card's window and trigger choices, as it labels them. */
   windows: string[];
   movesPct: number[];
-  /** Airbag's own test funds, per claim (src/lib/test-funds.ts): test mUSDC and SOL for fees. */
+  /** Liqback's own test funds, per claim (src/lib/test-funds.ts): test mUSDC and SOL for fees. */
   testFundsUsdc: number;
   testFundsSol: number;
   /** The Earn Yield backtest's figures, as /earn prints them; null when the file can't be read. */

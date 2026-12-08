@@ -29,7 +29,7 @@ import { JudgeCoverTodo } from "./JudgeCoverTodo";
 export const metadata: Metadata = {
   title: GUIDE_TITLE,
   description:
-    "How Airbag works: a 60-second path for judges, getting covered step by step, earning yield, safety, why cover pauses, FAQ and glossary. Public Beta on Solana devnet, test funds only.",
+    "How Liqback works: a 60-second path for judges, getting covered step by step, earning yield, safety, why cover pauses, FAQ and glossary. Public Beta on Solana devnet, test funds only.",
 };
 
 const LINK = "font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange";
@@ -81,7 +81,7 @@ function TocList({ part }: { part: string }) {
 }
 
 /**
- * `/guide` (GUIDE_AND_TOUR_SPEC §2): the judge quick-start first (§5), then what Airbag is, getting covered, earning
+ * `/guide` (GUIDE_AND_TOUR_SPEC §2): the judge quick-start first (§5), then what Liqback is, getting covered, earning
  * yield, safety, why cover pauses, the FAQ and the glossary. Words from guideContent.ts, figures from guideNumbers.ts
  * (the same config the pages use); the live parts are the cover stop and the surge note, which read the keeper.
  */
@@ -191,7 +191,7 @@ export default function GuidePage() {
 
             <section id="what" aria-labelledby="what-title" className="mt-12 scroll-mt-32" data-part="what">
               <Heading id="what" eyebrow="What it is">
-                What Airbag is
+                What Liqback is
               </Heading>
               <Paragraphs items={WHAT_PARAGRAPHS} />
               <ol aria-label="Arm → Wick → Paid" className="mt-5 grid grid-cols-1 border-y-[1.5px] border-ink sm:grid-cols-3">
@@ -264,7 +264,7 @@ export default function GuidePage() {
 
             <section id="safety" aria-labelledby="safety-title" className="mt-12 scroll-mt-32" data-part="safety">
               <Heading id="safety" eyebrow="Safety">
-                Safety, and how Airbag stays solvent
+                Safety, and how Liqback stays solvent
               </Heading>
               <Paragraphs items={safetyParagraphs(n)} />
               <p className={`mt-4 ${PROSE}`}>
@@ -276,7 +276,7 @@ export default function GuidePage() {
 
             <section id="why-paused" aria-labelledby="why-paused-title" className="mt-12 scroll-mt-32" data-part="why-paused">
               <Heading id="why-paused" eyebrow="Why is cover paused?">
-                The circuit breaker is Airbag&apos;s safety system working
+                The circuit breaker is Liqback&apos;s safety system working
               </Heading>
               <p className={`mt-3 ${PROSE}`}>{paused.intro}</p>
               <ol className={`mt-3 list-decimal space-y-1.5 pl-6 ${PROSE}`}>
@@ -333,7 +333,7 @@ export default function GuidePage() {
 
             <section id="glossary" aria-labelledby="glossary-title" className="mt-12 scroll-mt-32" data-part="glossary">
               <Heading id="glossary" eyebrow="Glossary">
-                Words Airbag uses
+                Words Liqback uses
               </Heading>
               <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[180px_1fr]">
                 {glossary(n).map((g) => (

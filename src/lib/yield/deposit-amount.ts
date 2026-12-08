@@ -136,7 +136,7 @@ export type AmountIssue =
   | "safe-full"
   | "safe-room";
 
-/** What a message offers to do: fill the field with Max, pick Boost, or ask for Airbag's test funds. */
+/** What a message offers to do: fill the field with Max, pick Boost, or ask for Liqback's test funds. */
 export type AmountAction = "use-max" | "switch-boost" | "get-test-funds";
 
 export interface AmountMessage {
@@ -167,7 +167,7 @@ const balanceWords = (usdc: number) => fmtCents(floorCents(usdc));
 export const MIN_DEPOSIT_TEXT = `The minimum deposit is $${MIN_DEPOSIT_USDC}.`;
 /** The wallet's balance was never read: fundsBlocker's own words (src/lib/engine/guards.ts). Unknown, never 0. */
 export const BALANCE_UNREAD_TEXT = fundsBlocker(null, 1) as string;
-/** The wallet was read and holds no mUSDC: the way past it is Airbag's own test funds (src/lib/test-funds.ts). */
+/** The wallet was read and holds no mUSDC: the way past it is Liqback's own test funds (src/lib/test-funds.ts). */
 export const NO_FUNDS_TEXT = "Your test wallet has no mUSDC yet.";
 export const SAFE_FULL_TEXT = "Safe is full. Boost is what lets Safe grow.";
 

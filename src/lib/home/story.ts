@@ -45,7 +45,7 @@ export interface StoryBeat {
 }
 
 /**
- * The product in three beats. Two of Airbag's differentiators are the captions, each said once on the
+ * The product in three beats. Two of Liqback's differentiators are the captions, each said once on the
  * page: cover at your own liquidation price, and a payout that locks the second the line is touched
  * (with when the cash is claimable). FINAL_SWEEP B8: no "minutes after the wick, not tomorrow", which
  * overstated a 1h or 24h cover, and no "or cash out now" (a touched pool buys no cover back).

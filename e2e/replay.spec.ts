@@ -18,7 +18,7 @@ import {
 import { DOWNLOAD_DIR, SCREENSHOT_DIR } from "./paths";
 
 /**
- * F1 Airbag Replay against the live Phoenix API (mainnet, read-only). Nothing is mocked except the
+ * F1 Liqback Replay against the live Phoenix API (mainnet, read-only). Nothing is mocked except the
  * one 429 test, which answers the page's own /api/replay call to show the retry state.
  */
 
@@ -38,7 +38,7 @@ async function expectHonestyOnScreen(page: Page) {
   const block = page.locator("[data-part='replay-honesty']");
   await expect(block).toBeVisible();
   await expect(block).toContainText("Modelled, not a quote.");
-  await expect(block).toContainText("Airbag pays on a price touch, not on your account's liquidation event.");
+  await expect(block).toContainText("Liqback pays on a price touch, not on your account's liquidation event.");
   const box = await block.boundingBox();
   const vh = page.viewportSize()!.height;
   expect(box, "honesty block is drawn").not.toBeNull();
@@ -51,11 +51,11 @@ async function expectHonestCopy(page: Page) {
   expect(text).not.toMatch(/would have saved|saved you/i);
 }
 
-test.describe("Airbag Replay", () => {
+test.describe("Liqback Replay", () => {
   test("the example chips replay real Phoenix liquidations, with the caveats on screen", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     await page.goto("/replay");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What Airbag would have paid");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What Liqback would have paid");
     await expectHonestyOnScreen(page);
 
     const chips = page.locator("[data-part='replay-examples']").getByRole("button");
@@ -242,14 +242,14 @@ test.describe("Airbag Replay", () => {
     const card = page.locator("[data-part='replay-share']");
     await expect(card.locator("canvas")).toHaveAttribute("data-ready", "1", { timeout: 30_000 });
     const label = await card.getByRole("img").getAttribute("aria-label");
-    expect(label).toMatch(/^Airbag Replay card: Phoenix liquidated \d+× in .+ pays up to \$[\d,]+\.\d{2}\. Modelled cost \$/);
+    expect(label).toMatch(/^Liqback Replay card: Phoenix liquidated \d+× in .+ pays up to \$[\d,]+\.\d{2}\. Modelled cost \$/);
 
     const button = card.getByRole("button", { name: "Download PNG" });
     await expect(button).toBeEnabled();
     const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
-    expect(download.suggestedFilename()).toBe("airbag-replay.png");
+    expect(download.suggestedFilename()).toBe("liqback-replay.png");
     fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
-    const file = path.join(DOWNLOAD_DIR, `${info.project.name}-airbag-replay.png`);
+    const file = path.join(DOWNLOAD_DIR, `${info.project.name}-liqback-replay.png`);
     await download.saveAs(file);
     const bytes = fs.readFileSync(file);
     expect(bytes.length).toBeGreaterThan(20_000);
@@ -263,7 +263,7 @@ test.describe("Airbag Replay", () => {
 
     const drawn = await page.evaluate(() => (window as unknown as { __drawn: string[] }).__drawn);
     const all = drawn.join(" | ");
-    expect(all).toContain("AIRBAG REPLAY");
+    expect(all).toContain("LIQBACK REPLAY");
     expect(all).toContain("PHOENIX MAINNET DATA");
     expect(all).toContain("MODELLED");
     expect(all).toContain("pays up to");

@@ -16,8 +16,8 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\s+
 describe("§4.5: one name for the key that buys cover", () => {
   const card = read("src/components/CoverCard.tsx");
 
-  it("is Activate Airbag on the card and in the phone's quick bar, whose name adds the price", () => {
-    expect(card).toContain('export const ACTIVATE_LABEL = "Activate Airbag";');
+  it("is Activate Liqback on the card and in the phone's quick bar, whose name adds the price", () => {
+    expect(card).toContain('export const ACTIVATE_LABEL = "Activate Liqback";');
     expect(card).toContain("idle: ACTIVATE_LABEL,");
     expect(card).toContain("aria-label={funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}");
     expect(card).not.toMatch(/Arm now|Arm cover now/);
@@ -153,7 +153,7 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
 describe("§1.1: beside the hero the card's spare height is under its name, not above the key", () => {
   it("the spare height comes after the chips and before the price; the key's block follows Adjust and is not pushed down", () => {
     const card = read("src/components/CoverCard.tsx");
-    const v2 = card.slice(card.indexOf("{DECLUTTER_V2 ? ("), card.indexOf('<span className="label">Activate Airbag</span>'));
+    const v2 = card.slice(card.indexOf("{DECLUTTER_V2 ? ("), card.indexOf('<span className="label">Activate Liqback</span>'));
     const spare = v2.indexOf('<div aria-hidden className="flex-1" data-part="card-spare" />');
     expect(spare).toBeGreaterThan(v2.indexOf("{assetChips}"));
     expect(v2.indexOf("{quoteArea(")).toBeGreaterThan(spare);

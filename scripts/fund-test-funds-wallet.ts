@@ -1,5 +1,5 @@
 /**
- * One-time funding of Airbag's test-funds wallet (keeper/test-funds-wallet.ts) from the live keeper, only
+ * One-time funding of Liqback's test-funds wallet (keeper/test-funds-wallet.ts) from the live keeper, only
  * with a named approval. Two separate steps, each its own run, the SOL first:
  *
  *   sol <SOL>           the claims' fee SOL (at most 0.02204428 a claim; 100 claims need 2.2053 with the
@@ -62,7 +62,7 @@ const arg = (name: string): string | null => {
  * when it cannot be read, belongs to another keeper, or is not measured yet: no figure is never a safe one.
  */
 async function liveBurnPerDay(): Promise<number> {
-  const site = (arg("site") || "https://airbag-seven.vercel.app").replace(/\/+$/, "");
+  const site = (arg("site") || "https://liqback.vercel.app").replace(/\/+$/, "");
   const res = await fetch(`${site}/api/health`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
   const h = (await res.json().catch(() => null)) as Partial<KeeperHealth> | null;
   if (!h || typeof h.status !== "string") throw new Error(`/api/health did not answer (HTTP ${res.status}): refusing, the keeper's burn is not known`);

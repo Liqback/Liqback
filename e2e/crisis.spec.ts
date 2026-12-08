@@ -9,7 +9,7 @@ import { blockFunding, crisisState, editKeeperState, SYMS } from "./fixtures";
  * during a circuit breaker (DEMO_IN_CRISIS, devnet profile only). Desktop and phone.
  */
 
-const TITLE = "Circuit breaker on — Airbag's safety system is working";
+const TITLE = "Circuit breaker on — Liqback's safety system is working";
 const SANDBOX_BADGE = "SANDBOX · runs during the circuit breaker · test mUSDC · simulated wick";
 const RED = ["rgb(220, 38, 38)", "rgb(248, 113, 113)"];
 
@@ -97,7 +97,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
       const keeperAnswer = page.waitForResponse((r) => r.url().endsWith("/api/sim/wick") && r.request().method() === "POST", { timeout: 90_000 });
       await page.getByRole("button", { name: /^Simulate [+-]\d+% Scam Wick$/}).click();
       expect((await keeperAnswer).status(), "the keeper took the wick during the circuit breaker").toBe(200);
-      await expect(instrument.locator("[data-part='payout-locked']")).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED", { timeout: 5_000 });
+      await expect(instrument.locator("[data-part='payout-locked']")).toContainText("LIQBACK TRIGGERED — PAYOUT LOCKED", { timeout: 5_000 });
       await shot(page, info, "crisis-sandbox-locked");
 
       if (variant.claim) {

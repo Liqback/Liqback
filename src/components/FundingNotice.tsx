@@ -6,7 +6,7 @@ import { AirbagLogo } from "./AirbagLogo";
 
 /**
  * Why the wallet has no test funds yet, and the way past it: on a Predict faucet refusal,
- * "Predict's test-money faucet is busy. [Get test funds from Airbag]" (DECLUTTER_SPEC §4.6), with
+ * "Predict's test-money faucet is busy. [Get test funds from Liqback]" (DECLUTTER_SPEC §4.6), with
  * "Retry funding" (Predict's faucet again) as a secondary link where `retry` is set. Calm ink on paper,
  * never red: the wallet is waiting, not broken. Renders nothing when there is nothing to say. The title
  * and detail are one status run, as CalmNotice does it.

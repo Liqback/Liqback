@@ -65,7 +65,7 @@ export function replayCardCopy(d: Pick<ReplayCardData, "count" | "span" | "lossU
   return {
     headline: `Phoenix liquidated ${d.count}× in ${d.span}.`,
     loss: `Lost $${money(d.lossUsdc)}.`,
-    lead: "Airbag at my liquidation price pays up to",
+    lead: "Liqback at my liquidation price pays up to",
     payout: `$${money(d.payoutUsdc)}`,
     cost: `Modelled cost $${money(d.rollingCostUsdc)} (rolling 1h cover)`,
   };
@@ -101,7 +101,7 @@ export function drawReplayCard(canvas: HTMLCanvasElement, d: ReplayCardData): vo
   ctx.fillStyle = C.orange;
   ctx.font = `700 34px ${display}`;
   ctx.textAlign = "left";
-  ctx.fillText("AIRBAG REPLAY", L, 214);
+  ctx.fillText("LIQBACK REPLAY", L, 214);
 
   // headline + loss
   ctx.fillStyle = C.ink;

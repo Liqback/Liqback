@@ -1,5 +1,5 @@
 /**
- * F1 Airbag Replay: the pure model, the Phoenix history reader (paging, "not found", 429, side),
+ * F1 Liqback Replay: the pure model, the Phoenix history reader (paging, "not found", 429, side),
  * wallet validation, the per-visitor limit and the share card's data. The model runs on a response
  * recorded once from the live Phoenix API (tests/fixtures/phoenix/HUByaw-positions.json); nothing
  * here touches the network.
@@ -458,7 +458,7 @@ describe("copy and share card", () => {
     ].map((f) => fs.readFileSync(path.resolve(__dirname, "..", f), "utf8"));
     for (const src of files) expect(src).not.toMatch(/would have saved|saved you|guaranteed/i);
     expect(REPLAY_HONESTY).toBe(
-      "Modelled, not a quote. Costs use your entry distance; real premiums rise as price nears your liquidation line. Shows liquidated positions only, not premiums for positions that survived. SOL, BTC and ETH only. Airbag pays on a price touch, not on your account's liquidation event.",
+      "Modelled, not a quote. Costs use your entry distance; real premiums rise as price nears your liquidation line. Shows liquidated positions only, not premiums for positions that survived. SOL, BTC and ETH only. Liqback pays on a price touch, not on your account's liquidation event.",
     );
   });
 

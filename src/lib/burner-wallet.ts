@@ -1,12 +1,12 @@
 "use client";
 /**
- * Airbag's burner wallet: the Predict kit's burner (./pmamm-kit, kept verbatim), funded lazily.
+ * Liqback's burner wallet: the Predict kit's burner (./pmamm-kit, kept verbatim), funded lazily.
  *
  * The kit's `useBurnerWallet` asks Predict's faucet on every first load, so every page view (even
  * /stats or /safety) cost a faucet claim and, for a wallet out of SOL, a keeper fee grant
  * (FINAL_SWEEP P2-3). This hook reads the balances on load and asks the faucet only when `fund()`
  * is called: the first "Try it now" / "Get Covered" / Activate tap. It also keeps the faucet's
- * HTTP status, so a rate limit (429) can be told apart and answered with Airbag's own test funds.
+ * HTTP status, so a rate limit (429) can be told apart and answered with Liqback's own test funds.
  *
  * DEVNET ONLY, as the kit says: the secret key lives in localStorage.
  */

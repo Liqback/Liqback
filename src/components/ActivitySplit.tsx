@@ -43,7 +43,7 @@ export function ActivitySplit({ stats, unavailable }: { stats: PublicStats | nul
               All pm-AMM activity
             </h3>
             <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2">
-              Every swap in Airbag&apos;s markets by every wallet: our own tests and demo pools included. Not traction.
+              Every swap in Liqback&apos;s markets by every wallet: our own tests and demo pools included. Not traction.
             </p>
             <dl className={CELLS}>
               <Cell id="all-swaps" label="Swaps, all wallets" value={v(all && fmtNum(all.swaps, 0))} />

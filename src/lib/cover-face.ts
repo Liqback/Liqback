@@ -71,7 +71,7 @@ export const ESTIMATE_WORD = "Estimate";
 /** The one sentence under the key (R9, §4.1). */
 export const UNDER_KEY_LINE = "Test money. You claim your payout when the window ends.";
 /** The parametric line, as the trigger's info tap says it (§4.2). */
-export const PARAMETRIC_SHORT = "Airbag pays when price touches the line. It does not check your account or your liquidation.";
+export const PARAMETRIC_SHORT = "Liqback pays when price touches the line. It does not check your account or your liquidation.";
 
 /** `09:26`: the window's end on the face, without seconds (R7). */
 export function fmtClockHm(tsSecs: number): string {
@@ -117,7 +117,7 @@ export function triggerTip(t: TriggerFacts): { title: string; body: string[]; fa
     return {
       title: "A price move, not your liquidation line",
       body: [
-        `You chose a price move instead of your liquidation line. Airbag pays when ${t.symbol} has ${t.side === "short" ? "risen" : "fallen"} that much, even if you are not near liquidation.`,
+        `You chose a price move instead of your liquidation line. Liqback pays when ${t.symbol} has ${t.side === "short" ? "risen" : "fallen"} that much, even if you are not near liquidation.`,
       ],
       far,
     };
@@ -149,7 +149,7 @@ export const TIPS = {
     body: "Pool price is the market's chance of a touch. Your average price is a little higher after fees and price impact.",
     link: { href: "/guide#get-covered", label: "How the price is set →" },
   },
-  stopLoss: { topic: "Airbag and a stop-loss", label: "Airbag vs a stop-loss", title: "vs a stop-loss" },
+  stopLoss: { topic: "Liqback and a stop-loss", label: "Liqback vs a stop-loss", title: "vs a stop-loss" },
   window: { topic: "the window", title: "Window", body: "How long the cover lasts. Shorter is cheaper. 5 minutes is the fastest way to see a payout." },
   trigger: {
     topic: "when it pays",
@@ -166,7 +166,7 @@ export const TIPS = {
   realTrader: {
     topic: "the real trader",
     title: "Real trader",
-    body: "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Airbag never asks you to connect the wallet that holds your perp.",
+    body: "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Liqback never asks you to connect the wallet that holds your perp.",
   },
 } as const;
 

@@ -11,10 +11,10 @@ import { CTA, infoTip, openFold, ORANGE, SETTLEMENT_LINE, shot, trackPageErrors 
  * value, a field it does not report (an older keeper) shows "unavailable", never a made-up zero.
  */
 
-const PARAMETRIC_LINE = "Airbag pays on a price touch (parametric), not on your account's liquidation event.";
+const PARAMETRIC_LINE = "Liqback pays on a price touch (parametric), not on your account's liquidation event.";
 /** The same fact as the trigger sentence's info tap says it (DECLUTTER_SPEC §4.2). */
-const PARAMETRIC_SHORT = "Airbag pays when price touches the line. It does not check your account or your liquidation.";
-const BANNER_TITLE = "Circuit breaker on — Airbag's safety system is working";
+const PARAMETRIC_SHORT = "Liqback pays when price touches the line. It does not check your account or your liquidation.";
+const BANNER_TITLE = "Circuit breaker on — Liqback's safety system is working";
 const RED = ["rgb(220, 38, 38)", "rgb(248, 113, 113)"];
 const CRISIS_REASON = "A SOL price feed moved 3.1% within 5 minutes.";
 const SYMS = ["SOL", "BTC", "ETH"] as const;

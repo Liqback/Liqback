@@ -131,7 +131,7 @@ describe("§4.1, §4.2: the trigger sentence and its info tap", () => {
   it("a price-move trigger: says what was chosen, for a long and a short", () => {
     const long = triggerTip({ ...demo, trigger: 3, strike: 59.83 });
     expect(long.title).toBe("A price move, not your liquidation line");
-    expect(long.body).toEqual(["You chose a price move instead of your liquidation line. Airbag pays when SOL has fallen that much, even if you are not near liquidation."]);
+    expect(long.body).toEqual(["You chose a price move instead of your liquidation line. Liqback pays when SOL has fallen that much, even if you are not near liquidation."]);
     expect(triggerTip({ ...demo, side: "short", trigger: 3, strike: 63.47 }).body[0]).toContain("when SOL has risen that much");
   });
 });
@@ -144,7 +144,7 @@ describe("§4.1, §4.3: the copy, word for word", () => {
   });
 
   it("the info taps", () => {
-    expect(PARAMETRIC_SHORT).toBe("Airbag pays when price touches the line. It does not check your account or your liquidation.");
+    expect(PARAMETRIC_SHORT).toBe("Liqback pays when price touches the line. It does not check your account or your liquidation.");
     expect(TIPS.price).toMatchObject({
       title: "What you pay",
       body: "The price comes from a live market on Predict's pm-AMM, so it moves with price and time. You see the exact amount before you tap.",
@@ -163,7 +163,7 @@ describe("§4.1, §4.3: the copy, word for word", () => {
     expect(sizeTipBody("margin")).toBe("How much of your margin to protect. 100% pays back about all of it.");
     for (const kind of ["move-loss", "liq-loss"] as const) expect(sizeTipBody(kind)).not.toContain("margin");
     expect(TIPS.renew.body).toBe("Buys the same cover again when a window ends with no touch. Works only while this tab is open. Never costs more than 1.5× the first premium.");
-    expect(TIPS.stopLoss).toMatchObject({ label: "Airbag vs a stop-loss", title: "vs a stop-loss" });
+    expect(TIPS.stopLoss).toMatchObject({ label: "Liqback vs a stop-loss", title: "vs a stop-loss" });
     expect(TIPS.simulated.title).toBe("Practice position");
     expect(practiceBody("long")).toBe("A made-up 25x long, priced against the live SOL price, with test money. Nothing real is at risk.");
     expect(practiceBody("short")).toContain("A made-up 25x short,");
@@ -200,7 +200,7 @@ describe("the card: one flag, both layouts, every control still in the page", ()
   it("the new face: no label over the title, two figures with no sub-lines, the trigger sentence, the key, one line", () => {
     const face = card.slice(card.indexOf("{DECLUTTER_V2 ? ("), card.indexOf(") : ( <> <header"));
     expect(face.length).toBeGreaterThan(1000);
-    expect(face).not.toContain('<span className="label">Activate Airbag</span>');
+    expect(face).not.toContain('<span className="label">Activate Liqback</span>');
     expect(face).toContain("{YOU_GET_LABEL}");
     expect(face).not.toMatch(/x payout<\/div>|You receive if touched/);
     expect(face).toContain("{triggerSentence({ symbol: position.symbol, side: position.side, trigger, strike: cover.strike }, endsAt)}");
@@ -220,7 +220,7 @@ describe("the card: one flag, both layouts, every control still in the page", ()
 
   it("flag off: the old layout, every line where it was", () => {
     const old = card.slice(card.indexOf(") : ( <> <header"));
-    expect(old).toContain('<span className="label">Activate Airbag</span>');
+    expect(old).toContain('<span className="label">Activate Liqback</span>');
     expect(old).toContain("You receive if touched");
     expect(old).toContain('<p className="mono mt-2 text-[11px] leading-relaxed text-ink-3">{mathLine}</p>');
     expect(old).toContain('<p className="mb-1 text-[12.5px] font-medium text-ink-2">{SETTLEMENT_LINE}</p>');
@@ -229,7 +229,7 @@ describe("the card: one flag, both layouts, every control still in the page", ()
     expect(old).not.toContain("<details");
     expect(old).not.toContain("<InfoTip");
     expect(SETTLEMENT_LINE).toBe("Payout locks in on touch, claimable at settlement.");
-    expect(PARAMETRIC_LINE).toBe("Airbag pays on a price touch (parametric), not on your account's liquidation event.");
+    expect(PARAMETRIC_LINE).toBe("Liqback pays on a price touch (parametric), not on your account's liquidation event.");
   });
 
   it("the demo position's Simulated label has its tap, where no margin check is said", () => {
@@ -266,13 +266,13 @@ describe("§4.7: the one info component", () => {
 describe("§9: the tour and the guide follow the card", () => {
   it("tour step 4 points at the price and the key, and at Adjust for the choices", () => {
     const steps = read("src/components/tour/steps.ts");
-    expect(steps).toContain('body: "Here is your price and your payout. Tap Activate Airbag. Want to change the window or trigger? Open Adjust.",');
+    expect(steps).toContain('body: "Here is your price and your payout. Tap Activate Liqback. Want to change the window or trigger? Open Adjust.",');
     expect(steps).not.toContain("Pick a window (5m to 24h)");
   });
 
   it("the judge path no longer asks for a window pick: 5m is the default", () => {
     const guide = read("src/app/guide/guideContent.ts");
-    expect(guide).toContain("todo: \"Tap “Try it now — no wallet needed”, then “Activate Airbag”, then simulate a wick on the demo position.\",");
+    expect(guide).toContain("todo: \"Tap “Try it now — no wallet needed”, then “Activate Liqback”, then simulate a wick on the demo position.\",");
     expect(guide).not.toContain("pick 5m Fast");
   });
 });

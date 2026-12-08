@@ -10,7 +10,7 @@ import { useEffect } from "react";
  */
 export default function RouteError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error("[airbag] screen error:", error);
+    console.error("[liqback] screen error:", error);
   }, [error]);
 
   return (

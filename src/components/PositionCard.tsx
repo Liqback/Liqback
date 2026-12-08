@@ -123,7 +123,7 @@ export function PositionCard(p: Props) {
     p.wick && p.wick.phase >= 2 ? (
       <>
         <div className="flash mt-1 rounded-lg border-[1.5px] border-ink bg-orange px-3 py-2" data-part="payout-locked">
-          <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">AIRBAG DEPLOYED — PAYOUT LOCKED</div>
+          <div className="font-display text-[17px] font-bold leading-tight text-ink sm:text-[21px]">LIQBACK TRIGGERED — PAYOUT LOCKED</div>
           <div className="mono mt-0.5 text-[10.5px] uppercase tracking-wider text-ink">
             {p.wick.simulated ? "Simulated trigger" : "Phoenix price trigger verified"}
           </div>
@@ -429,7 +429,7 @@ export function PositionCard(p: Props) {
             {/* A pasted wallet keeps the promise at the field; for the real trader the line above and its tap say it (C6). */}
             {!(DECLUTTER_N2 && p.mode === "real") && (
               <p className="mt-2 text-[12px] leading-snug text-ink-3" data-part="read-only-note">
-                Read-only. Airbag never asks you to connect the wallet that holds your perp, and never touches the position.
+                Read-only. Liqback never asks you to connect the wallet that holds your perp, and never touches the position.
               </p>
             )}
 

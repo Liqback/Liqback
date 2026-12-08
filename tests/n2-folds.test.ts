@@ -207,7 +207,7 @@ describe("W1, W4: how it works", () => {
       "· Prices and positions are read live from Phoenix on mainnet.",
       "· Cover is bought, resolved and claimed on Solana devnet with test mUSDC.",
       "· The wick simulator is labelled and only works on sandbox pools.",
-      "· Traction counts come from on-chain Airbag pools, with our own test wallets left out. If it is zero, it says zero.",
+      "· Traction counts come from on-chain Liqback pools, with our own test wallets left out. If it is zero, it says zero.",
     ]) {
       expect(inside, line).toContain(line);
     }
@@ -219,7 +219,7 @@ describe("Ft4: the footer's trust note", () => {
   it("is behind `Trust note` on every page, word for word, and open where the page is about trust", () => {
     expect(TRUST_ROW_LABEL).toBe("Trust note");
     expect(TRUST_NOTE).toBe(
-      "Trust note: on devnet the Airbag keeper is the market authority and resolves each pool from recorded Phoenix (and optional Pyth) prices. pm-AMM has no on-chain oracle; Airbag is that oracle adapter for one-touch barrier markets. Resolution proofs — touch price, time and the min/max path — are published on every policy page. Not financial advice.",
+      "Trust note: on devnet the Liqback keeper is the market authority and resolves each pool from recorded Phoenix (and optional Pyth) prices. pm-AMM has no on-chain oracle; Liqback is that oracle adapter for one-touch barrier markets. Resolution proofs — touch price, time and the min/max path — are published on every policy page. Not financial advice.",
     );
     const closed = renderToStaticMarkup(createElement(Footer));
     const note = closed.match(/<details([^>]*data-part="trust-note"[^>]*)>([\s\S]*?)<\/details>/);
@@ -228,7 +228,7 @@ describe("Ft4: the footer's trust note", () => {
     // The arrow is an icon, not a character: the row's own text is its label and nothing else.
     expect(note![2]).toMatch(/<summary[^>]*>\s*<svg[^>]*aria-hidden="true"/);
     expect(text(note![2])).toBe(`Trust note ${TRUST_NOTE}`);
-    expect(count(closed, "the Airbag keeper is the market authority")).toBe(1);
+    expect(count(closed, "the Liqback keeper is the market authority")).toBe(1);
     const open = renderToStaticMarkup(createElement(Footer, { trustOpen: true }));
     expect(open).toMatch(/<details[^>]*data-part="trust-note"[^>]* open=""/);
     for (const page of ["src/app/safety/page.tsx", "src/app/guide/page.tsx"]) expect(read(page), page).toContain("<Footer trustOpen />");

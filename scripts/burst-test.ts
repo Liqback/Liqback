@@ -17,7 +17,7 @@ const opt = (name: string, fallback: string) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
-const target = opt("target", "https://airbag-seven.vercel.app").replace(/\/+$/, "");
+const target = opt("target", "https://liqback.vercel.app").replace(/\/+$/, "");
 const calls = Math.max(1, Math.min(200, Number(opt("calls", "100"))));
 if (/localhost|127\.0\.0\.1|\[::1\]/.test(target)) {
   console.error("Refusing a local target: a local server is the operator's and skips the per-IP caps.");

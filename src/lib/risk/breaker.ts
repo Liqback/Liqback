@@ -19,7 +19,7 @@ import { CRISIS_CLEAR_SECS, RISK } from "./config";
 import { SURGE_CHIP } from "./modes";
 import { SETTLE_AS_USUAL } from "./regime";
 
-export const BREAKER_TITLE = "Circuit breaker on — Airbag's safety system is working";
+export const BREAKER_TITLE = "Circuit breaker on — Liqback's safety system is working";
 export const BREAKER_SANDBOX = "Try the full flow in the sandbox";
 export const BREAKER_LOG = "See what happened";
 export const BREAKER_VIDEO = "Watch the 2-min demo";

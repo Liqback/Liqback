@@ -1,5 +1,5 @@
 /**
- * Airbag's test funds: the amounts, limits and words both the keeper (keeper/test-funds.ts) and the
+ * Liqback's test funds: the amounts, limits and words both the keeper (keeper/test-funds.ts) and the
  * page (./funding) use. Pure, no I/O. DEV_PROMPT_TONIGHT Session 2 / DECLUTTER_SPEC §0.1, §4.6.
  *
  * Every claim comes out of a separate test-funds wallet the keeper derives from its own key
@@ -64,7 +64,7 @@ export function claimsLeft(usdc: number | null | undefined, sol: number | null |
 }
 
 /** The one button label, in the cover card and the wallet menu. */
-export const TEST_FUNDS_LABEL = "Get test funds from Airbag";
+export const TEST_FUNDS_LABEL = "Get test funds from Liqback";
 
 /** "about 5 hours", "about 12 minutes": how long until a limit frees up. */
 export function waitWords(secs: number): string {
@@ -83,11 +83,11 @@ export const TEST_FUNDS_COPY = {
   perIp: (waitSecs: number) =>
     `This network has claimed test funds ${TEST_FUNDS_PER_IP_DAY} times in the last 24 hours, its limit. Try again in ${waitWords(waitSecs)}.`,
   dailyLimit: (waitSecs: number) =>
-    `Daily limit reached: Airbag has sent its ${TEST_FUNDS_GLOBAL_DAY} test-fund claims for the last 24 hours. Try again in ${waitWords(waitSecs)}.`,
-  walletShort: "Airbag's test-funds wallet is empty right now, so it cannot send test funds until it is refilled.",
+    `Daily limit reached: Liqback has sent its ${TEST_FUNDS_GLOBAL_DAY} test-fund claims for the last 24 hours. Try again in ${waitWords(waitSecs)}.`,
+  walletShort: "Liqback's test-funds wallet is empty right now, so it cannot send test funds until it is refilled.",
   alreadyFunded: `This wallet already holds ${TEST_FUNDS_FUNDED_USDC} test mUSDC or more: enough for cover.`,
-  off: "Airbag's test funds are for devnet wallets, which are off on this deployment.",
-  notConfigured: "Airbag's test-funds wallet is not configured on this deployment.",
-  ownWallet: "That is one of Airbag's own wallets.",
+  off: "Liqback's test funds are for devnet wallets, which are off on this deployment.",
+  notConfigured: "Liqback's test-funds wallet is not configured on this deployment.",
+  ownWallet: "That is one of Liqback's own wallets.",
   rpc: "Devnet RPC is rate-limiting; try again in a few seconds.",
 } as const;

@@ -17,7 +17,7 @@
  *
  * Sends no transaction and writes nothing. Never prints an RPC URL.
  *
- *   npx tsx scripts/probe-v1.ts [--site https://airbag-seven.vercel.app]
+ *   npx tsx scripts/probe-v1.ts [--site https://liqback.vercel.app]
  */
 import "../keeper/load-env";
 import { Connection, PublicKey } from "@solana/web3.js";
@@ -32,7 +32,7 @@ const arg = (name: string, fallback: string) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const site = arg("site", "https://airbag-seven.vercel.app").replace(/\/+$/, "");
+const site = arg("site", "https://liqback.vercel.app").replace(/\/+$/, "");
 const u = (raw: number) => (raw / 1e6).toFixed(6);
 const bn = (v: { toString(): string }) => Number(v.toString());
 

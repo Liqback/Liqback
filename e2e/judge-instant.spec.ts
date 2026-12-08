@@ -218,12 +218,12 @@ test.describe("instant judge path", () => {
       mark("locked");
       timing.pageToLockedMs = timing.marks.locked;
       timing.keeperToLockedMs = timing.marks.locked - timing.marks.keeper;
-      await expect(stamp).toContainText("AIRBAG DEPLOYED — PAYOUT LOCKED");
+      await expect(stamp).toContainText("LIQBACK TRIGGERED — PAYOUT LOCKED");
       await expect(stamp).toContainText("Simulated trigger");
       await expect(amount).toContainText(`+${heldText} USDC`);
       await expect(lockedAmount).toContainText(`+${heldText} USDC`);
-      await expect(page.getByText("AIRBAG DEPLOYED — PAYOUT LOCKED", { exact: true }).last()).toBeVisible();
-      await expect(page.getByText("AIRBAG ARMED", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("LIQBACK TRIGGERED — PAYOUT LOCKED", { exact: true }).last()).toBeVisible();
+      await expect(page.getByText("LIQBACK ARMED", { exact: true })).toHaveCount(0);
 
       // "Claim opens at expiry" is there, in smaller type than the amount.
       const claimLine = amount.getByText(/Claim opens at expiry$/);
@@ -245,7 +245,7 @@ test.describe("instant judge path", () => {
       // The share card says it was a short.
       const card = page.getByRole("region", { name: "Payout share card" });
       await expect(card).toBeVisible({ timeout: 20_000 });
-      await expect(card.getByRole("img", { name: /^Airbag payout card: plus \d+\.\d{2} USDC on a 25x SOL short$/ })).toBeVisible();
+      await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} USDC on a 25x SOL short$/ })).toBeVisible();
       await expect(card.getByRole("button", { name: "Download PNG" })).toBeEnabled({ timeout: 30_000 });
       await card.scrollIntoViewIfNeeded();
       await judgeShot(page, info, "short-share");
@@ -322,7 +322,7 @@ test.describe("instant judge path", () => {
         await tip.key.click();
         await expect(tip.panel.locator("[data-part='info-tip-title']")).toHaveText("Real trader");
         await expect(tip.panel).toContainText(
-          "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Airbag never asks you to connect the wallet that holds your perp.",
+          "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Liqback never asks you to connect the wallet that holds your perp.",
         );
         await expect(tip.panel.locator("[data-part='real-trader-picked']")).toHaveText(
           // The true sentence for that source: an account that was not on the list is never said to be picked from it.

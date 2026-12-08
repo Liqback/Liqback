@@ -22,7 +22,7 @@
  * Read-only: no transaction, nothing written. Never prints an RPC URL.
  *
  *   npx tsx scripts/stress-sim.ts [--shock -30] [--hours 1] [--local]
- *     [--site https://airbag-seven.vercel.app] [--keeper https://airbag-keeper.fly.dev]
+ *     [--site https://liqback.vercel.app] [--keeper https://airbag-keeper.fly.dev]
  */
 import "../keeper/load-env";
 import fs from "node:fs";
@@ -46,7 +46,7 @@ const arg = (name: string, fallback: string) => {
 };
 const shockPct = Number(arg("shock", "-30"));
 const durationSecs = Math.round(Number(arg("hours", "1")) * 3600);
-const site = arg("site", "https://airbag-seven.vercel.app").replace(/\/+$/, "");
+const site = arg("site", "https://liqback.vercel.app").replace(/\/+$/, "");
 const keeperUrl = arg("keeper", "https://airbag-keeper.fly.dev").replace(/\/+$/, "");
 const local = process.argv.includes("--local");
 const EPS = 1e-6;

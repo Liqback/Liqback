@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { X_HANDLE } from "@/lib/brand";
 import { BRAND, SETTLEMENT_LINE } from "@/lib/config";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import PolicyPage from "./policy-page";
@@ -22,8 +23,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: "Policy",
     description: SETTLEMENT_LINE,
-    openGraph: { title, description: SETTLEMENT_LINE, type: "website", siteName: BRAND, images: [image] },
-    twitter: { card: "summary_large_image", title, description: SETTLEMENT_LINE, images: [image] },
+    openGraph: { title, description: SETTLEMENT_LINE, type: "website", siteName: BRAND, url: "./", images: [image] },
+    twitter: { card: "summary_large_image", title, description: SETTLEMENT_LINE, site: X_HANDLE, images: [image] },
   };
 }
 

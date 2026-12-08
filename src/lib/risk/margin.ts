@@ -66,7 +66,7 @@ export function verifyMargin(a: {
     return {
       ok: false,
       code: "no-liq",
-      error: "Phoenix reports no liquidation price for this position, so Airbag cannot verify it and sells no cover for it.",
+      error: "Phoenix reports no liquidation price for this position, so Liqback cannot verify it and sells no cover for it.",
     };
   }
   if (!(pos.collateralUsd >= RISK.MIN_COLLATERAL_USD)) {
