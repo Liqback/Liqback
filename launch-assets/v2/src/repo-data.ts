@@ -18,7 +18,7 @@ import { DEFAULT_VOL, seedPriceBps, touchProbability } from "../../../src/lib/en
 import { quoteCover, syntheticMarket } from "../../../src/lib/engine/quote";
 import { chooseStrike, DURATION_SECS } from "../../../src/lib/engine/strikes";
 import { STORY_BEATS, STORY_CANDLES, STORY_CHARTS, STORY_EXAMPLE_LABEL, STORY_TITLE } from "../../../src/lib/home/story";
-import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "../../../src/lib/logo";
+import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "../../../src/lib/logo";
 import { RISK } from "../../../src/lib/risk/config";
 import { TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "../../../src/lib/test-funds";
 import type { DurationPreset } from "../../../src/lib/types";
@@ -66,7 +66,7 @@ function example() {
 console.log(
   JSON.stringify({
     brand: { name: BRAND, tagline: TAGLINE, subtitle: GET_COVERED_SUBTITLE, release: RELEASE_LABEL },
-    logo: { orange: LOGO_ORANGE, rx: LOGO_TILE_RX, bar: LOGO_BAR, dome: LOGO_DOME_PATH },
+    logo: { orange: LOGO_ORANGE, rx: LOGO_TILE_RX, mark: LOGO_MARK_PATH },
     story: { title: STORY_TITLE, exampleLabel: STORY_EXAMPLE_LABEL, beats: STORY_BEATS, candles: STORY_CANDLES, chart: STORY_CHARTS.wide },
     face: { youGet: YOU_GET_LABEL, underKey: UNDER_KEY_LINE, defaultWindow: WINDOW_WORDS[ADJUST_DEFAULTS.duration] },
     testFunds: { usdc: TEST_FUNDS_USDC, sol: TEST_FUNDS_SOL },

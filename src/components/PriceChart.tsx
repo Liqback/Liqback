@@ -4,17 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryPoint } from "@/lib/app-context";
 import { candleX as placeCandle, markAt } from "@/lib/chart";
 import { fmtPrice } from "@/lib/format";
-import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
+import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
 import type { Side, Sym } from "@/lib/types";
 
-/** Logo C ("Catch") as a chart marker, centred on (0, 0), with a thin ink outline in either theme. */
-function CatchMark({ size }: { size: number }) {
+/** The logo's mark ("Return") as a chart marker, centred on (0, 0), with a thin ink outline in either theme. */
+function LogoMark({ size }: { size: number }) {
   const k = size / 128;
   return (
     <g transform={`translate(${-size / 2} ${-size / 2}) scale(${k})`}>
       <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} className="stroke-ink" strokeWidth={1.5 / k} />
-      <rect {...LOGO_BAR} fill="#FFFFFF" />
-      <path d={LOGO_DOME_PATH} fill="#FFFFFF" />
+      <path d={LOGO_MARK_PATH} fill="#FFFFFF" />
     </g>
   );
 }
@@ -261,7 +260,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
           {zoneY != null && (
             <text
               x={pad.l + 10}
-              // Beside K, except on a phone while the Catch mark sits on K: then at the zone's far edge, clear of it.
+              // Beside K, except on a phone while the logo's mark sits on K: then at the zone's far edge, clear of it.
               y={narrow && cushionOn ? (side === "long" ? bottom - 8 : pad.t + 14) : side === "long" ? Math.min(bottom - 8, zoneY + 18) : Math.max(pad.t + 14, zoneY - 10)}
               className="mono fill-orange"
               fontSize="10"
@@ -313,7 +312,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         {/* armed mark: the logo sitting on K, waiting */}
         {armed && strikeY != null && !wick && (
           <g transform={`translate(${markX} ${strikeY})`} data-part="armed-mark">
-            <CatchMark size={22} />
+            <LogoMark size={22} />
           </g>
         )}
         {/* On a phone the line ends under the armed mark's place, so the live price is drawn over the mark:
@@ -323,7 +322,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         {cushionOn && cushionX != null && strikeY != null && (
           <g transform={`translate(${cushionX} ${strikeY})`} data-part="cushion-mark">
             <g className="cushion" style={{ transformOrigin: "50% 50%", transformBox: "fill-box" as const }}>
-              <CatchMark size={cushion} />
+              <LogoMark size={cushion} />
             </g>
           </g>
         )}

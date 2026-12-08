@@ -15,7 +15,7 @@ import { coverBase } from "../engine/cover-base";
 import { LIQ_BUFFER, MAX_LIQ_DISTANCE, STRIKE_BAND_MIN, liqDistance, roundStrike } from "../engine/strikes";
 import { coverLinkHref } from "../cover-link";
 import { fmtLeverage, fmtPrice, fmtUsd, shortAddr } from "../format";
-import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "../logo";
+import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "../logo";
 import type { PositionsRead } from "../server/phoenix-positions";
 import type { PerpPosition, Side, Sym } from "../types";
 
@@ -136,7 +136,7 @@ export const EMBED_FOOT_QUOTE = "estimate; final quote on Liqback · Public Beta
 export const EMBED_FOOT = "Phoenix mainnet read · Public Beta · Devnet";
 
 const logo = (size: number) =>
-  `<svg width="${size}" height="${size}" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="${LOGO_TILE_RX}" fill="${LOGO_ORANGE}"/><rect x="${LOGO_BAR.x}" y="${LOGO_BAR.y}" width="${LOGO_BAR.width}" height="${LOGO_BAR.height}" rx="${LOGO_BAR.rx}" fill="#FFFFFF"/><path d="${LOGO_DOME_PATH}" fill="#FFFFFF"/></svg>`;
+  `<svg width="${size}" height="${size}" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="${LOGO_TILE_RX}" fill="${LOGO_ORANGE}"/><path d="${LOGO_MARK_PATH}" fill="#FFFFFF"/></svg>`;
 
 const sideWord = (s: Side) => (s === "long" ? "LONG" : "SHORT");
 

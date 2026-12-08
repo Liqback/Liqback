@@ -1,8 +1,8 @@
-// Logo C, "Catch": rescue-orange tile, a white bar falling onto a white dome cushion that catches it.
+// The mark, "Return": rescue-orange tile, a white Return-key arrow: straight down, then back. Also an L turned around.
 // The geometry lives in lib/logo.ts, shared with the favicon, the link previews and the share card.
 // The name and the wordmark's text come from lib/brand, so a new mark or wordmark is a change in those two files.
 import { BRAND_NAME, WORDMARK } from "@/lib/brand";
-import { LOGO_BAR, LOGO_DOME_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
+import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
 
 export function AirbagLogo({
   size = 32,
@@ -26,10 +26,8 @@ export function AirbagLogo({
     >
       <title>{title}</title>
       <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} />
-      {/* The fall: a bar dropping toward the cushion */}
-      <rect {...LOGO_BAR} fill="#FFFFFF" />
-      {/* The catch: a half-dome cushion along the bottom */}
-      <path d={LOGO_DOME_PATH} fill="#FFFFFF" />
+      {/* The Return arrow: down the right side, then back to the left */}
+      <path d={LOGO_MARK_PATH} fill="#FFFFFF" />
     </svg>
   );
 }
