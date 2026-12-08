@@ -518,7 +518,7 @@ export function UnderwriteView() {
               <Card className="mt-4 p-5" crosshairs={false}>
                 <span className="label">Read before you underwrite</span>
                 <ul className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
-                  <li>· You are selling crash insurance. A touched pool pays policyholders $1 per YES from pool collateral.</li>
+                  <li>· You are selling crash cover. A touched pool pays policyholders $1 per YES from pool collateral.</li>
                   <li data-part="pro-rata-risk">
                     · Near its trigger, or once touched, the keeper pulls its own liquidity from a pool. Yours stays in until you withdraw
                     it, so it keeps selling cover at the pool&apos;s last price and pays touched cover pro rata with the underwriters still

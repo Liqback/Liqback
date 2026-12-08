@@ -81,7 +81,7 @@ export const JUDGE_STOPS: JudgeStop[] = [
     page: "Get Covered",
     href: "/",
     todo: "Tap “Try it now — no wallet needed”, then “Activate Liqback”, then simulate a wick on the demo position.",
-    see: "LIQBACK ARMED, then PAYOUT LOCKED, labelled SIMULATED · DEMO. The claim opens when the 5-minute window ends.",
+    see: "LIQBACK ARMED, then PAYOUT LOCKED, labelled SIMULATED WICK. The claim opens when the 5-minute window ends.",
     buys: true,
   },
   {
@@ -357,7 +357,7 @@ export function faqs(n: GuideNumbers): Faq[] {
     {
       id: "liquidated",
       q: "Does Liqback pay if I'm actually liquidated?",
-      a: "It pays if price touches your cover line during the window (parametric). That is usually just before liquidation, but a line touched with no liquidation still pays, and a liquidation without a touch of your line doesn't. It is not insurance on your Phoenix account.",
+      a: `It pays if price touches your cover line during the window (parametric). That is usually just before liquidation, but a line touched with no liquidation still pays, and a liquidation without a touch of your line doesn't. ${NOT_COVER_OF_ACCOUNT}`,
     },
     {
       id: "when-paid",
@@ -427,5 +427,13 @@ export function glossary(n: GuideNumbers): { term: string; def: string }[] {
 /**
  * §4: words the tour and the guide never use (the tests grep the page for them). "APY" is left to the yield page's
  * backtest context; the guide says "%/yr".
+ *
+ * The last two alternatives are whole words the site's copy rules ban everywhere (tests/guide.test.ts reads every
+ * file under src/ for them). One sentence may use the first of them, because it is the denial: the FAQ's
+ * NOT_COVER_OF_ACCOUNT below. The pattern lets that exact wording through and nothing else.
  */
-export const BANNED_COPY = /guaranteed|risk-free|can.t lose|instant(ly)? paid|instant payout|trustless|\$LIQBACK|\bAPY\b/i;
+export const BANNED_COPY =
+  /guaranteed|risk-free|can.t lose|trustless|\$LIQBACK|\bAPY\b|\binstant(ly)?\b|(?<!It is not )\binsurance\b|\binsurance\b(?! on your Phoenix account\.)/i;
+
+/** The one sentence BANNED_COPY lets through: what the cover is not. It closes the FAQ's answer on liquidation. */
+export const NOT_COVER_OF_ACCOUNT = "It is not insurance on your Phoenix account.";

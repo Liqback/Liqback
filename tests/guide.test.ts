@@ -3,7 +3,7 @@
  * and the one-line roadmap note (SESSION M, M1). The pages themselves are checked in a browser by e2e/guide.spec.ts;
  * this pins the words and where the links point.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -343,5 +343,71 @@ describe("the branded 404 (MASTER_DEV_HANDOFF D6)", () => {
       ["/guide", "Guide"],
     ]);
     for (const [href] of links) expect(pageExists(href), href).toBe(true);
+  });
+});
+
+// The site's copy rules ban two whole words the product is not: it is cover that pays on a price touch, not a policy
+// on an account, and a payout locks at the touch and is claimed when the window ends, not at once. Both words had
+// crept into the home page and /earn. This reads every source file, so they cannot come back anywhere.
+describe("two words the site never uses for the product", () => {
+  const WORDS = /\b(insurance|instant(ly)?)\b/i;
+
+  const sources = (dir: string): string[] =>
+    readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? sources(`${dir}/${e.name}`) : /\.(ts|tsx|css)$/.test(e.name) ? [`${dir}/${e.name}`] : [],
+    );
+
+  it("BANNED_COPY catches both, in any sentence but the one denial", () => {
+    expect(guide.NOT_COVER_OF_ACCOUNT).toBe("It is not insurance on your Phoenix account.");
+    expect(guide.NOT_COVER_OF_ACCOUNT).not.toMatch(guide.BANNED_COPY);
+    for (const bad of [
+      "Insurance that triggers before the liquidation does.",
+      "Short-dated, exact-strike insurance is illiquid.",
+      "You are selling crash insurance.",
+      "It is not insurance.",
+      "It is not insurance on your account.",
+      "This is insurance on your Phoenix account.",
+      "traders get instant fixed-cost cover",
+      "Paid instantly.",
+      "instant payout",
+    ])
+      expect(bad, bad).toMatch(guide.BANNED_COPY);
+    // Words that only share letters with them are not the claim: the stats label, Nathan's two lines, a longer word.
+    for (const fine of ["over-insured · not counted", "Insure another position", "Earn estimated yield insuring degens.", "an instantaneous rate"])
+      expect(fine, fine).not.toMatch(guide.BANNED_COPY);
+  });
+
+  it("the FAQ's answer on liquidation still ends with the denial", () => {
+    const liquidated = guide.faqs(guideNumbers()).find((f) => f.id === "liquidated")!;
+    expect(liquidated.a.endsWith(` doesn't. ${guide.NOT_COVER_OF_ACCOUNT}`)).toBe(true);
+  });
+
+  it("no source file under src/ has either word, but for the denial and a browser's scroll setting", () => {
+    const hits = sources("src").flatMap((f) =>
+      read(f)
+        .split("\n")
+        .filter((line) => WORDS.test(line))
+        .map((line) => `${f}: ${line.trim()}`),
+    );
+    const allowed = (hit: string) =>
+      hit === `src/app/guide/guideContent.ts: export const NOT_COVER_OF_ACCOUNT = "${guide.NOT_COVER_OF_ACCOUNT}";` ||
+      // `behavior: "instant"` is the scroll option's own value (and the comment that says why), not copy.
+      (hit.startsWith("src/lib/viewport.ts: ") && hit.includes('"instant"'));
+    expect(hits.filter((h) => !allowed(h))).toEqual([]);
+    expect(hits.filter(allowed)).toHaveLength(3);
+  });
+
+  it("the four lines that had them say cover", () => {
+    const why = read("src/components/WhyPmAmm.tsx");
+    expect(why).toContain("Cover that triggers before the liquidation does.");
+    expect(why).toContain("Short-dated, exact-strike cover is illiquid.");
+    expect(why).toContain("and traders get fixed-cost cover with no book.");
+    expect(read("src/components/UnderwriteView.tsx")).toContain("You are selling crash cover. A touched pool pays policyholders $1 per YES from pool collateral.");
+  });
+
+  it("the judge list names the label the screen shows after the demo wick", () => {
+    // The chart's badge reads "Simulated wick" and is drawn in capitals (.badge is uppercase), as the share card's is.
+    expect(read("src/components/PositionCard.tsx")).toContain('<span className="badge badge-red flash">Simulated wick</span>');
+    expect(guide.JUDGE_STOPS.find((s) => s.buys)!.see).toBe("LIQBACK ARMED, then PAYOUT LOCKED, labelled SIMULATED WICK. The claim opens when the 5-minute window ends.");
   });
 });

@@ -28,11 +28,11 @@ const BULLETS = [
 
 const ROWS: { alt: string; why: string; win?: boolean }[] = [
   { alt: "Stop-loss", why: "Closes the perp on a wick and kills the rebound. Liqback pays the lost margin and the position can still be re-entered." },
-  { alt: "Options / order book", why: "Short-dated, exact-strike insurance is illiquid. Spreads eat the hedge." },
+  { alt: "Options / order book", why: "Short-dated, exact-strike cover is illiquid. Spreads eat the hedge." },
   { alt: "CPMM (Uniswap-style)", why: "Underwriters bleed to LVR as expiry nears and volatility explodes." },
   {
     alt: "pm-AMM",
-    why: "Liquidity decays as L·√(T−t), so loss-versus-rebalancing is uniform to expiry. Underwriters are not wiped at the bell, and traders get instant fixed-cost cover with no book.",
+    why: "Liquidity decays as L·√(T−t), so loss-versus-rebalancing is uniform to expiry. Underwriters are not wiped at the bell, and traders get fixed-cost cover with no book.",
     win: true,
   },
 ];
@@ -65,7 +65,7 @@ export function HowItWorks() {
     <section id="how-it-works" className="mt-14">
       <span className="label">How it works</span>
       <h2 className="font-display mt-2 text-[32px] font-bold leading-tight tracking-tight sm:text-[40px]">
-        Insurance that triggers before the liquidation does.
+        Cover that triggers before the liquidation does.
       </h2>
 
       {DECLUTTER_N2 ? (
