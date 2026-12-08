@@ -17,6 +17,11 @@
  * whose scene the take could not record (no real trader held a position, the pool did not resolve in time) is
  * left out, with the reason printed; nothing stands in for it.
  *
+ * WHERE THE FRAME LOOKS. The footage stands in the frame at the size the browser drew it. While a row talks
+ * about one thing (the cover card, the triggered banner, the claim, the real position, a page's own figures),
+ * the frame closes in on that part of the same footage, so it reads at a glance: a row's `looks` name the part
+ * (in the take's own pixels) and the seconds of the take it stands for. Nothing is drawn or added: it is a crop.
+ *
  * This file only reads the two takes' records and returns the plan, so it can be checked without a browser:
  *   node launch-assets/v2/src/demo-cut.mjs --product=<folder> --demo=<folder> --plan
  */
@@ -26,11 +31,28 @@ export const CAP_SECS = 120;
 /** Words the kit never uses (the launch brief's list). A caption that has one stops the cut. */
 export const BANNED = /\b(token|airdrop|reward|instant|guarantee|risk[- ]free|insurance)\w*|money is safe/i;
 
-const TITLE_SECS = 1.8;
-const END_SECS = 3;
+const TITLE_SECS = 3.2;
+const END_SECS = 4.6;
 const CARD_SECS = 1.5;
 /** Two kept pieces of one take closer than this play as one, so a short wait is shown rather than cut. */
 const JOIN_SECS = 2.5;
+
+/** The parts of the page the frame closes in on, in the take's pixels (x, y, width; the height follows the screen's shape). */
+const LOOK = {
+  position: { x: 60, y: 105, w: 860 }, // the position card with its chart
+  quote: { x: 745, y: 268, w: 520 }, // the cover card before the tap, sandbox position: the two numbers and the key
+  policy: { x: 745, y: 196, w: 520 }, // the same card once armed: the policy, the wick key, the claim
+  policyTop: { x: 676, y: 128, w: 590 }, // the policy with the page back at its top: triggered, the counter, the claim's countdown
+  realQuote: { x: 745, y: 226, w: 520 }, // the cover card on the real position, with its settings open
+  realPolicy: { x: 745, y: 60, w: 520 }, // the real position's cover once armed: its value now, and what resolves it
+  banner: { x: 60, y: 60, w: 640 }, // the triggered banner and the payout counter, on the chart
+  poolProof: { x: 120, y: 335, w: 640 }, // the pool page: how this pool is resolved
+  poolResult: { x: 130, y: 183, w: 1020 }, // the pool page: the outcome
+  proofCounts: { x: 40, y: 267, w: 900 }, // /proof: the counts
+  proofLinks: { x: 40, y: 337, w: 800 }, // /proof: the list of pools with their explorer links
+  safety: { x: 40, y: 95, w: 940 }, // /safety: the badge and the ledger
+  guide: { x: 340, y: 105, w: 800 }, // /guide: the judges' tour
+};
 
 const orange = (s) => `<span class='orange'>${s}</span>`;
 const plain = (html) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
@@ -137,6 +159,7 @@ export function buildPlan(P, D, { name }) {
       n: 2, clip: "A1", title: "What it is",
       pieces: demo([[from, Math.min(s + 6.4, d.at("sandbox-end"))]]),
       beats: [{ html: `Cover for Phoenix perp traders. A public beta on Solana devnet: ${orange("all test money.")}` }, { t: s + 3.0, html: `This first position is a ${orange("simulated")} 25x SOL long.` }],
+      looks: [{ from: s + 3.0, to: Infinity, ...LOOK.position }],
       tags: [DEVNET],
     });
   } else leftOut.push({ n: 2, clip: "A1", title: "What it is", why: why("sandbox") });
@@ -171,6 +194,10 @@ export function buildPlan(P, D, { name }) {
       { html: `Two numbers. The card's estimate: I pay ${premium}, and I get ${payout} if SOL touches my liquidation price in the next five minutes. ${orange("One tap.")}` },
       ...(premiumPaid ? [{ t: armed, html: `Armed. Premium paid: ${orange(premiumPaid)}${policyPays ? `, for ${policyPays} if touched` : ""}.` }] : []),
     ],
+    looks: [
+      { from: quoted + 0.4, to: armed - 0.2, ...LOOK.quote },
+      { from: armed - 0.2, to: Infinity, ...LOOK.policy },
+    ],
     tags: [DEVNET],
   });
   const row4End = Math.min(p.at("countdown") + 1.0, locked + 9.5, p.at("capture-paused"));
@@ -180,6 +207,12 @@ export function buildPlan(P, D, { name }) {
     beats: [
       { html: `Here comes the wick. This one is ${orange("simulated")}, and the screen says so.` },
       { t: locked, html: `Price touches my liquidation price. Position gone. ${orange(`${name} triggered:`)} ${lockedAmount ?? "the payout is"} locked.` },
+    ],
+    // The key that sends the wick, then the whole chart for the wick itself, then the banner and the counter.
+    looks: [
+      { from: 0, to: p.at("wick-sent") + 0.15, ...LOOK.policy },
+      { from: locked + 0.2, to: locked + 4.8, ...LOOK.banner },
+      { from: p.at("countdown") - 0.8, to: Infinity, ...LOOK.policyTop },
     ],
     tags: [DEVNET, "Simulated wick"],
   });
@@ -193,6 +226,7 @@ export function buildPlan(P, D, { name }) {
       { html: `When the window ends, the pool settles on-chain, and ${orange("I claim it.")}` },
       { t: claimed, html: claimAmount ? `Claimed: ${orange(claimAmount)} in test mUSDC${premiumPaid ? `, for a ${premiumPaid} premium` : ""}.` : `Claimed, in ${orange("test mUSDC.")}` },
     ],
+    looks: [{ from: 0, to: Infinity, ...LOOK.policy }],
     tags: [DEVNET, sandboxWait],
   });
 
@@ -219,6 +253,11 @@ export function buildPlan(P, D, { name }) {
         [arm - 0.5, arm + 2.3],
       ]),
       beats: [{ html: `Now a real Phoenix position, ${orange("read live from mainnet.")}` }, { t: adjust - 0.3, html: `Same card. Five-minute window. ${orange("Activate.")}` }],
+      looks: [
+        { from: loaded + 0.3, to: loaded + 2.9, ...LOOK.position },
+        { from: adjust + 0.2, to: tapGo + 1.3, ...LOOK.realQuote },
+        { from: arm + 0.5, to: Infinity, ...LOOK.realPolicy },
+      ],
       tags: ["Position: mainnet, read-only", "Cover pool: devnet · test money", ...(D.shown?.realCoverSize ? [`Cover size ${D.shown.realCoverSize}`] : [])],
     });
   } else leftOut.push({ n: 6, clip: "B1", title: "A real Phoenix position", why: why("real") });
@@ -237,6 +276,7 @@ export function buildPlan(P, D, { name }) {
         { html: "The cover is a pool on Solana, priced by Predict's pm-AMM." },
         { t: open + 3.8, html: `No simulator here: a keeper watches the Phoenix price, and ${orange("only recorded prices can settle it.")}` },
       ],
+      looks: [{ from: open + 3.9, to: Infinity, ...LOOK.poolProof }],
       tags: [REAL_POOL],
     });
   } else leftOut.push({ n: 7, clip: "B2", title: "The pool", why: ok("real") ? why("pool") : "row 6 is left out, and this pool is the one it buys cover on" });
@@ -258,6 +298,7 @@ export function buildPlan(P, D, { name }) {
             { html: `No wick. It resolved ${orange("NO")}, and the premium${paid ? ` (${paid})` : ""} is what the cover cost.` },
             { t: (link ?? resolved + 4.5) - 0.9, html: "A small, known cost, for a payout on the day the wick does come." },
           ],
+      looks: [{ from: resolved + 0.2, to: Infinity, ...LOOK.poolResult }],
       tags: [REAL_POOL, realWait],
     });
   } else leftOut.push({ n: 8, clip: "B3", title: "The pool resolved", why: poolShownUntil === null ? "row 7 is left out, and this is the same pool later" : why("resolved") });
@@ -271,6 +312,10 @@ export function buildPlan(P, D, { name }) {
       n: 9, clip: "C1", title: "/proof",
       pieces: demo([[a + 0.5, Math.min(events + 4.0, d.at("proof-end"))]]),
       beats: [{ html: "Don't take my word for it. The proof page counts every pool the keeper has created and settled," }, { t: events + 0.3, html: `and links ${orange("real ones on the explorer.")}` }],
+      looks: [
+        { from: a + 1.2, to: events - 2.6, ...LOOK.proofCounts },
+        { from: events + 0.3, to: Infinity, ...LOOK.proofLinks },
+      ],
       tags: [THIS_BUILD],
     });
   } else leftOut.push({ n: 9, clip: "C1", title: "/proof", why: why("proof") });
@@ -281,6 +326,7 @@ export function buildPlan(P, D, { name }) {
       n: 10, clip: "C2", title: "/safety",
       pieces: demo([[a + 0.3, Math.min(a + 6.8, d.at("safety-end"))]]),
       beats: [{ html: full ? `The safety page shows every open pool, and the money backing it, ${orange("in its own vault.")}` : `The safety page shows every pool and ${orange("the money backing it.")}` }],
+      looks: [{ from: a + 1.0, to: Infinity, ...LOOK.safety }],
       tags: [THIS_BUILD],
     });
   } else leftOut.push({ n: 10, clip: "C2", title: "/safety", why: why("safety") });
@@ -290,6 +336,7 @@ export function buildPlan(P, D, { name }) {
       n: 11, clip: "C3", title: "/guide",
       pieces: demo([[a + 0.2, Math.min(a + 4.8, d.at("guide-end"))]]),
       beats: [{ html: `Judges: the guide has a ${orange("sixty-second tour.")}` }],
+      looks: [{ from: a + 0.9, to: Infinity, ...LOOK.guide }],
       tags: [],
     });
   } else leftOut.push({ n: 11, clip: "C3", title: "/guide", why: why("guide") });
@@ -300,6 +347,7 @@ export function buildPlan(P, D, { name }) {
   // ---- the timeline: a title card, the rows, the end card ----
   const segments = [{ kind: "title", at: 0, secs: TITLE_SECS }];
   const captions = [];
+  const zooms = [];
   const summary = [];
   let t = TITLE_SECS;
   let last = null;
@@ -328,6 +376,15 @@ export function buildPlan(P, D, { name }) {
       last = piece;
       t += secs;
     });
+    // Where the frame looks, on the video's clock: each look, for the part of each kept piece it covers.
+    for (const look of r.looks ?? []) {
+      for (const seg of placed) {
+        const a = Math.max(seg.from, look.from);
+        const b = Math.min(seg.to, look.to);
+        if (b - a < 0.4) continue;
+        zooms.push({ at: seg.at + (a - seg.from), until: seg.at + (b - seg.from), row: r.n, x: look.x, y: look.y, w: look.w });
+      }
+    }
     // A beat stands from its moment of the take; if that moment was cut, from the next kept piece.
     r.beats.forEach((b, i) => {
       let at = rowAt;
@@ -357,9 +414,11 @@ export function buildPlan(P, D, { name }) {
     ...(rows.some((r) => r.n === 6) ? ["The real position is read from mainnet; its cover pool is on devnet."] : []),
     ...(rows.some((r) => r.n === 9 || r.n === 10) ? ["/proof and /safety show <b>this build's test keeper</b>, not the live site's."] : []),
   ];
-  const note = "Real product footage at the speed it happened, in the script's order. No voice. Waits are cut, never sped up: a card or a chip says how long.";
+  // Beside the footage: one short line. The whole list above stands on the title card and the end card.
+  const factsShort = `Recorded ${days} · local test build`;
+  const note = "Real product footage at the speed it happened, in the script's order. No voice. Waits are cut, never sped up: a card or a chip says how long. Close-ups are crops of the same footage.";
 
-  const said = [...captions.map((c) => c.html), ...facts, note, ...segments.filter((s) => s.kind === "card").flatMap((s) => [s.big, s.small]), ...rows.flatMap((r) => r.tags)].map(plain);
+  const said = [...captions.map((c) => c.html), ...facts, factsShort, note, ...segments.filter((s) => s.kind === "card").flatMap((s) => [s.big, s.small]), ...rows.flatMap((r) => r.tags)].map(plain);
   const bad = said.find((s) => BANNED.test(s));
   if (bad) throw new Error(`a line of the cut uses a word the kit never uses: "${bad}"`);
   if (total > CAP_SECS) throw new Error(`the cut is ${total.toFixed(1)} s, over the script's ${CAP_SECS} s cap: ${summary.map((r) => `row ${r.n} ${r.secs.toFixed(1)}`).join(", ")}`);
@@ -368,9 +427,11 @@ export function buildPlan(P, D, { name }) {
     total,
     segments,
     captions,
+    zooms: zooms.sort((x, y) => x.at - y.at),
     rows: summary,
     leftOut: leftOut.sort((x, y) => x.n - y.n),
     facts,
+    factsShort,
     note,
     said,
     takes: { product: P.startedAt, demo: D.startedAt },
@@ -390,6 +451,7 @@ export function describePlan(plan) {
       lines.push(`         ${mmss(c.at).padStart(6)}  ${c.secs.toFixed(1).padStart(5)} s  ${String(c.words).padStart(2)} words${rate > 3.6 ? "  FAST TO READ" : ""}  ${plain(c.html)}`);
     }
   }
+  for (const z of plan.zooms) lines.push(`  close-up ${mmss(z.at).padStart(6)} to ${mmss(z.until)} (row ${z.row}): ${z.w} px wide at ${z.x}, ${z.y}`);
   for (const s of plan.segments.filter((x) => x.chip)) lines.push(`  chip at ${mmss(s.at)} (row ${s.row}): ${s.chip}`);
   for (const r of plan.leftOut) lines.push(`  LEFT OUT row ${r.n} [${r.clip}] ${r.title}: ${r.why}`);
   return lines.join("\n");

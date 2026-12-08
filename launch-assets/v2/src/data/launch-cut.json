@@ -155,7 +155,7 @@
         {
           "src": "product",
           "from": 18.495,
-          "secs": 1.8009999999999984,
+          "secs": 0.8999999999999986,
           "rect": {
             "L": {
               "x": 70,
@@ -172,18 +172,36 @@
         },
         {
           "src": "product",
+          "from": 19.395,
+          "secs": 0.9009999999999998,
+          "rect": {
+            "L": {
+              "x": 590,
+              "y": 196,
+              "w": 630
+            },
+            "S": {
+              "x": 560,
+              "y": 196,
+              "w": 660
+            }
+          },
+          "at": 13.304
+        },
+        {
+          "src": "product",
           "from": 20.296,
           "secs": 4,
           "rect": {
             "L": {
-              "x": 70,
-              "y": 62,
-              "w": 560
+              "x": 74,
+              "y": 66,
+              "w": 500
             },
             "S": {
               "x": 70,
               "y": 70,
-              "w": 640
+              "w": 560
             }
           },
           "at": 14.205
@@ -197,7 +215,7 @@
           "at": 11.4
         },
         {
-          "piece": 2,
+          "piece": 3,
           "after": 0.3,
           "html": "Liquidated. <span class='orange'>$500.42 locked.</span>",
           "sub": "The payout locks at the touch. You claim it when the window ends.",

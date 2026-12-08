@@ -6,14 +6,17 @@
 <link rel="stylesheet" href="base.css">
 <style>
   /* The same frame as product.html, for the demo that follows docs/DEMO_VIDEO_SCRIPT.md row by row. The
-     footage is the page as the browser drew it, 1:1 (1280x900). Nothing is drawn inside it but the tap ring
-     and the plain boxes listed as `covers`. The captions, the labels and the cut chip stand beside it; a card
-     that says how long a wait was stands in its place for a moment, never over a frame of it. */
+     footage is the page as the browser drew it, 1:1 (1280x900), and while a row talks about one thing the
+     frame closes in on that part of it (the plan's `zooms`: a crop of the same frames, nothing added). Nothing
+     is drawn inside it but the tap ring and the plain boxes listed as `covers`. The captions, the labels and
+     the cut chip stand beside it; a card that says how long a wait was stands in its place for a moment,
+     never over a frame of it. */
   html, body { width: 100vw; height: 100vh; overflow: hidden; }
   .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
   .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; }
   .badges { display: flex; gap: 10px; align-items: center; }
   .screen { position: absolute; left: 40px; top: 90px; width: 1280px; height: 900px; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--bone); }
+  .stage { position: absolute; left: 0; top: 0; width: 1280px; height: 900px; transform-origin: 0 0; will-change: transform; }
   .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
   .ring i { position: absolute; left: 50%; top: 50%; border: 3px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
@@ -23,18 +26,22 @@
   .cutcard .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
   .cutcard .small { font-size: 24px; font-weight: 500; color: var(--ink-2); max-width: 22em; line-height: 1.35; }
   .side { position: absolute; left: 1360px; right: 40px; top: 90px; height: 900px; display: flex; flex-direction: column; }
-  .what { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+  .what { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 30px; }
   .chip { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1px dashed var(--ink-2); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
   .chip[hidden] { display: none; }
   .rowline { margin-top: 26px; display: flex; align-items: center; gap: 12px; }
   .rowline .bar { flex: 1; height: 3px; background: var(--line); position: relative; }
   .rowline .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--orange); }
-  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 42px; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); margin-top: 16px; height: 420px; overflow: hidden; text-wrap: pretty; }
+  .capbox { margin-top: 16px; height: 590px; overflow: hidden; }
+  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 50px; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); text-wrap: pretty; }
   .cap .orange { color: var(--orange); }
   .tags { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 70px; margin-top: 6px; }
+  .closeup { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); border: 1px solid var(--orange); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
+  .closeup[hidden] { display: none; }
   .takeline { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .facts { margin-top: 12px; font-family: "JetBrains Mono", monospace; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+  .facts { margin-top: 8px; font-family: "JetBrains Mono", monospace; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
   .facts b { color: var(--ink); font-weight: 700; }
+  .full .facts { margin-top: 0; font-size: 19px; line-height: 1.6; max-width: 1300px; }
   .bottom { position: absolute; left: 40px; right: 40px; bottom: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 30px; font-family: "JetBrains Mono", monospace; font-size: 15px; color: var(--ink-2); }
   .bottom .who b { color: var(--ink); }
   .bottom .note { text-align: right; font-size: 13.5px; max-width: 1180px; }
@@ -44,6 +51,7 @@
   .full[hidden] { display: none; }
   .full .h1 { font-size: 112px; max-width: 12.5em; text-wrap: balance; }
   .full .h1.title { font-size: 84px; }
+  .full .h1.close { font-size: 92px; }
   .full .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 40px; color: var(--ink); }
   .full .badges .badge { font-size: 18px; padding: 8px 16px; }
   .full .eyebrow { font-size: 20px; }
@@ -56,15 +64,17 @@
     <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
   </div>
   <div class="screen" id="screen">
-    <img id="shot" alt="">
-    <div id="covers"></div>
-    <div class="ring" id="ring"><i></i></div>
+    <div class="stage" id="stage">
+      <img id="shot" alt="">
+      <div id="covers"></div>
+      <div class="ring" id="ring"><i></i></div>
+    </div>
     <div class="cutcard" id="cutcard" hidden><div class="big" id="cut-big"></div><div class="small" id="cut-small"></div></div>
   </div>
   <div class="side">
-    <div class="what"><span class="badge badge-orange">Product demo · captions, no voice</span><span class="chip" id="chip" hidden></span></div>
+    <div class="what"><span class="badge badge-orange">Product demo · captions, no voice</span><span class="closeup" id="closeup" hidden>Close-up</span><span class="chip" id="chip" hidden></span></div>
     <div class="rowline"><span class="label" id="rowname"></span><span class="bar"><i id="bar"></i></span></div>
-    <div class="cap" id="cap"></div>
+    <div class="capbox"><div class="cap" id="cap"></div></div>
     <div class="tags" id="tags"></div>
     <div class="takeline" id="takeline"></div>
     <div class="facts" id="facts"></div>
@@ -79,12 +89,14 @@
     <div class="h1 title" id="title-line"></div>
     <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
     <div class="eyebrow">Product demo · real footage · captions, no voice</div>
+    <div class="facts" id="title-facts"></div>
   </div>
   <div class="full" id="end" hidden>
     <div data-lockup="72"></div>
-    <div class="h1" id="end-line"></div>
+    <div class="h1 close" id="end-line"></div>
     <div class="url" id="end-url"></div>
     <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span></div>
+    <div class="facts" id="end-facts"></div>
   </div>
 </div>
 <script src="data/data.js"></script>
@@ -104,7 +116,9 @@
   // No X handle here: the script's end card shows the address and the release label only.
   $("who").innerHTML = `<b>${AB.D.config.siteUrl}</b>`;
   $("note").textContent = plan.note;
-  $("facts").innerHTML = plan.facts.map((f) => `<div>${f}</div>`).join("");
+  // Beside the footage, one short line; the whole list stands on the title card and the end card.
+  $("facts").textContent = plan.factsShort;
+  $("title-facts").innerHTML = $("end-facts").innerHTML = plan.facts.map((f) => `<div>${f}</div>`).join("");
   $("title-line").textContent = AB.D.config.tagline;
   $("end-line").textContent = AB.D.repo.brand.tagline;
   $("end-url").textContent = AB.D.config.siteUrl;
@@ -124,6 +138,21 @@
   const img = $("shot");
   const cap = $("cap");
   const rowOf = (n) => plan.rows.find((r) => r.n === n);
+  const stage = $("stage");
+  const SCREEN_W = 1280;
+  const FULL = { x: 0, y: 0, w: SCREEN_W };
+  const EASE_SECS = 0.35;
+  const lookAt = (t) => plan.zooms.find((z) => t >= z.at && t < z.until) ?? FULL;
+  /** The part of the footage the frame shows at t. A change of look inside a piece moves over a third of a
+      second; at the start of a piece it is simply there, like the cut it comes with. */
+  function viewAt(t, seg) {
+    const cur = lookAt(t);
+    const since = cur === FULL ? Math.max(-1, ...plan.zooms.filter((z) => z.until <= t).map((z) => z.until)) : cur.at;
+    if (since <= seg.at + 0.01 || t - since >= EASE_SECS) return cur;
+    const was = lookAt(since - 0.001);
+    const k = 1 - Math.pow(1 - (t - since) / EASE_SECS, 3);
+    return { x: was.x + (cur.x - was.x) * k, y: was.y + (cur.y - was.y) * k, w: was.w + (cur.w - was.w) * k };
+  }
   let shown = "";
   let shownBoxes = "";
   let shownCap = null;
@@ -159,6 +188,10 @@
         .join("");
     }
     if (boxes !== shownBoxes) $("covers").innerHTML = shownBoxes = boxes;
+    const view = card ? FULL : viewAt(t, seg);
+    const scale = SCREEN_W / view.w;
+    stage.style.transform = `scale(${scale.toFixed(5)}) translate(${(-view.x).toFixed(2)}px, ${(-view.y).toFixed(2)}px)`;
+    $("closeup").hidden = card || lookAt(t) === FULL;
 
     const tap = card ? null : CUT.taps[seg.src].filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
     const ring = $("ring");
@@ -190,9 +223,9 @@
       shownCap = caption;
       cap.innerHTML = caption ? caption.html : "";
       // A long line is set smaller until it fits its box; never cut off.
-      let size = 42;
+      let size = 50;
       cap.style.fontSize = `${size}px`;
-      while (cap.scrollHeight > cap.clientHeight && size > 28) cap.style.fontSize = `${(size -= 2)}px`;
+      while (cap.offsetHeight > cap.parentElement.clientHeight && size > 30) cap.style.fontSize = `${(size -= 2)}px`;
     }
     $("takeline").textContent = `${TAKE[seg.src]} · clock ${mmss(Math.max(0, ts - plan.clockZero[seg.src]))}`;
   }

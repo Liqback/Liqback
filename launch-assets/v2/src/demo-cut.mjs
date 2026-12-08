@@ -119,6 +119,8 @@ try {
     for (const s of plan.segments) if (s.kind === "card" || s.kind === "footage") moments.add(Number((s.at + Math.min(0.6, s.secs / 2)).toFixed(2)));
     for (const c of plan.captions) moments.add(Number((c.at + Math.min(1.5, c.secs / 2)).toFixed(2)));
     for (const r of plan.rows) moments.add(Number((r.at + r.secs - 0.2).toFixed(2)));
+    // Each close-up: a moment in, and its last moment (what the crop holds when the page under it has moved).
+    for (const z of plan.zooms) for (const at of [z.at + Math.min(1.2, (z.until - z.at) / 2), z.until - 0.15]) moments.add(Number(at.toFixed(2)));
     const list = [...moments].sort((a, b) => a - b);
     for (const t of list) {
       await seek(t);

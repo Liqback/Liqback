@@ -96,7 +96,8 @@ const CARD = { L: { x: 748, y: 252, w: 500 }, S: { x: 745, y: 280, w: 535 } }; /
 const REALCARD = { L: { x: 748, y: 205, w: 500 }, S: { x: 745, y: 215, w: 535 } }; // the same card on the real position (it stands higher)
 const POLICY = { L: { x: 762, y: 176, w: 500 }, S: { x: 690, y: 176, w: 580 } }; // the armed / claimable policy on that card
 const WIDE = { L: { x: 70, y: 92, w: 1060 }, S: { x: 60, y: 215, w: 1080 } }; // the page as it scrolls to the chart
-const BANNER = { L: { x: 70, y: 62, w: 560 }, S: { x: 70, y: 70, w: 640 } }; // "Simulated wick", the triggered banner, the locked payout
+const WICK = { L: { x: 590, y: 196, w: 630 }, S: { x: 560, y: 196, w: 660 } }; // the wick itself, down to the liquidation line, with the position's liq price over it
+const BANNER = { L: { x: 74, y: 66, w: 500 }, S: { x: 70, y: 70, w: 560 } }; // "Simulated wick", the triggered banner, the locked payout
 const POSITION = { L: { x: 60, y: 118, w: 700 }, S: { x: 60, y: 118, w: 860 } }; // the position card: its source badge, title and prices
 const POOLPOLICY = { L: { x: 675, y: 305, w: 520 }, S: { x: 640, y: 310, w: 600 } }; // the policy on the real pool's own page
 
@@ -151,10 +152,10 @@ push({
   kind: "shot",
   name: "The wick",
   tags: ["Simulated wick", "Sandbox position"],
-  pieces: [piece("product", tapWick - 0.4, wickSent + 0.1, POLICY), piece("product", wickSent + 0.1, lockedAt - 0.3, WIDE), piece("product", lockedAt - 0.3, lockedAt + 3.7, BANNER)],
+  pieces: [piece("product", tapWick - 0.4, wickSent + 0.1, POLICY), piece("product", wickSent + 0.1, wickSent + 1.0, WIDE), piece("product", wickSent + 1.0, lockedAt - 0.3, WICK), piece("product", lockedAt - 0.3, lockedAt + 3.7, BANNER)],
   captions: [
     { piece: 0, html: "Then the wick hits.", sub: "This one is simulated, and the page says so." },
-    { piece: 2, after: 0.3, html: `Liquidated. ${orange(`${locked} locked.`)}`, sub: "The payout locks at the touch. You claim it when the window ends." },
+    { piece: 3, after: 0.3, html: `Liquidated. ${orange(`${locked} locked.`)}`, sub: "The payout locks at the touch. You claim it when the window ends." },
   ],
 });
 push({
