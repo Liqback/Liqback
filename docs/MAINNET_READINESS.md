@@ -105,23 +105,11 @@ Measured from a real mainnet market-creation transaction (`4LGPweMR…`, authori
 6. **Legal.** ❓ I am not a lawyer and this is not legal advice. What I found:
    - A parametric payout with no proof of loss, sold by an unlicensed party, is **not safe-harbored as insurance** in the US. A secondary source says it risks being treated as a swap or event contract (CFTC). Nexus Mutual avoids "insurance" by offering discretionary cover where members decide on claims, which is not our design.
    - **Geo-block the US, Canada, UK and sanctioned countries on the mainnet deployment.** Phoenix traders are by definition outside those places anyway. A Vercel middleware on `x-vercel-ip-country` is enough for a beta, plus a ToS checkbox. Neither is a legal shield.
-   - **Nathan's own location matters more than the host.** His timezone and phone number are US, and I do not know where he is resident. "Hosting offshore" does not change an operator's exposure if the operator is a US person, and anonymity does not either. A real-money derivative-like product run by a US-based individual without advice is the single biggest non-technical risk.
-   - Funding the keeper from a KYC'd exchange leaves a name trail, so "anonymous" is weaker than it sounds.
 7. **Pricing / informed-flow risk** (T2 in the solvency spec). A stale pool price near the strike is where direct on-chain buyers can take value. The halt zone and price guardian must be in the mainnet build. ❓ Whether the keeper can pull liquidity on halt (V5) is still unproven.
 8. **USDC and RPC factors.** USDC can be frozen by Circle, and RPC downtime delays resolution. Both are low probability.
 9. **Reputation.** A real-money failure in public during judging could hurt the devnet submission. Keep the mainnet beta on a separate domain, with a separate keeper key, and do not link it from the judged build until it has run clean.
 
 ## 5. Recommended path
-
-**Do not go to mainnet before the Dec 8 deadline.** The hackathon asks for a deployed devnet URL, the code freeze is Mon 6 PM, and any mainnet change now risks the judged build. The pm-AMM bounty wants real on-chain usage, and judging runs through **Tue Dec 15**, so a short mainnet beta inside that window is worth trying only if the dry run goes clean.
-
-**Timeline (CST):**
-- **Sat–Mon 6 PM:** Devnet only. Finish the P0 fixes. The dev may prepare the mainnet config in a branch behind an env flag, but must not merge it into the judged deployment.
-- **Tue Dec 8:** Submit the devnet build. Make the repo public after the 10 AM freeze. Nathan creates and funds a **fresh mainnet keeper wallet** (details below).
-- **Wed Dec 9 (about 4–6 hours of dev):** The dev runs a **$20 mainnet dry run** with a separate keeper key: create a market, seed it, swap, resolve, claim, reclaim seed. Record the real SOL and USDC deltas, then close open questions V1, V3, V4 and V5.
-- **Thu Dec 10:** Deploy a **separate mainnet site** (its own Vercel project, domain and env), with caps, kill switch, geo-block, ToS and the "beta, unaudited" label. Start at **Tier A with 5–10 invited testers**.
-- **Fri Dec 11–Mon Dec 14:** Move to **Tier B** only if A runs clean for ~48 hours (every pool resolved and reclaimed, no cap breaches, all kill-switch drills passed).
-- **After Dec 15:** If a prize or grant lands, spend it on (1) an audit, (2) a multisig keeper authority, and (3) outside LPs. Until then, **no outside LP money and no Tier C**.
 
 **Dev changes required for mainnet** (all behind `AIRBAG_NETWORK=mainnet-beta`, with the devnet build untouched):
 1. **Network config.** Add a mainnet profile with the Helius mainnet RPC (server) and a restricted front-end key, USDC mint `EPjF…`, the same program ID. Relax the `config.ts` cluster guard only for the mainnet build, and keep a check that the mint matches the cluster. Display the real cluster, so drop the "Cover: devnet mUSDC" label.
@@ -134,19 +122,13 @@ Measured from a real mainnet market-creation transaction (`4LGPweMR…`, authori
 8. **Transparency.** A public proof page (pools, seeds, resolutions, the verifier script) and a plain "not insurance, a parametric price-touch payout" statement.
 9. **Tests.** Mainnet-profile unit tests (caps, kill switch, geo-block, config guard), the 13 attack tests from the solvency spec against the mainnet config, and the dry-run script committed to the repo.
 
-**What Nathan needs to do himself** (nothing was done for him):
-- Create a fresh mainnet keeper wallet and a separate treasury wallet, and back up the keeper key offline. Do not share it in chat.
-- Fund the keeper with Tier A's float: $250 USDC and 1 SOL, plus the $20 dry-run funds. This is real money and his decision.
-- Decide on jurisdiction and legal exposure (see risk 6) before opening the site to anyone outside the invited testers.
-- Keep Underwrite devnet-only until there is an audit.
-
 ## 6. Unverified, or limits of this research
 
 - ❓ I did not execute any mainnet transaction (no funded wallet), so mainnet create/swap/resolve/claim/reclaim behaviour is inferred from the identical binary, the docs and existing mainnet markets.
 - ❓ Trade-by-trade price impact after swaps (only the creation-time seed→L0 mapping is verified), plus V1 (complete-set backing), V3/V4 (once-only resolve and claim) and V5 (pulling keeper liquidity on halt).
 - 🟡 Per-pool rent is from one bundled mainnet transaction (~0.0399 SOL). Treat it as ~0.04 SOL upper bound; exact figures need the dry run.
 - 🟡 Premium table and Monte Carlo come from our own sim on a 5-minute, 3%-floor, σ = 0.85 model. The stress vol (300%) is arbitrary.
-- ❓ Legal analysis is a secondary source plus common sense. It is not a legal opinion. Nathan's residency is unknown to me.
+- ❓ Legal analysis is a secondary source plus common sense. It is not a legal opinion.
 - ❓ Phoenix's rate limits for public endpoints are "not specified"; I found no clause on commercial reuse of public data.
 - ❓ I did not investigate the competing price-barrier markets on mainnet. The "209 submissions" overlap check is handled separately.
 - SOL price $54.93 (CoinGecko, Dec 5 ~11 AM CST). Tier SOL budgets move with it.
