@@ -155,13 +155,15 @@ export function buildPlan(P, D, { name }) {
   const payout = amount(P.shown?.youGet);
   const lockedAmount = amount(P.shown?.counter) ?? amount(P.shown?.claimKey);
   const claimAmount = amount(P.shown?.claimKey);
+  const premiumPaid = amount(P.shown?.premiumPaid);
   if (!premium || !payout) throw new Error("the product take did not record the card's two numbers (shown.youPay, shown.youGet)");
   // Row 3 hands over to row 4 a little before the wick is tapped, so the wick's caption is up before the wick.
   const handOver = Math.max(armed + 1.0, tapWick - 2.5);
   rows.push({
     n: 3, clip: "A2", title: "Two numbers, one tap",
     pieces: product([[Math.max(p.at("loaded"), (tapTry ?? quoted) - 0.4), tapAct + 1.4], accept ? [accept.t - 0.8, accept.t + 1.0] : null, [armed - 0.8, handOver]]),
-    beats: [{ html: `Two numbers. I pay ${premium}. If SOL touches my liquidation price in the next five minutes, I get ${payout}. ${orange("One tap.")}` }],
+    // Said as the card's numbers: before the tap they are the card's estimate, and the pool's own price can differ by cents.
+    beats: [{ html: `Two numbers on the card: pay ${premium}, and get ${payout} if SOL touches my liquidation price in the next five minutes. ${orange("One tap.")}` }],
     tags: [DEVNET],
   });
   const row4End = Math.min(p.at("countdown") + 1.0, locked + 9.5, p.at("capture-paused"));
@@ -182,7 +184,7 @@ export function buildPlan(P, D, { name }) {
     pieces: product([[row5From, tapClaim + 1.2], [claimed - 0.5, Math.min(claimed + 3.6, p.at("end"))]]),
     beats: [
       { html: `When the window ends, the pool settles on-chain, and ${orange("I claim it.")}` },
-      { t: claimed, html: claimAmount ? `Claimed: ${orange(claimAmount)} in test mUSDC.` : `Claimed, in ${orange("test mUSDC.")}` },
+      { t: claimed, html: claimAmount ? `Claimed: ${orange(claimAmount)} in test mUSDC${premiumPaid ? `, for a ${premiumPaid} premium` : ""}.` : `Claimed, in ${orange("test mUSDC.")}` },
     ],
     tags: [DEVNET, sandboxWait],
   });
