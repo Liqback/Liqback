@@ -2,12 +2,9 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { ReplayView } from "@/components/ReplayView";
 import { TopBar } from "@/components/TopBar";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Replay",
-  description:
-    "Real Phoenix liquidations next to what a Liqback cover struck at the liquidation line pays up to, with the modelled cost and its caveats.",
-};
+export const metadata: Metadata = pageMetadata("/replay");
 
 /** Liqback Replay: /replay, or /replay?wallet=<Phoenix wallet> to replay that wallet on arrival. */
 export default async function ReplayPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

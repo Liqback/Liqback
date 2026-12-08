@@ -1,14 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
+import { JsonLd } from "@/components/JsonLd";
 import { Providers } from "@/components/Providers";
 import { SEARCH_INDEXING } from "@/config/launch";
 import { PAGE_TITLE, SITE_URL, X_HANDLE } from "@/lib/brand";
 import { BRAND } from "@/lib/config";
 import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
+import { SITE_DESCRIPTION, siteJsonLd } from "@/lib/seo";
 import { DEFAULT_THEME, THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
 const title = PAGE_TITLE;
-const description = `${BRAND}: one-tap liquidation cover for Phoenix perp traders, struck at your own liquidation price, priced by Predict's pm-AMM and settled by a keeper watching the Phoenix mark and oracle. Devnet test funds only.`;
+const description = SITE_DESCRIPTION;
 
 // Link previews need absolute image URLs, and the canonical link and og:url name one address. The production
 // deployment answers on several hosts (lib/brand SITE_HOSTS), so there it is the site's own address, whichever host
@@ -49,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
       <body>
+        <JsonLd data={siteJsonLd()} />
         <Providers>{children}</Providers>
       </body>
     </html>

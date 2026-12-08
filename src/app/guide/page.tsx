@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/Footer";
+import { JsonLd } from "@/components/JsonLd";
 import { TopBar } from "@/components/TopBar";
 import { RELEASE_LABEL } from "@/lib/config";
+import { faqJsonLd, pageMetadata } from "@/lib/seo";
 import {
   earnParagraphs,
   faqs,
@@ -26,11 +28,7 @@ import { FaqToggle, SurgeNote } from "./GuideClient";
 import { guideNumbers } from "./guideNumbers";
 import { JudgeCoverTodo } from "./JudgeCoverTodo";
 
-export const metadata: Metadata = {
-  title: GUIDE_TITLE,
-  description:
-    "How Liqback works: a 60-second path for judges, getting covered step by step, earning yield, safety, why cover pauses, FAQ and glossary. Public Beta on Solana devnet, test funds only.",
-};
+export const metadata: Metadata = pageMetadata("/guide");
 
 const LINK = "font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange";
 const PROSE = "text-[15.5px] leading-relaxed text-ink-2";
@@ -90,6 +88,8 @@ export default function GuidePage() {
   const paused = whyPaused(n);
   return (
     <>
+      {/* The FAQ below, word for word, for search engines. */}
+      <JsonLd data={faqJsonLd(faqs(n))} />
       <TopBar />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
         <div className="mx-auto grid max-w-[1040px] grid-cols-1 gap-10 pb-4 pt-8 sm:pt-10 lg:grid-cols-[200px_minmax(0,760px)]">

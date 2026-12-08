@@ -19,6 +19,7 @@ import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "@/config/launch";
 import { PAGE_TITLE } from "@/lib/brand";
 import { BRAND, BRAND_LINE, TAGLINE } from "@/lib/config";
 import { STORY_BEATS } from "@/lib/home/story";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 
 const ROOT = join(__dirname, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
@@ -66,7 +67,9 @@ describe("Liqback for Phoenix branding (P0-7)", () => {
     // The title is the name and what it is (src/lib/brand.ts PAGE_TITLE, pinned in tests/liqback-brand.test.ts).
     expect(layout).toMatch(/const title = PAGE_TITLE;/);
     expect(PAGE_TITLE).toBe("Liqback — liquidation cover for Phoenix perps");
-    expect(layout).toMatch(/const description = `\$\{BRAND\}: /);
+    // The description lives with the other search copy (src/lib/seo.ts) and still opens with the long name.
+    expect(layout).toMatch(/const description = SITE_DESCRIPTION;/);
+    expect(SITE_DESCRIPTION.startsWith(`${BRAND}: `)).toBe(true);
     expect(layout).toMatch(/template: `%s · \$\{BRAND\}`/);
     expect(layout).toMatch(/applicationName: BRAND,/);
     expect(layout).toMatch(/openGraph: \{ title, description, type: "website", siteName: BRAND, url: "\.\/" \}/);
@@ -83,7 +86,12 @@ describe("Liqback for Phoenix branding (P0-7)", () => {
     expect(m.name).toBe("Liqback for Phoenix");
     expect(m.short_name).toBe("Liqback");
     expect(m.start_url).toBe("/");
-    expect(m.icons).toEqual([{ src: "/icon", sizes: "64x64", type: "image/png" }]);
+    expect(m.icons).toEqual([
+      { src: "/icon", sizes: "64x64", type: "image/png" },
+      { src: "/app-icon/192", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/app-icon/512", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/app-icon/maskable-512", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ]);
     const footer = renderToStaticMarkup(createElement(Footer));
     expect(footer).toContain(`<b class="font-display font-bold text-ink">Liqback for Phoenix</b>`);
     expect(read("README.md").split("\n")[0]).toBe("# Liqback for Phoenix");
