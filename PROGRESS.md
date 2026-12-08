@@ -2569,3 +2569,70 @@ The commit after the gated tip is this entry. On this tip: tsc, lint and the ful
 
 **Not deployed** by this train's gate session, which set no Helius variable. The live site and keeper run train 7,
 0.1.0+08db08d, deployed by the coordinating session at 20:38 CST; it deploys train 8 on this push.
+
+### 2026-12-08 00:40 CST — Train 10: Airbag is Liqback (site, docs, logo "Return", launch kit sources), "Try a real trader" has traders again (train 9 folded in)
+
+One train, one gate, one deploy, no deploy from the gate session. Train 9 (real-traders) was folded into it at the
+coordinating session's word, after its desktop and phone runs had found one fault in the specs (below). The base is
+train 8's tip 73e075c; the tip is this entry's commit.
+
+- **"Try a real trader" has traders again** (session real-traders, `296bad6` `7b7cfa0` `0286cc1`): at 21:40 CST Dec 7
+  all 7 accounts hand-picked on Dec 5 were flat. The list is 44 accounts read at 22:13 CST plus the e2e fixture (24
+  with liquidation within 15% of the mark, then a backstop of 20), found again by `npx tsx
+  scripts/find-real-traders.ts --write`; the walk reads two at a time and answers within 20 s at worst; when the
+  whole list is flat it looks among the most recent traders on Phoenix and the page says which of the two it was.
+- **The real-trader specs hold prices to the asset's decimals** (`564fe8b`, test files only): the list's first
+  account holds BTC, which the page prints in whole dollars by design (`PRICE_DECIMALS`: SOL 2, BTC 0, ETH 1); the
+  specs wanted two decimals everywhere. Train 9's gate failed judge-instant:294, crisis:114 and home-control-room:244
+  on desktop and phone for that reason alone (each also failed alone; "$46,201" against `\.\d{2}$`).
+- **Airbag is Liqback on the site** (session rename-site, `c61832c` `aaf01fe` `051b505` `43c0485` `a1070e8` `7a0f22d`):
+  src/, e2e/, tests/, package.json, the head (title "Liqback — liquidation cover for Phoenix perps", twitter:site
+  @LiqbackTrade), the manifest and the OG image. A touched policy reads "LIQBACK TRIGGERED — PAYOUT LOCKED" (Nathan,
+  23:00 CST). `scripts/check-brand.sh` fails on the old name anywhere outside `scripts/brand-allowlist.txt` (50
+  rules). Storage keys, `__airbag*` globals, the `ABG:` prefix, env var names and `keeper/` are untouched, so a
+  burner made before the rename is still there after it. `7a0f22d` fixed the one fault the gate's build found: the
+  judge-doc route exported a non-route constant, which `next build`'s route type check refuses.
+- **The docs say Liqback** (session rename-docs, `ed92543` `8d56218` `73b0448` `3997730` `e695fb6`): README, LICENSE,
+  this file's title, docs/ (the judge doc is docs/WHY_LIQBACK_WORKS.md, with a PDF; the old paths are one-line stubs),
+  the extension. /why-liqback-works.md and the old /why-airbag-works.md serve the same document.
+- **The logo is "Return"** (session liqback-logos, `677be02`; Nathan's pick, draft C): one white Return-key arrow
+  on the orange tile, in the header, favicon, link previews, share card, embed card, chart marker and the extension.
+- **The launch kit's sources** (session launch-visuals; cherry-picked as `5ef353b` `be0544d` `d5bc09d` `745e751`
+  `61bfef2`): the flat page, the new name, the new stamp's words, the new mark. Nothing rendered yet. One conflict on
+  the merge, launch-assets/v2/src/repo-data.ts (the logo branch's named import against the kit's), taken from the kit.
+
+**Gate** (the test keeper, the public devnet RPC; nothing on the live keeper; no smoke, `keeper/` untouched), on
+`4971c29`: check-brand 0 (no old name outside the allow-list), tsc 0, lint 0, vitest 120 files / 1923 tests, no
+timeout, build OK; the extension's own vitest 19 tests, eslint on it 0 problems. The full suite on a fresh e2e
+server built from that tip: desktop part A 136 passed (13.9 min, 23:08-23:22 CST), the phone 133 passed and 1
+failed, desktop part B (the eight tests that open their own SOL pools, once no SOL pool held keeper seed) 6 passed
+and 2 failed. All three failures passed alone:
+- phone phoenix-lookup:40: the quote waited 60 s on "Finding a cover pool…" during a devnet RPC 429 burst (40 in its
+  trace; 297 and 241 RPC retry lines in the server log at 23:39 and 23:40); alone 5.6 s.
+- desktop guardian:33: a devnet 429 skip; alone 45.6 s.
+- desktop judge-path:96: the LP's "Claim residuals" at about 00:20:05 CST met a devnet 429 burst (10 in the browser
+  between 00:19:58 and 00:20:09, 7 server retry lines at 00:20:01-03). The residuals call's error is swallowed by
+  design and the follow-up winnings claim then failed "Insufficient user token balance" (the LP holds no winning
+  tokens), so "Residuals claimed" never showed; alone 12.3 min.
+
+**Extra checks on the renamed build**, before any suite run: the burner made on train 9's build in one persistent
+browser profile is the same on train 10's (AetVpuiW…ZwagW1, 959.71 mUSDC, 0.0534 SOL on both); the visible text
+and `<head>` of /, /guide, /proof, /safety, /stats, /earn, /replay and a 404 hold no "Airbag" or "AIRBAG" (the
+only lower-case "airbag" is the theme script's storage key `airbag-theme`, kept on purpose); both judge-doc routes
+answer 200 with the same 32,783 characters; the manifest's name is "Liqback for Phoenix"; the icon, the OG image
+and the header show the Return mark with LIQBACK (looked at).
+
+**"Try a real trader" in the gate:** desktop and phone both got CEepXMbR…ULU5, source list, tier 1, a BTC long
+(27x on desktop, 29x on the phone; entry $46,855, liq $46,201); each test took about 1.5 s end to end; the route
+answered in 288 ms fresh and 15 ms cached when timed on the same server.
+
+**Seen, not changed here:** on the 404 page the canonical link and og:url end in /_not-found; when the residuals
+call fails, the page shows the winnings claim's error, which does not say what happened.
+
+The test keeper went from 4.4312 SOL (train 9's e2e) to 4.2668 (train 10's start) to 3.7978 after part B.
+
+The commit after the gated tip is this entry. On this tip: tsc, lint and the full vitest.
+
+**Not deployed** by this train's gate session, which set no Helius variable. The live site runs train 8; the
+coordinating session deploys train 10 on this push, under Nathan's 00:28 CST word for overnight deploys of site-only
+trains (the keeper is not restarted).
