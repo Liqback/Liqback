@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag build review: main `02671a5` (keeper live on `5e84383`)
 
 Written Sat 5 Dec 2026, ~11:55 PM CST, by Grok Bot for Nathan. This review is read-only. I sent no keeper-spending call, ran no load test and signed nothing with a keeper key.

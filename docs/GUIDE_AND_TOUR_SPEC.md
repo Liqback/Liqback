@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag — Guided Tour, /guide Page and Judge Quick-Start (spec for the dev)
 
 **Written:** Sun Dec 6, 2026 (CST) · **For:** Nathan's Claude dev · **Site read:** https://airbag-seven.vercel.app (live, read-only, ~7 AM CST)
@@ -129,7 +131,7 @@ Use an ordered list with numbered cards. Each step has a small "What you'll see"
 
 1. **Open Airbag.** Go to the site and look for the `PUBLIC BETA · DEVNET` badge. That means test money only.
 2. **Your devnet wallet.** *What you'll see:* a pill like `39VZ…sJFr 1,000.00 mUSDC`. We created a throwaway wallet in your browser and funded it with test mUSDC (the devnet faucet gives 1,000 mUSDC and a little devnet SOL). Prefer your own? **Connect Solflare** (set Solflare to Devnet) **[VERIFY: Solflare network note]**. The throwaway wallet lives in this browser only; clearing site data deletes it, and that's fine because it's test money.
-3. **Test USDC.** *If the balance is still 0 after your first tap:* Predict's test-money faucet is busy. It has a daily cap shared by everyone and answers HTTP 429 once that is hit, so waiting an hour or asking again does not help. Tap **Get test funds from Airbag** on the cover card or in the wallet pill's menu: Airbag sends 100 test mUSDC and 0.02 SOL for fees, one claim per wallet per 24 hours (`src/lib/test-funds.ts`). *(Corrected Dec 6: this line used to say "one claim per wallet per hour", which was wrong.)*
+3. **Test USDC.** *If the balance is still 0 after your first tap:* Predict's test-money faucet is busy. It has a daily cap shared by everyone and answers HTTP 429 once that is hit, so waiting an hour or asking again does not help. Tap **Get test funds from Airbag** on the cover card or in the wallet pill's menu: Liqback sends 100 test mUSDC and 0.02 SOL for fees, one claim per wallet per 24 hours (`src/lib/test-funds.ts`). *(Corrected Dec 6: this line used to say "one claim per wallet per hour", which was wrong.)*
 4. **Pick a position.** On **Get Covered**, choose one:
    - **Demo position:** a simulated 25x Long or 25x Short SOL. Labelled `SIMULATED · DEMO`.
    - **Try a real trader:** loads a real liquidated Phoenix position for you.

@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 BONE, INK, OR, GREY = "#F4F1EA", "#111111", "#FF4D00", "#8A857C"
 plt.rcParams.update({"figure.facecolor": BONE, "axes.facecolor": BONE, "savefig.facecolor": BONE, "text.color": INK,
   "axes.labelcolor": INK, "xtick.color": INK, "ytick.color": INK, "axes.edgecolor": INK, "font.size": 11, "font.family": "DejaVu Sans"})
-OUT = os.environ.get("OUT", "../why-airbag-charts/")  # run from docs/why-airbag-verify/
+OUT = os.environ.get("OUT", "../why-liqback-charts/")  # run from docs/why-liqback-verify/
 def Phi(x): return 0.5 * math.erfc(-x / math.sqrt(2))
 # 1. pricing curve (formula = src/lib/engine/barrier.ts touchProbability + seedPriceBps with PRICE_MULT 1.3, floor 300 bps)
 ex = json.load(open("example-24h.json"))

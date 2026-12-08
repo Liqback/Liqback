@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # AIRBAG — Final Polish / Hardening / Test Round (paste to Claude dev)
 
 Paste this whole file into your Claude session next to `CLAUDE_SPEC.md`, `CLAUDE_CONTINUOUS_PROMPT.md` and `SOLVENCY_ANTIGAMING_SPEC.md`. Start immediately. Do not wait for Nathan unless a rule below says to ask.

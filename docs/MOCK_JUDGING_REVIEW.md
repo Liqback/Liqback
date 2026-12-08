@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag — Mock Judging Review (Cole, Judge & Pitch Lead)
 
 **Reviewed:** Sat Dec 5, 2026, ~8:20 AM CST · **Target:** https://airbag-seven.vercel.app/

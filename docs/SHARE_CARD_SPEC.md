@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag: Share Cards for X (results you can post, server-verified)
 
 Written Sun Dec 6 2026 by Grok Bot for Nathan. Read-only review of `main` = `e2ac717` and the live site.

@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # AIRBAG — Mainnet Readiness (real USDC)
 
 Written Sat Dec 5, 2026, ~11:30 AM CST. Research only: nothing was sent, funded, deployed or signed. Scripts and sim: `/workspace/airbag/mainnet-sim/`.

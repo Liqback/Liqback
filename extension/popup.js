@@ -1,10 +1,10 @@
 /**
- * Airbag for Phoenix: the popup, and the same page as the panel the pill opens on Phoenix.
+ * Liqback for Phoenix: the popup, and the same page as the panel the pill opens on Phoenix.
  *
  * It reads one address from its own field, points one key at the cover link for it and, where the
- * Airbag site allows it (CARD_IN_EXTENSION_PAGES), frames the Airbag cover card. It keeps the address
+ * Liqback site allows it (CARD_IN_EXTENSION_PAGES), frames the Liqback cover card. It keeps the address
  * and the market in chrome.storage.local (the extension's own storage). It makes no network request of
- * its own: the only thing ever loaded from the web is the framed card, from the Airbag origin, and the
+ * its own: the only thing ever loaded from the web is the framed card, from the Liqback origin, and the
  * extension's content policy allows nothing else.
  */
 import {
@@ -23,10 +23,10 @@ import {
   walletStatus,
 } from "./lib/airbag.js";
 
-const HINT_EMPTY = "Read-only. Kept on this device, sent only to Airbag.";
+const HINT_EMPTY = "Read-only. Kept on this device, sent only to Liqback.";
 const HINT_INVALID = "Check the address: 32 to 44 characters.";
 const hintSaved = (wallet) => `Kept on this device · ${shortWallet(wallet)}`;
-const KEY_READY = "Open in Airbag";
+const KEY_READY = "Open in Liqback";
 const KEY_WAITING = "Paste a wallet address first";
 
 const $ = (id) => document.getElementById(id);
@@ -70,7 +70,7 @@ function dropFrame() {
  * Only when CARD_IN_EXTENSION_PAGES says the site lets an extension page frame it. Where it does not,
  * Chrome draws its own error page in the frame and tells this page nothing (the frame "loads" either
  * way, and there is no honest way to tell from here), so no frame is made: the popup says in its own
- * words that the quote is on Airbag, and the key takes the trader there.
+ * words that the quote is on Liqback, and the key takes the trader there.
  */
 function showCard(src) {
   if (!CARD_IN_EXTENSION_PAGES) {
@@ -87,7 +87,7 @@ function showCard(src) {
   dropFrame();
   app.dataset.card = "loading";
   frame = document.createElement("iframe");
-  frame.title = "Airbag cover card";
+  frame.title = "Liqback cover card";
   frame.width = String(CARD.width);
   frame.height = String(CARD.height);
   frame.referrerPolicy = "no-referrer";

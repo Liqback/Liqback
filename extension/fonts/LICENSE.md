@@ -1,6 +1,6 @@
 # Font licenses
 
-The `.woff2` files in this folder are copies of the fonts the Airbag site serves (`src/assets/webfonts` in this
+The `.woff2` files in this folder are copies of the fonts the Liqback site serves (`src/assets/webfonts` in this
 repository), so the extension loads nothing from the network to draw its text. They are the Latin-subset variable
 fonts published by Google Fonts and are licensed under the SIL Open Font License, Version 1.1
 (https://openfontlicense.org).

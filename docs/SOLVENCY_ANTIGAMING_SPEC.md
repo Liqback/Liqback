@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # AIRBAG — Solvency & Anti-Gaming Addendum (for Claude)
 
 Paste this file next to `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md`. Written Thu Dec 3, 2026, ~10 PM CST. Deadline Tue Dec 8, 3:00 PM CST. **Feature freeze Mon Dec 7, 6:00 PM CST.**

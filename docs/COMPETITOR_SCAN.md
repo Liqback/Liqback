@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag competitor scan — Solana Perps & Prediction Markets hackathon
 Scanned Sat Dec 5, 2026 (~10:45–11:30 AM CST). Files/evidence in `/workspace/hackathon-scout/scan/`.
 

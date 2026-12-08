@@ -1,7 +1,7 @@
 /**
- * Airbag for Phoenix: the pill on Phoenix's trading app (https://www.phoenix.trade).
+ * Liqback for Phoenix: the pill on Phoenix's trading app (https://www.phoenix.trade).
  *
- * It adds one small "Airbag" pill in a corner of the page. A tap opens the extension's own panel
+ * It adds one small "Liqback" pill in a corner of the page. A tap opens the extension's own panel
  * (popup.html, an extension page in a frame) above it. That is all this file does.
  *
  * What it does not do: it runs in the extension's isolated world and adds no script to the page; it
@@ -68,14 +68,14 @@
   const root = el("div", { className: "root" });
   const panel = el("div", { className: "panel", hidden: true });
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Airbag for Phoenix traders");
+  panel.setAttribute("aria-label", "Liqback for Phoenix traders");
 
   const pill = el("div", { className: "pill" });
-  const open = el("button", { className: "open", type: "button", title: "Airbag: what cover costs for your Phoenix position. Public Beta · Devnet · test money. Not affiliated with Phoenix." });
+  const open = el("button", { className: "open", type: "button", title: "Liqback: what cover costs for your Phoenix position. Public Beta · Devnet · test money. Not affiliated with Phoenix." });
   open.setAttribute("aria-expanded", "false");
-  open.append(logo(), el("span", { textContent: "Airbag" }), el("small", { textContent: "cover" }));
+  open.append(logo(), el("span", { textContent: "Liqback" }), el("small", { textContent: "cover" }));
   const hide = el("button", { className: "hide", type: "button", title: "Hide until this page is reloaded", textContent: "×" });
-  hide.setAttribute("aria-label", "Hide the Airbag pill until this page is reloaded");
+  hide.setAttribute("aria-label", "Hide the Liqback pill until this page is reloaded");
   pill.append(open, hide);
   root.append(panel, pill);
   shadow.append(root);
@@ -100,7 +100,7 @@
     const path = location.pathname.slice(0, 64);
     if (!frame || framePath !== path) {
       if (frame) frame.remove();
-      frame = el("iframe", { title: "Airbag for Phoenix traders" });
+      frame = el("iframe", { title: "Liqback for Phoenix traders" });
       frame.src = `${PANEL_URL}#${new URLSearchParams({ panel: "1", path }).toString()}`;
       framePath = path;
       panel.append(frame);
