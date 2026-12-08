@@ -336,7 +336,7 @@ export const mainNav = (page: Page): Locator => page.getByRole("navigation", { n
 export async function goToEarnYield(page: Page): Promise<void> {
   await mainNav(page).getByRole("link", { name: "Earn Yield" }).click();
   await expect(page).toHaveURL(/\/earn$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield covering degens.");
 }
 
 /** The section on Earn Yield that holds the direct per-pool deposit (YIELD_SPEC §2.6), collapsed by default. */

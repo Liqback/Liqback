@@ -374,7 +374,7 @@ describe("two words the site never uses for the product", () => {
     ])
       expect(bad, bad).toMatch(guide.BANNED_COPY);
     // Words that only share letters with them are not the claim: the stats label, the owner's two lines, a longer word.
-    for (const fine of ["over-insured · not counted", "Insure another position", "Earn estimated yield insuring degens.", "an instantaneous rate"])
+    for (const fine of ["over-insured · not counted", "Cover another position", "Earn estimated yield covering degens.", "an instantaneous rate"])
       expect(fine, fine).not.toMatch(guide.BANNED_COPY);
   });
 

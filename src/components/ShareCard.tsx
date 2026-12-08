@@ -146,7 +146,7 @@ export function ShareCard({
         </a>
         {onInsureAnother && (
           <button type="button" className="key key-outline px-4 py-2.5 text-[13px]" onClick={onInsureAnother}>
-            <RotateCcw size={15} aria-hidden /> Insure another position
+            <RotateCcw size={15} aria-hidden /> Cover another position
           </button>
         )}
       </div>

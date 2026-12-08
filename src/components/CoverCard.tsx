@@ -1094,7 +1094,7 @@ function PolicyPanel({
         )}
         {(v.status === "expired" || v.status === "exited" || v.status === "claimed") && (
           <button type="button" className="key key-outline w-full py-3.5 text-[15px]" onClick={onReset}>
-            Insure another position
+            Cover another position
           </button>
         )}
         {v.status === "active" && !policy.demo && position && (

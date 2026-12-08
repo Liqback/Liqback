@@ -210,7 +210,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(html).toHaveAttribute("data-theme", "dark");
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield covering degens.");
     await expectDefaultTheme(page);
     await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#1C1B19");
     expect((await contrastReport(page)).body.worst, "Earn Yield text below 4.5:1 in the dark theme").toEqual([]);
@@ -342,7 +342,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
 
     await other.getByRole("link", { name: "Earn Yield" }).click();
     await expect(page).toHaveURL(/\/earn$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield covering degens.");
     await expect(subtitle).toHaveText(EARN_YIELD_SUBTITLE);
     if (wide) expect(await oneLine(), "the subtitle is one line on a wide screen").toBe(true);
     await expect(earn).toHaveAttribute("aria-current", "page");
@@ -354,7 +354,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await shot(page, info, "nav-earn-yield", { viewport: true });
     // Earn Yield is a page of its own: a reload stays on it.
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield covering degens.");
     await goToGetCovered(page);
     await expect(covered).toHaveAttribute("aria-current", "page");
     expect(errors, "uncaught page errors").toEqual([]);

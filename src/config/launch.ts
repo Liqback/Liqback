@@ -6,10 +6,10 @@
  * works for anyone who has the link; it just stays out of search results and crawlers.
  *
  * To launch, set this to `true`, commit and redeploy. All three follow from this one constant: the root layout's
- * `robots` metadata, the header in next.config.ts and src/app/robots.ts. Plan: flipped on Tue Dec 8 after the
- * hackathon submission is confirmed (DEV_POLISH_ROUND §8).
+ * `robots` metadata, the header in next.config.ts and src/app/robots.ts. Flipped to true on Tue Dec 8, 2026, in
+ * train 19, before the hackathon submission (DEV_POLISH_ROUND §8 planned it for after).
  */
-export const SEARCH_INDEXING = false;
+export const SEARCH_INDEXING = true;
 
 /** The robots directive while the site is private. */
 export const PRIVATE_ROBOTS = "noindex, nofollow";

@@ -31,8 +31,8 @@ import { Card, Pills, TxLink } from "./ui";
 type PoolChip = number | "max" | "none";
 /** Max's rule, said on the chip: the balance less $1, in whole dollars (DECLUTTER_SPEC §8.5 keeps it). */
 /** The page's headline, and its last words said in orange: the same treatment as the hero's "pays you." on Get Covered. */
-export const EARN_HEADLINE = "Earn estimated yield insuring degens.";
-export const EARN_HEADLINE_ACCENT = "insuring degens.";
+export const EARN_HEADLINE = "Earn estimated yield covering degens.";
+export const EARN_HEADLINE_ACCENT = "covering degens.";
 
 const POOL_MAX_TITLE = "Your balance less $1, in whole dollars";
 /**

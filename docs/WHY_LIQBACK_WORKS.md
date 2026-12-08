@@ -116,7 +116,7 @@ arbitrage by expiry, which is why Liqback adds a markup, a minimum price and the
 **What counts as a touch.** In this beta, touches come from **Phoenix's own prices**. A touch needs either the
 Phoenix **mark** at or through K, or two feeds through K within 0.3% of each other. Either way, the cross must hold
 over consecutive samples at least **2 seconds** apart (`barrier.ts` `checkTouch` and `stepTouch`). Phoenix
-liquidates on mark, so that's the event the cover insures. **Pyth is supported in code** (it counts only if it is
+liquidates on mark, so that's the event the cover pays out on. **Pyth is supported in code** (it counts only if it is
 under 10 s old and its confidence interval is under 0.5%), but it is **off in the beta** (`pythEnabled: false` on
 `/api/keeper/state`). Payouts are **parametric**: they pay on the price touch, not on your account's liquidation
 event. The trigger sits 0.5% before the liquidation line, so the cover is meant to trigger before the liquidation

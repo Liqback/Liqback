@@ -824,7 +824,7 @@ describe("the Earn declutter (§2.4 E1–E11)", () => {
 
   it("E1, E2: no eyebrow over the page title and no beta banner; the guide's tranche link stays", () => {
     expect(page).not.toMatch(/<span className="label">Earn Yield<\/span>/);
-    expect(page).toContain("Earn estimated yield insuring degens.");
+    expect(page).toContain("Earn estimated yield covering degens.");
     expect(html).not.toContain('data-part="devnet-banner"');
     const link = html.match(/<a[^>]*data-part="guide-earn-link"[^>]*>[^<]*</)?.[0] ?? "";
     expect(link).toContain('href="/guide#earn"');

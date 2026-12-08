@@ -282,7 +282,7 @@ describe("payout and LP estimate copy", () => {
   it("the Earn Yield page calls yield an estimate and never promises fees or premiums", () => {
     const src = read("src/components/UnderwriteView.tsx");
     expect(src).toMatch(/estimate/i);
-    expect(src).toMatch(/Earn estimated yield insuring degens\./);
+    expect(src).toMatch(/Earn estimated yield covering degens\./);
     expect(src).toMatch(/not swap-fee APR/);
     expect(src).toMatch(/estDailyYield|simulateLpDeposit/);
   });

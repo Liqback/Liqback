@@ -85,7 +85,7 @@ test.describe("Earn Yield page (underwriting)", () => {
     await page.goto("/");
     await goToEarnYield(page);
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield insuring degens.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield covering degens.");
     await expect(page.locator("[data-part='page-subtitle']")).toHaveText("Back the payouts and earn the premiums traders pay (estimated yield).");
     // The direct per-pool deposit sits under "Advanced", closed until asked for (YIELD_SPEC §2.6).
     await expect(directPools(page)).not.toHaveAttribute("open");

@@ -204,7 +204,7 @@ try {
   const hint = page.locator("[data-part='tour-hint'] button").last();
   if ((await hint.count()) > 0 && (await hint.isVisible().catch(() => false))) await hint.click().catch(() => {});
   // A policy this browser still shows (ended or not) would stand where the scenes need a free card.
-  const another = page.getByRole("button", { name: "Insure another position" });
+  const another = page.getByRole("button", { name: "Cover another position" });
   if ((await another.count()) > 0) await another.first().click();
   if ((await page.locator("[data-part='source-locked']").count()) > 0) throw new Error("this burner has an open policy on the page: wait until it has settled, then run the take again");
   const simulated = instrument.getByRole("heading", { name: "25x Long SOL" });
