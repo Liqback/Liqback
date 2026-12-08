@@ -1,6 +1,6 @@
 # Liqback demo video: the script
 
-The script of the submission demo, `launch-assets/v2/liqback-demo-voiced-1920x1080.mp4`.
+The script of the submission demo, https://liqback.fun/liqback-demo.mp4 (the master file is `launch-assets/v2/liqback-demo-voiced-1920x1080.mp4`).
 
 **Two cuts from one recording session:**
 

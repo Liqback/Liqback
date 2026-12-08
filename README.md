@@ -6,6 +6,8 @@
 
 **Live site:** https://liqback.fun (liqback.vercel.app also serves the site) · **Judges start here:** https://liqback.fun/guide#judges
 
+**Demo video (1:37):** https://liqback.fun/liqback-demo.mp4
+
 **Try it in 60 seconds, no wallet:** open https://liqback.fun, tap “Try it now — no wallet needed”, then **Activate Liqback**.
 
 **Built during the hackathon:** everything in this repository was written during the hackathon; the first commit is dated Dec 3, 2026. Three parts are not ours: Predict's pm-AMM hackathon kit (`src/lib/pmamm-kit/`), unmodified apart from one comment line in `burner.ts`; three open fonts; and the Solflare mark (`public/brand/solflare.svg`), unmodified.
