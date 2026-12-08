@@ -168,6 +168,7 @@ function row(entry) {
   chip.dataset.status = entry.status;
   chip.textContent = entry.chip;
   chip.title = entry.sub;
+  chip.setAttribute("aria-description", entry.sub);
   li.append(title, liq, chip);
   if (entry.estimateText) {
     const est = document.createElement("p");

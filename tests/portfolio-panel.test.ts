@@ -39,6 +39,20 @@ describe("Portfolio panel", () => {
     expect(panel).toMatch(/aria-label="Close this notice"/);
   });
 
+  it("labels the dollar figure as the size, and says what Pool open means beside its one-line chip", () => {
+    expect(panel).toMatch(/\{sizeLabel\(row\.notionalUsd\)\}/);
+    expect(panel).toMatch(/row\.state === "pool-open" \? POOL_OPEN_NOTE : null/);
+    expect(panel).toMatch(/aria-description=\{note \?\? undefined\}/);
+    expect(panel).toMatch(/data-part="portfolio-note"/);
+    // The chip no longer forces a wrap.
+    expect(panel).not.toMatch(/whiteSpace/);
+  });
+
+  it("hides the card's See positions while the list is open, and keeps its close button", () => {
+    expect(panel).toMatch(/\{!open && \(\s*<button[^>]*onClick=\{seePositions\}/);
+    expect(panel).toMatch(/aria-label="Close this notice"/);
+  });
+
   it("shows zero as zero", () => {
     expect(panel).toMatch(/\{portfolio\.rows\.length\} open · \{uncovered\} not covered/);
   });

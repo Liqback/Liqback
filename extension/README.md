@@ -50,7 +50,7 @@ trigger 0.5% to 1.5% on the safe side of the liquidation price.
 | Status | Means | Badge |
 | --- | --- | --- |
 | **Not covered** | No open Liqback pool sits at this liquidation line, so no cover for it exists there. | counted |
-| **Pool open: check if it's yours** | A pool sits at the line, but that does not mean you hold cover in it. The link opens the position on Liqback, where your own cover shows. | not counted |
+| **Pool open** | A cover pool is open at this line; it may not be yours (said under the chip and in its tooltip). The link opens the position on Liqback, where your own cover shows. | not counted |
 | **Cover status unknown** | Liqback's pool list did not answer this time; read again shortly. | not counted |
 | **Covered** | Only the Liqback site can say this, from the policy receipt in the browser that bought the cover. The extension shows it if the site's answer ever carries it. | not counted |
 

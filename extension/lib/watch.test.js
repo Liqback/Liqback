@@ -11,6 +11,7 @@ import {
   READ_LINE,
   REFRESH,
   STATUS_WORDS,
+  sizeText,
   addDismissed,
   badgeText,
   badgeTitle,
@@ -148,7 +149,7 @@ describe("Not covered, and what it can and cannot say", () => {
   it("reads a pool at the line as a pool, never as this trader's cover", () => {
     const withPool = { ok: true, pools: [...pools.pools, { symbol: "SOL", dir: "DN", strike: 56.6, endTs: STATE.now + 3600 }] };
     expect(coverStatus(sol, withPool)).toBe("pool-open");
-    expect(STATUS_WORDS["pool-open"].sub).toMatch(/does not mean you hold cover/);
+    expect(STATUS_WORDS["pool-open"]).toEqual({ chip: "Pool open", sub: "A cover pool is open at this line; it may not be yours." });
     // The wrong direction or market does not count.
     expect(coverStatus(sol, { ok: true, pools: [{ symbol: "SOL", dir: "UP", strike: 56.6, endTs: 0 }] })).toBe("not-covered");
     expect(coverStatus(sol, { ok: true, pools: [{ symbol: "ETH", dir: "DN", strike: 56.6, endTs: 0 }] })).toBe("not-covered");
@@ -172,7 +173,8 @@ describe("the watch record", () => {
     expect(watch.entries.map((e) => e.symbol)).toEqual(["BTC", "ETH", "SOL"]);
     const btc = watch.entries[0];
     expect(btc.title).toBe("BTC long · 11x");
-    expect(btc.size).toBe("0.0004 BTC");
+    expect(btc.size).toBe("size $19.01");
+    expect(sizeText({ symbol: "BTC", sizeBase: 0.0004, notionalUsd: null })).toBe("size 0.0004 BTC");
     expect(btc.liqText).toBe("Liquidation $43,591 · 8.3% away");
     expect(btc.chip).toBe("Not covered");
     expect(btc.coverUrl).toBe(`${SITE_ORIGIN}/?wallet=${w}&symbol=BTC&autostart=1&window=1h`);

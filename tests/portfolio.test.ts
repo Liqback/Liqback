@@ -11,6 +11,7 @@ import { embedQuote } from "@/lib/embed/card";
 import {
   PORTFOLIO_FOOT,
   PORTFOLIO_LABEL,
+  POOL_OPEN_NOTE,
   buildPortfolio,
   coverStateFor,
   estimateFor,
@@ -19,6 +20,7 @@ import {
   nudgeVisible,
   readNudgeClosed,
   receiptFor,
+  sizeLabel,
 } from "@/lib/portfolio";
 import type { KeeperMarket, PerpPosition, PolicyReceipt } from "@/lib/types";
 // The extension's own pure logic: plain JS with no build step and no type declarations.
@@ -216,6 +218,16 @@ describe("the extension reads the same states, in the same words", () => {
     expect(ext.STATUS_WORDS["not-covered"].chip).toBe(PORTFOLIO_LABEL["not-covered"]);
     expect(ext.STATUS_WORDS["pool-open"].chip).toBe(PORTFOLIO_LABEL["pool-open"]);
     expect(ext.STATUS_WORDS.unknown.chip).toBe(PORTFOLIO_LABEL.unknown);
+    expect(ext.STATUS_WORDS.covered.chip).toBe(PORTFOLIO_LABEL.covered);
+    // A one-line chip; what it means is said beside it, in the same words on both surfaces.
+    expect(PORTFOLIO_LABEL["pool-open"]).toBe("Pool open");
+    expect(ext.STATUS_WORDS["pool-open"].sub).toBe(POOL_OPEN_NOTE);
+  });
+
+  it("labels the dollar figure beside a position as its size, the same way", () => {
+    expect(sizeLabel(19.0068)).toBe("size $19.01");
+    expect(sizeLabel(3918.1)).toBe("size $3,918.10");
+    for (const n of [19.0068, 3918.1, 0.5]) expect(ext.sizeText({ symbol: "BTC", sizeBase: 1, notionalUsd: n })).toBe(sizeLabel(n));
   });
 
   it("agrees with the site on every recorded position, with and without a pool at the line", () => {

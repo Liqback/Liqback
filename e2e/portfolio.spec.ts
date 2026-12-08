@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { PORTFOLIO_LABEL, buildPortfolio, nudgeDismissKey, nudgeLine } from "../src/lib/portfolio";
+import { PORTFOLIO_LABEL, POOL_OPEN_NOTE, buildPortfolio, nudgeDismissKey, nudgeLine, sizeLabel } from "../src/lib/portfolio";
 import type { KeeperMarket, PerpPosition, PolicyReceipt } from "../src/lib/types";
 import { expectNoHorizontalOverflow, openAdjust, pills, shot, trackPageErrors } from "./helpers";
 
@@ -82,10 +82,19 @@ test.describe("Portfolio panel", () => {
     await nudge(page).getByRole("button", { name: "See positions" }).click();
     const rows = panel(page).locator("[data-part='portfolio-row']");
     await expect(rows).toHaveCount(3);
+    // The list is open: the card keeps its line and its close button, not a second way to open the list.
+    await expect(nudge(page).getByRole("button", { name: "See positions" })).toHaveCount(0);
+    await expect(nudge(page).getByRole("button", { name: "Close this notice" })).toBeVisible();
     for (const [i, r] of want.rows.entries()) {
       const row = rows.nth(i);
       await expect(row).toHaveAttribute("data-state", r.state);
       await expect(row).toContainText(PORTFOLIO_LABEL[r.state]);
+      await expect(row.locator("[data-part='portfolio-size']")).toHaveText(sizeLabel(r.notionalUsd));
+      // Every chip on one line.
+      const chip = row.locator(".badge");
+      expect(await chip.evaluate((el) => el.getClientRects().length === 1 && el.getBoundingClientRect().height < 30), `${r.symbol} chip on one line`).toBe(true);
+      if (r.state === "pool-open") await expect(row.locator("[data-part='portfolio-note']")).toHaveText(POOL_OPEN_NOTE);
+      else await expect(row.locator("[data-part='portfolio-note']")).toHaveCount(0);
       if (r.estimate) await expect(row.locator("[data-part='portfolio-estimate']")).toHaveText(`$${r.estimate.premiumUsdc.toFixed(2)} (estimate) · 1h window · test money`);
       else await expect(row.locator("[data-part='portfolio-estimate']")).toHaveCount(0);
     }

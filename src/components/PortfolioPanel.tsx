@@ -9,11 +9,13 @@ import type { LiveRead } from "@/lib/engine/live-read";
 import {
   PORTFOLIO_FOOT,
   PORTFOLIO_LABEL,
+  POOL_OPEN_NOTE,
   buildPortfolio,
   nudgeDismissKey,
   nudgeLine,
   nudgeVisible,
   readNudgeClosed,
+  sizeLabel,
   type CoverState,
   type PortfolioRow,
 } from "@/lib/portfolio";
@@ -142,9 +144,12 @@ export function PortfolioPanel({
         >
           <p className="w-full min-w-0 text-[14px] font-medium leading-snug text-ink sm:w-auto sm:flex-1">{line}</p>
           <div className="flex items-center gap-2">
-            <button type="button" className="key key-primary px-3.5 py-2 text-[12.5px]" onClick={seePositions}>
-              See positions
-            </button>
+            {/* With the list already open, "Hide positions" above says the rest. */}
+            {!open && (
+              <button type="button" className="key key-primary px-3.5 py-2 text-[12.5px]" onClick={seePositions}>
+                See positions
+              </button>
+            )}
             <button type="button" className="key key-outline p-2" aria-label="Close this notice" onClick={closeNudge}>
               <X size={14} aria-hidden />
             </button>
@@ -177,13 +182,13 @@ export function PortfolioPanel({
 }
 
 function PortfolioItem({ row, locked, onCover, onOpenPolicy }: { row: PortfolioRow; locked: boolean; onCover: () => void; onOpenPolicy: (id: string) => void }) {
+  const note = row.state === "pool-open" ? POOL_OPEN_NOTE : null;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/12 py-3 last:border-0" data-part="portfolio-row" data-state={row.state}>
-      {/* `.badge` keeps its words on one line and sits outside Tailwind's layer, so the wrap is inline:
-          the longest label takes two lines rather than running out of its column. */}
       <span
-        className={`badge ${CHIP[row.state]} order-1 max-w-[62%] justify-center text-center leading-snug sm:order-none sm:w-[184px] sm:max-w-none`}
-        style={{ whiteSpace: "normal" }}
+        className={`badge ${CHIP[row.state]} order-1 justify-center sm:order-none sm:w-[132px]`}
+        title={note ?? undefined}
+        aria-description={note ?? undefined}
       >
         {PORTFOLIO_LABEL[row.state]}
       </span>
@@ -191,8 +196,15 @@ function PortfolioItem({ row, locked, onCover, onOpenPolicy }: { row: PortfolioR
       <div className="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:min-w-[180px] sm:flex-1">
         <div className="font-display text-[15px] font-bold leading-tight text-ink">
           {sideLabel(row.side)} {row.symbol}
-          <span className="mono ml-2 text-[11.5px] font-medium text-ink-2">{fmtUsd(row.notionalUsd)}</span>
+          <span className="mono ml-2 text-[11.5px] font-medium text-ink-2" data-part="portfolio-size">
+            {sizeLabel(row.notionalUsd)}
+          </span>
         </div>
+        {note && (
+          <div className="mt-0.5 text-[12px] text-ink-2" data-part="portfolio-note">
+            {note}
+          </div>
+        )}
         <div className="mono mt-0.5 text-[11.5px] text-ink-2" data-part="portfolio-liq">
           {row.liqPrice != null ? (
             <>

@@ -73,8 +73,8 @@ export const STATUS_WORDS = Object.freeze({
     sub: "No Liqback cover pool sits at this liquidation line.",
   }),
   "pool-open": Object.freeze({
-    chip: "Pool open: check if it's yours",
-    sub: "A Liqback pool sits at this line, but that does not mean you hold cover in it. Open it on Liqback to see.",
+    chip: "Pool open",
+    sub: "A cover pool is open at this line; it may not be yours.",
   }),
   unknown: Object.freeze({
     chip: "Cover status unknown",
@@ -258,6 +258,17 @@ export function formatSize(symbol, n) {
   return `${Number(n.toFixed(6)).toLocaleString("en-US", { maximumFractionDigits: 6 })} ${symbol}`;
 }
 
+/**
+ * "size $19.01": the position's size in dollars (Phoenix notional), labelled as on the site
+ * (src/lib/portfolio.ts sizeLabel); "size 0.0004 BTC" when Phoenix gave no dollar figure.
+ */
+export function sizeText(position) {
+  const usd = position.notionalUsd;
+  return usd !== null && usd > 0
+    ? `size $${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : `size ${formatSize(position.symbol, position.sizeBase)}`;
+}
+
 /** The words for one position, ready to put on screen (the content script draws text only). */
 export function describePosition(position, wallet, status, estimate = null) {
   const lev = position.leverage !== null ? ` · ${position.leverage >= 10 ? position.leverage.toFixed(0) : position.leverage.toFixed(1)}x` : "";
@@ -271,7 +282,7 @@ export function describePosition(position, wallet, status, estimate = null) {
     side: position.side,
     status,
     title: `${position.symbol} ${position.side}${lev}`,
-    size: formatSize(position.symbol, position.sizeBase),
+    size: sizeText(position),
     liqText,
     chip: STATUS_WORDS[status].chip,
     sub: STATUS_WORDS[status].sub,

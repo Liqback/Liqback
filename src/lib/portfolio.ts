@@ -35,10 +35,17 @@ export type CoverState = "covered" | "pool-open" | "not-covered" | "unknown";
 /** The words for each state, the same on the site and in the extension. */
 export const PORTFOLIO_LABEL: Record<CoverState, string> = {
   covered: "Covered",
-  "pool-open": "Pool open: check if it's yours",
+  "pool-open": "Pool open",
   "not-covered": "Not covered",
   unknown: "Cover status unknown",
 };
+
+/** What "Pool open" means, said beside it (the row's detail line, and the chip's description). */
+export const POOL_OPEN_NOTE = "A cover pool is open at this line; it may not be yours.";
+
+/** The dollar figure beside a position: its size (Phoenix notional), labelled so it is not read as a price. */
+export const sizeLabel = (notionalUsd: number): string =>
+  `size $${notionalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Network and data source, said wherever a portfolio is shown. */
 export const PORTFOLIO_FOOT = "Public Beta · Devnet · test money. Positions read on Phoenix mainnet, read-only; cover runs on Solana devnet.";
