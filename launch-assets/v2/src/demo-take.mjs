@@ -107,6 +107,7 @@ try {
   // ---- the frames: what the browser drew, when (frameCapture in lib.mjs) ----
   const frames = await frameCapture({ context, page, out, t0, scale: SCALE, viewport: VIEWPORT, frames: manifest.frames });
   manifest.frameSize = await frames.check();
+  manifest.grabs = frames.counts; // grabs the page scrolled under (grabbed again) and grabs left out
   mark("frames", { label: `${manifest.frameSize} (scale ${SCALE})` });
   let capturing = false;
   const capture = async (on) => {
@@ -134,8 +135,9 @@ try {
     await locator.click({ position: { x: dx, y: box.height / 2 } });
   };
   const scrollTo = async (top) => {
-    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "smooth" }), Math.max(0, Math.round(top)));
-    await hold(1100);
+    const t = Date.now();
+    await frames.scrollTo(top);
+    await hold(Math.max(300, 1100 - (Date.now() - t)));
   };
   const docBox = (locator) =>
     locator.evaluate((el) => {

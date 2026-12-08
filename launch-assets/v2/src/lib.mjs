@@ -214,7 +214,79 @@ export async function frameCapture({ context, page, out, t0, scale = 1, viewport
     writeFileSync(join(out, name), Buffer.from(data, "base64"));
     frames.push([name, Number(t.toFixed(4))]);
   };
-  const grab = () => cdp.send("Page.captureScreenshot", { format: "jpeg", quality, clip: { x: 0, y: 0, width: viewport.width, height: viewport.height, scale } });
+  // The clip is in document coordinates, so it starts at the page's scroll offset, read before and after
+  // the grab: a grab the page scrolled under is grabbed again (up to four tries, then left out and counted).
+  const offset = async () => {
+    const v = (await cdp.send("Page.getLayoutMetrics")).cssVisualViewport;
+    return [v.pageX, v.pageY];
+  };
+  const counts = { moved: 0, dropped: 0 };
+  const grab = async () => {
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = await offset();
+      const shot = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality, clip: { x, y, width: viewport.width, height: viewport.height, scale } });
+      const [x2, y2] = await offset();
+      if (Math.abs(x2 - x) < 0.5 && Math.abs(y2 - y) < 0.5) return shot;
+      counts.moved++;
+    }
+    counts.dropped++;
+    return null;
+  };
+  // A scroll while the grabs run is driven from here, one step before each grab, so no grab sees the page move.
+  let glide = null;
+  const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  const step = async () => {
+    if (!glide) return;
+    const k = Math.min(1, (Date.now() / 1000 - glide.start) / glide.secs);
+    const y = Math.round(glide.from + (glide.to - glide.from) * ease(k));
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y).catch(() => {});
+    if (k >= 1) {
+      glide.done();
+      glide = null;
+    }
+  };
+  const startGlide = (from, to, secs, done = () => {}) => {
+    glide?.done();
+    glide = { from, to, start: Date.now() / 1000, secs, done };
+  };
+  if (scale > 1) {
+    // The site scrolls smoothly by itself too (scroll-behavior: smooth, scrollIntoView({ behavior: "smooth" })).
+    // Each such scroll is turned into the same glide: the page works out where it would end, stays put, and
+    // hands the target here.
+    await context.exposeBinding("__takeGlide", async (_src, from, to) => {
+      if (on) startGlide(from, to, 0.6);
+      else await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), to).catch(() => {});
+    });
+    await context.addInitScript(() => {
+      // A window scroll follows the root element's scroll-behavior (the site sets smooth there).
+      const smooth = (b) => b === "smooth" || ((b === undefined || b === "auto") && getComputedStyle(document.documentElement).scrollBehavior === "smooth");
+      const winTo = window.scrollTo.bind(window);
+      const intoView = Element.prototype.scrollIntoView;
+      const glideTo = (move) => {
+        const from = window.scrollY;
+        move();
+        const to = window.scrollY;
+        winTo({ top: from, left: window.scrollX, behavior: "instant" });
+        if (to !== from) window.__takeGlide(from, to);
+      };
+      window.scrollTo = function (...args) {
+        const [a, b] = args;
+        const o = typeof a === "object" && a ? a : { left: a, top: b };
+        if (!smooth(o.behavior)) return winTo(...args);
+        glideTo(() => winTo({ left: o.left ?? window.scrollX, top: o.top ?? window.scrollY, behavior: "instant" }));
+      };
+      window.scrollBy = function (a, b) {
+        const o = typeof a === "object" && a ? a : { left: a, top: b };
+        if (!smooth(o.behavior)) return winTo({ left: window.scrollX + (o.left ?? 0), top: window.scrollY + (o.top ?? 0), behavior: o.behavior ?? "auto" });
+        glideTo(() => winTo({ left: window.scrollX + (o.left ?? 0), top: window.scrollY + (o.top ?? 0), behavior: "instant" }));
+      };
+      Element.prototype.scrollIntoView = function (arg) {
+        const o = typeof arg === "object" && arg ? arg : { block: arg === false ? "end" : "start" };
+        if (!smooth(o.behavior)) return intoView.call(this, arg);
+        glideTo(() => intoView.call(this, { ...o, behavior: "instant" }));
+      };
+    });
+  }
   if (scale === 1) {
     cdp.on("Page.screencastFrame", (f) => {
       write(f.data, f.metadata.timestamp - t0);
@@ -222,6 +294,20 @@ export async function frameCapture({ context, page, out, t0, scale = 1, viewport
     });
   }
   return {
+    counts,
+    /**
+     * Scroll the page to `top` (CSS px). Scale 1: the browser's own smooth scroll. Scale 2 while frames are
+     * grabbed: an eased glide over `secs`, a step before each grab; resolves when it arrives.
+     */
+    async scrollTo(top, secs = 0.7) {
+      const to = Math.max(0, Math.round(top));
+      if (scale === 1 || !on) {
+        await page.evaluate((y) => window.scrollTo({ top: y, behavior: "smooth" }), to);
+        return;
+      }
+      const [from, max] = await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]);
+      await new Promise((done) => startGlide(from, Math.min(to, Math.max(0, max)), secs, done));
+    },
     /** One frame to look at later, written to `path` (JPEG). Never Playwright's page.screenshot during a take:
         taken while these grabs run, it leaves the page laid out 2560 px wide at a pixel ratio of 1. */
     async still(path) {
@@ -253,6 +339,7 @@ export async function frameCapture({ context, page, out, t0, scale = 1, viewport
       if (want) {
         loop = (async () => {
           while (on) {
+            await step();
             const a = Date.now() / 1000;
             const shot = await grab().catch(() => null);
             const b = Date.now() / 1000;
@@ -263,6 +350,12 @@ export async function frameCapture({ context, page, out, t0, scale = 1, viewport
       } else {
         await loop;
         loop = null;
+        if (glide) {
+          const { to, done } = glide;
+          glide = null;
+          await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), to).catch(() => {});
+          done();
+        }
       }
     },
   };
