@@ -1,6 +1,8 @@
 /**
  * npx tsx scripts/find-real-traders.ts            prints the new src/config/real-traders.ts
  * npx tsx scripts/find-real-traders.ts --write    writes it as well
+ * npx tsx scripts/find-real-traders.ts --no-search   only re-reads the accounts already listed (about two
+ *                                                   minutes): drops the ones that closed, re-sorts the rest
  *
  * Finds public Phoenix mainnet accounts that hold an open SOL, BTC or ETH perp with a real
  * liquidation price right now, for "Try a real trader". Read-only, no key.
@@ -8,14 +10,18 @@
  * Phoenix's fills feed names no trader, only each fill's transaction, so:
  *   1. the newest fills for SOL, BTC and ETH (Phoenix, FILL_PAGES pages each);
  *   2. each transaction's signer, from Solana mainnet's public RPC (`getTransaction`): that signer
- *      is the trader's Phoenix authority;
+ *      is the trader's Phoenix authority. A signer with no Phoenix account (a program's or a
+ *      keeper's key) answers 404 and is skipped;
  *   3. each signer's Phoenix state, parsed and judged by the page's own code (parseTraderState,
- *      liqTier). The accounts already on the list are read first, so one that still qualifies stays.
+ *      liqTier). The accounts already on the list are read first, so one that still qualifies stays;
+ *   4. for the far-liquidation ones (the backstop), when Phoenix says the position was opened, so
+ *      the longest-held lead it.
  *
- * Gentle on Phoenix: one request at a time, PHOENIX_SPACING_MS apart, a 429 waited out by its
- * Retry-After, and never more than MAX_PHOENIX_REQUESTS in a run. It stops early once it has
- * ENOUGH accounts. Takes about five to ten minutes. On 2026-12-07 at 21:44 CST a run looked up 830
- * transactions, read 81 accounts with 99 Phoenix requests, and found 35 that qualified.
+ * Gentle on Phoenix, which allows this PC only a few requests a second in all: one request at a
+ * time, PHOENIX_SPACING_MS apart, a 429 answered by PHOENIX_PAUSE_SECS of silence, and never more
+ * than MAX_PHOENIX_REQUESTS in a run. It stops early once it has ENOUGH accounts. Takes ten to
+ * fifteen minutes. The first run, 2026-12-07 21:44 CST (then 500 ms apart): 830 transactions
+ * looked up, 81 accounts read with 99 Phoenix requests, 35 qualified.
  *
  * MAINNET_RPC_URL may name other Solana mainnet RPCs (comma-separated); the default is two public,
  * keyless ones.
@@ -24,7 +30,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { REAL_TRADERS } from "../src/config/real-traders";
 import { fetchAllStats, fetchMarketsMeta, fetchTraderState, parseTraderState, phoenixGet, PhoenixHttpError, type PhoenixMarketMeta } from "../src/lib/adapters/phoenix";
-import { candidateOf, fillSignatures, formatListFile, interleave, orderCandidates, txSigners, type Candidate } from "../src/lib/engine/real-trader-discovery";
+import { candidateOf, fillSignatures, formatListFile, interleave, openedAtOf, orderCandidates, txSigners, type Candidate } from "../src/lib/engine/real-trader-discovery";
 import { WALK_MAX_ACCOUNTS } from "../src/lib/server/real-trader-walk";
 import type { FillsPage } from "../src/lib/tape/tape";
 import { SYMBOLS, type Sym } from "../src/lib/types";
@@ -38,36 +44,45 @@ const DEFAULT_RPCS = [
 /** The e2e fixture (e2e/paths.ts, scripts/smoke-devnet.ts): always the last entry, whatever it holds. */
 const FIXTURE = "1imt7zeK3mE17dvdfztuEDhfoCUwnK8RVcjRzxnXLba";
 
-const PHOENIX_SPACING_MS = 500;
+const PHOENIX_SPACING_MS = 1_500;
+/** After a 429 Phoenix is left alone this long (or its Retry-After, if longer). */
+const PHOENIX_PAUSE_SECS = 60;
 const MAX_PHOENIX_REQUESTS = 300;
-const MAX_RPC_REQUESTS = 1_500;
+/** Requests kept back for step 4. */
+const AGE_RESERVE = 40;
+const MAX_RPC_REQUESTS = 2_400;
 const FILL_PAGES = 2;
 const FILL_PAGE_LIMIT = 1000;
 /** Stop looking once this many accounts qualify, this many of them within reach of liquidation cover. */
-const ENOUGH = { total: 45, tier1: 30 };
+const ENOUGH = { total: 60, tier1: 24 };
 /** The list is at most this long: the route reads all of it in one press (src/lib/server/real-trader-walk.ts). */
 const LIST_MAX = WALK_MAX_ACCOUNTS;
+/** Accounts within reach of liquidation cover at the top of the list; the backstop starts after them. */
+const TIER1_MAX = 24;
 const MAX_WAIT_SECS = 60;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 let phoenixRequests = 0;
-let phoenixLast = 0;
-/** One Phoenix request, spaced, counted, a 429 waited out (twice at most). Null when the budget is spent. */
-async function phoenix<T>(get: () => Promise<T>): Promise<T | null> {
+let phoenix429s = 0;
+let phoenixNextAt = 0;
+/** One Phoenix request, spaced, counted, a 429 sat out (twice at most). Null when `budget` is spent. */
+async function phoenix<T>(get: () => Promise<T>, budget = MAX_PHOENIX_REQUESTS): Promise<T | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (phoenixRequests >= MAX_PHOENIX_REQUESTS) return null;
-    await sleep(Math.max(0, phoenixLast + PHOENIX_SPACING_MS - Date.now()));
+    if (phoenixRequests >= budget) return null;
+    await sleep(Math.max(0, phoenixNextAt - Date.now()));
     phoenixRequests += 1;
     try {
-      return await get();
+      const v = await get();
+      phoenixNextAt = Date.now() + PHOENIX_SPACING_MS;
+      return v;
     } catch (e) {
+      phoenixNextAt = Date.now() + PHOENIX_SPACING_MS;
       if (!(e instanceof PhoenixHttpError) || e.status !== 429) throw e;
-      const wait = Math.min(MAX_WAIT_SECS, e.retryAfterSecs && e.retryAfterSecs > 0 ? e.retryAfterSecs : 5);
-      console.error(`  Phoenix says slow down: waiting ${wait}s`);
-      await sleep(wait * 1000);
-    } finally {
-      phoenixLast = Date.now();
+      phoenix429s += 1;
+      const wait = Math.max(PHOENIX_PAUSE_SECS, e.retryAfterSecs ?? 0);
+      console.error(`  Phoenix says slow down: no Phoenix requests for ${wait}s`);
+      phoenixNextAt = Date.now() + wait * 1000;
     }
   }
   throw new Error("Phoenix kept answering 429");
@@ -132,7 +147,9 @@ function readAtCst(d: Date): string {
 
 async function main() {
   const write = process.argv.includes("--write");
+  const search = !process.argv.includes("--no-search");
   const started = new Date();
+  const searchBudget = MAX_PHOENIX_REQUESTS - AGE_RESERVE;
 
   const metaAll = await phoenix(() => fetchMarketsMeta(PHOENIX_URL));
   const stats = await phoenix(() => fetchAllStats(PHOENIX_URL));
@@ -149,24 +166,27 @@ async function main() {
   const found = new Map<string, Candidate>();
   const read = new Set<string>();
   let unreadable = 0;
+  let notTraders = 0;
   const tier1 = () => [...found.values()].filter((c) => c.tier === 1).length;
   const enough = () => found.size >= ENOUGH.total && tier1() >= ENOUGH.tier1;
 
   /** Read one account's Phoenix state. False when the request budget is spent. */
   const consider = async (authority: string): Promise<boolean> => {
     if (read.has(authority)) return true;
-    read.add(authority);
     try {
-      const state = await phoenix(() => fetchTraderState(PHOENIX_URL, authority));
+      const state = await phoenix(() => fetchTraderState(PHOENIX_URL, authority), searchBudget);
       if (state === null) return false;
+      read.add(authority);
       const c = candidateOf(authority, parseTraderState(authority, state, meta, prices));
       if (c) {
         found.set(authority, c);
-        console.error(`  + ${authority} tier ${c.tier} ${c.symbol} ${c.side} ${c.distancePct.toFixed(1)}% ${c.shared > 1 ? `shared(${c.shared})` : "isolated"}  [${found.size} found, ${tier1()} tier 1]`);
+        console.error(`  + ${authority} tier ${c.tier} ${c.symbol} ${c.side} ${c.distancePct.toFixed(1)}% ${c.shared > 1 ? `shared(${c.shared})` : "isolated"} $${Math.round(c.collateralUsd)}  [${found.size} found, ${tier1()} tier 1]`);
       }
     } catch (e) {
-      // 404: the signer has no Phoenix account (not a trader). Anything else: could not be read.
-      if (!(e instanceof PhoenixHttpError && e.status === 404)) unreadable += 1;
+      read.add(authority);
+      // 404: the signer has no Phoenix account (a program's or keeper's key, not a trader). Anything else: not readable.
+      if (e instanceof PhoenixHttpError && e.status === 404) notTraders += 1;
+      else unreadable += 1;
     }
     return true;
   };
@@ -176,13 +196,13 @@ async function main() {
   console.error(`current list re-read: ${found.size} of ${REAL_TRADERS.length - 1} still qualify`);
 
   const perAsset: string[][] = [];
-  for (const asset of SYMBOLS) {
+  for (const asset of search ? SYMBOLS : []) {
     const sigs: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < FILL_PAGES; page++) {
       const q = new URLSearchParams({ limit: String(FILL_PAGE_LIMIT) });
       if (cursor) q.set("cursor", cursor);
-      const p: FillsPage | null = await phoenix(() => phoenixGet<FillsPage>(PHOENIX_URL, `/v1/trades/${asset}/fills?${q.toString()}`, 15_000));
+      const p: FillsPage | null = await phoenix(() => phoenixGet<FillsPage>(PHOENIX_URL, `/v1/trades/${asset}/fills?${q.toString()}`, 15_000), searchBudget);
       if (!p) break;
       sigs.push(...fillSignatures(p));
       cursor = typeof p.nextCursor === "string" && p.nextCursor ? p.nextCursor : null;
@@ -191,6 +211,7 @@ async function main() {
     console.error(`${asset}: ${new Set(sigs).size} recent transactions`);
     perAsset.push(sigs);
   }
+  // Each transaction once, however many fills or markets it shows up in.
   const signatures = interleave(perAsset);
 
   let lookedUp = 0;
@@ -205,7 +226,22 @@ async function main() {
     }
   }
 
-  const ordered = orderCandidates([...found.values()]).slice(0, LIST_MAX - 1);
+  // Step 4: how long each backstop position has been open, margin-richest first while requests last.
+  let aged = 0;
+  const backstop = [...found.values()].filter((c) => c.tier === 2).sort((a, b) => b.collateralUsd - a.collateralUsd);
+  for (const c of backstop) {
+    const q = new URLSearchParams({ traderPdaIndex: "0", status: "open", marketSymbol: c.symbol, limit: "50" });
+    try {
+      const page = await phoenix(() => phoenixGet<unknown>(PHOENIX_URL, `/v1/users/${encodeURIComponent(c.authority)}/positions?${q.toString()}`));
+      if (page === null) break;
+      c.openedAt = openedAtOf(page, c);
+      aged += 1;
+    } catch {
+      c.openedAt = null;
+    }
+  }
+
+  const ordered = orderCandidates([...found.values()], started.getTime(), TIER1_MAX).slice(0, LIST_MAX - 1);
   const file = formatListFile({
     readAt: readAtCst(started),
     marks: { SOL: prices.SOL.mark, BTC: prices.BTC.mark, ETH: prices.ETH.mark },
@@ -218,12 +254,14 @@ async function main() {
     for (const c of ordered) m.set(f(c), (m.get(f(c)) ?? 0) + 1);
     return [...m.entries()].sort().map(([k, n]) => `${k} ${n}`).join(", ");
   };
+  const heldADay = ordered.filter((c) => c.tier === 2 && c.openedAt && started.getTime() - Date.parse(c.openedAt) >= 24 * 3_600_000).length;
   console.error("");
-  console.error(`Phoenix requests ${phoenixRequests} of ${MAX_PHOENIX_REQUESTS}; Solana RPC requests ${rpcRequests}; ${lookedUp} of ${signatures.length} transactions looked up`);
-  console.error(`accounts read ${read.size}, not readable ${unreadable}, qualifying ${found.size} (listed ${ordered.length})`);
+  console.error(`Phoenix requests ${phoenixRequests} of ${MAX_PHOENIX_REQUESTS}, 429s ${phoenix429s}; Solana RPC requests ${rpcRequests}; ${lookedUp} of ${signatures.length} transactions looked up`);
+  console.error(`accounts read ${read.size}: ${notTraders} not Phoenix traders, ${unreadable} not readable, ${found.size} qualifying (listed ${ordered.length})`);
   console.error(`by tier: ${by((c) => `tier ${c.tier}`)}`);
   console.error(`by asset and side: ${by((c) => `${c.symbol} ${c.side}`)}`);
   console.error(`isolated or shared: ${by((c) => (c.shared > 1 ? "shared" : "isolated"))}`);
+  console.error(`backstop: ${aged} asked for their age, ${heldADay} open for more than a day`);
   console.error("");
   console.log(file);
   if (write) {

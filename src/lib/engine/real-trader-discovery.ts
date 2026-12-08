@@ -15,6 +15,9 @@ import type { PerpPosition, Side, Sym } from "../types";
 import { isSolanaAddress } from "./guards";
 import { liqTier, pickRealTrader } from "./real-trader";
 
+/** A Solana transaction signature: 64 bytes in base58. Nothing else is ever sent to an RPC as one. */
+const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
+
 /**
  * The distinct transaction signatures on a fills page, newest first. A liquidation fill is left
  * out: its transaction is signed by the liquidator, and the liquidated account is flat anyway.
@@ -24,7 +27,7 @@ export function fillSignatures(page: FillsPage): string[] {
   const seen = new Set<string>();
   for (const f of Array.isArray(page?.data) ? page.data : []) {
     const sig = f?.transactionSignature;
-    if (typeof sig !== "string" || sig.length < 64 || sig.length > 90 || seen.has(sig)) continue;
+    if (typeof sig !== "string" || !SIGNATURE.test(sig) || seen.has(sig)) continue;
     if (f.instructionType === LIQUIDATION_INSTRUCTION) continue;
     seen.add(sig);
     out.push(sig);
@@ -73,6 +76,12 @@ export interface Candidate {
   shared: number;
   /** Other positions on the account that also have a real liquidation price. */
   alsoQualifying: number;
+  /** The margin behind the position, USD. */
+  collateralUsd: number;
+  /** Which of the account's subaccounts holds it (its place in Phoenix's list). */
+  subaccount: number;
+  /** When Phoenix says the position was opened (ISO), once asked; null when it did not say. */
+  openedAt?: string | null;
 }
 
 /** The account as a candidate, or null when none of its positions has a real liquidation price. */
@@ -81,6 +90,8 @@ export function candidateOf(authority: string, positions: PerpPosition[]): Candi
   if (!pick) return null;
   const p = positions.find((x) => x.id === pick.positionId);
   if (!p || p.liqPrice == null || p.distanceToLiqPct == null) return null;
+  // A live position's id is `<authority>:<subaccount>:<symbol>` (parseTraderState).
+  const sub = Number(p.id.split(":")[1]);
   return {
     authority,
     tier: pick.tier,
@@ -90,35 +101,70 @@ export function candidateOf(authority: string, positions: PerpPosition[]): Candi
     distancePct: p.distanceToLiqPct,
     shared: p.marginShared ?? 1,
     alsoQualifying: positions.filter((x) => x.id !== p.id && liqTier(x) !== 0).length,
+    collateralUsd: Number.isFinite(p.collateralUsd) ? p.collateralUsd : 0,
+    subaccount: Number.isInteger(sub) ? sub : 0,
   };
+}
+
+/**
+ * When the candidate's position was opened, from Phoenix's `GET /v1/users/<authority>/positions`
+ * (`status=open`): the open row for the same market, side and subaccount. Null when there is none.
+ */
+export function openedAtOf(page: unknown, c: Pick<Candidate, "symbol" | "side" | "subaccount">): string | null {
+  const rows = (page as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) return null;
+  for (const r of rows as { marketSymbol?: unknown; side?: unknown; status?: unknown; subaccountIndex?: unknown; openedAt?: unknown }[]) {
+    if (r?.status !== "open" || r.marketSymbol !== c.symbol || r.side !== c.side || r.subaccountIndex !== c.subaccount) continue;
+    if (typeof r.openedAt === "string" && Number.isFinite(Date.parse(r.openedAt))) return r.openedAt;
+  }
+  return null;
 }
 
 /** A position this close to its liquidation price may be gone within minutes: it goes to the back of its group. */
 export const NEARLY_GONE_PCT = 1.5;
+/** A position open this long is taken as held, not traded in and out: it leads the backstop. */
+export const HELD_HOURS = 24;
+/** Margin under this is dust: a real position, but it goes behind every position worth showing. */
+export const DUST_MARGIN_USD = 25;
 
 /**
- * The list's order. Liquidation within reach of cover (tier 1) first, then the rest; in each,
- * isolated positions before ones on shared collateral; in each of those, one from every asset and
- * side in turn (so the top of the list is not all one market), nearer liquidation first, with a
- * position under NEARLY_GONE_PCT from its line behind the others of its group.
+ * The list's order, in two parts.
+ *
+ * First, liquidation within reach of cover (tier 1): isolated positions before ones on shared
+ * collateral; in each, one from every asset and side in turn (so the top of the list is not all one
+ * market), the larger margin first (a position worth showing, and less likely a passing scalp), with
+ * a position under NEARLY_GONE_PCT from its line behind the others of its group. At most `tier1Max` of them, so the walk reaches the second part in good time.
+ *
+ * Then the backstop (tier 2: a real liquidation price, further away), ordered by how likely the
+ * position is to still be there tomorrow: open for more than HELD_HOURS first, then the ones whose
+ * age Phoenix did not give or that are newer, then dust (margin under DUST_MARGIN_USD, whatever its
+ * age); in each, the larger margin first.
  */
-export function orderCandidates(cands: Candidate[]): Candidate[] {
-  const out: Candidate[] = [];
-  for (const tier of [1, 2] as const) {
-    for (const isolated of [true, false]) {
-      const groups = new Map<string, Candidate[]>();
-      for (const c of cands) {
-        if (c.tier !== tier || (c.shared <= 1) !== isolated) continue;
-        const key = `${c.symbol}:${c.side}`;
-        groups.set(key, [...(groups.get(key) ?? []), c]);
-      }
-      const rank = (c: Candidate) => (c.distancePct < NEARLY_GONE_PCT ? 1000 + c.distancePct : c.distancePct);
-      const lists = [...groups.keys()].sort().map((k) => groups.get(k)!.sort((a, b) => rank(a) - rank(b) || a.authority.localeCompare(b.authority)));
-      const longest = Math.max(0, ...lists.map((l) => l.length));
-      for (let i = 0; i < longest; i++) for (const l of lists) if (l[i]) out.push(l[i]);
+export function orderCandidates(cands: Candidate[], nowMs: number, tier1Max = Infinity): Candidate[] {
+  const tier1: Candidate[] = [];
+  for (const isolated of [true, false]) {
+    const groups = new Map<string, Candidate[]>();
+    for (const c of cands) {
+      if (c.tier !== 1 || (c.shared <= 1) !== isolated) continue;
+      const key = `${c.symbol}:${c.side}`;
+      groups.set(key, [...(groups.get(key) ?? []), c]);
     }
+    const gone = (c: Candidate) => Number(c.distancePct < NEARLY_GONE_PCT);
+    const order = (a: Candidate, b: Candidate) =>
+      gone(a) - gone(b) || b.collateralUsd - a.collateralUsd || a.distancePct - b.distancePct || a.authority.localeCompare(b.authority);
+    const lists = [...groups.keys()].sort().map((k) => groups.get(k)!.sort(order));
+    const longest = Math.max(0, ...lists.map((l) => l.length));
+    for (let i = 0; i < longest; i++) for (const l of lists) if (l[i]) tier1.push(l[i]);
   }
-  return out;
+  const held = (c: Candidate) => {
+    const at = c.openedAt ? Date.parse(c.openedAt) : NaN;
+    return Number.isFinite(at) && nowMs - at >= HELD_HOURS * 3_600_000;
+  };
+  const group = (c: Candidate) => (c.collateralUsd < DUST_MARGIN_USD ? 2 : held(c) ? 0 : 1);
+  const tier2 = cands
+    .filter((c) => c.tier === 2)
+    .sort((a, b) => group(a) - group(b) || b.collateralUsd - a.collateralUsd || a.authority.localeCompare(b.authority));
+  return [...tier1.slice(0, tier1Max), ...tier2];
 }
 
 const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 10_000 ? 0 : n >= 1000 ? 1 : 2 });
@@ -133,8 +179,10 @@ export function describeCandidate(c: Candidate): string {
     others <= 0
       ? `isolated ${c.symbol} ${c.side}`
       : `${c.symbol} ${c.side} sharing collateral with ${count(others)} other position${others === 1 ? "" : "s"}`;
+  const margin = c.collateralUsd > 0 ? `, margin $${price(Math.round(c.collateralUsd))}` : "";
+  const opened = c.openedAt ? `, open since ${c.openedAt.slice(0, 10)}` : "";
   const more = c.alsoQualifying > 0 ? `; ${count(c.alsoQualifying)} more with a liquidation price` : "";
-  return `${what}, liquidation ${price(c.liqPrice)} (${pct(c.distancePct)}% away)${more}`;
+  return `${what}, liquidation ${price(c.liqPrice)} (${pct(c.distancePct)}% away)${margin}${opened}${more}`;
 }
 
 export interface ListFileInput {
@@ -169,7 +217,9 @@ export function formatListFile(i: ListFileInput): string {
     " */",
     "export const REAL_TRADERS: readonly string[] = [",
     ...(t1.length ? ["  // Liquidation within 15% of the mark when read: cover can be priced at the liquidation line.", ...rows(t1)] : []),
-    ...(t2.length ? ["  // Liquidation further than 15% away when read: price-move cover.", ...rows(t2)] : []),
+    ...(t2.length
+      ? ["  // The backstop. Liquidation further than 15% away when read (price-move cover); longest held and largest margin first.", ...rows(t2)]
+      : []),
     `  // ${i.fixture.comment}`,
     `  "${i.fixture.authority}",`,
     "];",

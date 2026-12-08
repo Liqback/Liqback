@@ -109,6 +109,15 @@ describe("walkList: the order and the pace", () => {
     expect(out.asked).toBeLessThan(list.length);
   });
 
+  it("flat accounts at the top do not hide a held one in the backstop: 24 flat, then it is read at 8.4 s", async () => {
+    const list = names(45);
+    const r = rig({ acct24: FAR("held"), acct30: FAR("also-held") });
+    const out = await walkList(list, r.deps);
+    expect(out.pick).toEqual({ authority: "acct24", positionId: "held", tier: 2 });
+    expect(r.asked.at(-1)!.at).toBe(8_400);
+    expect(out.asked).toBe(26);
+  });
+
   it("a far one found late ends the walk in that batch", async () => {
     const list = names(30);
     const r = rig({ acct21: FAR("late") });
