@@ -5,119 +5,120 @@
     "height": 900
   },
   "keeper": "CKJw42kheNXpCiz9A9tUDAfyRmwEcwqG4e45Mg91oTWx",
-  "startedAt": "2026-12-07T21:21:38.289Z",
-  "frames": 1748,
+  "startedAt": "2026-12-08T07:04:09.796Z",
+  "frames": 1863,
   "marks": [
     {
       "name": "pool-room",
-      "t": 2.099,
+      "t": 1.332,
       "label": "1 open SOL pool(s)"
     },
     {
       "name": "loaded",
-      "t": 5.739,
-      "label": "wallet 975.9 mUSDC, theme dark"
+      "t": 4.992,
+      "label": "wallet 1817.23 mUSDC, theme dark"
     },
     {
       "name": "tap",
-      "t": 9.003,
+      "t": 8.232,
       "label": "Try it now",
       "x": 179,
-      "y": 588
+      "y": 580
     },
     {
       "name": "quoted",
-      "t": 10.636,
+      "t": 9.873,
       "label": "you pay $19.01, you get if touched $500.00"
     },
     {
       "name": "tap",
-      "t": 14.419,
-      "label": "Activate Airbag",
+      "t": 13.68,
+      "label": "Activate Liqback",
       "x": 1006,
-      "y": 596
+      "y": 588
     },
     {
       "name": "armed",
-      "t": 18.288
+      "t": 17.073
     },
     {
       "name": "tap",
-      "t": 22.118,
+      "t": 20.913,
       "label": "Simulate -4% Scam Wick",
       "x": 1006,
-      "y": 531
+      "y": 523
     },
     {
       "name": "wick-sent",
-      "t": 22.617,
+      "t": 21.429,
       "together": false
     },
     {
       "name": "locked",
-      "t": 24.759
+      "t": 24.666
     },
     {
       "name": "counter",
-      "t": 27.276,
-      "label": "+$500.29 USDC"
+      "t": 27.197,
+      "label": "+$500.42 USDC"
     },
     {
       "name": "countdown",
-      "t": 32.541,
-      "label": "Claim in 05:09"
+      "t": 32.469,
+      "label": "Claim in 05:08"
     },
     {
       "name": "capture-paused",
-      "t": 37.089
+      "t": 37.02
     },
     {
       "name": "capture-resumed",
-      "t": 333.277,
-      "label": "Claim in 00:08"
+      "t": 333.285,
+      "label": "Claim in 00:07"
     },
     {
       "name": "claim-open",
-      "t": 347.375,
-      "label": "Claim $500.29"
+      "t": 345.661,
+      "label": "Claim $500.42"
     },
     {
       "name": "tap",
-      "t": 350.705,
-      "label": "Claim $500.29",
+      "t": 348.967,
+      "label": "Claim $500.42",
       "x": 1006,
-      "y": 448
+      "y": 440
     },
     {
       "name": "claimed",
-      "t": 352.579
+      "t": 353.847
     },
     {
       "name": "end",
-      "t": 359.041,
-      "label": "wallet 1457.16 mUSDC"
+      "t": 360.233,
+      "label": "wallet 1798.2 mUSDC"
     }
   ],
   "shown": {
-    "walletBefore": 975.9,
+    "walletBefore": 1817.23,
     "theme": "dark",
     "simulatedLabel": "Simulated",
     "youPay": "$19.01",
     "youGet": "$500.00",
-    "policyLine": "Pays $500.29 if SOL touches $57.66",
+    "policyLine": "Pays $500.42 if SOL touches $58.05",
     "premiumPaid": "$19.03",
     "wickKey": "Simulate -4% Scam Wick",
+    "lockedBanner": "LIQBACK TRIGGERED — PAYOUT LOCKED",
     "simulatedTrigger": true,
     "simulatedWick": true,
-    "counter": "+$500.29 USDC",
-    "countdown": "Claim in 05:09",
-    "claimKey": "Claim $500.29",
-    "claimedLine": "+$500.29 claimed to your wallet for a $19.03 premium.",
-    "walletAfter": 1457.16
+    "counter": "+$500.42 USDC",
+    "countdown": "Claim in 05:08",
+    "claimKey": "Claim $500.42",
+    "claimedLine": "+$500.42 claimed to your wallet for a $19.03 premium.",
+    "walletAfter": 1798.2
   },
   "links": {
-    "cover": "https://solscan.io/tx/3zqgbBmi16jAM38eHFBKxRZENt7T7FAnQAzfRMwvutB6X127qrnSCbEYpwwPiYs1N875tkbfsjMAuLJA4Uz4V3Ur?cluster=devnet",
-    "resolution": "https://solscan.io/tx/2dmp7xy2pc7c1EJRshVwj5dDnzszTucgTceShGuE3yPyUfkMeo2ae9idnEui2FoHnxWaZDCidkoLWDZ7F7WWctqT?cluster=devnet",
-    "claim": "https://solscan.io/tx/MXVDvf8kmTQ1a3Mh6XugVqoyxfp9Z8fwDsmCTZsdnmfjmCPh6us9ce4rafrr4V3xA9bfvxRWwAwNgZargqAjbke?cluster=devnet"
+    "cover": "https://solscan.io/tx/5m3Z47QRJvrgcSoUyjgAUnnw8qTTjuuDMYPv41GRRdmg82mGdeDqN7V3foRa4TZuwJKWLuW5MzUQeEBkKp15ppAD?cluster=devnet",
+    "resolution": "https://solscan.io/tx/2WXWt9EqbDtQbqKgPFyYi1nK5iqCGTKcNyJ4Wsjjh96R8VMkFpbtw1taXE1FMddUmhFwWf4d6Yrg8PWbnKfJaZt8?cluster=devnet",
+    "claim": "https://solscan.io/tx/2kW4x49CT64XRmuB5KhY1FJzuvBATGRkztbPAuqoSAVJWZb2drdRpdE3rGyLoZDxaV4uC9ZM2LiTcHkquPt4yC65?cluster=devnet"
   }
 }

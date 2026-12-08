@@ -1,0 +1,235 @@
+{
+  "kind": "demo",
+  "base": "http://localhost:3100",
+  "viewport": {
+    "width": 1280,
+    "height": 900
+  },
+  "keeper": "CKJw42kheNXpCiz9A9tUDAfyRmwEcwqG4e45Mg91oTWx",
+  "startedAt": "2026-12-08T07:10:10.275Z",
+  "frames": 2305,
+  "marks": [
+    {
+      "name": "capture-on",
+      "t": 3.173
+    },
+    {
+      "name": "home",
+      "t": 3.18,
+      "label": "wallet 2298.62 mUSDC, theme dark"
+    },
+    {
+      "name": "home-end",
+      "t": 11.684
+    },
+    {
+      "name": "sandbox",
+      "t": 13.35,
+      "label": "Simulated · you pay $19.01, you get if touched $500.00"
+    },
+    {
+      "name": "sandbox-end",
+      "t": 20.366
+    },
+    {
+      "name": "tap",
+      "t": 22.22,
+      "label": "Try a real trader",
+      "x": 276,
+      "y": 494
+    },
+    {
+      "name": "real-loaded",
+      "t": 24.457,
+      "label": "25x Long BTC · list"
+    },
+    {
+      "name": "capture-off",
+      "t": 28.964
+    },
+    {
+      "name": "pool-room",
+      "t": 28.988,
+      "label": "0 open BTC pool(s)"
+    },
+    {
+      "name": "capture-on",
+      "t": 30.557
+    },
+    {
+      "name": "tap",
+      "t": 31.42,
+      "label": "Adjust",
+      "x": 846,
+      "y": 489
+    },
+    {
+      "name": "adjust-open",
+      "t": 31.925
+    },
+    {
+      "name": "tap",
+      "t": 33.07,
+      "label": "5m Fast",
+      "x": 857,
+      "y": 522
+    },
+    {
+      "name": "real-quoted",
+      "t": 34.502,
+      "label": "you pay $4.67, you get if touched $143.38"
+    },
+    {
+      "name": "tap",
+      "t": 36.736,
+      "label": "Activate Liqback",
+      "x": 1006,
+      "y": 494
+    },
+    {
+      "name": "real-armed",
+      "t": 40.638
+    },
+    {
+      "name": "real-end",
+      "t": 45.164
+    },
+    {
+      "name": "tap",
+      "t": 45.454,
+      "label": "Policy page",
+      "x": 1149,
+      "y": 181
+    },
+    {
+      "name": "pool-open",
+      "t": 46.519,
+      "label": "Will BTC touch $46,434 before 1:16 AM CST, Dec 8?"
+    },
+    {
+      "name": "pool-end",
+      "t": 56.522
+    },
+    {
+      "name": "proof",
+      "t": 58.249
+    },
+    {
+      "name": "proof-events",
+      "t": 64.441
+    },
+    {
+      "name": "proof-end",
+      "t": 69.456
+    },
+    {
+      "name": "safety",
+      "t": 70.846,
+      "label": "FULLY BACKED"
+    },
+    {
+      "name": "safety-end",
+      "t": 78.85
+    },
+    {
+      "name": "guide",
+      "t": 80.377,
+      "label": "Judging Liqback? Sixty seconds, in this order."
+    },
+    {
+      "name": "guide-end",
+      "t": 85.879
+    },
+    {
+      "name": "capture-off",
+      "t": 85.922
+    },
+    {
+      "name": "capture-on",
+      "t": 508.397
+    },
+    {
+      "name": "pool-resolved",
+      "t": 509.302,
+      "label": "Resolved NO — not touched, 452 s after the open page"
+    },
+    {
+      "name": "resolve-link",
+      "t": 515,
+      "x": 353,
+      "y": 626
+    },
+    {
+      "name": "resolved-end",
+      "t": 520.511
+    },
+    {
+      "name": "capture-off",
+      "t": 520.551
+    },
+    {
+      "name": "end",
+      "t": 520.552,
+      "label": "home ok, sandbox ok, real ok, pool ok, proof ok, safety ok, guide ok, resolved ok"
+    }
+  ],
+  "scenes": {
+    "home": {
+      "ok": true
+    },
+    "sandbox": {
+      "ok": true
+    },
+    "real": {
+      "ok": true
+    },
+    "pool": {
+      "ok": true
+    },
+    "proof": {
+      "ok": true
+    },
+    "safety": {
+      "ok": true
+    },
+    "guide": {
+      "ok": true
+    },
+    "resolved": {
+      "ok": true
+    }
+  },
+  "shown": {
+    "walletBefore": 2298.62,
+    "theme": "dark",
+    "headline": "One tap and your liquidation pays you.",
+    "tape": "LATEST PHOENIX LIQUIDATIONS · MAINNETunavailableWick Tape →",
+    "simulatedLabel": "Simulated",
+    "sandboxPay": "$19.01",
+    "sandboxGet": "$500.00",
+    "realTitle": "25x Long BTC",
+    "realSymbol": "BTC",
+    "realSource": "list",
+    "realLine": "A public Phoenix trader, read live from mainnet. Read-only.",
+    "realPay": "$4.67",
+    "realGet": "$143.38",
+    "realPaysIf": "Pays if BTC touches $46,434 by 01:15.",
+    "realPolicyLine": "Pays $143.41 if BTC touches $46,434",
+    "realPremiumPaid": "$4.67",
+    "realPoolNote": true,
+    "poolBadge": true,
+    "poolHeadline": "Will BTC touch $46,434 before 1:16 AM CST, Dec 8?",
+    "proofSimulatedOffScreen": true,
+    "safetyHeadline": "Every cover is its own funded pool. Check it, then crash it.",
+    "safetyBadge": "FULLY BACKED",
+    "guideTitle": "Judging Liqback? Sixty seconds, in this order.",
+    "resolvedText": "Resolved NO — not touched",
+    "resolved": "NO",
+    "waitSecs": 452
+  },
+  "links": {
+    "realCover": "https://solscan.io/tx/3uCVfGq4cChQN7TXcSmTgeimzhMjonmm3iY3Fx9QajfJrE4RTzjbDzKj7StuABB8hYaJi5snqSNu2nweR6yMN9KL?cluster=devnet",
+    "pool": "http://localhost:3100/cover/FoJeog2QoDT9MTr4pctvNeg1en2LbpBZmt7Q5krepG1b",
+    "resolution": "https://solscan.io/tx/5GM1gtHzkr4q3ohUHnN143c4J45Do4qtEYJxQNjharB531LPTRZTYD18Xggo3ntKG4efmLVKLfj7JWpp1NNKAcn5?cluster=devnet"
+  }
+}

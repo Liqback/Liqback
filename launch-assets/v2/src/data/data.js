@@ -1,10 +1,17 @@
 // Written by lib.mjs (render.mjs / record.mjs). Do not edit: change the sources and render again.
 window.__DATA__ = {
  "config": {
-  "handle": "@AirBagTrade",
-  "displayName": "Airbag for Phoenix",
-  "siteUrl": "airbag-seven.vercel.app",
-  "liveBase": "https://airbag-seven.vercel.app"
+  "name": "Liqback",
+  "wordmark": "LIQBACK",
+  "tagline": "Liqback, liquidation cover for Phoenix perps.",
+  "displayName": "Liqback for Phoenix",
+  "handle": "@LiqbackTrade",
+  "siteUrl": "liqback.vercel.app",
+  "liveBase": "https://liqback.vercel.app"
+ },
+ "brand": {
+  "mark": "<svg width=\"128\" height=\"128\" viewBox=\"0 0 128 128\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"128\" height=\"128\" rx=\"22\" fill=\"#FF4D00\"/><path d=\"M88 24L104 24L104 88L56 88L56 106L24 80L56 54L56 72L88 72Z\" fill=\"#FFFFFF\"/></svg>",
+  "lockup": null
  },
  "theme": {
   "light": {
@@ -28,7 +35,9 @@ window.__DATA__ = {
    "--card-edge-w": "1.5px",
    "--card-radius": "12px",
    "--pill-on": "var(--orange)",
-   "--chart-grid": "var(--grid)"
+   "--chart-grid": "var(--grid)",
+   "--scroll-thumb": "color-mix(in srgb, var(--ink) 50%, var(--bone))",
+   "--corner-marks": "block"
   },
   "dark": {
    "--bone": "#1C1B19",
@@ -51,27 +60,24 @@ window.__DATA__ = {
    "--card-edge-w": "1px",
    "--card-radius": "16px",
    "--pill-on": "#F4F1EA",
-   "--chart-grid": "#34322E"
+   "--chart-grid": "#34322E",
+   "--scroll-thumb": "color-mix(in srgb, var(--ink) 40%, var(--bone))",
+   "--corner-marks": "block"
   }
  },
  "repo": {
   "brand": {
-   "name": "Airbag for Phoenix",
+   "name": "Liqback for Phoenix",
    "tagline": "One tap and your liquidation pays you.",
-   "subtitle": "Pay a small premium. If you get liquidated, Airbag pays you.",
+   "subtitle": "Pay a small premium. If you get liquidated, Liqback pays you.",
    "release": "Public Beta · Devnet"
   },
   "logo": {
    "orange": "#FF4D00",
    "rx": 22,
-   "bar": {
-    "x": 56,
-    "y": 16,
-    "width": 16,
-    "height": 40,
-    "rx": 3
-   },
-   "dome": "M20 108A44 44 0 0 1 108 108Z"
+   "mark": "M88 24L104 24L104 88L56 88L56 106L24 80L56 54L56 72L88 72Z",
+   "bar": null,
+   "dome": null
   },
   "story": {
    "title": "How a payout happens",
@@ -410,7 +416,7 @@ window.__DATA__ = {
     }
    ],
    "data": "docs/pause-study/results-final-lp.txt",
-   "doc": "docs/WHY_AIRBAG_WORKS.md"
+   "doc": "docs/WHY_LIQBACK_WORKS.md"
   },
   "example": {
    "inputs": {
@@ -438,37 +444,37 @@ window.__DATA__ = {
   }
  },
  "live": {
-  "readAt": 1796665486,
+  "readAt": 1796712004,
   "stats": {
-   "source": "https://airbag-seven.vercel.app/api/stats",
-   "now": 1796665476,
+   "source": "https://liqback.vercel.app/api/stats",
+   "now": 1796711989,
    "scope": "all-time",
    "pools": {
-    "created": 373,
-    "demo": 318,
-    "open": 8,
-    "settled": 365,
-    "settledYes": 213,
-    "settledNo": 152,
-    "avgSettleLagSecs": 22.7,
-    "lagSamples": 365
+    "created": 382,
+    "demo": 321,
+    "open": 6,
+    "settled": 376,
+    "settledYes": 216,
+    "settledNo": 160,
+    "avgSettleLagSecs": 24.7,
+    "lagSamples": 376
    },
    "traction": {
     "wallets": 0,
     "policies": 0
    },
-   "allSwaps": 596
+   "allSwaps": 599
   },
   "health": {
-   "source": "https://airbag-seven.vercel.app/api/health",
+   "source": "https://liqback.vercel.app/api/health",
    "httpStatus": 200,
-   "now": 1796665486,
-   "status": "amber",
-   "mode": "safety-pause",
+   "now": 1796712004,
+   "status": "green",
+   "mode": "normal",
    "tape": {
-    "asOf": 1796665206,
-    "fills": 176,
-    "notionalUsd": 322944.76
+    "asOf": 1796711407,
+    "fills": 118,
+    "notionalUsd": 164024.74
    }
   }
  }

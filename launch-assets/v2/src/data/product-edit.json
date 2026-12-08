@@ -1,12 +1,12 @@
 {
   "about": "The cut of the take in product-take.json. Times are seconds on the take's clock. Pieces play at recorded speed; a card marks every cut.",
-  "take": "2026-12-07T21:21:38.289Z",
+  "take": "2026-12-08T07:04:09.796Z",
   "square": true,
-  "clockZero": 5.739,
+  "clockZero": 4.992,
   "segments": [
     {
-      "from": 5.739,
-      "to": 37.089
+      "from": 4.992,
+      "to": 37.02
     },
     {
       "card": "5 minutes later",
@@ -15,71 +15,60 @@
       "caption": "The claim opens when the <span class='orange'>window ends.</span>"
     },
     {
-      "from": 333.277,
-      "to": 359.041
-    }
-  ],
-  "covers": [
-    {
-      "from": 26.26,
-      "to": 30.9,
-      "x": 514,
-      "y": 885,
-      "w": 91,
-      "h": 15,
-      "why": "The share receipt's footer prints the host the page is served from, which on this local build is the build's own address, not the site's. A plain box covers that one word for the 4.6 s it is on screen; nothing is written in its place."
+      "from": 333.285,
+      "to": 360.233
     }
   ],
   "captions": [
     {
-      "at": 5.739,
+      "at": 4.992,
       "text": "The real page, on a <span class='orange'>sandbox position.</span>"
     },
     {
-      "at": 14.419,
-      "text": "One tap: <span class='orange'>Activate Airbag.</span>"
+      "at": 13.68,
+      "text": "One tap: <span class='orange'>Activate Liqback.</span>"
     },
     {
-      "at": 18.288,
+      "at": 17.073,
       "text": "Cover is armed at the <span class='orange'>liquidation price.</span>"
     },
     {
-      "at": 22.118,
+      "at": 20.913,
       "text": "A <span class='orange'>simulated wick</span> hits the line."
     },
     {
-      "at": 24.759,
+      "at": 24.666,
       "text": "The payout <span class='orange'>locks at the touch.</span>"
     },
     {
-      "at": 32.541,
+      "at": 32.469,
       "text": "The claim opens when the <span class='orange'>window ends.</span>"
     },
     {
-      "at": 333.277,
+      "at": 333.285,
       "text": "The window ended. <span class='orange'>Claim.</span>"
     },
     {
-      "at": 352.579,
-      "text": "Claimed: <span class='orange'>$500.29</span> in test mUSDC."
+      "at": 353.847,
+      "text": "Claimed: <span class='orange'>$500.42</span> in test mUSDC."
     }
   ],
   "steps": [
     {
-      "at": 5.739,
+      "at": 4.992,
       "label": "01 Activate"
     },
     {
-      "at": 22.118,
+      "at": 20.913,
       "label": "02 Wick · simulated"
     },
     {
-      "at": 32.541,
+      "at": 32.469,
       "label": "03 Claim"
     }
   ],
   "facts": [
-    "<b>Recorded Dec 7, 2026</b> on a local build of the site.",
+    "<b>Recorded Dec 8, 2026</b> on a local build of the site.",
     "Solana devnet. <b>Test mUSDC</b>, no real money.",
     "Sandbox pool: <b>the wick is simulated.</b>",
     "The cover, the settlement and the claim are devnet transactions."

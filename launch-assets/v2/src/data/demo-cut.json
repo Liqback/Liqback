@@ -1,0 +1,473 @@
+{
+  "file": "liqback-demo-captioned-1920x1080.mp4",
+  "total": 114.90800000000004,
+  "segments": [
+    {
+      "kind": "title",
+      "at": 0,
+      "secs": 1.8
+    },
+    {
+      "kind": "footage",
+      "at": 1.8,
+      "secs": 7.5,
+      "row": 1,
+      "src": "demo",
+      "from": 4.18,
+      "to": 11.68,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 9.3,
+      "secs": 8.066,
+      "row": 2,
+      "src": "demo",
+      "from": 11.684,
+      "to": 19.75,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 17.366,
+      "secs": 10.581000000000001,
+      "row": 3,
+      "src": "product",
+      "from": 7.831999999999999,
+      "to": 18.413,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 27.947000000000003,
+      "secs": 15.056000000000001,
+      "row": 4,
+      "src": "product",
+      "from": 18.413,
+      "to": 33.469,
+      "chip": null
+    },
+    {
+      "kind": "card",
+      "at": 43.003,
+      "secs": 1.5,
+      "row": 5,
+      "big": "5 minutes later",
+      "small": "The cover window runs out. The keeper resolves the pool on-chain.",
+      "src": "product",
+      "resumeAt": 346.767
+    },
+    {
+      "kind": "footage",
+      "at": 44.503,
+      "secs": 3.3999999999999773,
+      "row": 5,
+      "src": "product",
+      "from": 346.767,
+      "to": 350.167,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 47.90299999999998,
+      "secs": 4.100000000000023,
+      "row": 5,
+      "src": "product",
+      "from": 353.347,
+      "to": 357.447,
+      "chip": "cut · 3 s"
+    },
+    {
+      "kind": "footage",
+      "at": 52.003,
+      "secs": 5.737000000000002,
+      "row": 6,
+      "src": "demo",
+      "from": 21.619999999999997,
+      "to": 27.357,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 57.74,
+      "secs": 11.312999999999995,
+      "row": 6,
+      "src": "demo",
+      "from": 31.625,
+      "to": 42.937999999999995,
+      "chip": "cut · 4 s"
+    },
+    {
+      "kind": "footage",
+      "at": 69.053,
+      "secs": 10.365000000000002,
+      "row": 7,
+      "src": "demo",
+      "from": 44.954,
+      "to": 55.319,
+      "chip": null
+    },
+    {
+      "kind": "card",
+      "at": 79.418,
+      "secs": 1.5,
+      "row": 8,
+      "big": "7 min 34 s later",
+      "small": "The cover window runs out. The keeper resolves the pool from recorded prices.",
+      "src": "demo",
+      "resumeAt": 509.002
+    },
+    {
+      "kind": "footage",
+      "at": 80.918,
+      "secs": 10.198000000000036,
+      "row": 8,
+      "src": "demo",
+      "from": 509.002,
+      "to": 519.2,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 91.11600000000004,
+      "secs": 9.692,
+      "row": 9,
+      "src": "demo",
+      "from": 58.749,
+      "to": 68.441,
+      "chip": "recorded during the wait"
+    },
+    {
+      "kind": "footage",
+      "at": 100.80800000000005,
+      "secs": 6.5,
+      "row": 10,
+      "src": "demo",
+      "from": 71.146,
+      "to": 77.646,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 107.30800000000005,
+      "secs": 4.599999999999994,
+      "row": 11,
+      "src": "demo",
+      "from": 80.577,
+      "to": 85.17699999999999,
+      "chip": null
+    },
+    {
+      "kind": "end",
+      "at": 111.90800000000004,
+      "secs": 3
+    }
+  ],
+  "captions": [
+    {
+      "at": 1.8,
+      "row": 1,
+      "html": "You were right about the trade. One wick liquidated you anyway.",
+      "secs": 4.2,
+      "words": 11
+    },
+    {
+      "at": 6,
+      "row": 1,
+      "html": "<span class='orange'>Liqback pays you</span> when that happens.",
+      "secs": 3.3000000000000007,
+      "words": 6
+    },
+    {
+      "at": 9.3,
+      "row": 2,
+      "html": "Cover for Phoenix perp traders. A public beta on Solana devnet: <span class='orange'>all test money.</span>",
+      "secs": 4.666000000000002,
+      "words": 14
+    },
+    {
+      "at": 13.966000000000003,
+      "row": 2,
+      "html": "This first position is a <span class='orange'>simulated</span> 25x SOL long.",
+      "secs": 3.399999999999997,
+      "words": 9
+    },
+    {
+      "at": 17.366,
+      "row": 3,
+      "html": "Two numbers. I pay $19.01. If SOL touches my liquidation price in the next five minutes, I get $500.00. <span class='orange'>One tap.</span>",
+      "secs": 10.581000000000003,
+      "words": 21
+    },
+    {
+      "at": 27.947000000000003,
+      "row": 4,
+      "html": "Here comes the wick. This one is <span class='orange'>simulated</span>, and the screen says so.",
+      "secs": 6.253,
+      "words": 13
+    },
+    {
+      "at": 34.2,
+      "row": 4,
+      "html": "Price touches my liquidation price. Position gone. <span class='orange'>Liqback triggered:</span> $500.42 locked.",
+      "secs": 8.802999999999997,
+      "words": 11
+    },
+    {
+      "at": 43.003,
+      "row": 5,
+      "html": "When the window ends, the pool settles on-chain, and <span class='orange'>I claim it.</span>",
+      "secs": 5.399999999999977,
+      "words": 12
+    },
+    {
+      "at": 48.40299999999998,
+      "row": 5,
+      "html": "Claimed: <span class='orange'>$500.42</span> in test mUSDC.",
+      "secs": 3.6000000000000227,
+      "words": 5
+    },
+    {
+      "at": 52.003,
+      "row": 6,
+      "html": "Now a real Phoenix position, <span class='orange'>read live from mainnet.</span>",
+      "secs": 5.737000000000002,
+      "words": 9
+    },
+    {
+      "at": 57.74,
+      "row": 6,
+      "html": "Same card. Five-minute window. <span class='orange'>Activate.</span>",
+      "secs": 11.312999999999995,
+      "words": 5
+    },
+    {
+      "at": 69.053,
+      "row": 7,
+      "html": "The cover is a pool on Solana, priced by Predict's pm-AMM.",
+      "secs": 5.364999999999995,
+      "words": 11
+    },
+    {
+      "at": 74.41799999999999,
+      "row": 7,
+      "html": "No simulator here: a keeper watches the Phoenix price, and <span class='orange'>only recorded prices can settle it.</span>",
+      "secs": 5.000000000000014,
+      "words": 16
+    },
+    {
+      "at": 79.418,
+      "row": 8,
+      "html": "No wick. It resolved <span class='orange'>NO</span>, and the premium ($4.67) is what the cover cost.",
+      "secs": 6.598000000000013,
+      "words": 14
+    },
+    {
+      "at": 86.01600000000002,
+      "row": 8,
+      "html": "A small, known cost, for a payout on the day the wick does come.",
+      "secs": 5.100000000000023,
+      "words": 14
+    },
+    {
+      "at": 91.11600000000004,
+      "row": 9,
+      "html": "Don't take my word for it. The proof page counts every pool the keeper has created and settled,",
+      "secs": 5.99199999999999,
+      "words": 18
+    },
+    {
+      "at": 97.10800000000003,
+      "row": 9,
+      "html": "and links <span class='orange'>real ones on the explorer.</span>",
+      "secs": 3.700000000000017,
+      "words": 7
+    },
+    {
+      "at": 100.80800000000005,
+      "row": 10,
+      "html": "The safety page shows every open pool, and the money backing it, <span class='orange'>in its own vault.</span>",
+      "secs": 6.5,
+      "words": 16
+    },
+    {
+      "at": 107.30800000000005,
+      "row": 11,
+      "html": "Judges: the guide has a <span class='orange'>sixty-second tour.</span>",
+      "secs": 4.599999999999994,
+      "words": 7
+    }
+  ],
+  "rows": [
+    {
+      "n": 1,
+      "clip": "A1",
+      "title": "The hook",
+      "at": 1.8,
+      "secs": 7.500000000000001,
+      "src": "demo",
+      "tags": [],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 2,
+      "clip": "A1",
+      "title": "What it is",
+      "at": 9.3,
+      "secs": 8.065999999999999,
+      "src": "demo",
+      "tags": [
+        "Devnet · test money"
+      ],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 3,
+      "clip": "A2",
+      "title": "Two numbers, one tap",
+      "at": 17.366,
+      "secs": 10.581000000000003,
+      "src": "product",
+      "tags": [
+        "Devnet · test money"
+      ],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 4,
+      "clip": "A3",
+      "title": "The simulated wick",
+      "at": 27.947000000000003,
+      "secs": 15.055999999999997,
+      "src": "product",
+      "tags": [
+        "Devnet · test money",
+        "Simulated wick"
+      ],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 5,
+      "clip": "A4",
+      "title": "The claim",
+      "at": 43.003,
+      "secs": 9,
+      "src": "product",
+      "tags": [
+        "Devnet · test money",
+        "5 minutes later"
+      ],
+      "pieces": 2,
+      "card": "5 minutes later"
+    },
+    {
+      "n": 6,
+      "clip": "B1",
+      "title": "A real Phoenix position",
+      "at": 52.003,
+      "secs": 17.049999999999997,
+      "src": "demo",
+      "tags": [
+        "Position: mainnet, read-only",
+        "Cover pool: devnet · test money"
+      ],
+      "pieces": 2,
+      "card": null
+    },
+    {
+      "n": 7,
+      "clip": "B2",
+      "title": "The pool",
+      "at": 69.053,
+      "secs": 10.365000000000009,
+      "src": "demo",
+      "tags": [
+        "Real pool · devnet · test money"
+      ],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 8,
+      "clip": "B3",
+      "title": "Resolved NO",
+      "at": 79.418,
+      "secs": 11.698000000000036,
+      "src": "demo",
+      "tags": [
+        "Real pool · devnet · test money",
+        "7 min 34 s later"
+      ],
+      "pieces": 1,
+      "card": "7 min 34 s later"
+    },
+    {
+      "n": 9,
+      "clip": "C1",
+      "title": "/proof",
+      "at": 91.11600000000004,
+      "secs": 9.692000000000007,
+      "src": "demo",
+      "tags": [
+        "Local test build · its own keeper's figures"
+      ],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 10,
+      "clip": "C2",
+      "title": "/safety",
+      "at": 100.80800000000005,
+      "secs": 6.5,
+      "src": "demo",
+      "tags": [
+        "Local test build · its own keeper's figures"
+      ],
+      "pieces": 1,
+      "card": null
+    },
+    {
+      "n": 11,
+      "clip": "C3",
+      "title": "/guide",
+      "at": 107.30800000000005,
+      "secs": 4.599999999999994,
+      "src": "demo",
+      "tags": [],
+      "pieces": 1,
+      "card": null
+    }
+  ],
+  "leftOut": [],
+  "facts": [
+    "<b>Recorded Dec 8, 2026</b> on a local build of the site: two takes, one test wallet.",
+    "Solana devnet. <b>Test mUSDC</b>, no real money.",
+    "Sandbox pool: <b>the wick is simulated.</b>",
+    "The real position is read from mainnet; its cover pool is on devnet.",
+    "/proof and /safety show <b>this build's test keeper</b>, not the live site's."
+  ],
+  "note": "Real product footage at the speed it happened, in the script's order. No voice. Waits are cut, never sped up: a card or a chip says how long.",
+  "takes": {
+    "product": "2026-12-08T07:04:09.796Z",
+    "demo": "2026-12-08T07:10:10.275Z"
+  },
+  "clockZero": {
+    "product": 4.992,
+    "demo": 3.173
+  },
+  "amounts": {
+    "premium": "$19.01",
+    "payout": "$500.00",
+    "locked": "$500.42",
+    "claimed": "$500.42"
+  },
+  "covers": {
+    "product": [],
+    "demo": []
+  }
+}
