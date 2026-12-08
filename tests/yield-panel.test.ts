@@ -484,9 +484,9 @@ describe("panel copy (§4.3)", () => {
     };
     for (const t of ["safe", "boost"] as const) {
       const e = estimateYear(BT, { amount: 1000, tranche: t, scenario: "stress" });
-      expect(line(t)).toBe(`Stress (fast bots): ${fmtEstimateRange(e)} in a year on $1,000`);
+      expect(line(t)).toBe(`Stress (fast bots, worst seed to mean): ${fmtEstimateRange(e)} in a year on $1,000`);
     }
-    expect(line("safe")).toBe("Stress (fast bots): $34 – $375 in a year on $1,000");
+    expect(line("safe")).toBe("Stress (fast bots, worst seed to mean): $34 – $375 in a year on $1,000");
   });
 
   it("/safety's whole-book line links to the window returns, and they are where it points", () => {

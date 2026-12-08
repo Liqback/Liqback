@@ -147,7 +147,7 @@ describe("the simulated solvency result matches the data it comes from", () => {
     expect(simHeadline()).toBe("0 underfunded pools, 0 losses beyond seed in 840 runs per rule set");
     const worse = [SIM_RULE_SETS[0], { ...SIM_RULE_SETS[1], underfunded: 2 }];
     expect(simHeadline(worse)).toBe(
-      "Earlier rules (build e2ac717): 0 underfunded pools, 0 losses beyond seed in 840 runs · Planned rules (P3e): 2 underfunded pools, 0 losses beyond seed in 840 runs",
+      "Earlier rules (morning of Dec 6 2026): 0 underfunded pools, 0 losses beyond seed in 840 runs · Planned rules (not shipped): 2 underfunded pools, 0 losses beyond seed in 840 runs",
     );
     expect(simHeadline([SIM_RULE_SETS[0]])).toBe("0 underfunded pools, 0 losses beyond seed in 840 runs per rule set");
   });
@@ -165,7 +165,8 @@ describe("the simulated solvency result matches the data it comes from", () => {
     const [current, planned] = SIM_RULE_SETS;
     expect(current.bases).toEqual({ SOL: 0.85, BTC: 0.55, ETH: 0.65 });
     expect(planned.bases).toEqual({ SOL: 0.85, BTC: 0.75, ETH: 0.8 });
-    expect(current.label).toBe("Earlier rules (build e2ac717)");
+    expect(current.label).toBe("Earlier rules (morning of Dec 6 2026)");
+    expect(planned.label).toBe("Planned rules (not shipped)");
     expect(current.shipped).toBe(true);
     expect(planned.shipped).toBe(false);
     expect(fmtBases(current.bases)).toBe("SOL 0.85 · BTC 0.55 · ETH 0.65");
@@ -183,7 +184,7 @@ describe("the simulated solvency result matches the data it comes from", () => {
     expect(simLiveToday(current)).toBe("No: not the keeper's base volatility");
     expect(simLiveToday(planned)).toBe("No: a plan, not shipped");
     expect(simScopeNote()).toBe(
-      "Not a test of the rules live today. The grid covers 2 rule sets, named in the table, and the keeper's current one (base volatility SOL 0.85 · BTC 0.75 · ETH 0.80, since Dec 6 2026) is not among them.",
+      "Not a test of the rules live today. The grid covers 2 rule sets, named in the table, and neither is the keeper's current rule set (base volatility SOL 0.85 · BTC 0.75 · ETH 0.80, since Dec 6 2026): “Planned rules (not shipped)” has the same base volatility, but other rules differ.",
     );
     // Matching bases alone never turns a row into "yes": the other rules are not compared here.
     const oldBases = { SOL: 0.85, BTC: 0.55, ETH: 0.65 };
@@ -474,13 +475,13 @@ describe("the /proof page", () => {
     expect(rows).toEqual([
       [
         "current",
-        "|Earlier rules (build e2ac717)|the keeper&#x27;s rules on the morning of Dec 6 2026, before its BTC and ETH base volatility was raised|SOL 0.85 · BTC 0.55 · ETH 0.65|No: not the keeper&#x27;s base volatility|840|0|0|-40.3%|-3.0%|0.94|",
+        "|Earlier rules (morning of Dec 6 2026)|the keeper&#x27;s rules on the morning of Dec 6 2026, before its BTC and ETH base volatility was raised|SOL 0.85 · BTC 0.55 · ETH 0.65|No: not the keeper&#x27;s base volatility|840|0|0|-40.3%|-3.0%|0.94|",
       ],
-      ["P3e", "|Planned rules (P3e)|a planned rule set from the same study; not shipped|SOL 0.85 · BTC 0.75 · ETH 0.80|No: a plan, not shipped|840|0|0|-38.8%|-8.4%|0.77|"],
+      ["P3e", "|Planned rules (not shipped)|a planned rule set from the same study: the keeper&#x27;s base volatility today, but other rules differ; not shipped|SOL 0.85 · BTC 0.75 · ETH 0.80|No: a plan, not shipped|840|0|0|-38.8%|-8.4%|0.77|"],
     ]);
     // Which rules the figure is for is said right under it, and no row is presented as the live rules.
     expect(sim).toMatch(/data-part="proof-sim-headline">[^<]*<\/p>\s*<p[^>]*data-part="proof-sim-scope">Not a test of the rules live today\./);
-    expect(sim).toContain("the keeper&#x27;s current one (base volatility SOL 0.85 · BTC 0.75 · ETH 0.80, since Dec 6 2026) is not among them.");
+    expect(sim).toContain("neither is the keeper&#x27;s current rule set (base volatility SOL 0.85 · BTC 0.75 · ETH 0.80, since Dec 6 2026): “Planned rules (not shipped)” has the same base volatility, but other rules differ.");
     expect(sim).not.toMatch(/Live rules|live rule set|rules the keeper runs today/i);
     expect((sim.match(/data-part="proof-sim-live-today">No: /g) ?? []).length).toBe(2);
     // The document and the data file it comes from, linked when the source repository is public.

@@ -87,7 +87,7 @@ export function StatsView() {
         <span className="label">Public stats · Solana devnet</span>
         <h1 className="font-display mt-3 text-[36px] font-bold leading-[1.02] tracking-[-0.03em] text-ink sm:text-[52px]">Counted from chain.</h1>
         <p className="mt-4 max-w-[70ch] text-[16px] leading-relaxed text-ink-2">
-          Every number here is counted by the Liqback keeper from its own <span className="mono">ABG:</span> pools on Solana devnet and the
+          Every number here is counted by the Liqback keeper from its own cover pools on Solana devnet and the
           transactions on them. Nothing is typed in by hand. Open any number for its transactions on Solscan.
         </p>
         <p className="mono mt-3 text-[11.5px] text-ink-3" data-part="stats-freshness">
@@ -179,7 +179,7 @@ export function StatsView() {
         title="User traction"
         note={
           <>
-            Only real use counts here: test runs, demo pools and over-insured wallets are left out (the rule is below). If nobody has used
+            Only real use counts here: test runs, demo pools and wallets over the cap are left out (the rule is below). If nobody has used
             it, it says 0.
           </>
         }
@@ -225,12 +225,12 @@ export function StatsView() {
               <li>
                 The wallet never held more than {s ? fmtUsd(s.rules.overInsuredAboveUsdc, 0) : "the cap"} of cover in that pool: the{" "}
                 {s ? fmtUsd(s.rules.maxPayoutUsdc, 0) : ""} per-policy cap the site sells, plus 1% for fills. A bigger position was bought
-                straight on-chain, past the site, and is left out as over-insured.
+                straight on-chain, past the site, and is left out as over the cap.
               </li>
             </ol>
             <span className="mono mt-2 block text-[11.5px] text-ink-3" data-part="stats-excluded">
               {s && ex
-                ? `Left out so far: ${fmtNum(s.excluded.trades, 0)} trades (not users ${fmtNum(ex["not-user"], 0)} · demo pools ${fmtNum(ex.demo, 0)} · over-insured ${fmtNum(ex["over-insured"], 0)} · unknown pools ${fmtNum(ex["unknown-pool"], 0)}).`
+                ? `Left out so far: ${fmtNum(s.excluded.trades, 0)} trades (not users ${fmtNum(ex["not-user"], 0)} · demo pools ${fmtNum(ex.demo, 0)} · over the cap ${fmtNum(ex["over-insured"], 0)} · unknown pools ${fmtNum(ex["unknown-pool"], 0)}).`
                 : unavailable
                   ? "Left out so far: unavailable."
                   : <Skeleton w="22em" />}

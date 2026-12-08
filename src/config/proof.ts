@@ -11,7 +11,8 @@
  * keeper runs today:
  *   current   "current e2ac717": the keeper's rules as of that build (the morning of Dec 6 2026), at
  *             base volatility SOL 0.85 / BTC 0.55 / ETH 0.65 (`CUR_BASE`)
- *   P3e       a planned rule set that is not shipped, at SOL 0.85 / BTC 0.75 / ETH 0.80 (`CAL_BASE`)
+ *   P3e       a planned rule set that is not shipped, at SOL 0.85 / BTC 0.75 / ETH 0.80 (`CAL_BASE`): the
+ *             keeper's bases today, but with the planned risk modes and looser pause rules, which are off
  * The keeper moved to BTC 0.75 / ETH 0.80 later on Dec 6 (src/lib/engine/barrier.ts DEFAULT_VOL), and
  * the grid has no run of today's rules at those bases. The page says so beside the result
  * (`simScopeNote`), and tests/proof.test.ts fails if the bases here stop matching the study's or if
@@ -63,11 +64,11 @@ export interface SimRuleSet {
   worstPoolLossOverSeed: number;
 }
 
-/** In the files' order: the keeper's rules as of build e2ac717, then the planned set that is not shipped. */
+/** In the files' order: the keeper's rules as of build e2ac717 (the morning of Dec 6 2026), then the planned set that is not shipped. */
 export const SIM_RULE_SETS: readonly SimRuleSet[] = [
   {
     id: "current",
-    label: "Earlier rules (build e2ac717)",
+    label: "Earlier rules (morning of Dec 6 2026)",
     note: "the keeper's rules on the morning of Dec 6 2026, before its BTC and ETH base volatility was raised",
     bases: { SOL: 0.85, BTC: 0.55, ETH: 0.65 },
     shipped: true,
@@ -80,8 +81,8 @@ export const SIM_RULE_SETS: readonly SimRuleSet[] = [
   },
   {
     id: "P3e",
-    label: "Planned rules (P3e)",
-    note: "a planned rule set from the same study; not shipped",
+    label: "Planned rules (not shipped)",
+    note: "a planned rule set from the same study: the keeper's base volatility today, but other rules differ; not shipped",
     bases: { SOL: 0.85, BTC: 0.75, ETH: 0.8 },
     shipped: false,
     runs: 840,
@@ -129,9 +130,14 @@ export function simLiveToday(s: SimRuleSet, live: Record<Sym, number> = DEFAULT_
 
 /** The line beside the headline that says which rules the figure is for, with the keeper's own bases read from DEFAULT_VOL. */
 export function simScopeNote(sets: readonly SimRuleSet[] = SIM_RULE_SETS, live: Record<Sym, number> = DEFAULT_VOL): string {
-  const keeper = `the keeper's current one (base volatility ${fmtBases(live)}, since Dec 6 2026)`;
+  const keeper = `the keeper's current rule set (base volatility ${fmtBases(live)}, since Dec 6 2026)`;
   if (sets.every((s) => simLiveToday(s, live).startsWith("No:"))) {
-    return `Not a test of the rules live today. The grid covers ${sets.length} rule sets, named in the table, and ${keeper} is not among them.`;
+    // A set can share the keeper's bases and still not be its rules (the planned set does): say so.
+    const same = sets.filter((s) => SIM_ASSETS.every((a) => s.bases[a] === live[a]));
+    const shared = same.length
+      ? `: ${same.map((s) => `“${s.label}”`).join(" and ")} ${same.length === 1 ? "has" : "have"} the same base volatility, but other rules differ`
+      : "";
+    return `Not a test of the rules live today. The grid covers ${sets.length} rule sets, named in the table, and ${sets.length === 2 ? "neither" : "none"} is ${keeper}${shared}.`;
   }
   return `Not confirmed as a test of the rules live today. The grid covers ${sets.length} rule sets, named in the table; whether one of them is ${keeper} has not been checked.`;
 }

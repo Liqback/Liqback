@@ -8,7 +8,7 @@ import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
 import { DEFAULT_THEME, THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
 const title = PAGE_TITLE;
-const description = `${BRAND}: one-click liquidation cover for Phoenix perp traders, struck at your own liquidation price, priced by Predict's pm-AMM and settled by a keeper watching the Phoenix mark and oracle. Devnet test funds only.`;
+const description = `${BRAND}: one-tap liquidation cover for Phoenix perp traders, struck at your own liquidation price, priced by Predict's pm-AMM and settled by a keeper watching the Phoenix mark and oracle. Devnet test funds only.`;
 
 // Link previews need absolute image URLs, and the canonical link and og:url name one address. The production
 // deployment answers on several hosts (lib/brand SITE_HOSTS), so there it is the site's own address, whichever host

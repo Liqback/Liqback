@@ -145,7 +145,7 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     for (const t of ["safe", "boost"] as const) {
       const e = estimateYear(BT, { amount: 1000, tranche: t, scenario: "stress" });
       await expect(page.locator(`[data-part='tranche-${t}'] [data-part='tranche-stress']`)).toHaveText(
-        `Stress (fast bots): ${fmtEstimateRange(e)} in a year on $1,000`,
+        `Stress (fast bots, worst seed to mean): ${fmtEstimateRange(e)} in a year on $1,000`,
       );
     }
     await expect(page.locator("[data-part='tranche-safe'] [data-part='tranche-stress']")).toContainText("$34 – $375");

@@ -22,6 +22,13 @@ import { useEffect } from "react";
 import type { SafetyReport } from "@/lib/safety/report";
 import type { AssetMode, ModeShare, RiskMode, Sym } from "@/lib/types";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-05" → "Dec 5 2026"; anything else is shown as it is. */
+const fmtIsoDay = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])} ${m[1]}` : iso;
+};
+
 const BADGE_CLASS: Record<Badge, string> = {
   "FULLY BACKED": "badge badge-green",
   "FULLY BACKED · SAFETY PAUSE": "badge badge-green",
@@ -735,7 +742,7 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
         <p className="mt-3 max-w-[92ch] text-[12.5px] leading-relaxed text-ink-2">
           {report?.rule.text ?? "A pool is backed when the mUSDC in its own vault is at least the YES tokens held outside it."}{" "}
           <span className="text-ink-3">
-            Rule {report?.rule.confirmed === false ? "not yet confirmed" : `checked on chain (probe V1, ${report?.rule.checkedOn ?? "2026-12-05"})`}. Owed
+            Rule {report?.rule.confirmed === false ? "not yet confirmed" : `checked on chain on ${fmtIsoDay(report?.rule.checkedOn ?? "2026-12-05")}`}. Owed
             counts every token outside the pool, including any the keeper holds itself.
           </span>
         </p>

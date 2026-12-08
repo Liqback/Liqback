@@ -7,7 +7,7 @@ import { Skeleton } from "./Skeleton";
 
 /** What the traction counts leave out (R-TRACT-1, keeper/stats.ts), as /stats says it. */
 export const TRACTION_EXCLUDES_NOTE =
-  "Only real use counts: our test runs, pools with a simulated wick, the keeper and over-insured wallets are left out. The rule is on /stats.";
+  "Only real use counts: our test runs, pools with a simulated wick, the keeper and wallets over the cap are left out. The rule is on /stats.";
 
 /**
  * User traction under R-TRACT-1 (keeper/stats.ts): simulated-wick pools, the keeper, test wallets and

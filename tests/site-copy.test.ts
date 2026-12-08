@@ -166,7 +166,7 @@ describe("traction bar and tab names", () => {
     // Where the cover lives is on every page still: in the footer.
     expect(read("src/components/Footer.tsx")).toContain("{CLUSTER_LABEL}");
     expect(TRACTION_EXCLUDES_NOTE).toBe(
-      "Only real use counts: our test runs, pools with a simulated wick, the keeper and over-insured wallets are left out. The rule is on /stats.",
+      "Only real use counts: our test runs, pools with a simulated wick, the keeper and wallets over the cap are left out. The rule is on /stats.",
     );
   });
 

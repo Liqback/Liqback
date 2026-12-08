@@ -21,7 +21,7 @@ const VERB: Record<PolicyEvent["kind"], string> = {
 /** Why a trade the keeper flagged is not in the traction counts (demo pools carry the demo tag instead). */
 const EXCLUDED: Record<"unknown-pool" | "over-insured", { text: string; title: string }> = {
   "over-insured": {
-    text: "over-insured · not counted",
+    text: "over the cap · not counted",
     title: "This wallet held more cover in the pool than the per-policy cap the site sells. Its trades are real devnet transactions, but the traction counts leave them out.",
   },
   "unknown-pool": {

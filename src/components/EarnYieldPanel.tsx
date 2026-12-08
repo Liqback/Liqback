@@ -315,7 +315,7 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
             {copy}
           </p>
           <p className="mono mt-3 text-[12px] leading-snug text-ink-2" data-part="tranche-stress">
-            Stress (fast bots): <b className={stress.lowUsd < 0 ? "text-red" : "text-ink"}>{fmtEstimateRange(stress)}</b> in a year on{" "}
+            Stress (fast bots, worst seed to mean): <b className={stress.lowUsd < 0 ? "text-red" : "text-ink"}>{fmtEstimateRange(stress)}</b> in a year on{" "}
             {fmtUsd(stress.amount, 0)}
           </p>
           <dl className="mt-2">
