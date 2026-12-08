@@ -2,9 +2,9 @@
 
 **Liqback is liquidation cover for Phoenix perp traders. One tap, and a price wick that would liquidate you pays you instead.**
 
-> **Public Beta · Devnet.** Everything you buy, earn or claim here uses free test mUSDC on Solana devnet. Positions and prices are read from Phoenix mainnet, read-only. **No real money is involved.** Mainnet is coming soon, after an audit and with small caps. There is no token.
+> **Public Beta · Devnet.** Everything you buy, earn or claim here uses free test mUSDC on Solana devnet. Positions and prices are read from Phoenix mainnet, read-only. **No real money is involved.** Mainnet is coming soon, after an audit and with small caps.
 
-Live site: <https://liqback.fun> · Written Dec 6, 2026 · Screenshots are in [`guide-shots/`](guide-shots/) (retaken Dec 8, 2026, about 2:37 AM CST, on a local build of the renamed site with its own test keeper, with SOL, BTC and ETH all NORMAL, so the cover card shows a quote; the pools, balances and counts in them are that test keeper's, not the live site's. The solvency ledger shot was retaken at about 4:24 AM on the same kind of build, while two of that test keeper's sandbox pools were open (one bought, one pulled), so it reads FULLY BACKED. The policy proof and replay result shots are in the light theme. A paused card is explained in section 7).
+Live site: <https://liqback.fun> · Written Dec 6, 2026 · Screenshots are in [`guide-shots/`](guide-shots/), taken Dec 8, 2026 on a local build with its own test keeper, so their pools, balances and counts are not the live site's. A paused card is explained in section 7.
 
 ---
 
@@ -32,7 +32,7 @@ Open the site. A short guided tour starts on your first visit (7 steps, skippabl
 
 **3. Pick a position** on **Get Covered**:
 - **Demo position:** a simulated 25x Long or Short SOL, labelled `SIMULATED · DEMO`.
-- **Try a real trader:** loads a real liquidated Phoenix position.
+- **Try a real trader:** loads a real Phoenix trader's open position, read-only.
 - **Paste Phoenix wallet:** paste any Phoenix wallet address to see its open SOL, BTC or ETH positions. The site only reads; it never asks for keys or a signature for this.
 
 You'll see entry, mark, **LIQ PRICE**, how far away it is, and a red **LIQBACK PAYOUT ZONE** under your liquidation line on the chart.
@@ -83,10 +83,9 @@ Underwriters put mUSDC behind cover pools and earn the premiums. When a cover pa
 ![Earn Yield](guide-shots/earn-d.png)
 
 - **These are estimates, not promises.** They come from a backtest on real SOL prices (Nov 2022 – Dec 2026) with *assumed* trader demand. Past backtests don't predict returns. You can lose your deposit.
-- **Calculator.** Choose an amount, tranche, scenario (Typical or Stress) and lock. It shows a backtest estimate for a year with the max loss next to it.
-- **Withdrawals** pay at the next 6 PM CST close after the pools you back expire, usually within 1–2 days. You can't step out of pools that are already open, which stops anyone pulling out right before a crash.
+- **Calculator.** Choose an amount, tranche and scenario (Typical or Stress). It shows a backtest estimate for a year with the max loss next to it.
+- **When tranche deposits open, withdrawals will pay** at the next 6 PM CST close after the pools you back expire, usually within 1–2 days. You can't step out of pools that are already open, which stops anyone pulling out right before a crash.
 - **In this beta**, tranche deposits are switched off. You can read the live house book (the keeper's own test capital, split ⅔ Safe and ⅓ Boost) and back one pool directly under "Advanced".
-- **No token.** If one ever launches, any reward will be shown separately and never added to the USDC yield.
 
 ## 6. How we stay solvent
 
@@ -94,10 +93,10 @@ Underwriters put mUSDC behind cover pools and earn the premiums. When a cover pa
 
 ![Solvency ledger](guide-shots/safety-d.png)
 
-- **Pull on touch.** The moment price touches a line, the keeper withdraws the underwriters' liquidity from that pool, so nobody can buy cheap cover after the wick. The ledger shows "LP liquidity pulled". That's the system working.
+- **Pull on touch.** The moment price touches a line, the keeper withdraws its own liquidity from that pool, so its seed can't be sold as cheap cover after the wick. The ledger shows "LP liquidity pulled". That's the system working.
 - **Halt zone.** No cover is sold within 1% of a pool's trigger, in the last minute before it ends, or after it has touched.
 - **Fresh prices only.** No sale on a price older than 10 seconds.
-- **Caps.** $500 maximum payout per cover and at most $5,000 mUSDC seed per pool.
+- **Caps.** $500 maximum payout per cover (a sandbox pool can fill a few cents over, as in the demo video's $500.42) and at most $5,000 mUSDC seed per pool.
 - **Priced above fair.** Live pools cost 1.3× the model's touch odds, more on the crowded side.
 - **Tested** in a backtest across 9 market regimes (including the FTX crash and the Aug 2024 flash crash) and with attack tests on devnet.
 - **Honest limits.** pm-AMM is unaudited and upgradeable. On devnet the Liqback keeper is the market authority and resolves from recorded Phoenix prices, published on every policy page: verifiable, not trustless. Demand in the yield estimates is assumed.
@@ -135,11 +134,11 @@ If cover is paused, steps 1–4 still work; come back in about 20 minutes for st
 
 **Does Liqback pay if I'm actually liquidated?** It pays when price touches your cover line during the window (parametric). That's usually just before liquidation. A touch with no liquidation still pays; a liquidation without a touch of your line doesn't.
 
-**How long until I get paid?** The payout locks on the touch; you claim when the window ends (5 minutes for 5m Fast). Devnet settlement averages about 20 seconds after expiry.
+**How long until I get paid?** The payout locks on the touch; you claim when the window ends (5 minutes for 5m Fast). Devnet settlement averages about 25 seconds after expiry (live figure on /stats).
 
 **What's the most I can lose or win as a buyer?** You can lose the premium. The payout is at most your verified margin and $500 per cover in this beta.
 
-**Who decides price touched my line?** The Liqback keeper, from recorded Phoenix mark and oracle prices (two samples at least 2 seconds apart). It publishes the touch price, time and path on your policy page.
+**Who decides price touched my line?** The Liqback keeper, from recorded Phoenix mark prices: the mark at or through your line in two samples at least 2 seconds apart (Pyth is off on this beta). It publishes the touch price, time and path on your policy page.
 
 **Is yield guaranteed?** No. Underwriters can lose money when covers pay. Figures are backtest estimates on assumed demand. Boost can lose everything.
 
@@ -151,7 +150,7 @@ If cover is paused, steps 1–4 still work; come back in about 20 minutes for st
 
 ## 10. Glossary
 
-**Backtest estimate**: simulated result on past prices with assumed demand; not a forecast. · **Boost**: junior first-loss tranche. · **Claim**: redeem winning shares for mUSDC after the window ends. · **CRISIS**: market pause state (new cover stops, liquidity pulled, 20 calm minutes to resume). · **Epoch**: the daily 6 PM CST close. · **Guardian**: opt-in helper that buys small covers within hard caps. · **Halt zone**: the 1% around a trigger where no cover is sold. · **Keeper**: Liqback's server that opens pools, tracks prices and settles. · **Liquidation price**: where Phoenix closes your position. · **mUSDC**: free devnet test USDC. · **Parametric**: pays on a price event, not on a loss in your account. · **pm-AMM**: Predict's prediction-market maker; each cover is a pool. · **Pull on touch**: the keeper withdraws a pool's liquidity when price touches. · **Safe**: senior tranche. · **Underwriter / LP**: someone backing cover pools for the premiums. · **Wick**: a sharp, brief price spike. · **Wick Tape**: live list of real Phoenix liquidations. · **Window**: how long a cover lasts.
+**Backtest estimate**: simulated result on past prices with assumed demand; not a forecast. · **Boost**: junior first-loss tranche. · **Claim**: redeem winning shares for mUSDC after the window ends. · **CRISIS**: market pause state (new cover stops, liquidity pulled, 20 calm minutes to resume). · **Epoch**: the daily 6 PM CST close. · **Guardian**: opt-in helper that buys small covers within hard caps. · **Halt zone**: the 1% around a trigger where no cover is sold. · **Keeper**: Liqback's server that opens pools, tracks prices and settles. · **Liquidation price**: where Phoenix closes your position. · **mUSDC**: free devnet test USDC. · **Parametric**: pays on a price event, not on a loss in your account. · **pm-AMM**: Predict's prediction-market maker; each cover is a pool. · **Pull on touch**: the keeper withdraws its own liquidity from a pool when price touches. · **Safe**: senior tranche. · **Underwriter / LP**: someone backing cover pools for the premiums. · **Wick**: a sharp, brief price spike. · **Wick Tape**: live list of real Phoenix liquidations. · **Window**: how long a cover lasts.
 
 ---
 *Liqback for Phoenix · Built on Predict's pm-AMM. Devnet test funds only. Not financial advice.*

@@ -31,10 +31,8 @@ many card loads from one connection (it reloads itself after the wait).
 
 The card needs the site to allow it. Chrome does not count a `chrome-extension://` page under
 `frame-ancestors *` ("'*' matches only URLs with network schemes"), so the site answers `/embed` with
-`Content-Security-Policy: frame-ancestors * chrome-extension:` (`next.config.ts`, `EMBED_CSP`). Against a
-deployment that still sends the older `frame-ancestors *`, the card area shows Chrome's own "refused to
-connect" page (seen in Chromium on 2026-12-07) and the key still works. The popup cannot see that refusal
-(the frame "loads" either way), so there is one switch, `CARD_IN_EXTENSION_PAGES` in `lib/airbag.js`:
+`Content-Security-Policy: frame-ancestors * chrome-extension:` (`next.config.ts`, `EMBED_CSP`).
+The popup cannot tell whether Chrome refused the card (the frame "loads" either way), so there is one switch, `CARD_IN_EXTENSION_PAGES` in `lib/airbag.js`:
 
 - **`true` (as shipped).** The card is framed. With the new header put in by a test browser, it showed in
   the popup and in the panel on Phoenix for every example wallet tried.
@@ -89,14 +87,11 @@ No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote
   developer-mode notice while it is loaded.
 - **Devnet, test money.** Cover is bought on the Liqback site with a devnet wallet the site manages, in test
   mUSDC. Phoenix prices and positions are mainnet and read-only. No real funds move anywhere.
-- **The card depends on the site's header.** It shows once the deployed site sends
-  `frame-ancestors * chrome-extension:` on `/embed` (see "The live card"). Until that deployment is live the
-  card area shows Chrome's refusal page; the key works either way.
 - **The card's price is an estimate** for a 1h window at 100% cover; the final quote, other windows and
   sizes are on Liqback.
 - **Checked in one browser.** Loaded unpacked in Chromium 156 (the popup page, and the pill and panel on
   `www.phoenix.trade`, `/SOL`, `/BTC`, `/ETH`). The card was seen with the new header put in by the test
-  browser, not yet against a deployed site that sends it. Not seen: a priced card (no example wallet was
+  browser. Not seen: a priced card (no example wallet was
   near enough to liquidation), the popup opened from the toolbar button (it was opened as a page), Chrome's
   stable channel, Edge and Brave.
 - **SOL, BTC and ETH only**, as on Liqback.

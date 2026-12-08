@@ -1,8 +1,6 @@
 # Liqback demo video: the script
 
-For the owner. Screen recording and voiceover. This replaces the earlier script, which was written for the old light page. Every label, button and page name below is quoted from the code of the build this script ships with (section 9 says where each one lives). If something on your screen reads differently, the site is on another build: say what the screen says, not what this file says.
-
-**Deadlines.** Hand the finished file (or an unlisted YouTube / Streamable / Google Drive link) to the dev **before Tuesday, Dec 8, 2026, 1:30 PM CST**, so it can go in the README. Hackathon submissions close **Tue Dec 8, 2026, 3:00 PM CST**.
+The script of the submission demo, `launch-assets/v2/liqback-demo-voiced-1920x1080.mp4`.
 
 **Two cuts from one recording session:**
 
@@ -145,7 +143,7 @@ For the post itself you can attach the share card: in the "Receipt" block click 
 
 ## 6. Do not do on camera
 
-- **Do not ad-lib claims.** The words in the tables were checked against the honesty rules in `docs/RECORDING_KIT.md`. Off-script is where a promise slips in. The safe phrases are: "cover", "premium", "liquidation price", "locks at the touch", "claimable when the window ends", "devnet", "test money", "simulated".
+- **Do not ad-lib claims.** The words in the tables were checked against the project's honesty rules. Off-script is where a promise slips in. The safe phrases are: "cover", "premium", "liquidation price", "locks at the touch", "claimable when the window ends", "devnet", "test money", "simulated".
 - **Do not say a payout without its condition.** It is always "if the price touches…", then the amount.
 - **Do not say how fast the money arrives.** The payout locks at the touch and is claimable when the window ends. Say that.
 - **Do not call the simulated wick a real one,** and do not crop or cover the "Simulated", "SANDBOX", "Simulated wick" or "Simulated trigger" labels.

@@ -89,8 +89,6 @@
 ^docs/BUILD_LOG\.md$ :: .*
 # The judge doc, section 8: the live API reads were made on the original domain, before the rename. Kept on the owner's word.
 ^docs/WHY_LIQBACK_WORKS\.md$ :: https://airbag-seven\.vercel\.app/api/
-# Paths and file names of draft videos on another machine. Renamed here, they would name files that do not exist.
-^docs/RECORDING_KIT\.md$ :: /workspace/airbag-videos/(drafts/airbag-(main|x30|teaser15)-draft\.mp4)?
 # The pause study's replay engine, left byte-identical to the run behind the cited results: one comment line.
 ^docs/pause-study/sim_pause\.cjs$ :: // Airbag regime backtest engine
 # WIDE. Internal specs and the mainnet readiness note, kept as written under a one-line rename note at the top of each.

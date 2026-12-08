@@ -1,6 +1,6 @@
-> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+> Working spec from the build week (Dec 3–8, 2026), kept as written under the old name, Airbag; it may cite files no longer in the repo. For the product today, read the [README](../README.md), [TECHNICAL.md](TECHNICAL.md) and [WHY_LIQBACK_WORKS.md](WHY_LIQBACK_WORKS.md).
 
-# Airbag: LP Yield Spec (Safe and Boost tranches, Earn Yield panel, token backstop)
+# Airbag: LP Yield Spec (Safe and Boost tranches, Earn Yield panel)
 
 Written Sat Dec 5, 2026 (CST) for the owner's Claude dev. It builds on `REGIME_BACKTEST.md`, `REAL_MONEY_TEST_PLAN.md` and `regime-backtest/results/adversarial.md`. Nothing here was deployed, sent or funded.
 
@@ -46,9 +46,9 @@ The only fixed date is **submission: Tue Dec 8, 3 PM CST**. Anything in the "Dec
 5. **What can ship for Dec 8 (devnet):**
    - The waterfall as a pure TypeScript module, with property tests (Y1).
    - A **read-only "house book" ledger** that splits the keeper's own devnet capital into Safe and Boost and runs the real waterfall on every settled pool (Y2).
-   - **The Earn Yield panel and calculator** with honest copy, and a token boost row labeled "Coming with token launch" (Y3).
+   - **The Earn Yield panel and calculator** with honest copy (Y3). Its only token line is "Token boost: not live."
    - User tranche deposits on devnet are a **flagged stretch** (Y4, `EARN_TRANCHE_DEPOSITS=false` by default).
-   - **Later:** the on-chain vault program, outside mainnet money, the token backstop (after Dec 15) and the rent fix.
+   - **Later:** the on-chain vault program, outside mainnet money and the rent fix.
 
 ---
 
@@ -99,7 +99,7 @@ The only fixed date is **submission: Tue Dec 8, 3 PM CST**. Anything in the "Dec
 
 How to read this:
 - At launch pace, rent is about $1,700–1,950/yr whatever the book size. On a $5k book that's 34% a year, and because Boost is the residual, Boost pays it.
-- **Outside LP money only makes sense once the book is ≥ $20k, or rent stops being charged to LPs** (token SOL, §3, or fewer pools, §2.8).
+- **Outside LP money only makes sense once the book is ≥ $20k, or rent stops being charged to LPs** (fewer pools, §2.8).
 - In the fast-bot case the tranche does its job: Boost is wiped, the keeper stops opening pools (capacity rule), and Safe ends positive. That protects Safe. **It is not a business that works.** The real fix for bots is in the engine: the CEX-lead pull trigger and atomic JIT pools from REGIME_BACKTEST §5, plus probe V5.
 
 ### 1.3 Per regime: window returns (gross of rent, $1k book, medium demand, recommended split)
@@ -237,7 +237,7 @@ else:
 | `BOOST_FLOOR` | 0.25 of book | `capacity = min(S_active + J_active, J_active / 0.25)`. The keeper's `seedCapAllows` uses `capacity` instead of the keeper wallet balance. Below the floor, no new pool opens beyond what capacity allows, and at `J = 0`, **no new pools at all**. Existing pools run to expiry. |
 | `KAPPA` | 0.40 | Safe coupon share |
 | `LP_FEE_SHARE` | 0.80 | Unchanged |
-| `RENT_PAYER` | `project` on devnet; `lp` on mainnet until §3 funds rent | — |
+| `RENT_PAYER` | `project` on devnet; `lp` on mainnet until rent moves off the LPs (§2.8) | — |
 | `MIN_BOOK_FOR_OUTSIDE_LP` | $20,000 | Mainnet only. Below this, rent eats Boost (§1.2). |
 | Existing caps | — | All existing caps stay (`GLOBAL_SEED_CAP_FRAC`, side cap, open pools, per-policy, daily loss stop) and apply to `capacity` |
 
@@ -294,70 +294,18 @@ Every epoch close: waterfall(settled pools) -> new NAVs -> activate deposits -> 
 | User tranche deposits with devnet mUSDC (queue, cooldown, capacity rule) | ⚠️ Y4, flag off by default; ships on only if Y1/Y2 tests and REAL_MONEY_TEST_PLAN P0s are green at submission | — |
 | `capacity` replaces keeper balance in `seedCapAllows` | ✅ with Y2 (house book) | — |
 | On-chain vault program + audit; outside mainnet LP | ❌ | After funding |
-| Token backstop + lock boost | ❌ (panel label only) | After the token launch, which comes after Dec 15 |
-| Rent off the LPs (fewer pools / reuse / token SOL) | ❌ | §2.8 |
+| Rent off the LPs (fewer pools / reuse) | ❌ | §2.8 |
 
 ### 2.8 Rent: the biggest yield lever after the critical fixes
 
 At launch pace, rent is about $1,700–1,950 a year (770–880 pools × $2.20) whatever the book size. Options, in order:
-1. **Token SOL pays rent** (§3). Souvenir pays the creator share in SOL, which is exactly what rent is paid in.
-2. **Fewer, longer-lived pools.** Reuse one pool per (asset, side, strike bucket, expiry slot) across buyers. The engine already joins existing pools. Widen the bucket and stagger fixed expiries.
-3. **Atomic JIT pools**, but only if they don't raise the pool count (REGIME_BACKTEST §5).
-4. **A pool-opening fee on the first buyer.** This is the last resort, because $2.20 on a $25 cover is a big price hike.
+1. **Fewer, longer-lived pools.** Reuse one pool per (asset, side, strike bucket, expiry slot) across buyers. The engine already joins existing pools. Widen the bucket and stagger fixed expiries.
+2. **Atomic JIT pools**, but only if they don't raise the pool count (REGIME_BACKTEST §5).
+3. **A pool-opening fee on the first buyer.** This is the last resort, because $2.20 on a $25 cover is a big price hike.
 
 ---
 
-## 3. Token first-loss backstop (after the Dec 15 token launch on souvenir.finance)
-
-Facts from souvenir.finance/docs, read Dec 5:
-- A coin's trading fee is fixed at launch: 1–10% on Souvenir's curve, or a 1% creator fee on pump.fun since Nov 13, 2026.
-- The prize share (0–100%) goes to the coin's prize pot. **The creator gets the rest after Meteora and Souvenir take their cut.**
-- Creator payouts are automatic, and the parts are **sold to SOL**.
-
-So the treasury's inflow is **SOL**, not $AIRBAG. Confirm the exact cut on Souvenir's Creator earnings page before modelling it.
-
-### 3.1 Flow
-
-```
-$AIRBAG trades ─► creator share (SOL) ─► Treasury (Squads multisig, 2-of-3)
-   1) Rent & gas runway: top keeper SOL up to 30 days of rent+fees            (pays §2.8 first)
-   2) Backstop: 70% of the remainder, swapped to USDC on receipt (Jupiter, ≤0.5% slippage, split into ≤$500 clips)
-   3) Project: 30% of the remainder
-Backstop (USDC) = reserve R in the waterfall: absorbs losses BEFORE Boost
-Backstop above its target (15% of book) ─► deposited into Boost as protocol-owned liquidity (POL)
-```
-
-The 70/30 split and the 15% target are proposals for the owner to set.
-
-### 3.2 Treasury policy (publish this verbatim)
-
-- **Only USDC counts as backing.** SOL waiting to be swapped is shown as "pending". **Unsold $AIRBAG is never counted as backing** and is shown at $0 in the backing figure. Dev-buy or team tokens are never pledged, never in the backstop, and never sold to refill it.
-- **Sell schedule:** none for $AIRBAG, because the treasury receives SOL. If the treasury ever holds $AIRBAG (a gift, a buyback), it sells ≤ 2% of trailing 24 h volume per day, announced in advance, and the proceeds go to the backstop.
-- **Backstop draws are automatic.** They're the `R` step of the waterfall and need no vote.
-- **Target size:** 15% of the book. Above that, the surplus goes into Boost as POL, which earns Boost yield and is first in line inside Boost.
-  - POL withdrawals follow the same queue.
-  - POL earns **no** token boost.
-  - POL can't be withdrawn while the book is in CRISIS.
-- **Monthly report:** inflow, swaps (tx signatures), draws, the POL balance, and a backing number in USDC only.
-
-### 3.3 Token lockup boost (shown separately from real USDC yield)
-
-- **Source:** a fixed weekly budget announced in advance. Proposal: 20% of the treasury's SOL inflow buys $AIRBAG on the market weekly, and that $AIRBAG is distributed. **No minting or emissions.** Souvenir coins have a fixed supply.
-- **Weight:** `active capital-seconds × lock multiplier`. Multipliers: no lock 1.0, 30 days 1.25, 90 days 1.5, 180 days 2.0. Measured only on **active** (deployed) shares, per epoch.
-- **Vesting:** rewards accrue but are claimable only **after the lock ends, and only if the shares stayed through it**. An early exit (only allowed via the kill switch or a hardship path) forfeits unvested rewards, and the forfeit goes to the backstop.
-- **UI:** always a separate line: "Token boost (est.): ~N $AIRBAG/week ≈ $X at today's price. Paid in $AIRBAG, which can go to zero." **Never** added into the USDC yield and **never** shown as an APY.
-
-### 3.4 Anti-gaming
-
-| Attack | Why it fails |
-|---|---|
-| Deposit right before premium income, withdraw right before losses | Pending deposits don't participate (§2.5.1). Withdrawals stay liable for open pools (§2.5.2). Lock periods (30d+) are far longer than the longest pool (24h). |
-| Wash-buying your own cover to farm rewards | The token boost depends on capital × time **only**, never on cover volume or premiums. The real-yield loop costs 1% DAO + 0.2% project + the price edge per round trip, so it loses money. |
-| Emissions loops (stake rewards to earn more rewards) | LP is USDC only. $AIRBAG isn't accepted as LP collateral or deposits. LP shares aren't transferable and can't be borrowed against, so there's no recursive leverage. |
-| Sybil or splitting wallets | The weight is pro-rata by capital, so splitting gains nothing. |
-| Team or insiders farming | Team wallets and POL get no token boost (enforced allowlist). |
-| Treasury looks fuller than it is | Only USDC counts. Token and pending SOL are shown separately. |
-| Crash-timing the boost (lock after a crash, when Boost is cheap) | Allowed and fine: they take the full first-loss risk going forward. Boost share price already reflects past losses. |
+## 3. Token backstop: dropped. Liqback has no token.
 
 ---
 
@@ -380,7 +328,7 @@ Back the payouts. Earn the premiums traders pay.            (subtitle)
 │ (only after Boost=0)   │  │ (first to lose)        │
 │ [Deposit] (devnet)     │  │ [Deposit] (devnet)     │
 └────────────────────────┘  └────────────────────────┘
-Token boost (for locked LPs) ...... Coming with token launch   (greyed row, both cards)
+Token boost: not live.                          (muted line, under the cards)
 
 Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live house book (devnet)
 ```
@@ -391,7 +339,6 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
   - Amount: USDC slider, 10 – 10,000.
   - Tranche: Safe or Boost.
   - Scenario: **Typical** (honest buyers, launch pace) or **Stress** (fast bots).
-  - Lock: disabled, tooltip "Coming with token launch".
 - **Data:** `public/yield/backtest.json`, a copy of `regime-backtest/results/yield-backtest.json`. Use `annual.afterRent_20k` on mainnet copy, and `annual.gross_1k` on devnet, labeled "before pool rent".
 - **Outputs:**
 
@@ -400,7 +347,6 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
   | Estimated USDC in 12 months (range) | `amount × [worstSeedApr, meanApr]` from `full2025_launch_honest` and `jan2023_oct2026_launch_honest`. Show the lower of the two lows and the higher of the two highs. | Same, from `*_launch_bots` |
   | Max loss | **Safe:** "Up to your whole deposit, but only after Boost is wiped. Safe ended every simulated run above principal; it dipped up to 3.1% within a run." **Boost:** "Up to your whole deposit. Boost was wiped in 15 of 16 year-long fast-bot tests." | Same |
   | Backtest worst case | Safe: +1.3% window (worst of 194). Boost: −50.8% (Aug 5 2024, honest) or −100% under bots. | Same |
-  | Token boost | "Coming with token launch" (no number before launch) | Same |
   | Scenario line (beside the select) | "Typical: honest buyers at launch pace, about 5 covers a day." | **Safe:** "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Safe ended every simulated run above principal." **Boost:** "Stress: a worst case, not a forecast. A bot on every pool knows the price a minute ahead. Boost was wiped in 15 of 16 year-long fast-bot tests." Each ends on its tranche's max-loss words, unchanged. *(Dec 7)* |
   | Shares line | "You'd get N shares at $P", at the house book's share price | Same. When Boost's share price is under $1, one more line under it: "Boost's share price is under $1: this is test capital, and the book counts sandbox pools, where a simulated wick pays out on purpose." *(Dec 7)* |
 
@@ -414,7 +360,7 @@ Calculator  |  How the split works  |  Backtest by market (9 chips)  |  Live hou
 - Boost card: **"Paid more, loses first. Boost earns the rest of the income and pays every claim first. It can lose everything."**
 - Under both cards: **"Backtest estimate on real SOL prices (2023–2026) and assumed demand, after our risk fixes. Not a promise. Past backtests don't predict future returns. You can lose your deposit."**
 - Withdrawals: **"Withdrawals pay at the next 6 PM CST close after the pools you're backing expire, usually within 1–2 days. You can't step out of pools that are already open."**
-- Token row: **"Token boost: coming with token launch. Paid in $AIRBAG, shown separately, never added to your USDC yield."**
+- Token line: **"Token boost: not live."**
 - Devnet banner: **"Public Beta · Devnet: test mUSDC only. Mainnet coming soon."**
 - Backtests by market, With bots *(Dec 7)*: **"With bots: a worst case, not a forecast. A bot that knows the price a minute ahead buys before a touch, and a sniper buys right after it."**
 
@@ -477,7 +423,6 @@ Re-run `tranche.cjs` + `tranche_waterfall.cjs` after any pricing or rule change.
 - The on-chain vault program and its audit.
 - Mainnet team-capital stage, then outside LPs at ≥ $20k book.
 - Rent reduction (§2.8).
-- After the token launch (after Dec 15): treasury, backstop, POL and the lock boost.
 - Live realized-yield display once there are 4+ weeks of real flow.
 
 **README line (judge-facing):**
@@ -485,62 +430,7 @@ Re-run `tranche.cjs` + `tranche_waterfall.cjs` after any pricing or rule change.
 
 ---
 
-## 7. Paste-ready Claude session blocks (run in parallel; merge only with tests green)
-
-**Y1: waterfall module**
-```
-Read docs/YIELD_SPEC.md §2.2–2.5 and §5. Create src/lib/yield/waterfall.ts: a pure function
-epochClose(state, settledPools, createdPoolsRent, params) -> {state, record}, implementing §2.2 exactly
-(KAPPA=0.40, BOOST_FLOOR=0.25, LP_FEE_SHARE=0.8 from config, RENT_PAYER param), plus capacity(state) and
-safeDepositAllowed(state). Port docs/yield/tranche_waterfall.cjs's waterfall() and make it pass T-GOLD against
-docs/yield/waterfall-golden.json (1e-6). Add Vitest unit tests T-U1..T-U7 and fast-check properties
-P-W1..P-W9 (>=10k runs each). No I/O in this module. Do not touch keeper code in this session.
-```
-
-**Y2: house-book ledger on the devnet keeper**
-```
-Read docs/YIELD_SPEC.md §2.6–2.7. Add keeper/yield/ledger.ts persisted next to store.ts (atomic JSON write,
-same pattern). On every resolution+recycleSeed, record per pool: seedUsdc, recoveredUsdc, indexed net premium,
-creator fee earned, rent at creation (from gas log), tx signatures. At 00:00 UTC run epochClose() from
-src/lib/yield/waterfall.ts on the house book (keeper mUSDC labelled 2/3 Safe, 1/3 Boost; RENT_PAYER=project),
-post the epoch record hash as a memo tx (reuse resolver memo helper), and expose GET /api/yield/state
-(read-only, cached, no auth, no writes). Change seedCapAllows to use capacity() from the ledger.
-Tests: T-I1..T-I4 on devnet. Do not add any deposit/withdraw endpoint in this session.
-```
-
-**Y3: Earn Yield panel + calculator**
-```
-Read docs/YIELD_SPEC.md §4 and §1.5. Copy docs/yield/yield-backtest.json to public/yield/backtest.json.
-Rebuild the top of /earn: Safe and Boost cards, greyed "Token boost: coming with token launch" row, calculator
-(§4.2 formulas, Typical/Stress, devnet uses annual.gross_1k labelled "before pool rent"), "How the split works"
-(§2.3 sentence + a 3-step diagram), backtest chips for the 9 regimes (window returns, never annualised), and the
-live house book from /api/yield/state. Use the §4.3 copy verbatim. No APY badge, no "guaranteed/risk-free/stable".
-Move the existing direct pool deposit under a collapsed "Advanced: back one pool directly (no tranche, pro-rata)"
-and fix its fee copy (§2.6). Screenshot desktop + mobile into artifacts/screenshots/earn-*.png.
-```
-
-**Y4: devnet tranche deposits (flag `EARN_TRANCHE_DEPOSITS`, default false)**
-```
-Only start after Y1 and Y2 are merged green and REAL_MONEY_TEST_PLAN P0 blocks are merged. Read
-docs/YIELD_SPEC.md §2.4–2.5. Add POST /api/yield/deposit {tranche, txSig}: verify on-chain that txSig moved
-mUSDC from the caller to the book wallet (amount, mint, destination, not reused), add as pending. Add
-POST /api/yield/withdraw {tranche, shares, signedMessage}: verify wallet signature, queue with the set of
-pools open now; pay at the first epoch close after they all settle, max 50% of tranche NAV per epoch,
-from the book wallet. Rate-limit per wallet, one open request per wallet per tranche, min deposit 10.
-Tests: T-I5 + P-W7/P-W8 at the API level + a red-team script that tries replayed txSigs, forged
-signatures and deposit-just-before-settlement. Leave the flag off unless every test passes.
-```
-
-**Y5: backtest gate in CI**
-```
-Copy docs/yield/tranche_waterfall.cjs and docs/yield/waterfall-golden.json into tests/fixtures/yield/.
-Add a CI job that runs T-GOLD and P-W1..P-W9. Document in README how to re-run the full backtest from the
-regime-backtest folder (tranche.cjs, LONG=1 SEEDS=4 tranche.cjs, tranche_waterfall.cjs, tranche_export.cjs).
-```
-
----
-
-## 8. Reproduce and files
+## 7. Reproduce and files
 
 ```
 cd regime-backtest
