@@ -79,20 +79,67 @@
 ^(fly\.toml|Dockerfile|\.env\.example)$ :: Airbag|AIRBAG|airbag-keeper
 
 ## ---------------------------------------------------------------------------------------------------------------
-## 3. README.md, LICENSE, PROGRESS.md, docs/, artifacts/, .github/          (rename-docs session; COORDINATOR: complete)
-##    Expected to stay: the one README line "Liqback (formerly Airbag)", the stub docs/WHY_AIRBAG_WORKS.md, the
-##    sentence in the judge doc about reads made on the original domain, dated PROGRESS history and artifact logs.
+## 3. README.md, LICENSE, PROGRESS.md, docs/, artifacts/, .github/   (complete, Dec 7 2026; reasons from rename-docs)
+##    LICENSE and .github/ have no hit. The stubs docs/WHY_AIRBAG_WORKS.md and docs/HOW_TO_USE_AIRBAG.md carry the
+##    old name in their path only (paths are not scanned). docs/WHY_LIQBACK_WORKS.pdf is binary and is not scanned;
+##    its text has the same one sentence as the markdown.
 ## ---------------------------------------------------------------------------------------------------------------
 
-## ---------------------------------------------------------------------------------------------------------------
-## 4. extension/                                                             (rename-docs session; COORDINATOR: complete)
-## ---------------------------------------------------------------------------------------------------------------
+# The one deliberate line that carries the old name (Nathan's rename file, Rule 0). Nowhere else in the repo.
+^README\.md$ :: Liqback \(formerly Airbag\)
+# The keeper's Fly.io app and host. The Fly app is not renamed and the keeper is not redeployed.
+^README\.md$ :: airbag-keeper(\.fly\.dev)?
+# WIDE. The dev log: its dated entries are kept as written, under a rename note on line 3. Its title says Liqback.
+^PROGRESS\.md$ :: .*
+# The judge doc, section 8: the live API reads were made on the original domain, before the rename. Kept on Nathan's word.
+^docs/WHY_LIQBACK_WORKS\.md$ :: https://airbag-seven\.vercel\.app/api/
+# Paths and file names of draft videos on another machine. Renamed here, they would name files that do not exist.
+^docs/RECORDING_KIT\.md$ :: /workspace/airbag-videos/(drafts/airbag-(main|x30|teaser15)-draft\.mp4)?
+# The pause study's replay engine, left byte-identical to the run behind the cited results: one comment line.
+^docs/pause-study/sim_pause\.cjs$ :: // Airbag regime backtest engine
+# WIDE. Internal specs, reviews and handoffs, kept as written under a one-line rename note at the top of each.
+^docs/(BUILD_REVIEW_02671a5|CLAUDE_CONTINUOUS_PROMPT|CLAUDE_SPEC|COMPETITOR_SCAN|DEV_POLISH_ROUND|DIFFERENTIATORS|FINAL_SWEEP_e2ac717|GUIDE_AND_TOUR_SPEC|MAINNET_READINESS|MASTER_DEV_HANDOFF|MOCK_JUDGING_REVIEW|PAUSE_REDUCTION_SPEC|READINESS_2026-12-06_0820|REAL_MONEY_TEST_PLAN|REGIME_BACKTEST|SHARE_CARD_SPEC|SOCIAL_SPEC|SOLVENCY_ANTIGAMING_SPEC|YIELD_SPEC)\.md$ :: .*
+# WIDE. An internal status paste and the launch-asset handoff note, kept as written under the same rename note.
+^docs/(DEV_PASTE_MISSING\.txt|launch-assets/README\.md)$ :: .*
+# Recorded output of the Dec 4 smoke run: npm's banner, a status it printed, the keeper host. The next npm run smoke rewrites it.
+^artifacts/smoke-latest\.log$ :: > airbag@0\.1\.0 smoke|AIRBAG ARMED|airbag-keeper\.fly\.dev
+# A folder path on the build PC, in a recorded stack trace.
+^artifacts/e2e-anchor-before\.log$ :: Github.AirBag.e2e
 
 ## ---------------------------------------------------------------------------------------------------------------
-## 5. launch-assets/                                                       (launch-visuals session; COORDINATOR: complete)
+## 4. extension/                                                     (complete, Dec 7 2026; reasons from rename-docs)
 ## ---------------------------------------------------------------------------------------------------------------
 
+# File names of the extension's logic module and its test. Rule 0: no file renames.
+^extension/ :: (lib|\.)/airbag(\.test)?\.js
+# The name of the constant that holds the site's origin. Its value is https://liqback.vercel.app.
+^extension/lib/airbag(\.test)?\.js$ :: AIRBAG_ORIGIN
+# The chrome.storage.local key. Renaming it drops the address a tester saved.
+^extension/lib/airbag(\.test)?\.js$ :: STORAGE_KEY(\)\.toBe\(| = )"airbag"
+# The id of the pill's host element on Phoenix's page.
+^extension/content/pill\.js$ :: HOST_ID = "airbag-for-phoenix"
+# An element id and a data-card value that the popup's CSS, its script and a test key on.
+^extension/(popup\.(html|css|js)|lib/airbag\.test\.js)$ :: (note-)?on-airbag
+
 ## ---------------------------------------------------------------------------------------------------------------
-## 6. .claude/                                                                               (COORDINATOR: decide)
-##    .claude/launch.json names two dev-server configurations airbag-dev and airbag-prod. Internal to this tooling.
+## 5. launch-assets/                                   (complete, Dec 7 2026; reasons from launch-visuals' hand-over)
+##    The kit's sources under launch-assets/v2/src say Liqback. Images and videos are binary and are not scanned;
+##    every render in the folder is from before the rename and is made again after the renamed site is live, when
+##    the six launch-assets/v2/airbag-{clip,product}-* videos are replaced by liqback-* files.
 ## ---------------------------------------------------------------------------------------------------------------
+
+# WIDE. The first kit (Dec 6): its README and sources, left as they were when its images and two clips were made. The v2 kit replaces it.
+^launch-assets/(README\.md|src/) :: .*
+# The v2 kit's number table: the two addresses card 05's figures were read from at 11:44 AM CST Dec 7, before the rename.
+^launch-assets/v2/README\.md$ :: https://airbag-seven\.vercel\.app/api/(stats|health)
+# Generated by the v2 render from config.json, the site's own source and that live read. The next render writes them again.
+^launch-assets/v2/src/data/(data\.js|live\.json)$ :: "(handle|displayName|siteUrl|liveBase|name|subtitle|doc|source)": "[^"]*"
+# The record of the Dec 7 product take and its edit: the button's label when it was filmed, and the caption over it. The next take writes both again.
+^launch-assets/v2/src/data/product-(take|edit)\.json$ :: Activate Airbag
+
+## ---------------------------------------------------------------------------------------------------------------
+## 6. .claude/                                                                           (complete, Dec 7 2026)
+## ---------------------------------------------------------------------------------------------------------------
+
+# Names of the two dev-server configurations the Claude desktop app starts. Tooling names: nothing a visitor sees.
+^\.claude/launch\.json$ :: "name": "airbag-(dev|prod)"
