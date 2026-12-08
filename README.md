@@ -4,9 +4,9 @@
 
 **Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.
 
-**Live site:** https://liqback.vercel.app · **Judges start here:** https://liqback.vercel.app/guide#judges
+**Live site:** https://liqback.fun (liqback.vercel.app also serves the site) · **Judges start here:** https://liqback.fun/guide#judges
 
-**Try it in 60 seconds, no wallet:** open https://liqback.vercel.app, tap “Try it now — no wallet needed”, then **Activate Liqback**.
+**Try it in 60 seconds, no wallet:** open https://liqback.fun, tap “Try it now — no wallet needed”, then **Activate Liqback**.
 
 **Built during the hackathon:** everything in this repository was written during the hackathon; the first commit is dated Dec 3, 2026. Three parts are not ours: Predict's pm-AMM hackathon kit (`src/lib/pmamm-kit/`), unmodified apart from one comment line in `burner.ts`; three open fonts; and the Solflare mark (`public/brand/solflare.svg`), unmodified.
 
@@ -29,15 +29,15 @@ Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark 
 
 ## Try it in 3 steps
 
-No wallet, no extension, no sign-up, and no real money. Open https://liqback.vercel.app in a fresh private window.
+No wallet, no extension, no sign-up, and no real money. Open https://liqback.fun in a fresh private window.
 
 1. **Get test funds.** Tap `Try it now — no wallet needed`. The site makes a throwaway wallet in your browser, and Predict's faucet fills it with test mUSDC.
 2. **Activate cover.** On the sample 25x Long SOL position, tap **Activate Liqback**. The card reads **LIQBACK ARMED** with a link to the transaction on Solscan.
 3. **See the payout lock.** Tap **Simulate -4% Scam Wick**, the demo tool. The payout locks, and you claim it when the 5-minute pool ends.
 
-Stuck, or want the detail? See the [guide](https://liqback.vercel.app/guide), or [`docs/HOW_TO_USE_LIQBACK.md`](docs/HOW_TO_USE_LIQBACK.md) here, with screenshots. Each step in full is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#try-it-step-by-step).
+Stuck, or want the detail? See the [guide](https://liqback.fun/guide), or [`docs/HOW_TO_USE_LIQBACK.md`](docs/HOW_TO_USE_LIQBACK.md) here, with screenshots. Each step in full is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#try-it-step-by-step).
 
-Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [Earn Yield](https://liqback.vercel.app/earn) shows the underwriters' side.
+Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [Earn Yield](https://liqback.fun/earn) shows the underwriters' side.
 
 ## How it works
 
@@ -79,10 +79,10 @@ The site is Next.js on Vercel and the keeper runs on Fly.io. The full diagram, e
 
 ## For judges
 
-- **Judge tour:** https://liqback.vercel.app/guide#judges
-- **Live proof:** https://liqback.vercel.app/proof
-- **Solvency, read from chain:** https://liqback.vercel.app/safety
-- **Usage, counted from chain:** https://liqback.vercel.app/stats
+- **Judge tour:** https://liqback.fun/guide#judges
+- **Live proof:** https://liqback.fun/proof
+- **Solvency, read from chain:** https://liqback.fun/safety
+- **Usage, counted from chain:** https://liqback.fun/stats
 - **[Why Liqback works (math + proof)](docs/WHY_LIQBACK_WORKS.md)** ([PDF](docs/WHY_LIQBACK_WORKS.pdf)): a worked example you can check by hand, the pricing rules, and the source of each headline number.
 - **[Technical notes](docs/TECHNICAL.md):** the safety rules one by one, the devnet transactions, and how to run and deploy it.
 

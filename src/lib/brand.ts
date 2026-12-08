@@ -21,13 +21,16 @@ export const BRAND_TAGLINE = `${BRAND_NAME}, ${BRAND_WHAT}.`;
 /** The page title, and the alt text of the link-preview picture. */
 export const PAGE_TITLE = `${BRAND_NAME} — ${BRAND_WHAT}`;
 
-/** The site. Canonical links, og:url and every absolute link use this host. */
-export const SITE_URL = "https://liqback.vercel.app";
-/** The host the site was first deployed on. It still serves the same site, with no redirect. */
-export const OLD_SITE_URL = "https://airbag-seven.vercel.app";
+/** The site, on Liqback's own domain since Dec 8 2026. Canonical links, og:url and every absolute link use it. */
+export const SITE_URL = "https://liqback.fun";
 export const SITE_HOST = new URL(SITE_URL).host;
+/**
+ * The other hosts the production site answers on, each serving the same site with no redirect: the www name,
+ * the Vercel address it used until Dec 8 2026, and the host it was first deployed on.
+ */
+export const OTHER_SITE_HOSTS: readonly string[] = ["www.liqback.fun", "liqback.vercel.app", "airbag-seven.vercel.app"];
 /** Every host the production site answers on. */
-export const SITE_HOSTS: readonly string[] = [SITE_HOST, new URL(OLD_SITE_URL).host];
+export const SITE_HOSTS: readonly string[] = [SITE_HOST, ...OTHER_SITE_HOSTS];
 
 /** The X account (twitter:site). */
 export const X_HANDLE = "@LiqbackTrade";

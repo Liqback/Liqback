@@ -3,13 +3,13 @@
 **Liqback for Phoenix**: liquidation cover for Phoenix perps, priced by Predict's pm-AMM and settled by a keeper.
 Public Beta on Solana **devnet** with test mUSDC. No real money is involved.
 
-- Live: <https://liqback.vercel.app>
+- Live: <https://liqback.fun>
 - pm-AMM program: `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`
 - Rules and formulas were checked against the code in this repository on Dec 6 2026.
 - **Live numbers are a snapshot, not current.** They were read from the site's public `/api` on
   **Sun Dec 6 2026 at 8:16:57 AM CST** (`docs/why-liqback-verify/live/fetched_at.txt`), when the site and keeper ran
   version `0.1.0+e2ac717`. The keeper has been redeployed since. Where a rule changed after the snapshot, this doc
-  says so. For current values, read the same endpoints or open [`/proof`](https://liqback.vercel.app/proof).
+  says so. For current values, read the same endpoints or open [`/proof`](https://liqback.fun/proof).
 
 Every number in this doc comes from the code, a script in this repository or the saved snapshot. §8 lists each one
 with its source and how to check it. Backtest and simulation results are labelled **simulated**. They use real

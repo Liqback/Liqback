@@ -77,7 +77,7 @@ describe("the cards' paper is flat, as the site's page is", () => {
 
   it("the canvas frame (payout and replay share cards) fills the paper once and rules no grid over it", () => {
     const { ctx, calls } = recorder();
-    drawCardFrame(ctx, { host: "liqback.vercel.app", fonts: { display: "d", sans: "s", mono: "m" } });
+    drawCardFrame(ctx, { host: "liqback.fun", fonts: { display: "d", sans: "s", mono: "m" } });
     const paper = calls.filter((c) => c.op === "fillRect" && c.args.join() === [0, 0, CARD_W, CARD_H].join());
     expect(paper).toHaveLength(1);
     expect(paper[0].fill).toBe(CARD_COLORS.bone);

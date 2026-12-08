@@ -12,8 +12,8 @@
  * the trader still taps the key there.
  */
 
-/** The only origin the extension frames or links to. */
-export const AIRBAG_ORIGIN = "https://liqback.vercel.app";
+/** The origin the extension frames and links to (the manifest's CSP also lets it frame the site's older Vercel address, which serves the same site). */
+export const AIRBAG_ORIGIN = "https://liqback.fun";
 
 /** The markets Liqback covers, in the order the picker shows them. */
 export const SYMBOLS = Object.freeze(["SOL", "BTC", "ETH"]);

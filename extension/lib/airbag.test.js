@@ -96,7 +96,7 @@ describe("the two URLs", () => {
     const urls = [embedUrl({ wallet: WALLET, symbol: "SOL" }), coverLinkUrl({ wallet: WALLET, symbol: "BTC", window: "24h" }), sandboxUrl()];
     for (const u of urls) {
       const parsed = new URL(u);
-      expect(parsed.origin).toBe("https://liqback.vercel.app");
+      expect(parsed.origin).toBe("https://liqback.fun");
       expect(parsed.username + parsed.password).toBe("");
     }
     expect(sandboxUrl()).toBe(`${AIRBAG_ORIGIN}/#protect`);
@@ -172,8 +172,10 @@ describe("the shipped files keep the promises in the README", () => {
     const csp = manifest.content_security_policy.extension_pages;
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain(`frame-src ${AIRBAG_ORIGIN}`);
-    expect(csp).not.toMatch(/unsafe|https?:\/\/(?!liqback\.vercel\.app)|\*/);
+    // The site's own domain, and its older Vercel address (the same site), and no other host.
+    expect(csp).toContain("frame-src https://liqback.fun https://liqback.vercel.app;");
+    expect(AIRBAG_ORIGIN).toBe("https://liqback.fun");
+    expect(csp).not.toMatch(/unsafe|https?:\/\/(?!(liqback\.fun|liqback\.vercel\.app)[;\s])|\*/);
   });
 
   it("every file the manifest names exists", () => {
@@ -199,7 +201,7 @@ describe("the shipped files keep the promises in the README", () => {
   });
 
   it("names no other host anywhere", () => {
-    const allowed = new Set(["liqback.vercel.app", "www.phoenix.trade", "www.w3.org"]);
+    const allowed = new Set(["liqback.fun", "liqback.vercel.app", "www.phoenix.trade", "www.w3.org"]);
     for (const [name, text] of [...shipped, ["manifest.json", JSON.stringify(manifest)]]) {
       for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) expect(allowed.has(m[1].toLowerCase()), `${name}: ${m[0]}`).toBe(true);
     }

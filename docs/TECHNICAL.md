@@ -95,7 +95,7 @@ signed quote, through the same pool lookup and checks as **Activate Liqback**.
 
 The README's three steps with every detail, then more to try.
 
-No wallet, no extension, no sign-up. Open https://liqback.vercel.app in a fresh private window.
+No wallet, no extension, no sign-up. Open https://liqback.fun in a fresh private window.
 
 1. **Get test funds.** Tap `Try it now — no wallet needed`. A burner wallet made in your browser asks Predict's
    faucet for test mUSDC on that first tap (a page you only read asks the faucet nothing). Wait for an mUSDC balance

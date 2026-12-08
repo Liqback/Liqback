@@ -1,7 +1,7 @@
 # Liqback for Phoenix (developer preview)
 
 A Chrome extension for Phoenix perp traders: paste your Phoenix wallet address, see what liquidation cover
-costs for your position, and open that position in [Liqback](https://liqback.vercel.app) in one click.
+costs for your position, and open that position in [Liqback](https://liqback.fun) in one click.
 It is a launcher. The cover itself is bought on the Liqback site, on Solana devnet, with test money.
 
 **Public Beta · Devnet · test money.** Not affiliated with Phoenix.
@@ -10,7 +10,7 @@ It is a launcher. The cover itself is bought on the Liqback site, on Solana devn
 
 - **Toolbar popup.** A field for a Phoenix wallet address, a SOL / BTC / ETH picker, the live Liqback cover
   card for that wallet (see "The live card" below), and one key, **Open in Liqback**. The key opens
-  `https://liqback.vercel.app/?wallet=<address>&symbol=<SOL|BTC|ETH>&autostart=1` in a new tab: Liqback on
+  `https://liqback.fun/?wallet=<address>&symbol=<SOL|BTC|ETH>&autostart=1` in a new tab: Liqback on
   that wallet's position, read-only, with the quote on screen. Nothing is bought by the link; you still tap
   the key on Liqback.
 - **On Phoenix's trading app** (`https://www.phoenix.trade`). A small "Liqback" pill in the bottom-left corner
@@ -63,7 +63,7 @@ supported. Needs Chrome 102 or newer.
 | `storage` | Remembers the address you pasted and the market you picked, in the extension's own storage on this device (`chrome.storage.local`). Nothing is synced. |
 | Content script on `https://www.phoenix.trade/*` | Draws the pill on Phoenix's trading app. This is the only site the extension runs on. Chrome words this as "read and change your data on www.phoenix.trade"; what the script reads is listed below. |
 | `popup.html` web-accessible to `https://www.phoenix.trade/*` | Lets the pill show the extension's own panel in a frame on that page. No other site can load it. |
-| Content policy: `frame-src https://liqback.vercel.app`, everything else `'none'` or `'self'` | The popup may frame the Liqback card and nothing else. `connect-src 'none'`: the extension's pages cannot make a network request of their own. |
+| Content policy: `frame-src https://liqback.fun` plus the site's older Vercel address (the same site), everything else `'none'` or `'self'` | The popup may frame the Liqback card and nothing else. `connect-src 'none'`: the extension's pages cannot make a network request of their own. |
 
 No `tabs`, no `<all_urls>`, no host permissions, no background worker, no remote code, no analytics.
 

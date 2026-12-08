@@ -4,7 +4,7 @@
 
 For the owner and the dev. Everything you need to record the four videos: scripts with voiceover (VO), shot lists with exact URLs and clicks, settings, a pre-recording checklist, and which of the video maker's draft videos you can use as they are.
 
-- Live site: https://liqback.vercel.app (labels checked live on **Sun Dec 6, 2026, 7:00–7:25 AM CST**, during a CRISIS pause)
+- Live site: https://liqback.fun (labels checked live on **Sun Dec 6, 2026, 7:00–7:25 AM CST**, during a CRISIS pause)
 - Hackathon video limit: 2:00. Our target: **≤ 1:55**.
 - Deadline for the finished video link (for README + submission): **Tue Dec 8, 1:30 PM CST**. Submissions close **3:00 PM CST**.
 - Draft videos and the tools that made them: `/workspace/airbag-videos/` (on the video maker's box, see §7).
@@ -60,7 +60,7 @@ Read the live numbers off the screen wherever the script says `$PREMIUM`, `$PAYO
 | 1:16–1:30 | `/safety` | Hover **FULLY BACKED**; scroll to **CRASH TEST**; click **−30% long cover**; hover **Every payout covered by its own vault: YES** and **Keeper capital left**. | "The solvency ledger reads every pool's vault on chain. Then crash it: move every market thirty percent, and every payout is still covered by its own vault." |
 | *(1:16–1:24 optional, J7)* | `/safety#crisis-log` once it ships, or Home's pause banner during a real crisis | Hover the log line. | "When BTC moved 5.4% in an hour this morning, the keeper paused new cover and pulled liquidity from 12 pools in about 30 seconds." (Then shorten the crash-test beat to 6 s.) |
 | 1:30–1:44 | `/earn` | Hover **Safe** then **Boost**; scroll to **CALCULATOR**; click **Boost** → **Stress** → **Typical** → **Safe**; hover **MAX LOSS**. Never click **Deposit (devnet)**. | "On the other side, underwriters earn the premiums. Safe is paid first; Boost takes the first loss for a higher estimated yield. These are backtest estimates, not promises, and the max loss sits right next to them." |
-| 1:44–1:55 | `/` top, then end card | Click **Get Covered**. Hold. | "Liqback for Phoenix. One tap, and your liquidation pays you. Public beta on devnet now, mainnet coming soon." End card: `liqback.vercel.app` (the video maker's `cards/d_end.png`). |
+| 1:44–1:55 | `/` top, then end card | Click **Get Covered**. Hold. | "Liqback for Phoenix. One tap, and your liquidation pays you. Public beta on devnet now, mainnet coming soon." End card: `liqback.fun` (the video maker's `cards/d_end.png`, rendered Dec 8 with the site's Vercel address, which still serves the site). |
 
 If it runs long, cut in this order: the Solscan detour (keep the tx link visible instead), then the optional crisis beat, then Earn down to one sentence. Never cut the hero, Replay or the pm-AMM line.
 
@@ -79,7 +79,7 @@ If it runs long, cut in this order: the Solscan detour (keep the tx link visible
 
 Draft-only alternative (no live buy): swap 0:13–0:20 for `/safety` crash test ("Every cover is its own funded pool. Crash test it yourself.") and `/earn` ("Or take the other side and earn the premiums."). That's what the video maker's draft does.
 
-Post copy (draft only, Roxy owns the thread; **do not post before launch**): "Wicked out on Phoenix? Liqback pays you. One-tap liquidation cover, priced by @Predict's pm-AMM. Public beta on Solana devnet: liqback.vercel.app" (check the handles before posting).
+Post copy (draft only, Roxy owns the thread; **do not post before launch**): "Wicked out on Phoenix? Liqback pays you. One-tap liquidation cover, priced by @Predict's pm-AMM. Public beta on Solana devnet: liqback.fun" (check the handles before posting).
 
 ## 5. Teaser — 15 s (phone, 9:16)
 
@@ -88,7 +88,7 @@ Post copy (draft only, Roxy owns the thread; **do not post before launch**): "Wi
 | 0:00–0:02.5 | Title card | "Wicked out on Phoenix?" |
 | 0:02.5–0:05 | Wick Tape line | "N_FILLS liquidations in a day." |
 | 0:05–0:10 | Hero wick → **PAYOUT LOCKED** (or `/replay` result in the draft) | "Liqback pays when price touches your line." |
-| 0:10–0:15 | End card | "One tap, and your liquidation pays you." + `liqback.vercel.app` · Public beta · devnet |
+| 0:10–0:15 | End card | "One tap, and your liquidation pays you." + `liqback.fun` · Public beta · devnet |
 
 ## 6. How-to walkthrough — 2–3 min (desktop, matches GUIDE_AND_TOUR_SPEC.md)
 

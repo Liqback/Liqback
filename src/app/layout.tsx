@@ -11,7 +11,7 @@ const title = PAGE_TITLE;
 const description = `${BRAND}: one-click liquidation cover for Phoenix perp traders, struck at your own liquidation price, priced by Predict's pm-AMM and settled by a keeper watching the Phoenix mark and oracle. Devnet test funds only.`;
 
 // Link previews need absolute image URLs, and the canonical link and og:url name one address. The production
-// deployment answers on two hosts (lib/brand SITE_HOSTS), so there it is the site's own address, whichever host
+// deployment answers on several hosts (lib/brand SITE_HOSTS), so there it is the site's own address, whichever host
 // was asked and whatever NEXT_PUBLIC_APP_URL says; a preview deployment or a local server keeps its own.
 const siteUrl =
   process.env.VERCEL_ENV === "production"

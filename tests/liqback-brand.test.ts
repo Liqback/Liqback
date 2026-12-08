@@ -16,7 +16,7 @@ import {
   BRAND_TAGLINE,
   displayBrand,
   displayBrandDeep,
-  OLD_SITE_URL,
+  OTHER_SITE_HOSTS,
   PAGE_TITLE,
   REPO,
   SITE_HOST,
@@ -42,10 +42,10 @@ describe("the name, in one module (src/lib/brand.ts)", () => {
     expect(BRAND_TAGLINE).toBe("Liqback, liquidation cover for Phoenix perps.");
     expect(BRAND_LONG).toBe("Liqback for Phoenix");
     expect(PAGE_TITLE).toBe("Liqback — liquidation cover for Phoenix perps");
-    expect(SITE_URL).toBe("https://liqback.vercel.app");
-    expect(OLD_SITE_URL).toBe("https://airbag-seven.vercel.app");
-    expect(SITE_HOST).toBe("liqback.vercel.app");
-    expect(SITE_HOSTS).toEqual(["liqback.vercel.app", "airbag-seven.vercel.app"]);
+    expect(SITE_URL).toBe("https://liqback.fun");
+    expect(SITE_HOST).toBe("liqback.fun");
+    expect(OTHER_SITE_HOSTS).toEqual(["www.liqback.fun", "liqback.vercel.app", "airbag-seven.vercel.app"]);
+    expect(SITE_HOSTS).toEqual(["liqback.fun", "www.liqback.fun", "liqback.vercel.app", "airbag-seven.vercel.app"]);
     expect(X_HANDLE).toBe("@LiqbackTrade");
     expect(REPO).toBe("Liqback/Liqback");
   });

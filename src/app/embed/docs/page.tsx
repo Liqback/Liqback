@@ -19,7 +19,7 @@ const PLACEHOLDER = "<WALLET>";
 async function siteOrigin(): Promise<string> {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? SITE_HOST;
-  // Either production host (the old one still serves the site): the snippet a reader copies names the site's own address.
+  // Any production host (the older ones still serve the site): the snippet a reader copies names the site's own address.
   if (SITE_HOSTS.includes(host)) return SITE_URL;
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
   const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim() || (local ? "http" : "https");

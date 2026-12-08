@@ -43,10 +43,10 @@ If you would rather record the given path only, see fallback G.
 
 | Tab | URL | Why |
 | --- | --- | --- |
-| 1 | `https://liqback.vercel.app/` | Home ("Get Covered"). Clips A and B happen here. |
-| 2 | `https://liqback.vercel.app/proof` | Clip C |
-| 3 | `https://liqback.vercel.app/safety` | Clip C |
-| 4 | `https://liqback.vercel.app/guide#judges` | Clip C |
+| 1 | `https://liqback.fun/` | Home ("Get Covered"). Clips A and B happen here. |
+| 2 | `https://liqback.fun/proof` | Clip C |
+| 3 | `https://liqback.fun/safety` | Clip C |
+| 4 | `https://liqback.fun/guide#judges` | Clip C |
 
 Keep the home tab open for the whole session. Your wallet and your policy live in this browser profile; do the other pages in their own tabs, not by navigating away.
 
@@ -117,7 +117,7 @@ About 210 spoken words. The Say column is the final wording, the 21 captions of 
 
 **If the status badge in row 10 does not read "FULLY BACKED"** (it can read "FULLY BACKED · SAFETY PAUSE", "BACKED · ROUNDING DUST" or "NO OPEN POOLS"): say "The safety page shows every pool and the money backing it" and leave it there. Do not describe a state the page is not showing.
 
-**End card (hold 3 seconds):** the headline "One tap and your liquidation pays you.", the address `liqback.vercel.app`, and the release label "Public Beta · Devnet". No X handle: the account is not confirmed.
+**End card (hold 3 seconds):** the headline "One tap and your liquidation pays you.", the address `liqback.fun` (the cut rendered on Dec 8 shows the site's Vercel address, which still serves the site), and the release label "Public Beta · Devnet". No X handle: the account is not confirmed.
 
 **Captions to burn in** (many people watch muted):
 
@@ -137,7 +137,7 @@ Made from clips A1 to A4 only. About 65 spoken words. The first two seconds must
 | 2 | 0:05–0:12 | A2 | Cover card: "You get if touched", "You pay". Then "LIQBACK ARMED". | **"Activate Liqback"** | "Liqback is cover for Phoenix perps. I pay [PREMIUM]. If price touches my liquidation price, I get [PAYOUT]." |
 | 3 | 0:12–0:21 | A3 | Chart: "Simulated wick", "POSITION LIQUIDATED", "LIQBACK TRIGGERED — PAYOUT LOCKED", "+$… USDC". Caption: "Simulated wick · devnet test money". | **"Simulate -4% Scam Wick"** | "This wick is simulated, on devnet test money. Touch. Liquidated. Liqback triggered: [PAYOUT] locked." |
 | 4 | 0:21–0:26 | A4 | **CUT.** Caption: "5 minutes later". "Claim $…", then "+$… claimed to your wallet for a $… premium." | **"Claim $…"** | "Window ends, it settles on-chain, I claim." |
-| 5 | 0:26–0:30 | end card | The headline, `liqback.vercel.app`, "Public Beta · Devnet". | none | "Liqback for Phoenix. One tap and your liquidation pays you." |
+| 5 | 0:26–0:30 | end card | The headline, `liqback.fun`, "Public Beta · Devnet". | none | "Liqback for Phoenix. One tap and your liquidation pays you." |
 
 For the post itself you can attach the share card: in the "Receipt" block click "Download PNG". The card carries its own "SIMULATED WICK" badge. Write the post text yourself; do not use the "Post to X" button on camera.
 
