@@ -1,11 +1,12 @@
 /**
  * One take of the real product, for the launch kit: the sandbox position on the home page, Activate Liqback,
- * the simulated wick, the payout-locked banner, the wait for the window to end, the claim.
+ * the simulated wick, "LIQBACK TRIGGERED — PAYOUT LOCKED", the wait for the window to end, the claim.
  *
  * WHAT IT FINDS THE PAGE BY. The page's own labels, as the renamed site prints them: "Try it now — no wallet
  * needed", "Activate Liqback", "LIQBACK ARMED", "Simulate ±N% Scam Wick", "Claim in m:ss", "Claim $N". The
- * banner that says the payout is locked is found by its part name (data-part="payout-locked",
- * src/components/PositionCard.tsx), not by its words, so a change of its wording does not stop a take.
+ * banner that says the payout is locked ("LIQBACK TRIGGERED — PAYOUT LOCKED" since the rename) is found by its
+ * part name (data-part="payout-locked", src/components/PositionCard.tsx), not by its words, so a change of its
+ * wording does not stop a take; the words it showed are kept in the take's record (shown.lockedBanner).
  *
  *   node launch-assets/v2/src/product-take.mjs --state=<.data/e2e/burner.json> --keeper=<test keeper address> --out=<folder for the frames>
  *
