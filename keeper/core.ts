@@ -53,6 +53,7 @@ import {
   deployRefusal,
   firstBreach,
   forgetEvent,
+  fundingLimits,
   KEEPER_MIN_SOL,
   poolLimits,
   pruneRateLog,
@@ -1446,7 +1447,7 @@ export type GasResponse =
  * hour and for life, and by a daily budget; never below the keeper's own
  * KEEPER_MIN_SOL floor.
  */
-export async function sponsorGas(wallet: string): Promise<GasResponse> {
+export async function sponsorGas(wallet: string, caller: Caller): Promise<GasResponse> {
   const env = keeperEnv();
   if (!env.burnersEnabled) return { ok: false, status: 403, error: "Fee grants are for burner wallets, which are off on this deployment." };
   if (!env.keypair) return { ok: false, status: 503, error: "Keeper wallet is not configured." };
@@ -1457,6 +1458,11 @@ export async function sponsorGas(wallet: string): Promise<GasResponse> {
     return { ok: false, status: 400, error: "Not a Solana address." };
   }
   if (!PublicKey.isOnCurve(to.toBytes())) return { ok: false, status: 400, error: "Not a wallet address." };
+  // Per network and in all, before any RPC read (SECURITY_REVIEW M3).
+  const slot = takeSlot(fundingLimits("gas", caller), nowSecs());
+  if (!slot.ok) {
+    return { ok: false, status: 429, error: `Too many fee requests from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
+  }
   if (to.equals(env.keypair.publicKey)) return { ok: true, sent: false, sol: (await balances()).sol };
 
   const { connection } = chain();
@@ -1650,6 +1656,11 @@ export async function sendTestFunds(wallet: string, caller: Caller): Promise<Tes
   };
   const first = fundsLimits();
   if (first.refusal) return { ok: false, status: 429, error: first.refusal.error, retryAfter: first.refusal.retryAfter };
+  // Per network and in all, before any RPC read (SECURITY_REVIEW M3).
+  const slot = takeSlot(fundingLimits("faucet", caller), nowSecs());
+  if (!slot.ok) {
+    return { ok: false, status: 429, error: `Too many test-fund requests from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
+  }
 
   const { connection } = chain();
   let mine: { sol: number; usdc: number; hasTokenAccount: boolean };

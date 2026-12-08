@@ -110,7 +110,7 @@ export function startServer(port: number): http.Server {
       if (req.method === "POST" && url.pathname === "/gas") {
         const parsed = gasSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
-        const r = await sponsorGas(parsed.data.wallet);
+        const r = await sponsorGas(parsed.data.wallet, callerOf(req));
         return send(res, r.ok ? 200 : r.status, r);
       }
       if (req.method === "POST" && url.pathname === "/faucet") {

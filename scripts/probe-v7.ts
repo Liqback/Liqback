@@ -33,6 +33,7 @@ import { i80f48ToNumber } from "@pm-amm/sdk/math";
 import { chain, cuIx, keeperBalances } from "../keeper/chain";
 import { sponsorGas } from "../keeper/core";
 import { keeperEnv } from "../keeper/env";
+import { OPERATOR } from "../keeper/limits";
 import { publishTouchProof, recycleSeed, resolveIfDue } from "../keeper/resolver";
 import { flushStore, upsertMarket, type StoredMarket } from "../keeper/store";
 import { pullToPar } from "../keeper/touch-par";
@@ -199,7 +200,7 @@ async function main() {
   }
   let b0 = await getBalances(connection, buyer.publicKey);
   if (b0.sol < 0.003) {
-    const gas = await sponsorGas(buyer.publicKey.toBase58());
+    const gas = await sponsorGas(buyer.publicKey.toBase58(), OPERATOR);
     if (!gas.ok) throw new Error(`fee sponsorship: ${gas.error}`);
     b0 = await getBalances(connection, buyer.publicKey);
   }

@@ -340,7 +340,7 @@ async function main() {
   let b0 = await getBalances(connection, buyer.publicKey);
   if (b0.sol < 0.003) {
     // The faucet's SOL drip is off: the keeper sponsors the buyer's fees, as in the app.
-    const gas = await sponsorGas(buyer.publicKey.toBase58());
+    const gas = await sponsorGas(buyer.publicKey.toBase58(), OPERATOR);
     if (!gas.ok) throw new Error(`fee sponsorship: ${gas.error}`);
     console.log(`    faucet sent no SOL → keeper sponsored fees${gas.sig ? `  ${solscanTx(gas.sig)}` : ""}`);
     b0 = await getBalances(connection, buyer.publicKey);

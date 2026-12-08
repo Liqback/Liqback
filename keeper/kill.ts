@@ -107,11 +107,18 @@ export function ipAllowed(caller: Caller, allowList: readonly string[]): boolean
 }
 
 /**
- * POST /admin/kill. Order: the per-caller limit (so a token cannot be guessed at speed), the IP
- * allow-list, then the token. A missing allow-list or token refuses everything.
+ * POST /admin/kill. Order: the configuration, the IP allow-list, the per-caller limit (so a token
+ * cannot be guessed at speed), then the token. A missing allow-list or token refuses everything.
+ * Only an allow-listed caller is counted, so strangers cannot grow the stored rate log
+ * (SECURITY_REVIEW M4).
  */
 export function adminKill(a: { caller: Caller; token: string | null | undefined; on: boolean; reason?: string; now: number }): AdminKillResult {
   const env = keeperEnv();
+  if (env.adminIps.length === 0 || !env.adminToken) {
+    return { ok: false, status: 403, error: "The admin endpoint is not configured on this keeper." };
+  }
+  if (!ipAllowed(a.caller, env.adminIps)) return { ok: false, status: 403, error: "Not allowed from this address." };
+
   const d = loadStore();
   d.rate = pruneRateLog(d.rate, a.now);
   const limits = adminLimits(a.caller);
@@ -120,10 +127,6 @@ export function adminKill(a: { caller: Caller; token: string | null | undefined;
   recordEvent(d.rate, limits, a.now);
   markDirty();
 
-  if (env.adminIps.length === 0 || !env.adminToken) {
-    return { ok: false, status: 403, error: "The admin endpoint is not configured on this keeper." };
-  }
-  if (!ipAllowed(a.caller, env.adminIps)) return { ok: false, status: 403, error: "Not allowed from this address." };
   if (!secretMatches(a.token, env.adminToken)) return { ok: false, status: 401, error: "Admin token required." };
 
   const k = killStore();
