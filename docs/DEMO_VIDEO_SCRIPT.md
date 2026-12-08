@@ -97,7 +97,7 @@ The recording order is not the order of the finished video. Clip C is recorded w
 
 ## 4. The full cut (about 1:50)
 
-About 210 spoken words. The Say column is the final wording, the 21 captions of the captioned demo (`launch-assets/v2/liqback-demo-captioned-1920x1080.mp4`), with the figures of its take. In a new take, say the figures on your screen in their place. Read at a normal pace; do not rush to fit. Trim every wait (the activate stages, the page loads) in the edit. If you run long, shorten row 8 first, then row 9.
+About 210 spoken words. The Say column is the final wording, the 21 captions of the demo video (`launch-assets/v2/liqback-demo-voiced-1920x1080.mp4`), with the figures of its take. In a new take, say the figures on your screen in their place. Read at a normal pace; do not rush to fit. Trim every wait (the activate stages, the page loads) in the edit. If you run long, shorten row 8 first, then row 9.
 
 | # | Time | Clip | On screen | Click | Say |
 | --- | --- | --- | --- | --- | --- |
