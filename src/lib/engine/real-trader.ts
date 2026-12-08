@@ -26,6 +26,12 @@ export interface TraderRead {
   positions: PerpPosition[] | null;
 }
 
+/**
+ * Where the account came from: the fixed list (src/config/real-traders.ts), or, when no account on
+ * the list held a position, the signers of the most recent fills on Phoenix. The page says which.
+ */
+export type RealTraderSource = "list" | "recent";
+
 export interface RealTraderPick {
   authority: string;
   positionId: string;

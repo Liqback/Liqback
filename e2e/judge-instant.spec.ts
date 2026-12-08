@@ -300,11 +300,15 @@ test.describe("instant judge path", () => {
     const answered = page.waitForResponse((r) => r.url().includes("/api/phoenix/real-trader"), { timeout: 90_000 });
     await source.getByRole("button", { name: "Try a real trader" }).click();
     const res = await answered;
-    const body = (await res.json()) as { ok: boolean; authority?: string | null; positionId?: string; tier?: number; reason?: string };
+    const body = (await res.json()) as { ok: boolean; authority?: string | null; positionId?: string; tier?: number; reason?: string; source?: string };
 
     if (body.ok && body.authority) {
-      // One of the listed accounts, read like a pasted wallet: never a made-up position.
-      expect(REAL_TRADERS).toContain(body.authority);
+      // The answer says where its account came from: one of the listed accounts, or, only when none of those
+      // holds a position, one of the most recent traders on Phoenix. Either way it is read like a pasted wallet:
+      // never a made-up position.
+      expect(["list", "recent"]).toContain(body.source);
+      if (body.source === "list") expect(REAL_TRADERS).toContain(body.authority);
+      else expect(REAL_TRADERS, "an account found among the recent traders is not on the list").not.toContain(body.authority);
       await expect(source.getByRole("button", { name: "Try a real trader" })).toHaveAttribute("aria-pressed", "true");
       const note = instrument.locator("[data-part='real-trader']");
       if (DECLUTTER_N2) {
@@ -320,7 +324,10 @@ test.describe("instant judge path", () => {
           "We read a public Phoenix wallet. Read-only: nothing is simulated or touched, and Airbag never asks you to connect the wallet that holds your perp.",
         );
         await expect(tip.panel.locator("[data-part='real-trader-picked']")).toHaveText(
-          /^\S+ was picked from a short list because it holds an open perp with a liquidation price right now\.$/,
+          // The true sentence for that source: an account that was not on the list is never said to be picked from it.
+          body.source === "recent"
+            ? /^\S+ was among the most recent traders on Phoenix and holds an open perp with a liquidation price right now\.$/
+            : /^\S+ was picked from a short list because it holds an open perp with a liquidation price right now\.$/,
         );
         await page.keyboard.press("Escape");
         await expect(tip.panel).toHaveCount(0);
@@ -336,7 +343,7 @@ test.describe("instant judge path", () => {
       await expect(positionStat(page, margin)).toHaveText(/^\$\d[\d,]*\.\d{2}$/);
       info.annotations.push({
         type: "real trader",
-        description: `${body.authority} · ${body.positionId} · tier ${body.tier} · ${await instrument.getByRole("heading", { level: 2 }).textContent()} · entry ${await positionStat(page, "Entry").textContent()} · liq ${await positionStat(page, "Liq price").textContent()} · ${margin.toLowerCase()} ${await positionStat(page, margin).textContent()}`,
+        description: `${body.authority} · ${body.source} · ${body.positionId} · tier ${body.tier} · ${await instrument.getByRole("heading", { level: 2 }).textContent()} · entry ${await positionStat(page, "Entry").textContent()} · liq ${await positionStat(page, "Liq price").textContent()} · ${margin.toLowerCase()} ${await positionStat(page, margin).textContent()}`,
       });
     } else {
       // Nothing open on the list right now (or Phoenix is not answering): the demo stays, and the card says why.

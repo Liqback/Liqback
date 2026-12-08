@@ -49,7 +49,7 @@ export interface WalkResult {
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** `p`, or null once `ms` have passed. */
-function capped<T>(p: Promise<T>, ms: number): Promise<T | null> {
+export function capped<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), ms);
     p.then(

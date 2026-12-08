@@ -5,7 +5,8 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useApp } from "@/lib/app-context";
 import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
-import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, TIPS } from "@/lib/cover-face";
+import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, realTraderWhy, TIPS } from "@/lib/cover-face";
+import type { RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
 import { CalmNotice } from "./CalmNotice";
@@ -47,6 +48,8 @@ interface Props {
   realBusy: boolean;
   /** Why "Try a real trader" left the simulated position on the card, if it did. */
   realNote: RealTraderNote | null;
+  /** Where the real trader came from: the short list, or the most recent traders on Phoenix. */
+  realSource: RealTraderSource;
   onRetryReal: () => void;
   /** An open policy that has not finished: the position shown is the one it covers, and stays. */
   sourceLocked: boolean;
@@ -378,15 +381,14 @@ export function PositionCard(p: Props) {
               <InfoTip topic={TIPS.realTrader.topic} title={TIPS.realTrader.title} part="tip-real-trader">
                 <span>{TIPS.realTrader.body}</span>
                 <span className="mono text-[12px] text-ink" data-part="real-trader-picked">
-                  {realTraderPicked(shortAddr(p.authority))}
+                  {realTraderPicked(shortAddr(p.authority), p.realSource)}
                 </span>
               </InfoTip>
             </p>
           ) : (
             <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
-              A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. Picked from a
-              short list because it holds an open perp with a liquidation price right now. Read-only: nothing here is simulated or
-              touched.
+              A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. {realTraderWhy(p.realSource)}{" "}
+              Read-only: nothing here is simulated or touched.
             </p>
           ))}
 

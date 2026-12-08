@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useApp } from "@/lib/app-context";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { anchorIsStale, demoPosition, policyPosition, withTick, type DemoAnchor } from "@/lib/engine/liq";
+import type { RealTraderSource } from "@/lib/engine/real-trader";
 import { isRetrying, nextReadMs, positionsInHand, READ_EVERY_MS, type KeptRead, type LiveRead } from "@/lib/engine/live-read";
 import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
@@ -73,6 +74,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const [demoSide, setDemoSide] = useState<Side>("long");
   const [realBusy, setRealBusy] = useState(false);
   const [realNote, setRealNote] = useState<RealTraderNote | null>(null);
+  /** Where the real trader on the card came from (the route's `source`), so the card says the true thing. */
+  const [realSource, setRealSource] = useState<RealTraderSource>("list");
   const [authority, setAuthority] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [duration, setDuration] = useState<DurationPreset>("5m");
@@ -347,9 +350,11 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     setLockAt(null);
     return true;
   }, [policy, policyDone, setCurrent]);
-  // "Try a real trader": the short list (src/config/real-traders.ts) is walked on the server, one
-  // shared, cached answer; the account it names is then read like any pasted wallet. When there is
-  // nothing to open, the simulated position stays and the card says why.
+  // "Try a real trader": the short list (src/config/real-traders.ts) is walked on the server, and when
+  // no account on it holds a position the server looks among the most recent traders on Phoenix; one
+  // shared, cached answer, which says where its account came from. The account it names is then read
+  // like any pasted wallet. When there is nothing to open, the simulated position stays and the card
+  // says why.
   const realAsk = useRef(0);
   const tryRealTrader = useCallback(async () => {
     if (!leavePolicy()) return;
@@ -362,9 +367,10 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     let note: RealTraderNote | null = null;
     try {
       const res = await fetch("/api/phoenix/real-trader", { cache: "no-store" });
-      const body = (await res.json().catch(() => null)) as { ok?: boolean; authority?: string | null; positionId?: string } | null;
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; authority?: string | null; positionId?: string; source?: string } | null;
       if (ask !== realAsk.current) return;
       if (body?.ok && body.authority && isSolanaAddress(body.authority)) {
+        setRealSource(body.source === "recent" ? "recent" : "list");
         setAuthority(body.authority);
         if (body.positionId) setSelectedId(body.positionId);
         return;
@@ -540,6 +546,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
             onDemoSide={onDemoSide}
             realBusy={realBusy}
             realNote={realNote}
+            realSource={realSource}
             onRetryReal={() => void tryRealTrader()}
             sourceLocked={sourceLocked}
             authority={authority}

@@ -304,6 +304,7 @@ It is not a guarantee, and underwriters can lose their deposit.
 |---|---|---|
 | Prices, candles, positions | Phoenix mainnet, read-only | — |
 | The default position | Opened at the live Phoenix price | The position itself: badged SIMULATED · DEMO |
+| **Try a real trader** | A public Phoenix mainnet account from a fixed list, read live. If no account on the list holds a position, one of the most recent traders on Phoenix: the signers of the newest fills, looked up on Solana mainnet's public RPC (`api.mainnet-beta.solana.com`, read-only, public transactions only) | — |
 | Cover, pools, resolution, claims | Real transactions on Solana devnet, through Predict's pm-AMM program | — |
 | Money | — | mUSDC is a devnet test token from Predict's faucet, with no value |
 | The −4% / +4% wick | — | The Demo tool button: sandbox pools (`:D`) only, memo `sim=1` |

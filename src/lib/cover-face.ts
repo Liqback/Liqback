@@ -6,6 +6,7 @@
  * math and the fine print sit behind an info tap each. Pure: the card renders what this returns.
  */
 import type { CoverBaseKind } from "@/lib/engine/cover-base";
+import type { RealTraderSource } from "@/lib/engine/real-trader";
 import type { Trigger } from "@/lib/engine/strikes";
 import { fmtPct, fmtPrice } from "@/lib/format";
 import type { CoverPct, DurationPreset, Side, Sym } from "@/lib/types";
@@ -171,8 +172,20 @@ export const TIPS = {
 
 /** §4.4, C6: the one line under the source buttons while a real trader is on screen; the rest is in its tap. */
 export const REAL_TRADER_LINE = "A public Phoenix trader, read live from mainnet. Read-only.";
-/** In the tap: which wallet, and why this one (the sentence the long note carried). */
-export const realTraderPicked = (wallet: string) => `${wallet} was picked from a short list because it holds an open perp with a liquidation price right now.`;
+/**
+ * In the tap: which wallet, and why this one (the sentence the long note carried). True for where
+ * the account came from: the fixed list, or, when no account on the list held a position, the most
+ * recent traders on Phoenix (the route's `source`).
+ */
+export const realTraderPicked = (wallet: string, source: RealTraderSource = "list") =>
+  source === "recent"
+    ? `${wallet} was among the most recent traders on Phoenix and holds an open perp with a liquidation price right now.`
+    : `${wallet} was picked from a short list because it holds an open perp with a liquidation price right now.`;
+/** The same reason in the long note (the note that returns with the declutter switch off). */
+export const realTraderWhy = (source: RealTraderSource = "list") =>
+  source === "recent"
+    ? "Among the most recent traders on Phoenix, and it holds an open perp with a liquidation price right now."
+    : "Picked from a short list because it holds an open perp with a liquidation price right now.";
 
 /** The cover-size tap: the spec's words where the size is a share of margin, the plain fact where it is a share of a loss. */
 export const sizeTipBody = (kind: CoverBaseKind) =>
