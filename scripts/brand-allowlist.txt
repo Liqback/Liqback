@@ -75,8 +75,8 @@
 ^keeper/env\.ts$ :: /tmp/airbag-keeper-store\.json
 # WIDE. keeper/ is frozen: its comments and two messages (env.ts mainnet refusal, health.ts test-funds alert) keep the old name. The site shows keeper text through src/lib/brand.ts displayBrand.
 ^keeper/ :: Airbag
-# WIDE. Deploy files of the frozen keeper: a comment line each, and the Fly app name, which is not renamed.
-^(fly\.toml|Dockerfile|\.env\.example)$ :: Airbag|AIRBAG|airbag-keeper
+# WIDE. Deploy files of the frozen keeper: a comment line each in fly.toml and Dockerfile, and the Fly app name and host (also the example URL in .env.example), which are not renamed.
+^(fly\.toml|Dockerfile|\.env\.example)$ :: Airbag|airbag-keeper
 
 ## ---------------------------------------------------------------------------------------------------------------
 ## 3. README.md, LICENSE, PROGRESS.md, docs/, artifacts/, .github/   (complete, Dec 7 2026; reasons from rename-docs)
