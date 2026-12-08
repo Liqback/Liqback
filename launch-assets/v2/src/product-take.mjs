@@ -48,7 +48,7 @@ mkdirSync(out, { recursive: true });
 
 const t0 = Date.now() / 1000;
 const now = () => Date.now() / 1000 - t0;
-const manifest = { base: BASE, viewport: VIEWPORT, scale: SCALE, frameSize: null, keeper, startedAt: new Date().toISOString(), t0, frames: [], marks: [], links: {}, shown: {}, console: [], error: null };
+const manifest = { base: BASE, notes: ["Every scroll during the take is stepped between grabs (an eased glide over about 0.7 s): it changes only how the page moves between two positions, never what the page shows."], viewport: VIEWPORT, scale: SCALE, frameSize: null, keeper, startedAt: new Date().toISOString(), t0, frames: [], marks: [], links: {}, shown: {}, console: [], error: null };
 const save = () => writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest));
 const mark = (name, extra = {}) => {
   manifest.marks.push({ name, t: Number(now().toFixed(3)), ...extra });
