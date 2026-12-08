@@ -1,4 +1,4 @@
-# Liqback for Phoenix (developer preview, v0.2)
+# Liqback for Phoenix (developer preview, v0.3)
 
 A Chrome extension for Phoenix perp traders. Paste your Phoenix wallet address once. The extension lists your
 open Phoenix positions, marks those with no [Liqback](https://liqback.fun) cover pool at their liquidation
@@ -12,8 +12,11 @@ Solana devnet. Not affiliated with Phoenix.
 ## What it does
 
 - **Toolbar popup.** A field for your Phoenix wallet address and a SOL / BTC / ETH picker.
-  - **Your positions**: every open position on that wallet, with its liquidation price, its distance and a
-    status (below). Each row has a **Cover** link.
+  - **Portfolio**: every open position on that wallet, with its liquidation price, its distance, a status
+    (below) and, where Liqback can price it, an estimated premium for 1h of cover. Each row has a **Cover**
+    link. Above the list, one line counts what is not covered and gives the lowest estimate, for example
+    "2 open positions not covered · Cover from $3.10 (estimate)". The figure comes from the site's own
+    estimate (the one the /embed card shows), never made up; without one the line stops after the count.
   - The live Liqback cover card (see "The live card") and one key, **Open in Liqback**.
   - Every link opens `https://liqback.fun/?wallet=<address>&symbol=<SOL|BTC|ETH>&autostart=1` (the position
     rows add `&window=1h`). That is Liqback on the wallet's position, read-only, with the quote on screen.
@@ -25,7 +28,8 @@ Solana devnet. Not affiliated with Phoenix.
     Not covered count, and its `×` hides it until the page is reloaded.
   - **The card.** It sits above the pill and shows one position: on a SOL, BTC or ETH market page, your
     position in that market; on any other page, the first one that reads Not covered. It gives market, side,
-    leverage and size, the liquidation price and its distance, the status, and **Cover this position**. Its
+    leverage and size, the liquidation price and its distance, the status, the estimate where there is one,
+    and **Cover this position**. Its
     `×` closes it for that position. A new position in the same market (a new entry price) shows again.
     While the tab is in view the extension reads again every 20 seconds, so a position you just opened shows
     within about 20 seconds.
@@ -46,8 +50,11 @@ trigger 0.5% to 1.5% on the safe side of the liquidation price.
 | Status | Means | Badge |
 | --- | --- | --- |
 | **Not covered** | No open Liqback pool sits at this liquidation line, so no cover for it exists there. | counted |
-| **Cover pool open** | A pool sits at the line. Liqback can't tell from here whether you hold cover in it; the link opens the position on Liqback, where your own cover shows. | not counted |
+| **Pool open: check if it's yours** | A pool sits at the line, but that does not mean you hold cover in it. The link opens the position on Liqback, where your own cover shows. | not counted |
 | **Cover status unknown** | Liqback's pool list did not answer this time; read again shortly. | not counted |
+| **Covered** | Only the Liqback site can say this, from the policy receipt in the browser that bought the cover. The extension shows it if the site's answer ever carries it. | not counted |
+
+The labels are the site's own (`PORTFOLIO_LABEL` in `src/lib/portfolio.ts`); a test keeps the two equal.
 
 Two limits follow from this:
 
@@ -58,8 +65,16 @@ Two limits follow from this:
 
 ## Where the data comes from
 
-The extension's service worker (`background.js`) reads two public, read-only answers from the Liqback site
-and nothing else:
+The extension's service worker (`background.js`) reads public, read-only answers from the Liqback site and
+nothing else. First the portfolio:
+
+| Read | What it is |
+| --- | --- |
+| `GET https://liqback.fun/api/portfolio?wallet=<address>` | The site's shared portfolio (`src/lib/portfolio.ts`): each open position with its status, liquidation price and distance, and the estimate. |
+
+Where the site does not serve that yet (a 404; it lands after the hackathon), it reads the two answers the
+portfolio is built from and judges the status itself by the same rule, without estimates, and asks for the
+portfolio again an hour later:
 
 | Read | What it is |
 | --- | --- |
@@ -147,8 +162,9 @@ would need:
 - **Not covered is a pool check**, not a check of your own cover (see above).
 - **The card sits in a corner**, above the pill. It is not placed next to Phoenix's own positions table,
   because that would mean reading Phoenix's page.
-- **Not yet seen loaded with v0.2.** The pure logic and the service worker are tested against answers
-  recorded from the live site (`fixtures/`, 2026-12-08). The service worker ran with a stand-in for Chrome's
+- **Not yet seen loaded with v0.2 or v0.3.** The pure logic and the service worker are tested against answers
+  recorded from the live site (`fixtures/`, 2026-12-08), and the portfolio answer against what the site's
+  module builds from them. The service worker ran with a stand-in for Chrome's
   APIs. The popup's list, the badge and the card on Phoenix have not been seen in a browser yet. v0.1's popup,
   pill and panel were seen in Chromium 156 on 2026-12-07.
 - **SOL, BTC and ETH only**, as on Liqback.
@@ -164,7 +180,7 @@ background.js         the service worker: the two reads, the stored result, the 
 popup.html/.css/.js   the popup, and the panel the pill opens
 content/pill.js       the pill and the position card on www.phoenix.trade
 lib/airbag.js         pure: address check, the cover and card URLs, what is stored
-lib/watch.js          pure: reading the two answers, the cover status, the words on screen
+lib/watch.js          pure: reading the site's answers, the cover status, the estimate, the words on screen
 lib/*.test.js         tests (vitest), which also check the manifest and the shipped files
 fixtures/             answers recorded from the live site for the tests (not needed to run the extension)
 vitest.config.js      lets those files run on their own

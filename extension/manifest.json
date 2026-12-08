@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Liqback for Phoenix",
   "short_name": "Liqback",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "For Phoenix traders: spot perp positions with no Liqback cover, see the liquidation price, open cover. Devnet, test money.",
   "author": "Liqback contributors",
   "homepage_url": "https://liqback.fun/",

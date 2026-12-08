@@ -2,8 +2,9 @@
  * Liqback for Phoenix: the service worker. Wallet watch and the toolbar badge.
  *
  * For the one wallet the trader pasted (chrome.storage.local, the extension's own storage) it reads,
- * from the Liqback site only, that wallet's open Phoenix positions and the keeper's public pool list
- * (lib/watch.js says what each is and what the statuses mean). It writes the result to the extension's
+ * from the Liqback site only, that wallet's portfolio: its open Phoenix positions with their cover state
+ * and an estimated premium (GET /api/portfolio), or, where the site does not serve that yet, the
+ * positions and the keeper's public pool list (lib/watch.js says what each is and what the states mean). It writes the result to the extension's
  * own storage, where the popup and the card on Phoenix read it, and puts the number of positions that
  * read "Not covered" on the toolbar button.
  *
@@ -17,9 +18,12 @@ import {
   badgeText,
   badgeTitle,
   buildWatch,
+  itemsFromReads,
   poolsUrl,
+  portfolioUrl,
   positionsUrl,
   readPoolsAnswer,
+  readPortfolioAnswer,
   readPositionsAnswer,
   readWatch,
 } from "./lib/watch.js";
@@ -58,6 +62,24 @@ async function readPools(now) {
   return read;
 }
 
+/** Whether the site served /api/portfolio last time; a 404 is not asked again for an hour. */
+let portfolioMissingAt = 0;
+const PORTFOLIO_RETRY_MS = 60 * 60_000;
+
+/** The wallet's positions with their cover state: the site's portfolio, or, where it has none yet, the two reads it is built from. */
+async function readWallet(wallet, now) {
+  if (now - portfolioMissingAt >= PORTFOLIO_RETRY_MS) {
+    const { status, body } = await getJson(portfolioUrl(wallet));
+    const read = readPortfolioAnswer(status, body, wallet);
+    if (read.ok || read.reason !== "missing") return read;
+    portfolioMissingAt = now;
+  }
+  const { status, body } = await getJson(positionsUrl(wallet));
+  const positionsRead = readPositionsAnswer(status, body, wallet);
+  const poolsRead = positionsRead.ok && positionsRead.positions.length > 0 ? await readPools(now) : { ok: true, pools: [] };
+  return itemsFromReads(positionsRead, poolsRead);
+}
+
 async function paintBadge(watch) {
   const text = watch && watch.ok ? badgeText(watch.uncovered) : "";
   await chrome.action.setBadgeText({ text });
@@ -83,10 +105,7 @@ function refresh(force = false) {
     if (!wallet) {
       watch = buildWatch({ wallet: "", at: now });
     } else {
-      const { status, body } = await getJson(positionsUrl(wallet));
-      const positionsRead = readPositionsAnswer(status, body, wallet);
-      const poolsRead = positionsRead.ok && positionsRead.positions.length > 0 ? await readPools(now) : { ok: true, pools: [] };
-      watch = buildWatch({ wallet, at: now, positionsRead, poolsRead, previous });
+      watch = buildWatch({ wallet, at: now, read: await readWallet(wallet, now), previous });
     }
     await area.set({ [WATCH_KEY]: watch });
     await paintBadge(watch);

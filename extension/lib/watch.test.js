@@ -19,7 +19,10 @@ import {
   dirForSide,
   dismissKey,
   formatUsd,
+  itemsFromReads,
   pickCardEntry,
+  portfolioUrl,
+  readPortfolioAnswer,
   poolsUrl,
   positionsUrl,
   readDismissed,
@@ -144,8 +147,8 @@ describe("Not covered, and what it can and cannot say", () => {
 
   it("reads a pool at the line as a pool, never as this trader's cover", () => {
     const withPool = { ok: true, pools: [...pools.pools, { symbol: "SOL", dir: "DN", strike: 56.6, endTs: STATE.now + 3600 }] };
-    expect(coverStatus(sol, withPool)).toBe("pool-at-line");
-    expect(STATUS_WORDS["pool-at-line"].sub).toMatch(/can't tell/);
+    expect(coverStatus(sol, withPool)).toBe("pool-open");
+    expect(STATUS_WORDS["pool-open"].sub).toMatch(/does not mean you hold cover/);
     // The wrong direction or market does not count.
     expect(coverStatus(sol, { ok: true, pools: [{ symbol: "SOL", dir: "UP", strike: 56.6, endTs: 0 }] })).toBe("not-covered");
     expect(coverStatus(sol, { ok: true, pools: [{ symbol: "ETH", dir: "DN", strike: 56.6, endTs: 0 }] })).toBe("not-covered");
@@ -163,7 +166,7 @@ describe("the watch record", () => {
 
   it("lists the three recorded longs, Not covered first, the closest to liquidation first", () => {
     const w = THREE.authority;
-    const watch = buildWatch({ wallet: w, at, positionsRead: readPositionsAnswer(200, THREE, w), poolsRead });
+    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), poolsRead) });
     expect(watch.ok).toBe(true);
     expect(watch.uncovered).toBe(3);
     expect(watch.entries.map((e) => e.symbol)).toEqual(["BTC", "ETH", "SOL"]);
@@ -180,18 +183,18 @@ describe("the watch record", () => {
 
   it("keeps the last good list, marked stale, when Phoenix is busy", () => {
     const w = ONE.authority;
-    const good = buildWatch({ wallet: w, at, positionsRead: readPositionsAnswer(200, ONE, w), poolsRead });
-    const busy = buildWatch({ wallet: w, at: at + 20_000, positionsRead: { ok: false, reason: "busy" }, poolsRead, previous: good });
+    const good = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, ONE, w), poolsRead) });
+    const busy = buildWatch({ wallet: w, at: at + 20_000, read: itemsFromReads({ ok: false, reason: "busy" }, poolsRead), previous: good });
     expect(busy.stale).toBe(true);
     expect(busy.entries).toEqual(good.entries);
     // Not for another wallet's list.
-    const other = buildWatch({ wallet: THREE.authority, at, positionsRead: { ok: false, reason: "busy" }, poolsRead, previous: good });
+    const other = buildWatch({ wallet: THREE.authority, at, read: itemsFromReads({ ok: false, reason: "busy" }, poolsRead), previous: good });
     expect(other).toMatchObject({ ok: false, reason: "busy", entries: [], uncovered: 0 });
   });
 
   it("is empty with no wallet, and has nothing to count for a flat one", () => {
     expect(buildWatch({ wallet: "", at })).toMatchObject({ wallet: "", entries: [], uncovered: 0 });
-    const flat = buildWatch({ wallet: FLAT.authority, at, positionsRead: readPositionsAnswer(200, FLAT, FLAT.authority), poolsRead });
+    const flat = buildWatch({ wallet: FLAT.authority, at, read: itemsFromReads(readPositionsAnswer(200, FLAT, FLAT.authority), poolsRead) });
     expect(flat).toMatchObject({ ok: true, entries: [], uncovered: 0 });
     expect(badgeTitle(flat)).toMatch(/No open Phoenix positions/);
   });
@@ -202,7 +205,7 @@ describe("the watch record", () => {
     expect(badgeText(3)).toBe("3");
     expect(badgeText(12)).toBe("9+");
     const w = THREE.authority;
-    const watch = buildWatch({ wallet: w, at, positionsRead: readPositionsAnswer(200, THREE, w), poolsRead });
+    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), poolsRead) });
     expect(badgeTitle(watch)).toBe(`Liqback for Phoenix · ${NETWORK_LINE} · 3 positions not covered`);
     expect(badgeTitle(null)).toContain(NETWORK_LINE);
   });
@@ -217,7 +220,7 @@ describe("the watch record", () => {
 describe("the card on Phoenix", () => {
   const at = 1_796_758_000_000;
   const w = THREE.authority;
-  const watch = buildWatch({ wallet: w, at, positionsRead: readPositionsAnswer(200, THREE, w), poolsRead: readPoolsAnswer(STATE) });
+  const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), readPoolsAnswer(STATE)) });
 
   it("shows the market in view, else the first Not covered", () => {
     expect(pickCardEntry(watch, "SOL", []).symbol).toBe("SOL");
@@ -253,5 +256,56 @@ describe("the card on Phoenix", () => {
     expect(pill).toContain("Public Beta · Devnet · test money");
     expect(pill).toMatch(/Position read on Phoenix mainnet, read-only\. Cover runs on Solana devnet with test money/);
     expect(pill).toMatch(/Not affiliated with Phoenix/);
+  });
+});
+
+describe("the site's portfolio answer (GET /api/portfolio)", () => {
+  const PF = fixture("portfolio-three-longs.json");
+  const at = 1_796_758_000_000;
+  const w = PF.authority;
+
+  it("reads the rows, their states and estimates, and builds the same list as the fallback", () => {
+    const read = readPortfolioAnswer(200, PF, w);
+    expect(read.ok).toBe(true);
+    expect(read.items.map((i) => [i.position.symbol, i.status])).toEqual([
+      ["BTC", "not-covered"],
+      ["ETH", "not-covered"],
+      ["SOL", "not-covered"],
+    ]);
+    const viaSite = buildWatch({ wallet: w, at, read });
+    const viaReads = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), readPoolsAnswer(STATE)) });
+    const strip = (e) => ({ ...e, premiumUsdc: null, estimateText: null });
+    expect(viaSite.entries.map(strip)).toEqual(viaReads.entries.map(strip));
+    expect(viaSite.uncovered).toBe(3);
+    expect(viaSite.entries[0].estimateText).toBe("Est. $0.06 for a 1h window (test money)");
+    expect(viaSite.cheapest).toEqual({ symbol: "BTC", premiumUsdc: 0.06 });
+    expect(viaSite.nudge).toBe("3 open positions not covered · Cover from $0.06 (estimate)");
+    // The fallback has no estimate, so its line stops after the count.
+    expect(viaReads.nudge).toBe("3 open positions not covered");
+  });
+
+  it("falls back on a 404, and names the other failures as the position read does", () => {
+    expect(readPortfolioAnswer(404, null, w)).toEqual({ ok: false, reason: "missing" });
+    expect(readPortfolioAnswer(429, { ok: false, retrying: true }, w)).toEqual({ ok: false, reason: "busy" });
+    expect(readPortfolioAnswer(400, { ok: false }, w)).toEqual({ ok: false, reason: "refused" });
+    expect(readPortfolioAnswer(200, PF, ONE.authority)).toEqual({ ok: false, reason: "down" });
+    expect(portfolioUrl(w)).toBe(`${AIRBAG_ORIGIN}/api/portfolio?wallet=${w}`);
+    expect(portfolioUrl("nope")).toBeNull();
+  });
+
+  it("drops a row with an unknown state or a bad estimate, and shows Covered without an estimate", () => {
+    const row = PF.rows[0];
+    const body = {
+      ...PF,
+      rows: [{ ...row, state: "maybe" }, { ...row, id: "x:1:BTC", estimate: { premiumUsdc: -1, payoutUsdc: 1 } }, { ...row, id: "y:1:BTC", state: "covered" }],
+    };
+    const read = readPortfolioAnswer(200, body, w);
+    expect(read.items).toHaveLength(2);
+    expect(read.items[0].estimate).toBeNull();
+    const watch = buildWatch({ wallet: w, at, read });
+    const covered = watch.entries.find((e) => e.status === "covered");
+    expect(covered).toMatchObject({ chip: "Covered", estimateText: null, premiumUsdc: null });
+    expect(watch.entries.at(-1)).toBe(covered);
+    expect(watch.uncovered).toBe(1);
   });
 });

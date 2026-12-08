@@ -169,6 +169,12 @@ function row(entry) {
   chip.textContent = entry.chip;
   chip.title = entry.sub;
   li.append(title, liq, chip);
+  if (entry.estimateText) {
+    const est = document.createElement("p");
+    est.className = "row-est";
+    est.textContent = entry.estimateText;
+    li.append(est);
+  }
   if (entry.coverUrl) {
     const key = document.createElement("a");
     key.className = "row-key";
@@ -206,9 +212,9 @@ function renderWatch() {
   rows.replaceChildren(...mine.entries.map(row));
   note.textContent =
     mine.entries.length === 0 ? "No open Phoenix positions on this wallet." : mine.stale ? "Showing the last read; Phoenix did not answer just now." : "";
-  if (mine.uncovered > 0) {
+  if (mine.nudge) {
     count.hidden = false;
-    count.textContent = `${mine.uncovered} not covered`;
+    count.textContent = mine.nudge;
   }
 }
 

@@ -197,12 +197,12 @@ describe("the shipped files keep the promises in the README", () => {
   it("never touches a wallet or the page's own context, and reads the network in one place", () => {
     const banned = /window\.solana|solflare|phantom|backpack|signTransaction|signMessage|signAllTransactions|\.cookie|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|sendBeacon|EventSource|eval\(|new Function|importScripts|chrome\.scripting|chrome\.tabs|chrome\.cookies|chrome\.webRequest|innerHTML|outerHTML|insertAdjacentHTML|document\.write/;
     for (const [name, text] of shipped) expect(text, name).not.toMatch(banned);
-    // One fetch, in the service worker, without cookies, and only on the two URLs lib/watch.js builds.
+    // One fetch, in the service worker, without cookies, and only on the three URLs lib/watch.js builds.
     for (const [name, text] of shipped) if (name !== "background.js") expect(text, name).not.toMatch(/fetch\(/);
     const bg = read("background.js");
     expect(bg.match(/fetch\(/g)).toHaveLength(1);
     expect(bg).toContain('credentials: "omit"');
-    expect([...bg.matchAll(/getJson\(([a-zA-Z]+)\(/g)].map((m) => m[1]).sort()).toEqual(["poolsUrl", "positionsUrl"]);
+    expect([...bg.matchAll(/getJson\(([a-zA-Z]+)\(/g)].map((m) => m[1]).sort()).toEqual(["poolsUrl", "portfolioUrl", "positionsUrl"]);
     expect(bg).toMatch(/sender\.id !== chrome\.runtime\.id/);
     // The content script adds no <script> to the page, listens to no keys, and reads the page's path only.
     const pill = read("content/pill.js");

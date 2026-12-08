@@ -14,6 +14,7 @@ const fixture = (name) => JSON.parse(readFileSync(join(here, "..", "fixtures", n
 const THREE = fixture("positions-three-longs.json");
 const ONE = fixture("positions-one-sol-long.json");
 const STATE = fixture("keeper-state.json");
+const PF = fixture("portfolio-three-longs.json");
 
 const listeners = { changed: [], message: [], alarm: [], installed: [], startup: [] };
 const store = {};
@@ -21,6 +22,8 @@ const badge = { text: null, color: null, title: null };
 const alarms = new Map();
 const calls = [];
 let phoenixBusy = false;
+/** Whether the site serves GET /api/portfolio (it does not until the route is deployed: 404). */
+let portfolioServed = true;
 
 function fire(list, ...args) {
   for (const fn of list) fn(...args);
@@ -68,6 +71,13 @@ async function fakeFetch(url, init) {
   const u = new URL(url);
   const json = (status, body) => ({ status, json: async () => body });
   if (u.pathname === "/api/keeper/state") return json(200, STATE);
+  if (u.pathname === "/api/portfolio") {
+    if (!portfolioServed) return json(404, null);
+    if (phoenixBusy) return json(429, { ok: false, retrying: true });
+    const a = u.searchParams.get("wallet");
+    if (a === PF.authority) return json(200, PF);
+    return json(200, { ok: true, authority: a, rows: [], uncovered: 0, cheapest: null });
+  }
   if (u.pathname === "/api/phoenix/position") {
     if (phoenixBusy) return json(429, { ok: false, retrying: true });
     const a = u.searchParams.get("authority");
@@ -102,14 +112,15 @@ describe("the service worker", () => {
     expect(alarms.get("liqback-watch")).toMatchObject({ periodInMinutes: 2 });
   });
 
-  it("reads a newly pasted wallet at once and puts the uncovered count on the badge", async () => {
+  it("reads a newly pasted wallet's portfolio at once and puts the uncovered count on the badge", async () => {
     await chromeStub.storage.local.set({ [STORAGE_KEY]: { v: 1, wallet: THREE.authority, symbol: "SOL" } });
     await settle();
     const watch = store[WATCH_KEY];
-    expect(watch).toMatchObject({ wallet: THREE.authority, ok: true, uncovered: 3 });
+    expect(watch).toMatchObject({ wallet: THREE.authority, ok: true, uncovered: 3, nudge: "3 open positions not covered · Cover from $0.06 (estimate)" });
     expect(badge).toMatchObject({ text: "3", color: "#FF4D00" });
     expect(badge.title).toMatch(/3 positions not covered/);
-    expect(calls.map((c) => new URL(c.url).pathname).sort()).toEqual(["/api/keeper/state", "/api/phoenix/position"]);
+    // One read: the site's portfolio.
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/portfolio"]);
   });
 
   it("only ever calls the Liqback origin, without cookies", () => {
@@ -137,10 +148,13 @@ describe("the service worker", () => {
     expect(badge.text).toBe("3");
   });
 
-  it("follows a change of wallet, and clears the badge when the wallet is forgotten", async () => {
+  it("follows a change of wallet, reads the two answers where the site has no portfolio yet, and clears the badge when the wallet is forgotten", async () => {
+    portfolioServed = false;
+    const before = calls.length;
     await chromeStub.storage.local.set({ [STORAGE_KEY]: { v: 1, wallet: ONE.authority, symbol: "SOL" } });
     await settle();
-    expect(store[WATCH_KEY]).toMatchObject({ wallet: ONE.authority, uncovered: 1 });
+    expect(store[WATCH_KEY]).toMatchObject({ wallet: ONE.authority, uncovered: 1, nudge: "1 open position not covered" });
+    expect(calls.slice(before).map((c) => new URL(c.url).pathname)).toEqual(["/api/portfolio", "/api/phoenix/position", "/api/keeper/state"]);
     expect(badge.text).toBe("1");
     await chromeStub.storage.local.set({ [STORAGE_KEY]: { v: 1, wallet: "", symbol: "SOL" } });
     await settle();

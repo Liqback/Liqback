@@ -1,23 +1,33 @@
 /**
  * Liqback for Phoenix: wallet watch, the pure part. No DOM, no chrome.*, no network.
  *
- * The service worker (background.js) reads two answers from the Liqback site, both public and read-only:
+ * The service worker (background.js) reads the wallet's portfolio from the Liqback site, public and
+ * read-only:
+ *
+ *   GET /api/portfolio?wallet=<wallet>             the site's shared portfolio (src/lib/portfolio.ts):
+ *                                                  each open Phoenix mainnet position with its cover
+ *                                                  state, liquidation price and distance, and the /embed
+ *                                                  card's premium estimate
+ *
+ * Where the site does not serve that route yet (it answers 404), it reads the two answers it is built
+ * from instead and judges the cover state here, by the same rule (a test checks the two agree):
  *
  *   GET /api/phoenix/position?authority=<wallet>   the site's own Phoenix mainnet read of that wallet
- *                                                  (src/lib/server/phoenix-positions.ts), positions with
- *                                                  side, size, leverage and liquidation price
  *   GET /api/keeper/state                          the keeper's public pool list (keeper/public.ts)
  *
- * and this file turns them into what the badge, the popup and the card on Phoenix show.
+ * This file turns either into what the badge, the popup and the card on Phoenix show.
  *
  * What "Not covered" can and cannot mean. A cover is bought on Solana devnet by a test wallet, not by
- * the Phoenix wallet, and the keeper publishes pools, not who holds cover in them. So nothing public
- * ties a Phoenix position to a cover. What can be read is whether a cover pool exists at the position's
- * liquidation line, by the site's own join rule (strikeQualifies, src/lib/engine/strikes.ts):
+ * the Phoenix wallet, and the keeper publishes pools, not who holds cover in them. Off the site (no
+ * policy receipt in this browser), nothing public ties a Phoenix position to a cover. What can be read
+ * is whether a cover pool exists at the position's liquidation line, by the site's own join rule
+ * (strikeQualifies, src/lib/engine/strikes.ts):
  *
  *   "not-covered"   no open Liqback pool sits at this liquidation line, so no cover there exists
- *   "pool-at-line"  one does; Liqback cannot tell from here whether this trader holds cover in it
+ *   "pool-open"     one does; Liqback cannot tell from here whether this trader holds cover in it
  *   "unknown"       the pool list could not be read this time
+ *   "covered"       only the site can say this (from the buyer's own receipt); the extension shows it
+ *                   if an answer ever carries it
  *
  * Only "not-covered" counts toward the badge. A price-move cover (a trigger a set % from the price,
  * not at the liquidation line) is not matched: such a position still reads "not-covered".
@@ -31,7 +41,7 @@ export const MAX_STRIKE_GAP = 0.015;
 /** Where the service worker keeps the last read, and the positions whose card the trader closed. */
 export const WATCH_KEY = "liqbackWatch";
 export const DISMISS_KEY = "liqbackDismissed";
-export const WATCH_VERSION = 1;
+export const WATCH_VERSION = 2;
 /** At most this many closed cards are remembered (oldest dropped first). */
 export const DISMISS_MAX = 50;
 
@@ -56,20 +66,33 @@ export const REFRESH = Object.freeze({
 export const NETWORK_LINE = "Public Beta · Devnet · test money";
 export const READ_LINE = "Position read on Phoenix mainnet, read-only. Cover runs on Solana devnet with test money.";
 
+/** The chips use the site's own labels (src/lib/portfolio.ts PORTFOLIO_LABEL; a root test pins them equal). */
 export const STATUS_WORDS = Object.freeze({
   "not-covered": Object.freeze({
     chip: "Not covered",
     sub: "No Liqback cover pool sits at this liquidation line.",
   }),
-  "pool-at-line": Object.freeze({
-    chip: "Cover pool open",
-    sub: "A Liqback pool sits at this line. Liqback can't tell from here whether you hold cover in it.",
+  "pool-open": Object.freeze({
+    chip: "Pool open: check if it's yours",
+    sub: "A Liqback pool sits at this line, but that does not mean you hold cover in it. Open it on Liqback to see.",
   }),
   unknown: Object.freeze({
     chip: "Cover status unknown",
     sub: "Liqback's pool list did not answer this time. Trying again shortly.",
   }),
+  covered: Object.freeze({
+    chip: "Covered",
+    sub: "Liqback cover for this position is in play.",
+  }),
 });
+export const STATES = Object.freeze(Object.keys(STATUS_WORDS));
+
+/** The site's portfolio for this wallet, or null when it is not an address. */
+export function portfolioUrl(wallet) {
+  const w = cleanWallet(wallet);
+  if (!isSolanaAddress(w)) return null;
+  return `${AIRBAG_ORIGIN}/api/portfolio?${new URLSearchParams({ wallet: w }).toString()}`;
+}
 
 /** The site's position read for this wallet, or null when it is not an address. */
 export function positionsUrl(wallet) {
@@ -156,13 +179,70 @@ export function strikeQualifies(side, liqPrice, strike) {
   return strike >= lo - 1e-9 && strike <= hi + 1e-9;
 }
 
-/** "not-covered", "pool-at-line" or "unknown" (see the top of this file). */
+/** "not-covered", "pool-open" or "unknown" (see the top of this file). */
 export function coverStatus(position, poolsRead) {
   if (!poolsRead || !poolsRead.ok) return "unknown";
   if (position.liqPrice === null) return "not-covered";
   const dir = dirForSide(position.side);
   const hit = poolsRead.pools.some((p) => p.symbol === position.symbol && p.dir === dir && strikeQualifies(position.side, position.liqPrice, p.strike));
-  return hit ? "pool-at-line" : "not-covered";
+  return hit ? "pool-open" : "not-covered";
+}
+
+/** The fallback's items: each position with its state judged here, and no estimate. */
+export function itemsFromReads(positionsRead, poolsRead) {
+  if (!positionsRead || !positionsRead.ok) return { ok: false, reason: positionsRead?.reason ?? "down" };
+  return { ok: true, items: positionsRead.positions.map((position) => ({ position, status: coverStatus(position, poolsRead), estimate: null })) };
+}
+
+/** One row of the site's portfolio, cleaned like a position, or null when it is malformed. */
+export function cleanPortfolioRow(raw, wallet) {
+  if (!isObj(raw) || !STATES.includes(raw.state)) return null;
+  const position = cleanPosition(
+    {
+      ...raw,
+      authority: wallet,
+      distanceToLiqPct: raw.liqAwayPct,
+      marginShared: raw.marginShared,
+    },
+    wallet,
+  );
+  if (!position) return null;
+  let estimate = null;
+  const e = raw.estimate;
+  if (isObj(e) && num(e.premiumUsdc) !== null && e.premiumUsdc > 0 && num(e.payoutUsdc) !== null && e.payoutUsdc > 0) {
+    estimate = { premiumUsdc: e.premiumUsdc, payoutUsdc: e.payoutUsdc, window: typeof e.window === "string" ? e.window.slice(0, 20) : "1h window" };
+  }
+  return { position, status: raw.state, estimate };
+}
+
+/**
+ * The site's GET /api/portfolio answer: `{ ok: true, items }`, or `{ ok: false, reason }`. Reason
+ * "missing" (404) means the site does not serve the route yet: the service worker then reads the two
+ * answers it is built from.
+ */
+export function readPortfolioAnswer(status, body, wallet) {
+  if (status === 404) return { ok: false, reason: "missing" };
+  if (isObj(body) && body.ok === true && Array.isArray(body.rows) && body.authority === wallet) {
+    return { ok: true, items: body.rows.map((r) => cleanPortfolioRow(r, wallet)).filter(Boolean) };
+  }
+  if (status === 429 || status === 502 || (isObj(body) && body.retrying === true)) return { ok: false, reason: "busy" };
+  if (status === 400) return { ok: false, reason: "refused" };
+  return { ok: false, reason: "down" };
+}
+
+/** "Est. $3.10 for a 1h window (test money)". */
+export function estimateText(estimate) {
+  return estimate ? `Est. $${estimate.premiumUsdc.toFixed(2)} for a ${estimate.window.replace(/ window$/, "")} window (test money)` : null;
+}
+
+/**
+ * The notification line, as on the site (src/lib/portfolio.ts nudgeLine): "2 open positions not
+ * covered · Cover from $3.10 (estimate)", the figure only when one was quoted.
+ */
+export function nudgeLine(uncovered, cheapest) {
+  if (!(uncovered > 0)) return null;
+  const head = `${uncovered} open position${uncovered === 1 ? "" : "s"} not covered`;
+  return cheapest ? `${head} · Cover from $${cheapest.premiumUsdc.toFixed(2)} (estimate)` : head;
 }
 
 const DECIMALS = { SOL: 2, ETH: 2, BTC: 0 };
@@ -179,7 +259,7 @@ export function formatSize(symbol, n) {
 }
 
 /** The words for one position, ready to put on screen (the content script draws text only). */
-export function describePosition(position, wallet, status) {
+export function describePosition(position, wallet, status, estimate = null) {
   const lev = position.leverage !== null ? ` · ${position.leverage >= 10 ? position.leverage.toFixed(0) : position.leverage.toFixed(1)}x` : "";
   const liqText =
     position.liqPrice === null
@@ -195,6 +275,8 @@ export function describePosition(position, wallet, status) {
     liqText,
     chip: STATUS_WORDS[status].chip,
     sub: STATUS_WORDS[status].sub,
+    premiumUsdc: status !== "covered" && estimate ? estimate.premiumUsdc : null,
+    estimateText: status !== "covered" ? estimateText(estimate) : null,
     coverUrl: coverLinkUrl({ wallet, symbol: position.symbol, window: "1h" }),
     dismissKey: dismissKey(position),
   };
@@ -225,29 +307,24 @@ export function badgeTitle(watch) {
  * What is stored after a read: the wallet, when, whether Phoenix answered, and each position with its
  * words. `previous` is kept on a failed read (marked stale) so a busy moment does not blank the list.
  */
-export function buildWatch({ wallet, at, positionsRead, poolsRead, previous = null }) {
+export function buildWatch({ wallet, at, read, previous = null }) {
   const w = cleanWallet(wallet);
-  if (!isSolanaAddress(w)) return { v: WATCH_VERSION, wallet: "", at, ok: true, reason: null, stale: false, entries: [], uncovered: 0 };
-  if (!positionsRead || !positionsRead.ok) {
-    const reason = positionsRead?.reason ?? "down";
+  const empty = { v: WATCH_VERSION, at, reason: null, stale: false, entries: [], uncovered: 0, cheapest: null, nudge: null };
+  if (!isSolanaAddress(w)) return { ...empty, wallet: "", ok: true };
+  if (!read || !read.ok) {
+    const reason = read?.reason ?? "down";
     if (previous && previous.wallet === w && previous.ok) return { ...previous, at, stale: true, reason };
-    return { v: WATCH_VERSION, wallet: w, at, ok: false, reason, stale: false, entries: [], uncovered: 0 };
+    return { ...empty, wallet: w, ok: false, reason };
   }
-  const entries = positionsRead.positions.map((p) => describePosition(p, w, coverStatus(p, poolsRead)));
-  // Not covered first, then the closest to liquidation.
-  const order = { "not-covered": 0, unknown: 1, "pool-at-line": 2 };
-  const dist = new Map(positionsRead.positions.map((p) => [p.id, p.distanceToLiqPct ?? Infinity]));
+  const entries = read.items.map(({ position, status, estimate }) => describePosition(position, w, status, estimate));
+  // Not covered first, then the closest to liquidation (the site's order).
+  const order = { "not-covered": 0, unknown: 1, "pool-open": 2, covered: 3 };
+  const dist = new Map(read.items.map(({ position }) => [position.id, position.distanceToLiqPct ?? Infinity]));
   entries.sort((a, b) => order[a.status] - order[b.status] || dist.get(a.id) - dist.get(b.id));
-  return {
-    v: WATCH_VERSION,
-    wallet: w,
-    at,
-    ok: true,
-    reason: null,
-    stale: false,
-    entries,
-    uncovered: entries.filter((e) => e.status === "not-covered").length,
-  };
+  const open = entries.filter((e) => e.status === "not-covered");
+  let cheapest = null;
+  for (const e of open) if (e.premiumUsdc !== null && (!cheapest || e.premiumUsdc < cheapest.premiumUsdc)) cheapest = { symbol: e.symbol, premiumUsdc: e.premiumUsdc };
+  return { ...empty, wallet: w, ok: true, entries, uncovered: open.length, cheapest, nudge: nudgeLine(open.length, cheapest) };
 }
 
 /** A stored watch read back, or null when it is not one this version wrote. */

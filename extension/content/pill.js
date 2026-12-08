@@ -64,6 +64,8 @@
   padding: 5px 7px; border-radius: 6px; border: 1px solid #6b665e; color: #f4f1ea; }
 .card .chip[data-status="not-covered"] { border-color: #ff4d00; color: #ff4d00; }
 .card .sub { color: #c8c2b6; font-size: 11.5px; }
+.card .est { color: #f4f1ea; font: 600 11.5px/1.3 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+.card .est[hidden] { display: none; }
 .card .key { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 8px;
   background: #ff4d00; color: #111111; font: 700 13px/1 ui-sans-serif, system-ui, sans-serif; }
 .card .key:hover { background: #e04300; }
@@ -115,7 +117,8 @@
   const cardStatus = el("div", { className: "status" });
   const cardChip = el("span", { className: "chip" });
   const cardSub = el("span", { className: "sub" });
-  cardStatus.append(cardChip, cardSub);
+  const cardEst = el("span", { className: "est" });
+  cardStatus.append(cardChip, cardSub, cardEst);
   const cardKey = el("a", { className: "key", target: "_blank", rel: "noopener noreferrer", referrerPolicy: "no-referrer" });
   cardKey.append(el("span", { textContent: "Cover this position" }), el("span", { textContent: "↗" }));
   const cardFine = el("p", {
@@ -194,6 +197,8 @@
     cardChip.textContent = entry.chip;
     cardChip.dataset.status = entry.status;
     cardSub.textContent = entry.sub;
+    cardEst.textContent = entry.estimateText ?? "";
+    cardEst.hidden = !entry.estimateText;
     cardKey.href = entry.coverUrl;
     card.hidden = false;
   }
