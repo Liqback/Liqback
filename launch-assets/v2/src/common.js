@@ -47,16 +47,15 @@
   // readBrand): logo C, "Return", chosen Dec 7, 2026. The wordmark beside it is set here in the page's own
   // Space Grotesk, so it follows the theme. A brand/lockup.svg, if one is ever dropped in, takes the place of
   // both and should draw its letters in currentColor. With no brand/mark.svg the site's mark is drawn from
-  // the shapes in src/lib/logo.ts, while that file still has them.
+  // src/lib/logo.ts: its one outline (LOGO_MARK_PATH, the same arrow), or on an older tree its bar and dome.
   const dropped = (svg, size, square) => `<span class="logo-file" role="img" aria-label="${D.config.name}" style="height:${size}px${square ? `;width:${size}px` : ""}">${svg}</span>`;
   function logoSvg(size) {
     if (D.brand?.mark) return dropped(D.brand.mark, size, true);
     const L = D.repo.logo;
+    const tile = (inner) => `<svg width="${size}" height="${size}" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${D.config.name}"><rect width="128" height="128" rx="${L.rx}" fill="${L.orange}"/>${inner}</svg>`;
+    if (L?.mark) return tile(`<path d="${L.mark}" fill="#FFFFFF"/>`);
     if (!L?.bar || !L.dome) throw new Error("no logo to draw: brand/mark.svg is missing and src/lib/logo.ts has no mark shapes");
-    return `<svg width="${size}" height="${size}" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${D.config.name}">
-      <rect width="128" height="128" rx="${L.rx}" fill="${L.orange}"/>
-      <rect x="${L.bar.x}" y="${L.bar.y}" width="${L.bar.width}" height="${L.bar.height}" rx="${L.bar.rx}" fill="#FFFFFF"/>
-      <path d="${L.dome}" fill="#FFFFFF"/></svg>`;
+    return tile(`<rect x="${L.bar.x}" y="${L.bar.y}" width="${L.bar.width}" height="${L.bar.height}" rx="${L.bar.rx}" fill="#FFFFFF"/><path d="${L.dome}" fill="#FFFFFF"/>`);
   }
   const lockup = (size = 40) =>
     D.brand?.lockup

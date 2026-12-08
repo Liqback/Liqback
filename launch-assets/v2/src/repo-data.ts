@@ -65,15 +65,22 @@ function example() {
 
 /**
  * The site's own mark, for a kit with no drawn mark in brand/ (common.js logoSvg). Read by name from whatever
- * src/lib/logo.ts exports, so a change of the site's logo cannot stop a render or the type check: a missing
- * part is null, and the kit's own brand/mark.svg is what the cards draw.
+ * src/lib/logo.ts exports, so this file runs and type-checks on a tree from before or after the site's logo
+ * changed (Dec 7, 2026: one outline, LOGO_MARK_PATH, in place of LOGO_BAR and LOGO_DOME_PATH). A missing part
+ * is null, and the kit's own brand/mark.svg, the same outline, is what the cards draw.
  */
 const siteLogo: Record<string, unknown> = { ...SITE_LOGO };
 
 console.log(
   JSON.stringify({
     brand: { name: BRAND, tagline: TAGLINE, subtitle: GET_COVERED_SUBTITLE, release: RELEASE_LABEL },
-    logo: { orange: siteLogo.LOGO_ORANGE ?? null, rx: siteLogo.LOGO_TILE_RX ?? null, bar: siteLogo.LOGO_BAR ?? null, dome: siteLogo.LOGO_DOME_PATH ?? null },
+    logo: {
+      orange: siteLogo.LOGO_ORANGE ?? null,
+      rx: siteLogo.LOGO_TILE_RX ?? null,
+      mark: siteLogo.LOGO_MARK_PATH ?? null,
+      bar: siteLogo.LOGO_BAR ?? null,
+      dome: siteLogo.LOGO_DOME_PATH ?? null,
+    },
     story: { title: STORY_TITLE, exampleLabel: STORY_EXAMPLE_LABEL, beats: STORY_BEATS, candles: STORY_CANDLES, chart: STORY_CHARTS.wide },
     face: { youGet: YOU_GET_LABEL, underKey: UNDER_KEY_LINE, defaultWindow: WINDOW_WORDS[ADJUST_DEFAULTS.duration] },
     testFunds: { usdc: TEST_FUNDS_USDC, sol: TEST_FUNDS_SOL },

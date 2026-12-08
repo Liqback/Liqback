@@ -33,7 +33,7 @@ The logo is drawn in one function (`lockup` in `src/common.js`), used by every c
 - `src/brand/mark.svg`: the mark alone, square.
 - `src/brand/lockup.svg` (not there today): mark and wordmark as one drawing. If present it takes the place of both; draw the letters in `currentColor` so they follow the theme.
 
-With no `mark.svg` the kit falls back to the shapes in the site's `src/lib/logo.ts`, while that file still has them.
+`mark.svg` holds the same outline as the site's own mark (`LOGO_MARK_PATH` in `src/lib/logo.ts`); if the site's mark changes, change this file too. With no `mark.svg` the kit draws the site's mark from that module instead.
 
 The words on the cards that quote the page (`Activate Liqback`, and `LIQBACK ARMED` in the take script) are typed as the page prints them.
 
