@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Liqback launch kit: the launch cut</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* The launch cut: a short film for a muted feed, made of the two takes' real footage. Unlike demo.html the
+     footage is not shown whole: each shot is one part of the page (a rectangle in the take's pixels, listed in
+     the cut), enlarged, so the figure the caption names can be read on a phone. Nothing is drawn inside a shot
+     but the tap ring. Type cards (the hook, the Phoenix figure, the end) fill the middle of the frame; the top
+     bar with "Public Beta · Devnet" and "Test money" and the bottom bar stay on every frame. */
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
+  .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; z-index: 6; }
+  .badges { display: flex; gap: 10px; align-items: center; }
+  .top .badge { font-size: 15px; padding: 6px 13px; }
+  .bottom { position: absolute; left: 40px; right: 40px; bottom: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 30px; font-family: "JetBrains Mono", monospace; font-size: 17px; color: var(--ink-2); z-index: 6; }
+  .bottom .who b { color: var(--ink); }
+  .bottom .note { text-align: right; font-size: 14px; }
+
+  .panel { position: absolute; left: 40px; top: 90px; width: 1180px; height: 900px; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--bone); }
+  .panel img, .band img { position: absolute; display: block; max-width: none; }
+  .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .ring i { position: absolute; left: 50%; top: 50%; border: 5px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+
+  .side { position: absolute; left: 1260px; right: 40px; top: 90px; height: 900px; display: flex; flex-direction: column; }
+  .what { display: flex; align-items: center; gap: 10px; min-height: 34px; flex-wrap: wrap; }
+  .what .badge { font-size: 14px; }
+  .chip { font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1.5px dashed var(--ink-2); border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
+  .chip[hidden] { display: none; }
+  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 92px; line-height: 1; letter-spacing: -0.035em; color: var(--ink); margin-top: 34px; text-wrap: balance; }
+  .cap .orange, .big .orange { color: var(--orange); }
+  .subcap { margin-top: 26px; font-size: 27px; font-weight: 500; line-height: 1.32; color: var(--ink-2); text-wrap: pretty; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .tags .badge { font-size: 14.5px; padding: 6px 12px; }
+  .facts { margin-top: auto; border-top: 1px solid var(--line); padding-top: 16px; font-family: "JetBrains Mono", monospace; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+  .facts b { color: var(--ink); font-weight: 700; }
+
+  /* Type cards and the end card: the middle of the frame. */
+  .full { position: absolute; left: 0; right: 0; top: 90px; bottom: 90px; z-index: 5; background: var(--bone); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; text-align: center; padding: 0 110px; }
+  .full[hidden] { display: none; }
+  .full.orange-bg { background: var(--orange); }
+  .full.orange-bg .big { color: var(--on-orange); }
+  .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 150px; line-height: 0.95; letter-spacing: -0.04em; color: var(--ink); text-wrap: balance; max-width: 11.5em; }
+  .big.fact { font-size: 132px; }
+  .mid { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 58px; line-height: 1.05; letter-spacing: -0.025em; color: var(--ink); text-wrap: balance; }
+  .full .eyebrow { font-size: 22px; color: var(--orange); }
+  .bands { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 8px; }
+  .band { position: relative; overflow: hidden; border: 1px solid var(--edge); border-radius: 8px; background: var(--bone); }
+  .source { font-family: "JetBrains Mono", monospace; font-size: 19px; line-height: 1.45; color: var(--ink-2); max-width: 60em; text-wrap: balance; }
+  .source b { color: var(--ink); }
+  #end .h1 { font-size: 118px; max-width: 12.5em; text-wrap: balance; }
+  #end .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 46px; color: var(--ink); }
+  #end .try { font-size: 36px; font-weight: 600; color: var(--ink); }
+  #end .try .orange { color: var(--orange); }
+
+  /* The square cut: the shot across the top, the caption under it. */
+  @media (max-aspect-ratio: 5/4) {
+    .top { left: 30px; right: 30px; height: 84px; }
+    .top .badge { font-size: 13.5px; padding: 5px 10px; }
+    .bottom { left: 30px; right: 30px; height: 70px; font-size: 16px; }
+    .bottom .note { font-size: 12.5px; }
+    .panel { left: 30px; top: 84px; width: 1020px; height: 660px; }
+    .side { left: 30px; right: 30px; top: 758px; height: 252px; }
+    .what { display: none; }
+    .tags .chip { font-size: 13px; padding: 5px 10px; }
+    .cap { font-size: 78px; margin-top: 0; }
+    .subcap { margin-top: 12px; font-size: 23px; }
+    .tags { margin-top: 12px; }
+    .tags .badge { font-size: 13px; padding: 5px 10px; }
+    .facts { display: none; }
+    .full { top: 84px; bottom: 70px; padding: 0 44px; gap: 26px; }
+    .big { font-size: 112px; }
+    .big.fact { font-size: 96px; }
+    .mid { font-size: 44px; }
+    .full .eyebrow { font-size: 19px; }
+    .source { font-size: 16px; }
+    #end .h1 { font-size: 92px; }
+    #end .url { font-size: 40px; }
+    #end .try { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="top">
+    <div id="lock"></div>
+    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
+  </div>
+  <div class="panel" id="panel">
+    <img id="shot" alt="">
+    <div class="ring" id="ring"><i></i></div>
+  </div>
+  <div class="side">
+    <div class="what"><span class="badge badge-orange">Real product footage</span><span class="chip" id="chip" hidden></span></div>
+    <div class="cap" id="cap"></div>
+    <div class="subcap" id="subcap"></div>
+    <div class="tags" id="tags"></div>
+    <div class="facts" id="facts"></div>
+  </div>
+  <div class="bottom">
+    <div class="who" id="who"></div>
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="full" id="type" hidden>
+    <div class="eyebrow" id="type-eyebrow"></div>
+    <div class="big" id="type-big"></div>
+    <div class="mid" id="type-mid"></div>
+    <div class="bands" id="type-bands"></div>
+    <div class="source" id="type-source"></div>
+  </div>
+  <div class="full" id="end" hidden>
+    <div id="end-lock"></div>
+    <div class="h1" id="end-line"></div>
+    <div class="url" id="end-url"></div>
+    <div class="try" id="end-try"></div>
+    <div class="badges"><span class="badge badge-strong" style="font-size:18px;padding:8px 16px">Public Beta · Devnet</span><span class="badge badge-muted" style="font-size:18px;padding:8px 16px">Test money</span></div>
+  </div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  // window.__CUT__ is written by launch-cut.mjs before this script runs:
+  // { dirs, frames, taps (each keyed "product" and "demo"), viewport, plan }.
+  const CUT = window.__CUT__;
+  const $ = (id) => document.getElementById(id);
+  if (!CUT) {
+    document.body.textContent = "This page is driven by launch-cut.mjs, which gives it two takes and a cut list to show.";
+    throw new Error("no takes: run launch-cut.mjs");
+  }
+  const plan = CUT.plan;
+  const square = window.innerWidth / window.innerHeight < 1.25;
+  const fmt = square ? "S" : "L";
+  const PANEL = square ? { w: 1020, h: 660 } : { w: 1180, h: 900 };
+  const VW = CUT.viewport.width, VH = CUT.viewport.height;
+  $("lock").innerHTML = AB.lockup(square ? 38 : 44);
+  $("end-lock").innerHTML = AB.lockup(square ? 64 : 80);
+  $("who").innerHTML = `<b>${AB.D.config.handle}</b> &nbsp;·&nbsp; ${AB.D.config.siteUrl}`;
+  $("note").textContent = square ? plan.noteShort : plan.note;
+  $("facts").innerHTML = plan.facts.map((f) => `<div>${f}</div>`).join("");
+  $("end-line").textContent = AB.D.repo.brand.tagline;
+  $("end-url").textContent = AB.D.config.siteUrl;
+  $("end-try").innerHTML = plan.endLine;
+
+  const times = { product: CUT.frames.product.map((f) => f[1]), demo: CUT.frames.demo.map((f) => f[1]) };
+  const frameAt = (src, ts) => {
+    const list = times[src];
+    let lo = 0, hi = list.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (list[mid] <= ts) lo = mid; else hi = mid - 1;
+    }
+    return CUT.frames[src][lo];
+  };
+  // One part of the page, enlarged into a box: the image is placed so that the rectangle (x, y, w wide, in the
+  // take's pixels) fills a box boxW by boxH. Returns the scale and the rectangle actually shown.
+  const loaded = new Map();
+  async function place(img, src, ts, rect, boxW, boxH) {
+    const name = frameAt(src, ts)[0];
+    const key = `${src}/${name}`;
+    if (loaded.get(img) !== key) {
+      img.src = `${CUT.dirs[src]}/${name}`;
+      await img.decode();
+      loaded.set(img, key);
+    }
+    let w = Math.min(rect.w, VW, (VH * boxW) / boxH);
+    const h = (w * boxH) / boxW;
+    const x = Math.max(0, Math.min(VW - w, rect.x + (rect.w - w) / 2));
+    const y = Math.max(0, Math.min(VH - h, rect.y + ((rect.w * boxH) / boxW - h) / 2));
+    const k = boxW / w;
+    img.style.width = `${VW * k}px`;
+    img.style.height = `${VH * k}px`;
+    img.style.left = `${-x * k}px`;
+    img.style.top = `${-y * k}px`;
+    return { x, y, k };
+  }
+
+  const img = $("shot");
+  const cap = $("cap");
+  let shownCap = null;
+  let shownBeat = null;
+  const CAP_SIZE = square ? 78 : 92;
+  // The tallest a caption may stand; a longer one is set smaller until it does.
+  const CAP_MAX = square ? 168 : 480;
+
+  async function draw(t) {
+    const beat = plan.beats.find((b) => t < b.at + b.secs) ?? plan.beats[plan.beats.length - 1];
+    $("type").hidden = beat.kind !== "type";
+    $("end").hidden = beat.kind !== "end";
+    if (beat.kind === "end") return;
+
+    if (beat.kind === "type") {
+      if (beat !== shownBeat) {
+        shownBeat = beat;
+        $("type").classList.toggle("orange-bg", beat.bg === "orange");
+        $("type-eyebrow").textContent = beat.eyebrow ?? "";
+        $("type-eyebrow").style.display = beat.eyebrow ? "" : "none";
+        const big = $("type-big");
+        big.innerHTML = beat.big;
+        big.classList.toggle("fact", Boolean(beat.fact));
+        $("type-mid").innerHTML = beat.mid ?? "";
+        $("type-mid").style.display = beat.mid ? "" : "none";
+        $("type-source").innerHTML = beat.source ?? "";
+        $("type-source").style.display = beat.source ? "" : "none";
+        $("type-bands").innerHTML = (beat.bands ?? []).map((_, i) => `<div class="band" data-i="${i}"><img alt=""></div>`).join("");
+        $("type-bands").style.display = beat.bands?.length ? "" : "none";
+      }
+      // A band is a strip of the take's page, running at recorded speed, under the figure it is the source of.
+      for (const el of $("type-bands").children) {
+        const band = beat.bands[Number(el.dataset.i)];
+        const boxW = band.out[fmt];
+        const boxH = Math.round((boxW * band.rect.h) / band.rect.w);
+        el.style.width = `${boxW}px`;
+        el.style.height = `${boxH}px`;
+        await place(el.firstElementChild, band.src, band.from + (t - beat.at), band.rect, boxW, boxH);
+      }
+      return;
+    }
+
+    const piece = beat.pieces.find((p) => t < p.at + p.secs) ?? beat.pieces[beat.pieces.length - 1];
+    const ts = piece.from + Math.min(piece.secs, Math.max(0, t - piece.at));
+    // The punch-in: a shot starts a little wider than its rectangle and closes on it in a quarter of a second.
+    const into = Math.min(1, Math.max(0, (t - piece.at) / 0.25));
+    const wide = 1 + 0.09 * (1 - into) * (1 - into);
+    const r = piece.rect[fmt];
+    const w = r.w * wide;
+    const h0 = (r.w * PANEL.h) / PANEL.w;
+    const shown = await place(img, piece.src, ts, { x: r.x - (w - r.w) / 2, y: r.y - (h0 * wide - h0) / 2, w }, PANEL.w, PANEL.h);
+
+    const tap = CUT.taps[piece.src].filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
+    const ring = $("ring");
+    ring.style.display = tap ? "block" : "none";
+    if (tap) {
+      const k = (ts - tap.t) / 0.75;
+      ring.style.left = `${(tap.x - shown.x) * shown.k}px`;
+      ring.style.top = `${(tap.y - shown.y) * shown.k}px`;
+      const d = (18 + 46 * k) * shown.k;
+      ring.firstElementChild.style.width = ring.firstElementChild.style.height = `${d}px`;
+      ring.firstElementChild.style.opacity = String(1 - k * k);
+    }
+
+    if (beat !== shownBeat) {
+      shownBeat = beat;
+      // In the square cut the chip that names a cut wait stands first among the labels under the caption.
+      $("tags").innerHTML = (square && beat.chip ? `<span class="chip">${beat.chip}</span>` : "") + beat.tags.map((x) => `<span class="badge badge-strong">${x}</span>`).join("");
+      const chip = $("chip");
+      chip.hidden = !beat.chip;
+      if (beat.chip) chip.textContent = beat.chip;
+    }
+    const caption = beat.captions.filter((c) => c.at <= t).pop() ?? beat.captions[0];
+    if (caption !== shownCap) {
+      shownCap = caption;
+      cap.innerHTML = caption.html;
+      $("subcap").textContent = caption.sub ?? "";
+      // A long line is set smaller until it fits its box; never cut off.
+      let size = CAP_SIZE;
+      cap.style.fontSize = `${size}px`;
+      while (cap.offsetHeight > CAP_MAX && size > 40) cap.style.fontSize = `${(size -= 2)}px`;
+    }
+  }
+
+  window.__cut = { total: plan.total, capMax: CAP_MAX, draw, ready: document.fonts.ready.then(() => draw(0)) };
+</script>
+</body>
+</html>

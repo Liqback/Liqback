@@ -18,6 +18,8 @@ Each PNG also exists at `@2x` (same name + `@2x`). A light ("bone") set with the
 | `04-try-it-1200x675.png` | 1200×675 | Tester call to action | Try it in a minute. Free test money. | "Try it in a minute. Free test money." with the site address and four steps: open the site and tap Try it now; tap Activate Liqback; run the simulated wick; claim when the window ends. | Try it in a minute, no wallet to install: liqback.vercel.app. Free test mUSDC on devnet; the wick in the sandbox is simulated and labelled so. |
 | `05-proof-1200x675.png` | 1200×675 | Judges: proof by numbers | Check it yourself. | Two blocks kept apart. Live, read from Solana devnet with the read time: pm-AMM markets created, settled on-chain, average settle lag, outside wallets and policies (0 · 0), Phoenix liquidation fills in 24 hours. Simulated: 0 underfunded pools and 0 losses beyond seed in 840 runs per rule set, marked "not a test of the rules live today". Where to verify: /proof, /stats, /safety. | For judges: live numbers and simulated numbers, kept apart, each with where to check it. liqback.vercel.app/proof |
 | `06-promise-square-1080x1080.png` | 1080×1080 | Square placements (the strongest card, 01) | Liquidated by a wick? Liqback pays you. | Same as card 01, square. | Same as card 01. |
+| `liqback-launch-1920x1080.mp4` | 1920×1080, 32.3 s, 30 fps, H.264 MP4, no audio track, 2.6 MB. Real footage from the two Dec 8 takes, cut for length, never sped up | The launch post on X, built for a muted autoplay feed; the pinned post | On-screen lines, in order: "You were right about the trade." / "One wick liquidated you anyway." / "116 liquidation fills. $156.6K liquidated in 24 hours." / "One tap. $19.03." / "Then the wick hits." / "Liquidated. $500.42 locked." / "The window ends. Claim." / "$19.03 in. $500.42 claimed." / "Works on real Phoenix positions." / "Cover armed for $5.00." / end card "One tap and your liquidation pays you." | Two type cards ("You were right about the trade.", then on orange "One wick liquidated you anyway."), a card with Phoenix mainnet's 116 liquidation fills in 24 hours as the Liqback page showed them, then real screen footage punched in: one tap on Activate Liqback ($19.03 premium), a simulated wick and "LIQBACK TRIGGERED — PAYOUT LOCKED" at +$500.42, the claim after the 5-minute window, and a real 24x Long BTC position from Phoenix mainnet with cover armed on a devnet pool for $5.00. Ends on the site address. Public Beta, Devnet, test money. | You were right about the trade. One wick liquidated you anyway. Liqback is one-tap cover at your liquidation price on Phoenix perps. Public beta on devnet: try it with free test money at liqback.vercel.app |
+| `liqback-launch-1080x1080.mp4` | 1080×1080, 32.3 s, 30 fps, H.264 MP4, no audio track, 1.8 MB. The same cut, with the footage above the caption | Square placements on X | Same lines | Same as above, square. | Same as above. |
 | `liqback-clip-1920x1080.mp4` | 1920×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.2 MB | Thread post 2 or the pinned post on X | Captions, in order: "You're long. That line is your liquidation price." / "One tap arms cover at that line." / "Then a wick hits it." / "The payout locks at the touch." / "When the window ends, you claim it." / end card "One tap and your liquidation pays you." | Animated illustration: candles drift down to a dashed liquidation line, a tap arms cover, a wick touches the line and "payout locked $400.00" appears, the window ends and the payout is claimed. Ends on the site address. Labelled illustration with example values, Public Beta, Devnet. | One wick, start to finish, in 26 seconds. An illustration with example values; the real thing runs on devnet with test money at liqback.vercel.app |
 | `liqback-clip-1080x1080.mp4` | 1080×1080, 26 s, 30 fps, H.264 MP4, no audio track, 1.1 MB | Square placements on X | Same captions | Same as above, square. | Same as above. |
 | `liqback-clip-1920x1080.webm`, `liqback-clip-1080x1080.webm` | The same two clips as VP9 WebM, 1.7 MB and 1.4 MB | The recordings the MP4s are made from; for a web page that plays WebM | Same captions | Same as above. | Same as above. |
@@ -79,6 +81,28 @@ node launch-assets/v2/src/render.mjs --offline
 `proof` renders only card 05; `--theme=light` writes the light set into `light/`; `--offline` reuses the last read (the card keeps that read's time). The run fails if a card's content leaves its frame, if a font does not load, or if the simulated rule sets stop agreeing with what the card says. If the keeper's tape is not fresh and complete, the Phoenix row is left off the card. The run needs the repo's `node_modules` (it uses the repo's own Playwright and tsx); in a worktree without one, Node finds the main checkout's. If Playwright's browser build is not installed, the newest headless Chromium already on the machine is used; nothing is downloaded.
 
 If outside wallets and policies are no longer 0 by then, the card shows the new counts by itself.
+
+## The launch cut
+
+`liqback-launch-1920x1080.mp4` and `liqback-launch-1080x1080.mp4` are the 32-second marketing cut: two type cards, one real figure, then the product itself, punched in so the numbers fill the frame. It is made from the same two takes as the product footage and the captioned demo (below), so it needs no site server and no new take:
+
+```powershell
+node launch-assets/v2/src/launch-cut.mjs --product=E:/Claude/scratch/liqback-product-take --demo=E:/Claude/scratch/liqback-demo-take --ffmpeg="E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
+```
+
+`--plan` prints the beats and stops; `--stills=<folder>` writes one PNG per second of both sizes without encoding; `--size=1920x1080` makes one size. `src/launch.html` is the page: a top bar with the lockup and the "Public Beta · Devnet" and "Test money" chips and a bottom bar with the handle and the site address stay on every frame; between them a beat is either full-screen type or a crop of a take's frames beside (landscape) or above (square) one large caption.
+
+What it shows, and where each thing comes from:
+
+- **The hook** (3.4 s): "You were right about the trade." then, on orange, "One wick liquidated you anyway." The demo script's own opening lines.
+- **The stakes** (3.6 s): "116 liquidation fills. $156.6K liquidated in 24 hours.", under the eyebrow "Phoenix perps · mainnet · last 24 hours". The figure is the one the site's status strip shows in the demo take ("PHOENIX LIQUIDATIONS 24H · 116 FILLS · $156.6K"), and the strip and one row of the home page's tape are cropped from that take's frames under the headline, so the number on the card and its source are in one picture. The line under them says what it is: Phoenix mainnet data as the Liqback page shows it in this recording, read 1:43 AM CST, Dec 8, 2026 (the test keeper's read; see "Real product footage" for how it got there). The take's JSON record does not hold this figure, only its frames do, so the script carries it with the start time of the take it belongs to and stops on any other take: after a new demo take, read the strip in its frames and change `STRIP` in `launch-cut.mjs`.
+- **One tap** (4.4 s): the cover card, the tap on "Activate Liqback", then "LIQBACK ARMED". The caption's $19.03 is the premium paid in the product take (`shown.premiumPaid`); the card on screen before the tap shows its estimate, $19.01, marked ESTIMATE by the page.
+- **The wick** (6.8 s): the chart, the touch, then "LIQBACK TRIGGERED — PAYOUT LOCKED" and "+$500.42 USDC" punched in. The wick is the sandbox's simulated one: the page's own "SIMULATED WICK" label is in the shot and the caption's tags say "Simulated wick" and "Sandbox position". The caption says the payout locks at the touch and is claimed when the window ends.
+- **The claim** (4.7 s): a chip says "5 minutes later" (the wait measured from the take's marks; it is cut, not sped up), then the tap on Claim and the page's line "+$500.42 claimed to your wallet for a $19.03 premium." The caption is those two figures and no multiple: "$19.03 in. $500.42 claimed."
+- **A real Phoenix position** (5.2 s): the demo take's "Try a real trader" pick, a public trader's 24x Long BTC read from Phoenix mainnet, its cover card, then the pool page's policy panel ("LIQBACK ARMED", payout if touched $152.94, premium $5.00). The tags say which half is which: "Position: Phoenix mainnet, read-only" and "Cover pool: devnet · test money".
+- **The end card** (4.2 s): the lockup, "One tap and your liquidation pays you.", the site address, "Try it with free test money. No wallet needed." and both chips.
+
+Every piece plays at the speed it was recorded; the cut is hard cuts with a short punch-in at the start of each piece. The script reads every amount from the takes' records and stops if the claimed line does not hold both figures, if the banner does not say TRIGGERED, if the take did not record its wick as simulated, if a caption has a word the kit never uses, or if the cut is shorter than 28 s or longer than 40 s; before encoding it opens each beat in both sizes and stops if the type does not fit, or if the earlier name or a local address is on the page. `src/data/launch-cut.json` is the record of the cut it made.
 
 ## The clip
 
@@ -180,6 +204,7 @@ What a viewer should know, and the frame says: this is a local build with its ow
 launch-assets/v2/
   01..06 *.png, *@2x.png        the dark set (post these)
   light/                         the same six on the light theme
+  liqback-launch-1920x1080.mp4, liqback-launch-1080x1080.mp4   the launch cut: real footage, 32 s (H.264)
   liqback-clip-1920x1080.mp4, liqback-clip-1080x1080.mp4     the clip for X (H.264)
   liqback-clip-1920x1080.webm, liqback-clip-1080x1080.webm   the recordings (VP9)
   liqback-product-1920x1080.mp4, liqback-product-1080x1080.mp4   real product footage (H.264)
@@ -195,6 +220,7 @@ launch-assets/v2/
     demo-take.mjs                a second take for the captioned demo: home, a real trader and its pool, the three pages (first run Dec 8, 2026)
     demo-plan.mjs                the demo's cut list and caption track, from the two takes' marks
     demo-cut.mjs, demo.html      the two takes as the script's full cut, captioned, H.264 MP4
+    launch-cut.mjs, launch.html  the launch cut: the same two takes, punched in, H.264 MP4
     lib.mjs                      builds data/data.js: config + site colours + repo data + live read
     repo-data.ts                 words, logo, candles, simulated result and the worked example, from the repo's code
     base.css, common.js          the shared look and the chart
@@ -204,4 +230,5 @@ launch-assets/v2/
     data/product-take.json       the take's marks, the figures the page showed and its Solscan links
     data/product-edit.json       the cut of that take: pieces, captions and the card for the wait (no cover in the Dec 8 edit)
     data/demo-take.json, data/demo-cut.json   written by demo-cut.mjs: the demo take's record and the cut list of the video it made
+    data/launch-cut.json         written by launch-cut.mjs: the beats, pieces and lines of the launch cut it made
 ```

@@ -1,0 +1,366 @@
+{
+  "files": [
+    "liqback-launch-1920x1080.mp4",
+    "liqback-launch-1080x1080.mp4"
+  ],
+  "total": 32.340000000000074,
+  "beats": [
+    {
+      "kind": "type",
+      "name": "The hook",
+      "secs": 1.5,
+      "bg": "dark",
+      "big": "You were right about the trade.",
+      "at": 0
+    },
+    {
+      "kind": "type",
+      "name": "The hook",
+      "secs": 1.9,
+      "bg": "orange",
+      "big": "One wick liquidated you anyway.",
+      "at": 1.5
+    },
+    {
+      "kind": "type",
+      "name": "The stakes",
+      "secs": 3.6,
+      "bg": "dark",
+      "fact": true,
+      "eyebrow": "Phoenix perps · mainnet · last 24 hours",
+      "big": "<span class='orange'>116</span> liquidation fills.",
+      "mid": "$156.6K liquidated in 24 hours.",
+      "bands": [
+        {
+          "src": "demo",
+          "from": 4.372,
+          "rect": {
+            "x": 496,
+            "y": 1,
+            "w": 350,
+            "h": 22
+          },
+          "out": {
+            "L": 1080,
+            "S": 900
+          }
+        },
+        {
+          "src": "demo",
+          "from": 4.372,
+          "rect": {
+            "x": 40,
+            "y": 684,
+            "w": 800,
+            "h": 40
+          },
+          "out": {
+            "L": 1500,
+            "S": 1000
+          }
+        }
+      ],
+      "source": "Phoenix mainnet data, as the Liqback page shows it in this recording. <b>Read 1:43 AM CST, Dec 8, 2026.</b>",
+      "at": 3.4
+    },
+    {
+      "kind": "shot",
+      "name": "One tap",
+      "tags": [
+        "Sandbox position",
+        "Test money"
+      ],
+      "pieces": [
+        {
+          "src": "product",
+          "from": 10.191,
+          "secs": 1.799999999999999,
+          "rect": {
+            "L": {
+              "x": 748,
+              "y": 252,
+              "w": 500
+            },
+            "S": {
+              "x": 745,
+              "y": 280,
+              "w": 535
+            }
+          },
+          "at": 7
+        },
+        {
+          "src": "product",
+          "from": 13.552,
+          "secs": 2.6000000000000014,
+          "rect": {
+            "L": {
+              "x": 762,
+              "y": 176,
+              "w": 500
+            },
+            "S": {
+              "x": 690,
+              "y": 176,
+              "w": 580
+            }
+          },
+          "at": 8.799999999999999
+        }
+      ],
+      "captions": [
+        {
+          "piece": 0,
+          "html": "One tap.",
+          "sub": "A 25x SOL long on the sandbox. Cover for the next 5 minutes.",
+          "at": 7
+        },
+        {
+          "piece": 1,
+          "after": 0.5,
+          "html": "One tap. <span class='orange'>$19.03.</span>",
+          "sub": "Premium paid. Cover is armed at the liquidation price.",
+          "at": 9.299999999999999
+        }
+      ],
+      "at": 7,
+      "secs": 4.4
+    },
+    {
+      "kind": "shot",
+      "name": "The wick",
+      "tags": [
+        "Simulated wick",
+        "Sandbox position"
+      ],
+      "pieces": [
+        {
+          "src": "product",
+          "from": 17.491,
+          "secs": 1.0040000000000013,
+          "rect": {
+            "L": {
+              "x": 762,
+              "y": 176,
+              "w": 500
+            },
+            "S": {
+              "x": 690,
+              "y": 176,
+              "w": 580
+            }
+          },
+          "at": 11.4
+        },
+        {
+          "src": "product",
+          "from": 18.495,
+          "secs": 1.8009999999999984,
+          "rect": {
+            "L": {
+              "x": 70,
+              "y": 92,
+              "w": 1060
+            },
+            "S": {
+              "x": 60,
+              "y": 215,
+              "w": 1080
+            }
+          },
+          "at": 12.404000000000002
+        },
+        {
+          "src": "product",
+          "from": 20.296,
+          "secs": 4,
+          "rect": {
+            "L": {
+              "x": 70,
+              "y": 62,
+              "w": 560
+            },
+            "S": {
+              "x": 70,
+              "y": 70,
+              "w": 640
+            }
+          },
+          "at": 14.205
+        }
+      ],
+      "captions": [
+        {
+          "piece": 0,
+          "html": "Then the wick hits.",
+          "sub": "This one is simulated, and the page says so.",
+          "at": 11.4
+        },
+        {
+          "piece": 2,
+          "after": 0.3,
+          "html": "Liquidated. <span class='orange'>$500.42 locked.</span>",
+          "sub": "The payout locks at the touch. You claim it when the window ends.",
+          "at": 14.505
+        }
+      ],
+      "at": 11.4,
+      "secs": 6.804999999999998
+    },
+    {
+      "kind": "shot",
+      "name": "The claim",
+      "chip": "5 minutes later",
+      "tags": [
+        "Simulated wick",
+        "Test mUSDC · devnet"
+      ],
+      "pieces": [
+        {
+          "src": "product",
+          "from": 344.67699999999996,
+          "secs": 4.7350000000000705,
+          "rect": {
+            "L": {
+              "x": 762,
+              "y": 176,
+              "w": 500
+            },
+            "S": {
+              "x": 690,
+              "y": 176,
+              "w": 580
+            }
+          },
+          "at": 18.205
+        }
+      ],
+      "captions": [
+        {
+          "piece": 0,
+          "html": "The window ends. Claim.",
+          "sub": "5 minutes later: the wait is cut, not sped up.",
+          "at": 18.205
+        },
+        {
+          "piece": 0,
+          "after": 2.6350000000000477,
+          "html": "<span class='orange'>$19.03 in.</span> $500.42 claimed.",
+          "sub": "Test mUSDC on Solana devnet. The wick was simulated.",
+          "at": 20.840000000000046
+        }
+      ],
+      "at": 18.205,
+      "secs": 4.7350000000000705
+    },
+    {
+      "kind": "shot",
+      "name": "A real Phoenix position",
+      "tags": [
+        "Position: Phoenix mainnet, read-only",
+        "Cover pool: devnet · test money"
+      ],
+      "pieces": [
+        {
+          "src": "demo",
+          "from": 25.345000000000002,
+          "secs": 2,
+          "rect": {
+            "L": {
+              "x": 60,
+              "y": 118,
+              "w": 700
+            },
+            "S": {
+              "x": 60,
+              "y": 118,
+              "w": 860
+            }
+          },
+          "at": 22.94000000000007
+        },
+        {
+          "src": "demo",
+          "from": 35.413000000000004,
+          "secs": 1.6000000000000014,
+          "rect": {
+            "L": {
+              "x": 748,
+              "y": 205,
+              "w": 500
+            },
+            "S": {
+              "x": 745,
+              "y": 215,
+              "w": 535
+            }
+          },
+          "at": 24.94000000000007
+        },
+        {
+          "src": "demo",
+          "from": 46.940000000000005,
+          "secs": 1.6000000000000014,
+          "rect": {
+            "L": {
+              "x": 675,
+              "y": 305,
+              "w": 520
+            },
+            "S": {
+              "x": 640,
+              "y": 310,
+              "w": 600
+            }
+          },
+          "at": 26.54000000000007
+        }
+      ],
+      "captions": [
+        {
+          "piece": 0,
+          "html": "Works on real Phoenix positions.",
+          "sub": "A public trader's 24x Long BTC, read live from mainnet.",
+          "at": 22.94000000000007
+        },
+        {
+          "piece": 2,
+          "html": "<span class='orange'>Cover armed for $5.00.</span>",
+          "sub": "A real pool on devnet, paid in test mUSDC. No simulator on this one.",
+          "at": 26.54000000000007
+        }
+      ],
+      "at": 22.94000000000007,
+      "secs": 5.200000000000003
+    },
+    {
+      "kind": "end",
+      "name": "The end card",
+      "secs": 4.2,
+      "at": 28.14000000000007
+    }
+  ],
+  "note": "Real product footage at the speed it happened, cut for length. Recorded Dec 8, 2026 on a local test build of the site.",
+  "noteShort": "Real footage · recorded Dec 8, 2026 · local test build",
+  "facts": [
+    "<b>Recorded Dec 8, 2026</b> on a local test build of the site.",
+    "Solana devnet. <b>Test mUSDC</b>, no real money."
+  ],
+  "endLine": "Try it with <span class='orange'>free test money.</span> No wallet needed.",
+  "takes": {
+    "product": "2026-12-08T07:58:48.804Z",
+    "demo": "2026-12-08T07:50:02.230Z"
+  },
+  "amounts": {
+    "premiumPaid": "$19.03",
+    "locked": "$500.42",
+    "claimed": "$500.42",
+    "realPaid": "$5.00",
+    "strip": {
+      "take": "2026-12-08T07:50:02.230Z",
+      "fills": 116,
+      "dollars": "$156.6K",
+      "read": "1:43 AM CST, Dec 8, 2026"
+    }
+  }
+}
