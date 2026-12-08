@@ -1,7 +1,7 @@
 /**
- * npx tsx scripts/smoke-replay.ts [--base-url=https://airbag-seven.vercel.app]
+ * npx tsx scripts/smoke-replay.ts [--base-url=https://liqback.vercel.app]
  *
- * F1 Airbag Replay against the LIVE Phoenix API (mainnet, read-only, no key, nothing stubbed):
+ * F1 Liqback Replay against the LIVE Phoenix API (mainnet, read-only, no key, nothing stubbed):
  *   - the raw shapes of GET /v1/users/{w}/positions (traderPdaIndex=0, status=closed) and
  *     GET /v1/users/{w}/liquidation-history for each example wallet
  *   - the same reader and model the site uses: liquidated rows, the ±120 s fill match, the strike side

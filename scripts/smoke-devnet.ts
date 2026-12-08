@@ -3,7 +3,7 @@
  *
  * End-to-end devnet loop through the SAME code paths the app uses:
  *   keeper opens a 5m demo cover pool → a fresh buyer wallet (funded by Predict's
- *   faucet or, when it refuses, by Airbag's own test funds, as a visitor's is)
+ *   faucet or, when it refuses, by Liqback's own test funds, as a visitor's is)
  *   buys cover sized by quoteSwap → demo wick records a touch → keeper resolves
  *   YES after endTs → buyer claims $1.00 per YES.
  *
@@ -25,7 +25,7 @@
  *   - the hosted keeper's HTTP /tick answers two concurrent calls
  *   - Phoenix 1-minute mark candles, read by time, cover every minute of the
  *     pool's own window (the evidence a NO resolution needs)
- *   - Airbag's test funds (keeper/test-funds.ts): the keeper's own test-funds
+ *   - Liqback's test funds (keeper/test-funds.ts): the keeper's own test-funds
  *     wallet, empty, refuses without touching the keeper's wallet; topped up
  *     with one claim from this keeper, it sends a fresh test wallet 100 mUSDC
  *     and 0.02 SOL in one transaction, logs the claim, refuses a second one the
@@ -281,12 +281,12 @@ async function main() {
     check(opened.yesSupplyRaw === 0 && opened.keeperDepositRaw > 0 && opened.lpDepositRaw === opened.keeperDepositRaw, "a new pool: nothing owed yet, the keeper is its only LP");
   }
 
-  step(4, "Fresh buyer wallet, funded by the Predict faucet or, when it refuses, by Airbag's test-fund fallback");
+  step(4, "Fresh buyer wallet, funded by the Predict faucet or, when it refuses, by Liqback's test-fund fallback");
   // Never used before, like a first-time visitor's, but taken from the test family the keeper
   // derives from its own key, so this run does not show up as a wallet and a policy in traction.
   if (!env.keypair) throw new Error("KEEPER_SECRET_KEY is not set");
   const keeperKey = env.keypair;
-  // Airbag's test funds (keeper/test-funds.ts) come out of the test-funds wallet this keeper derives
+  // Liqback's test funds (keeper/test-funds.ts) come out of the test-funds wallet this keeper derives
   // (keeper/test-funds-wallet.ts): the test keeper's own, which starts empty, never the live one (with
   // --live-keeper, the live one). Step 4 claims from it when Predict's faucet refuses the buyer; 4f proves it
   // on a wallet of its own. Strict reads: a failed read stops the step instead of reading as an empty wallet.
@@ -321,7 +321,7 @@ async function main() {
   let fundedByFallback = false;
   if (!fund.funded) {
     // Predict's faucet refused (its daily cap, 7 Dec 00:00 CST). The buyer gets what a visitor gets in the
-    // app then: Airbag's test funds, TEST_FUNDS_USDC mUSDC + TEST_FUNDS_SOL SOL from the test-funds wallet
+    // app then: Liqback's test funds, TEST_FUNDS_USDC mUSDC + TEST_FUNDS_SOL SOL from the test-funds wallet
     // (POST /api/cover/faucet), the claim step 4f proves on a wallet of its own. That wallet starts a test
     // keeper's run empty, so it gets 4f's one-claim top-up first. This claim and 4f's fit one run's limits:
     // two of the TEST_FUNDS_GLOBAL_DAY a day in this run's own store, one per wallet (the buyer and 4f's
@@ -332,8 +332,8 @@ async function main() {
     if (!fallback.ok) throw new Error(`faucet: ${fund.reason}; test-fund fallback: ${fallback.error}`);
     if (!fallback.sent || !fallback.sig) throw new Error(`faucet: ${fund.reason}; test-fund fallback: nothing was sent`);
     fundedByFallback = true;
-    fundedBy = `Airbag's test-fund fallback (Predict faucet refused: ${fund.reason})`;
-    console.log(`    Predict faucet refused: ${fund.reason} → funded by Airbag's test-fund fallback  ${solscanTx(fallback.sig)}`);
+    fundedBy = `Liqback's test-fund fallback (Predict faucet refused: ${fund.reason})`;
+    console.log(`    Predict faucet refused: ${fund.reason} → funded by Liqback's test-fund fallback  ${solscanTx(fallback.sig)}`);
   } else {
     console.log("    funded by the Predict faucet");
   }
@@ -347,7 +347,7 @@ async function main() {
   }
   console.log(`    ${buyer.publicKey.toBase58()}  ${b0.sol} SOL · ${b0.usdc} mUSDC`);
 
-  step("4f", `Airbag's test funds: ${TEST_FUNDS_USDC} mUSDC + ${TEST_FUNDS_SOL} SOL from the separate test-funds wallet, once a day per wallet (keeper/test-funds.ts)`);
+  step("4f", `Liqback's test funds: ${TEST_FUNDS_USDC} mUSDC + ${TEST_FUNDS_SOL} SOL from the separate test-funds wallet, once a day per wallet (keeper/test-funds.ts)`);
   {
     // The test-funds wallet above (mint, funds, strict and the one-claim top-up are step 4's).
     check([...tractionRules().exclude].includes(funds.publicKey.toBase58()), "the test-funds wallet is left out of traction");
@@ -412,7 +412,7 @@ async function main() {
     now: landingNow(),
   });
   if (!q) throw new Error("pool cannot fill this cover");
-  // The buyer pays the premium out of what step 4 gave it: on Airbag's test funds that is one claim,
+  // The buyer pays the premium out of what step 4 gave it: on Liqback's test funds that is one claim,
   // TEST_FUNDS_USDC mUSDC. A premium that does not fit stops the run here, in words, and never asks for more.
   if (q.premiumUsdc > b0.usdc) {
     throw new Error(
@@ -423,7 +423,7 @@ async function main() {
     `    pay $${q.premiumUsdc.toFixed(2)} (${q.premiumPctOfMargin.toFixed(2)}% of margin) → $${q.payoutUsdc.toFixed(2)} if SOL touches $${m.strike}  (${q.payoutMultiple.toFixed(1)}x, pool ${(q.poolPrice * 100).toFixed(2)}%)`,
   );
   const buySig = await client.send.swap(pda, "usdcToYes", q.premiumRaw, q.minOutRaw);
-  console.log(`    AIRBAG ARMED  ${solscanTx(buySig)}`);
+  console.log(`    LIQBACK ARMED  ${solscanTx(buySig)}`);
   const yesAta = getAssociatedTokenAddressSync(account.yesMint, buyer.publicKey);
   const yesHeld = Number((await connection.getTokenAccountBalance(yesAta, "confirmed")).value.amount) / 1e6;
   console.log(`    filled ${yesHeld.toFixed(6)} YES (quoted ${(q.outRaw / 1e6).toFixed(6)}, target $${q.payoutUsdc.toFixed(2)})`);
@@ -657,7 +657,7 @@ async function main() {
   let returned = "(not returned)";
   try {
     if (fundedByFallback) {
-      // Airbag's test funds: all of it goes back to this keeper, which paid the test-funds wallet's top-up for
+      // Liqback's test funds: all of it goes back to this keeper, which paid the test-funds wallet's top-up for
       // the claim on a test keeper (mUSDC, the account's rent, the fee SOL), as 4f's top-up goes back.
       const r = await returnAllTestFunds({ connection, from: buyer, to: env.keypair.publicKey, mint: new PublicKey(env.usdcMint) });
       returned = `${r.sentUsdc.toFixed(2)} mUSDC + ${r.sentSol.toFixed(6)} SOL and the account rent  ${r.sig}`;

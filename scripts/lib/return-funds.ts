@@ -85,7 +85,7 @@ export async function topUpTestSol(opts: {
 /**
  * Hand a test wallet's whole balance back to the keeper in one transaction: all its mUSDC, the rent of
  * its mUSDC account (the account is closed, rent to the keeper) and its SOL less the fee. Used after
- * the smoke proves Airbag's test funds (keeper/test-funds.ts), so the proof costs only fees.
+ * the smoke proves Liqback's test funds (keeper/test-funds.ts), so the proof costs only fees.
  */
 export async function returnAllTestFunds(opts: {
   connection: Connection;
