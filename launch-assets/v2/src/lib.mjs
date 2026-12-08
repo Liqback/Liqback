@@ -157,10 +157,19 @@ function newestInstalled(prefix) {
 /**
  * Headless Chromium. When the installed Playwright asks for a browser build that is not on this machine
  * (the package was updated, the browsers were not), the newest headless shell already installed is used
- * instead: nothing is downloaded.
+ * instead: nothing is downloaded. With { full: true } the newest full Chromium already installed is used
+ * (new headless mode), when there is one: it grabs 2x frames about 15 % faster than the shell (frameCapture).
  */
-export async function launchChromium() {
+export async function launchChromium({ full = false } = {}) {
   const { chromium } = await import("playwright");
+  if (full && process.platform === "win32") {
+    const dir = newestInstalled("chromium-");
+    const exe = dir && join(dir, "chrome-win64", "chrome.exe");
+    if (exe && existsSync(exe)) {
+      console.log(`full Chromium: ${exe}`);
+      return await chromium.launch({ executablePath: exe, args: ["--headless=new"] });
+    }
+  }
   try {
     return await chromium.launch();
   } catch (e) {
@@ -171,6 +180,77 @@ export async function launchChromium() {
     console.log(`Playwright's own browser build is not installed; using ${exe}`);
     return await chromium.launch({ executablePath: exe });
   }
+}
+
+/** Width and height of a JPEG, from its frame header. */
+export function jpegSize(buf) {
+  for (let i = 2; i < buf.length - 9; ) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const m = buf[i + 1];
+    if (m >= 0xc0 && m <= 0xc3) return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/**
+ * A take's frames, written into out as f-NNNNNN.jpg, each pushed onto frames as [name, time since t0].
+ * scale 1: the CDP screencast, about 30 frames a second at 1280x900. scale 2 (or 3): the page keeps its
+ * 1280x900 CSS layout and the context's deviceScaleFactor is the scale; frames are grabbed one after another
+ * with Page.captureScreenshot at the size the page is drawn at (2560x1800 at scale 2), about 10 to 12 a
+ * second on this machine. Why not the screencast: it sends 1280x900 whatever the scale. Why one grab at a
+ * time: two or three in flight return the same frame two or three times. A grabbed frame's time is 15 % into
+ * its grab: on a dry capture of a page drawing its own clock, the frame was drawn about 11 ms after the grab
+ * began, of about 88. check() grabs one frame and throws unless it is the size the scale says: the takes
+ * call it before they open a page, so a take at the wrong size records and buys nothing.
+ */
+export async function frameCapture({ context, page, out, t0, scale = 1, viewport, frames, quality = 92 }) {
+  const cdp = await context.newCDPSession(page);
+  let n = 0;
+  let on = false;
+  let loop = null;
+  const write = (data, t) => {
+    const name = `f-${String(n++).padStart(6, "0")}.jpg`;
+    writeFileSync(join(out, name), Buffer.from(data, "base64"));
+    frames.push([name, Number(t.toFixed(4))]);
+  };
+  const grab = () => cdp.send("Page.captureScreenshot", { format: "jpeg", quality, clip: { x: 0, y: 0, width: viewport.width, height: viewport.height, scale } });
+  if (scale === 1) {
+    cdp.on("Page.screencastFrame", (f) => {
+      write(f.data, f.metadata.timestamp - t0);
+      cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+    });
+  }
+  return {
+    async check() {
+      const size = jpegSize(Buffer.from((await grab()).data, "base64"));
+      const want = { w: viewport.width * scale, h: viewport.height * scale };
+      if (!size || size.w !== want.w || size.h !== want.h) throw new Error(`frames come out ${size ? `${size.w}x${size.h}` : "unreadable"}, not ${want.w}x${want.h}: refusing to record`);
+      return `${size.w}x${size.h}`;
+    },
+    async set(want) {
+      if (want === on) return;
+      on = want;
+      if (scale === 1) {
+        await (want ? cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, everyNthFrame: 2 }) : cdp.send("Page.stopScreencast"));
+        return;
+      }
+      if (want) {
+        loop = (async () => {
+          while (on) {
+            const a = Date.now() / 1000;
+            const shot = await grab().catch(() => null);
+            const b = Date.now() / 1000;
+            if (shot && on) write(shot.data, a + (b - a) * 0.15 - t0);
+            if (!shot) await new Promise((r) => setTimeout(r, 50));
+          }
+        })();
+      } else {
+        await loop;
+        loop = null;
+      }
+    },
+  };
 }
 
 /** Playwright's bundled ffmpeg (it encodes VP8 WebM only), or null when none is installed. */

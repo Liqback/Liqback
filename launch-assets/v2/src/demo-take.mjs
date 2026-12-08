@@ -5,6 +5,8 @@
  *
  *   node launch-assets/v2/src/demo-take.mjs --state=<.data/e2e/burner.json> --keeper=<test keeper address> --out=<folder for the frames>
  *   ... --need-tape     do not start while the home page's liquidation tape reads "unavailable" (nothing is recorded or bought)
+ *   ... --scale=2       device pixels per CSS pixel of the frames, 2 by default (2560x1800 frames of the same 1280x900
+ *                       page, about 10 to 12 a second); 1 is the 1280x900 screencast at about 30. See frameCapture in lib.mjs
  *
  * WHERE IT MAY RUN. The same place as product-take.mjs and nowhere else: the local e2e build on
  * http://localhost:3100, answering as the test keeper named on the command line (never the live keeper), with
@@ -31,19 +33,22 @@
  * The take's record says which and why, and demo-cut.mjs then leaves those rows of the script out. Nothing
  * is made up in their place.
  *
- * WHAT IT WRITES. Like product-take.mjs: a screencast (JPEG frames, each with the time it was drawn) into
+ * WHAT IT WRITES. Like product-take.mjs: JPEG frames, each with the time it was drawn, at --scale, into
  * --out, and manifest.json: every frame's time, a mark for each scene, step and tap, what the page showed
  * and the Solscan links. Nothing is drawn onto the page. The frames stay outside the repo.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { launchChromium } from "./lib.mjs";
+import { frameCapture, launchChromium } from "./lib.mjs";
 
 const arg = (name) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const BASE = "http://localhost:3100";
 /** The hosted keeper on Fly (scripts/lib/test-keeper.ts LIVE_KEEPER). This script never runs against it. */
 const LIVE_KEEPER = "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn";
 const VIEWPORT = { width: 1280, height: 900 };
+/** Device pixels per CSS pixel of the frames (frameCapture in lib.mjs): 2 by default, so close-ups are drawn from real pixels. */
+const SCALE = Number(process.argv.slice(2).find((a) => a.startsWith("--scale="))?.slice(8) ?? 2);
+if (![1, 2, 3].includes(SCALE)) throw new Error("--scale must be 1, 2 or 3");
 /** What the sticky bar covers at the top of the screen. */
 const HEADER_H = 84;
 /** The most test mUSDC this take spends on the real pool's premium. Above it, half the cover is tried, then the scene is left out. */
@@ -58,7 +63,7 @@ mkdirSync(out, { recursive: true });
 
 const t0 = Date.now() / 1000;
 const now = () => Date.now() / 1000 - t0;
-const manifest = { kind: "demo", base: BASE, viewport: VIEWPORT, keeper, startedAt: new Date().toISOString(), t0, frames: [], marks: [], scenes: {}, links: {}, shown: {}, console: [], error: null };
+const manifest = { kind: "demo", base: BASE, viewport: VIEWPORT, scale: SCALE, frameSize: null, keeper, startedAt: new Date().toISOString(), t0, frames: [], marks: [], scenes: {}, links: {}, shown: {}, console: [], error: null };
 const save = () => writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest));
 const mark = (name, extra = {}) => {
   manifest.marks.push({ name, t: Number(now().toFixed(3)), ...extra });
@@ -67,10 +72,10 @@ const mark = (name, extra = {}) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const browser = await launchChromium();
+const browser = await launchChromium({ full: SCALE > 1 });
 let page;
 try {
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, colorScheme: "dark", storageState: statePath, baseURL: BASE });
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: SCALE, colorScheme: "dark", storageState: statePath, baseURL: BASE });
 
   // The build must be the test keeper's. Asked before any page opens.
   const keeperState = async () => {
@@ -99,20 +104,15 @@ try {
   page.on("pageerror", (e) => manifest.console.push({ t: now(), kind: "pageerror", text: String(e).slice(0, 300) }));
   page.on("console", (m) => m.type() === "error" && manifest.console.push({ t: now(), kind: "console", text: m.text().slice(0, 300) }));
 
-  // ---- the screencast: what the browser drew, when ----
-  const cdp = await context.newCDPSession(page);
-  let n = 0;
-  cdp.on("Page.screencastFrame", (f) => {
-    const name = `f-${String(n++).padStart(6, "0")}.jpg`;
-    writeFileSync(join(out, name), Buffer.from(f.data, "base64"));
-    manifest.frames.push([name, Number((f.metadata.timestamp - t0).toFixed(4))]);
-    cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
-  });
+  // ---- the frames: what the browser drew, when (frameCapture in lib.mjs) ----
+  const frames = await frameCapture({ context, page, out, t0, scale: SCALE, viewport: VIEWPORT, frames: manifest.frames });
+  manifest.frameSize = await frames.check();
+  mark("frames", { label: `${manifest.frameSize} (scale ${SCALE})` });
   let capturing = false;
   const capture = async (on) => {
     if (on === capturing) return;
     capturing = on;
-    await (on ? cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, everyNthFrame: 2 }) : cdp.send("Page.stopScreencast"));
+    await frames.set(on);
     mark(on ? "capture-on" : "capture-off");
   };
 

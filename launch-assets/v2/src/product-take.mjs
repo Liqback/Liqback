@@ -16,8 +16,9 @@
  * wallet is the e2e suite's own devnet burner (its saved browser storage), funded by the suite's setup
  * project; run `playwright test --project=setup` first. This script funds nothing and reads no key.
  *
- * WHAT IT WRITES. The page as the browser drew it, in real time: a screencast (JPEG frames, each with the
- * time it was drawn) into --out, plus manifest.json: every frame's time, a mark for each step and tap, the
+ * WHAT IT WRITES. The page as the browser drew it, in real time: JPEG frames, each with the time it was
+ * drawn, into --out (at --scale=2, the default, 2560x1800 frames of the same 1280x900 page, about 10 to 12
+ * a second; --scale=1 is the 1280x900 screencast at about 30: see frameCapture in lib.mjs), plus manifest.json: every frame's time, a mark for each step and tap, the
  * figures the page showed and the Solscan links of the transactions. Nothing is drawn onto the page. The
  * frames stay outside the repo; product-cut.mjs makes the video from them.
  *
@@ -26,7 +27,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { launchChromium } from "./lib.mjs";
+import { frameCapture, launchChromium } from "./lib.mjs";
 
 const arg = (name) => process.argv.slice(2).find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const BASE = "http://localhost:3100";
@@ -38,13 +39,16 @@ const keeper = arg("keeper");
 const out = arg("out");
 /** Opt-in: do not start while the home page's liquidation tape reads "unavailable". Without it the take is as before. */
 const needTape = process.argv.includes("--need-tape");
+/** Device pixels per CSS pixel of the frames (frameCapture in lib.mjs): 2 by default, so close-ups are drawn from real pixels. */
+const SCALE = Number(arg("scale") ?? 2);
+if (![1, 2, 3].includes(SCALE)) throw new Error("--scale must be 1, 2 or 3");
 if (!statePath || !keeper || !out) throw new Error("usage: product-take.mjs --state=<burner.json> --keeper=<test keeper address> --out=<folder>");
 if (keeper === LIVE_KEEPER) throw new Error("that is the live keeper: refusing");
 mkdirSync(out, { recursive: true });
 
 const t0 = Date.now() / 1000;
 const now = () => Date.now() / 1000 - t0;
-const manifest = { base: BASE, viewport: VIEWPORT, keeper, startedAt: new Date().toISOString(), t0, frames: [], marks: [], links: {}, shown: {}, console: [], error: null };
+const manifest = { base: BASE, viewport: VIEWPORT, scale: SCALE, frameSize: null, keeper, startedAt: new Date().toISOString(), t0, frames: [], marks: [], links: {}, shown: {}, console: [], error: null };
 const save = () => writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest));
 const mark = (name, extra = {}) => {
   manifest.marks.push({ name, t: Number(now().toFixed(3)), ...extra });
@@ -52,10 +56,10 @@ const mark = (name, extra = {}) => {
   save();
 };
 
-const browser = await launchChromium();
+const browser = await launchChromium({ full: SCALE > 1 });
 let page;
 try {
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, colorScheme: "dark", storageState: statePath, baseURL: BASE });
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: SCALE, colorScheme: "dark", storageState: statePath, baseURL: BASE });
 
   // The build must be the test keeper's. Asked before any page opens.
   let answered = null;
@@ -83,16 +87,11 @@ try {
   page.on("pageerror", (e) => manifest.console.push({ t: now(), kind: "pageerror", text: String(e).slice(0, 300) }));
   page.on("console", (m) => m.type() === "error" && manifest.console.push({ t: now(), kind: "console", text: m.text().slice(0, 300) }));
 
-  // ---- the screencast: what the browser drew, when ----
-  const cdp = await context.newCDPSession(page);
-  let n = 0;
-  cdp.on("Page.screencastFrame", (f) => {
-    const name = `f-${String(n++).padStart(6, "0")}.jpg`;
-    writeFileSync(join(out, name), Buffer.from(f.data, "base64"));
-    manifest.frames.push([name, Number((f.metadata.timestamp - t0).toFixed(4))]);
-    cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
-  });
-  const capture = (on) => (on ? cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, everyNthFrame: 2 }) : cdp.send("Page.stopScreencast"));
+  // ---- the frames: what the browser drew, when (frameCapture in lib.mjs) ----
+  const frames = await frameCapture({ context, page, out, t0, scale: SCALE, viewport: VIEWPORT, frames: manifest.frames });
+  manifest.frameSize = await frames.check();
+  mark("frames", { label: `${manifest.frameSize} (scale ${SCALE})` });
+  const capture = (on) => frames.set(on);
 
   const hold = (ms) => page.waitForTimeout(ms);
   const still = (name) => page.screenshot({ path: join(out, `still-${name}.png`) }).catch(() => {});
