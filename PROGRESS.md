@@ -2512,3 +2512,58 @@ The commit after the gated tip is this entry. On this tip: tsc, lint and the ful
 
 **Not deployed** by this train's gate session, which set no Helius variable. The live site and keeper run train 5,
 0.1.0+300aeb3; train 6 (d33a56f) is on main and waits for the coordinating session's site deploy.
+
+### 2026-12-07 21:15 CST — Train 8: the header's keys one shape, Connect Solflare with Solflare's own icon, the flat page, Earn Yield's orange keys and headline
+
+One train, no deploy from the gate session. 5 commits on train 7's tip 08db08d, in this order; the tip is this entry's commit. The homepage session wrote them; the coordinating session reviewed them and the preview's desktop and phone screenshots.
+
+- **Earn Yield's deposit keys are the orange primary key** (`288cfe7`): "Deposit in Safe" and "Deposit in Boost", the
+  class and ink of "Try it now" (they were outline keys). They pick a tranche and are never shut.
+- **The header's four keys are one shape** (`9d42c22`): Connect Solflare, Tour, the theme switch and the wallet are
+  each 36px tall with a 10px radius, the card's fill and the page's key edge, one gap between them; Tour is a drawn
+  question mark. New tests/header-keys.test.ts.
+- **The page is flat in both themes** (`25304b8`): the 24px grid lines behind every page are gone, nothing replaces
+  them; the cards' corner marks stay on wide screens. New tests/page-background.test.ts.
+- **Earn Yield's headline says "insuring degens." in the orange** (`cf428ef`), as "pays you." on Get Covered.
+- **"Connect Solflare" shows Solflare's own app icon** (`4cb6a01`), 16px left of the label, in the header's key (wide
+  screens) and the wallet menu's row: Solflare's file unmodified at public/brand/solflare.svg, a plain image; the
+  README's credits say the mark is Solflare's and why it is shown. Its yellow is the only colour train 8 adds, and it
+  is inside Solflare's mark.
+
+New e2e checks: visual-audit.spec.ts:221 (the bar's keys: 4 on desktop, 3 on a phone, 36px, radius 10px, gaps 8/10,
+the Solflare image on desktop), :153 (body background-image none), earn-yield.spec.ts:95 (the tranche keys orange
+with ink, the h1's span orange).
+
+**Preview** (not the gate; static shots that buy nothing, on the e2e build of 4cb6a01, at the coordinating session's
+word with no wait for the open SOL pool): the header at 1440, 1024 and 1000 wide, the home page's first screen (and
+its full page at 1440), /earn at the tranche cards and the form, dark and light; on phones 360, 390 and 430 wide,
+the home page, /earn's deposit card, a policy page and (390) the open wallet menu with its Connect Solflare row. Body
+background-image `none` and 0 px of sideways overflow at every size; Connect Solflare shown at 1440 and 1024 and not
+below 1024, as built (`lg`).
+
+**A fast-gate push, under Nathan's word at 21:12 CST ("Yes, fast gate").** For tonight a looks-only train (styles
+and markup; nothing under `keeper/`, pricing, payouts or wallet logic) may be pushed and deployed on a fast gate,
+with the full suite run straight after on the same tip; a real fault found there means the coordinating session rolls
+the site back. Train 8 is looks-only: no file under `keeper/`, and its src changes are the header's keys, the Tour
+key, the Solflare image, Earn's classes and the page background.
+
+**What ran before the push** (the test keeper, the public devnet RPC; nothing on the live keeper), on 4cb6a01: tsc 0,
+lint 0, vitest 115 files / 1838 tests, no timeout, build OK; the extension's own vitest 19 tests, eslint on it 0
+problems. Smoke alone green (expected net 241.49, got 241.49), run before the rule changed. The fast set, the five
+spec files for the pages train 8 touches (brand, home-control-room, earn-yield, underwrite, visual-audit), with no
+setup project: desktop 30 passed (2.6 min, 21:09:36-21:12:14), phone 30 passed (2.3 min, 21:12:15-21:14:39), no
+failure and no rerun, on a fresh e2e server built from 4cb6a01 (72 web3.js 429 retry lines in its log by then).
+
+**Still to run after the push, on this tip:** the full desktop and phone suites, in a faster order: desktop
+without the eight tests that open their own SOL pools (cashout:26, crisis:71, guardian:33, judge-instant:108,
+judge-path:96, :315 and :334, solflare:137), the phone whole, then those eight. They are held back because the
+1-hour sandbox pool that train 7's guardian:33 solo bought (ABG:SOL:DN:57.9400:1796700653:D, ends 21:30:53) holds
+one of the keeper's SOL seed-cap places. Their results go in the next entry. Then the launch kit run.
+
+The test keeper went from 4.9112 to 4.8719 SOL before the push: the preview's static shots spent nothing, the smoke
+0.0392 (rounding: 4.9111 at its start), the fast set nothing in SOL.
+
+The commit after the gated tip is this entry. On this tip: tsc, lint and the full vitest.
+
+**Not deployed** by this train's gate session, which set no Helius variable. The live site and keeper run train 7,
+0.1.0+08db08d, deployed by the coordinating session at 20:38 CST; it deploys train 8 on this push.
