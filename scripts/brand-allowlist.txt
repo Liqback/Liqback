@@ -1,0 +1,98 @@
+## Where the old name (Airbag) stays, and why. Read by scripts/check-brand.sh.
+##
+## A rule is two lines: "# the reason" and, right under it, "scope :: pattern".
+##   scope    an extended regular expression on the file path, or * for every file
+##   pattern  an extended regular expression on the line; every match is cut out before the line is judged
+## Lines that start with ## are section notes. A rule without a reason line fails the check.
+## Keep a rule as narrow as the identifier it protects: a wide rule hides new mistakes.
+
+## ---------------------------------------------------------------------------------------------------------------
+## 1. Site: src/, public/, e2e/, tests/, scripts/, package.json, next.config.ts            (complete, Dec 7 2026)
+## ---------------------------------------------------------------------------------------------------------------
+
+# The burner wallet's localStorage key. Renaming it would lose every visitor's test wallet and its funds.
+^(src/lib/app-context\.tsx|tests/liqback-brand\.test\.ts)$ :: storageKey: "airbag"
+# e2e reads the burner wallet's secret from that same localStorage key.
+^e2e/ :: e\.name === "airbag"
+# localStorage keys (tour, policies, auto-renew, Guardian, demo anchor, current policy, alerts): saved state survives the rename.
+^(src|e2e|tests)/ :: airbag\.(tour|renew|policies|guardian\.lease|guardian|demo\.anchor|current-policy|alerts)\.v1
+# localStorage key: the last Solflare wallet connected in this browser.
+^(src|e2e|tests)/ :: airbag\.solflare\.last
+# localStorage key and window event for the light/dark choice.
+^(src|e2e|tests)/ :: airbag-theme
+# A DOM event name, internal to the info tips.
+^(src|tests)/ :: airbag:infotip-close
+# The key-derivation label of signed quote tokens. The deployed keeper derives the same key from it.
+^(src|tests)/ :: airbag/cover-quote/v1
+# Request headers the deployed keeper reads from the site's proxy. The keeper is not redeployed for the rename.
+^(src|tests|keeper)/ :: x-airbag-(client-ip|proxy)
+# SVG element ids inside the price chart.
+^src/components/PriceChart\.tsx$ :: airbag-(hatch|plot)
+# globalThis slots (one keeper state per process), shared by the site, the keeper, tests and scripts.
+^(src|tests|scripts|keeper)/ :: __airbag[A-Za-z]+
+# A page hook the e2e Solflare stand-in exposes to itself.
+^e2e/solflare-standin\.ts$ :: __airbagSolflareSign
+# Component and file names. Rule 0: no mass renames of files, functions or types.
+^(src|tests)/ :: Airbag(Logo|Lockup)
+# The judge document's route before the rename. It keeps serving, because links to it are already out.
+^(src/app/guide/guideContent\.ts|src/app/why-liqback-works\.md/route\.ts|tests/guide\.test\.ts|tests/liqback-brand\.test\.ts)$ :: why-airbag-works
+# The keeper's Fly.io host. The Fly app is not renamed.
+^(src|tests|scripts)/ :: airbag-keeper\.fly\.dev
+# The name's own module: the old host (still serving, no redirect) and the pattern of the display mapping.
+^src/lib/brand\.ts$ :: .*
+# The rename's own test: it feeds the old name to the display mapping and pins the identifiers that must not move.
+^tests/liqback-brand\.test\.ts$ :: .*
+# The spec's check that the first page no longer shows the old name, as a regular expression.
+^e2e/brand\.spec\.ts$ :: \\bAirbag\\b\|\\bAIRBAG\\b
+# Temporary directory prefixes in tests and probes. Never shown; nothing reads them back.
+^(tests|scripts)/ :: tmpdir\(\), [`"]airbag-[a-z0-9-]+
+# Test input: the old production host, used as a long host name in the share-card fitting tests. It is still a live host.
+^tests/(share-card|replay)\.test\.ts$ :: airbag-seven\.vercel\.app
+# Test input: a long preview-deployment host name for the share-card fitting test.
+^tests/share-card\.test\.ts$ :: airbag-git-[a-z0-9-]+\.vercel\.app
+# Test input: made-up hosts for link and footer tests.
+^tests/(embed|share-card)\.test\.ts$ :: airbag\.(example|app)
+# Test input: made-up repository links for the source-link tests.
+^tests/(proof|readme-claims)\.test\.ts$ :: github\.com/(example/airbag|someone/AirBag)
+# Pins a message keeper/env.ts writes. keeper/ is frozen for the rename; the test must quote it as it is.
+^tests/profile\.test\.ts$ :: Airbag v1 cover is devnet-only
+# Pins a health alert keeper/health.ts writes. keeper/ is frozen; the site shows it through displayBrand.
+^tests/faucet-fallback\.test\.ts$ :: Airbag's test-funds wallet can serve
+# A folder on the owner's PC, named in a note about where the price data came from.
+^scripts/pause-backtest\.data\.txt$ :: scratch/airbag-tools
+# The npm package name. Private package; scripts and logs print it, nothing shows it to a visitor.
+^package(-lock)?\.json$ :: "name": "airbag"
+
+## ---------------------------------------------------------------------------------------------------------------
+## 2. keeper/, fly.toml, Dockerfile, .env.example                                   (frozen for the rename; complete)
+##    Nobody edits these on Dec 7-8: the keeper is not redeployed. When the keeper is next deployed, rename its
+##    comments and its two messages, then delete the wide rules marked WIDE below.
+## ---------------------------------------------------------------------------------------------------------------
+
+# Key-derivation tags of the keeper's test wallets and the IP salts of its limits. Changing one changes a wallet address or forgets a limit.
+^keeper/ :: airbag:test-[a-z-]+:v1|airbag-rate-v1
+# The keeper store's path on a serverless host.
+^keeper/env\.ts$ :: /tmp/airbag-keeper-store\.json
+# WIDE. keeper/ is frozen: its comments and two messages (env.ts mainnet refusal, health.ts test-funds alert) keep the old name. The site shows keeper text through src/lib/brand.ts displayBrand.
+^keeper/ :: Airbag
+# WIDE. Deploy files of the frozen keeper: a comment line each, and the Fly app name, which is not renamed.
+^(fly\.toml|Dockerfile|\.env\.example)$ :: Airbag|AIRBAG|airbag-keeper
+
+## ---------------------------------------------------------------------------------------------------------------
+## 3. README.md, LICENSE, PROGRESS.md, docs/, artifacts/, .github/          (rename-docs session; COORDINATOR: complete)
+##    Expected to stay: the one README line "Liqback (formerly Airbag)", the stub docs/WHY_AIRBAG_WORKS.md, the
+##    sentence in the judge doc about reads made on the original domain, dated PROGRESS history and artifact logs.
+## ---------------------------------------------------------------------------------------------------------------
+
+## ---------------------------------------------------------------------------------------------------------------
+## 4. extension/                                                             (rename-docs session; COORDINATOR: complete)
+## ---------------------------------------------------------------------------------------------------------------
+
+## ---------------------------------------------------------------------------------------------------------------
+## 5. launch-assets/                                                       (launch-visuals session; COORDINATOR: complete)
+## ---------------------------------------------------------------------------------------------------------------
+
+## ---------------------------------------------------------------------------------------------------------------
+## 6. .claude/                                                                               (COORDINATOR: decide)
+##    .claude/launch.json names two dev-server configurations airbag-dev and airbag-prod. Internal to this tooling.
+## ---------------------------------------------------------------------------------------------------------------
