@@ -731,6 +731,22 @@ test.describe("the control-room home page", () => {
       });
       expect(Math.max(...row.mids) - Math.min(...row.mids), `the bar is one row ${at}: ${row.mids.join(", ")}`).toBeLessThanOrEqual(2);
       expect(row.height, `the bar's height ${at}`).toBeLessThanOrEqual(56);
+      // Whatever the wallet pill says (a balance, "Creating wallet…"), the logo keeps at least its 36px mark and the
+      // tour key's 44px place to tap (6px wider than the key on each side) stays clear of it.
+      const [logoBox, tourBox] = [(await page.locator("header a[aria-label='Airbag home']").boundingBox())!, (await page.locator("header [data-part='tour-button']:visible").boundingBox())!];
+      expect(logoBox.width, `the logo's width ${at}`).toBeGreaterThanOrEqual(36);
+      expect(tourBox.x - (logoBox.x + logoBox.width), `the gap between the logo and the tour key ${at}`).toBeGreaterThanOrEqual(6);
+      // With a balance of up to four figures in the pill there is room from 390 up: the wordmark is beside the mark.
+      const pillText = (await page.locator("header button[aria-haspopup='dialog']").innerText()).trim();
+      if (width >= 390 && /^[\d,.]{1,8}$/.test(pillText)) {
+        const word = await page.locator("header a[aria-label='Airbag home']").evaluate((a) => {
+          const lockup = a.firstElementChild!;
+          const w = lockup.lastElementChild!.getBoundingClientRect();
+          return { top: w.top, width: w.width, lockupBottom: lockup.getBoundingClientRect().bottom };
+        });
+        expect(word.width, `the wordmark is drawn ${at}`).toBeGreaterThan(40);
+        expect(word.top, `the wordmark is on the mark's line ${at}`).toBeLessThan(word.lockupBottom - 10);
+      }
       const tabs = await mainNav(page)
         .getByRole("link")
         .evaluateAll((els) =>

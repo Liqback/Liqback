@@ -33,9 +33,19 @@ export function AirbagLogo({
 }
 
 /** Navbar lockup: logo + AIRBAG wordmark (Space Grotesk 700, 0.08em). */
-export function AirbagLockup({ size = 36, wordClass = "" }: { size?: number; /** Extra classes for the wordmark (the header hides it on the narrowest phones). */ wordClass?: string }) {
+export function AirbagLockup({
+  size = 36,
+  className = "",
+  wordClass = "",
+}: {
+  size?: number;
+  /** Extra classes for the lockup (on a phone the header lets the wordmark drop out of it when the row is full). */
+  className?: string;
+  /** Extra classes for the wordmark (the header hides it on the narrowest phones). */
+  wordClass?: string;
+}) {
   return (
-    <span className="inline-flex items-center gap-3">
+    <span className={`inline-flex items-center gap-3 ${className}`.trim()}>
       <AirbagLogo size={size} />
       <span
         className={`font-display font-bold text-ink ${wordClass}`.trim()}

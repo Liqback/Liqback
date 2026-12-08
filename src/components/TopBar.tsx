@@ -64,10 +64,14 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
         {/* On a phone the keys are 36px in a 52px row, so each key's 44px place to tap (`.hit`) stays inside
             the bar; the tour key and the theme switch are 10px apart so those places do not overlap. */}
         <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-x-3 px-4 py-2 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0">
+          {/* On a phone the logo is what gives way, never below the mark's 36px: the keys on the right keep
+              their width from 380px up, and when the row has no room for the wordmark beside them (a wallet
+              label such as "Creating wallet…", a long balance) the wordmark drops to a second line that the
+              lockup's 36px height cuts off. So no key's place to tap ever lands on the logo's. */}
+          <div className="flex min-w-0 items-center gap-3 max-sm:min-w-9">
+            <Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">
               {/* Under 380px the mark stands alone, so the row stays one row. */}
-              <AirbagLockup size={36} wordClass="max-[379px]:hidden" />
+              <AirbagLockup size={36} className="max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden" wordClass="max-[379px]:hidden" />
             </Link>
           </div>
 
@@ -79,7 +83,7 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
             ))}
           </nav>
 
-          <div className="flex items-center gap-2.5 sm:gap-2">
+          <div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">
             {walletKind === "burner" && (
               // Wide screens only (phones connect from the wallet menu). The wrapper does the hiding:
               // `.key` sets its own display and would win over `hidden` on the button itself.

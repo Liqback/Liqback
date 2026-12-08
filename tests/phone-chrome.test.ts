@@ -17,15 +17,30 @@ describe("the header on a phone", () => {
 
   it("the bar is one row: no wrap, the logo left; the tour key, the theme switch and the wallet right", () => {
     expect(bar).toContain('<div className="mx-auto flex max-w-[1240px] items-center justify-between gap-x-3 px-4 py-2 sm:px-6">');
-    expect(bar).not.toMatch(/flex-wrap|order-3|gap-y-3/);
+    expect(bar).not.toMatch(/order-3|gap-y-3/);
+    // The row itself never wraps (its classes are the line above). The one `flex-wrap` in the file is the logo's
+    // lockup on a phone: a wordmark with no room wraps out of its 36px line and is cut off, see the next test.
+    expect(count(bar, "flex-wrap")).toBe(1);
+    expect(bar).toContain("max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden");
     // One tour key at every width, in the bar (it used to float at the end of the phone's nav row).
     expect(count(bar, "<TourButton")).toBe(1);
     expect(bar).toContain('<TourButton className="inline-flex" /> <ThemeToggle /> <WalletPill /> </div>');
     // 10px between the 32px tour key and the 36px theme switch, so their 44px places to tap do not overlap.
-    expect(bar).toContain('<div className="flex items-center gap-2.5 sm:gap-2">');
+    expect(bar).toContain('<div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">');
     // Under 380px the mark stands alone.
-    expect(bar).toContain('<AirbagLockup size={36} wordClass="max-[379px]:hidden" />');
+    expect(bar).toContain('wordClass="max-[379px]:hidden" />');
     expect(read("src/components/AirbagLogo.tsx")).toContain("className={`font-display font-bold text-ink ${wordClass}`.trim()}");
+  });
+
+  it("the logo gives way before the keys do, never below its mark: a full row drops the wordmark, it does not put a key on the logo", () => {
+    // From 380px up the keys keep their width (a wallet label stays one line); below that they may wrap it.
+    expect(bar).toContain('<div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">');
+    // The logo's box can shrink, to the mark's 36px and no further; the link shrinks with it on a phone only.
+    expect(bar).toContain('<div className="flex min-w-0 items-center gap-3 max-sm:min-w-9">');
+    expect(bar).toContain('<Link href="/" aria-label="Airbag home" className="hit inline-flex shrink-0 max-sm:min-w-0 max-sm:shrink">');
+    // The lockup is one 36px line that wraps: a wordmark with no room goes to a second line, which is cut off.
+    expect(bar).toContain('<AirbagLockup size={36} className="max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden" wordClass="max-[379px]:hidden" />');
+    expect(read("src/components/AirbagLogo.tsx")).toContain("<span className={`inline-flex items-center gap-3 ${className}`.trim()}>");
   });
 
   it("the wallet pill is the figure alone on a phone; the unit is back from `sm` up", () => {
