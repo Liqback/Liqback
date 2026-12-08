@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag: Pause Reduction Spec ("Cover paused" far less often, without giving up LP safety)
 
 Written Sun Dec 6 2026, 7:20–7:40 AM CST, by Grok Bot for Nathan. Read-only against the repo (`main` = `e2ac717`) and the live site. Nothing was deployed, sent or spent.

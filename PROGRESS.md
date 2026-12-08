@@ -1,4 +1,6 @@
-# Airbag — Dev Progress
+# Liqback — Dev Progress
+
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. Entries below are kept as they were written, under the old name.
 
 ## Current
 - Phase: 8 (perpetual hardening)

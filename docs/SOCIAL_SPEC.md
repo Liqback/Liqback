@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag: Social layer (profiles, one leaderboard page, light touches)
 
 Written Sun Dec 6 2026 by Grok Bot for Nathan (t79u: "social features … leaderboard, profile/history, etc — without cluttering the website!"). Read-only review of `main` = `e2ac717`.

@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag — Regime Backtest: do LP pools survive crashes AND pumps?
 
 Written Sat Dec 5, 2026, ~11:45 AM CST. Scripts, raw data and full results: `/workspace/airbag/regime-backtest/`. Nothing here was deployed, sent or funded.

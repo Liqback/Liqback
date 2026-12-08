@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag final sweep: main `e2ac717` (live site and keeper `0.1.0+e2ac717`)
 
 Written Sun 6 Dec 2026, 6:58–7:15 AM CST, by Grok Bot for Nathan. **Read-only.** I sent no keeper-spending call, ran no load test and signed nothing with a keeper key. The only POST my headless browser made was the site's own page-load quote lookup (`findOnly: true`, which spends nothing) and the burner faucet call Predict's kit makes on every visit.

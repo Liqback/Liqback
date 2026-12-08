@@ -1,21 +1,21 @@
 /**
- * Airbag for Phoenix: the extension's pure logic. No DOM, no chrome.*, no network.
+ * Liqback for Phoenix: the extension's pure logic. No DOM, no chrome.*, no network.
  *
  * Everything the extension does comes down to this file: check that a pasted string is a Solana
- * address, and build two URLs on the Airbag site from it.
+ * address, and build two URLs on the Liqback site from it.
  *
  *   the card  GET /embed?wallet=<Phoenix wallet>&symbol=SOL&theme=dark   (framed, read-only, no script)
  *   the link  /?wallet=<Phoenix wallet>&symbol=SOL&autostart=1           (opened in a new tab)
  *
  * Both mirror the site's own code (src/lib/cover-link.ts, src/app/embed/route.ts, src/config/embed.ts).
- * Neither ever buys: the link opens Airbag on that wallet's position with the quote on screen, and
+ * Neither ever buys: the link opens Liqback on that wallet's position with the quote on screen, and
  * the trader still taps the key there.
  */
 
 /** The only origin the extension frames or links to. */
-export const AIRBAG_ORIGIN = "https://airbag-seven.vercel.app";
+export const AIRBAG_ORIGIN = "https://liqback.vercel.app";
 
-/** The markets Airbag covers, in the order the picker shows them. */
+/** The markets Liqback covers, in the order the picker shows them. */
 export const SYMBOLS = Object.freeze(["SOL", "BTC", "ETH"]);
 export const DEFAULT_SYMBOL = "SOL";
 
@@ -26,7 +26,7 @@ export const WINDOWS = Object.freeze(["5m", "15m", "1h", "24h"]);
 export const CARD = Object.freeze({ width: 360, height: 220 });
 
 /**
- * Whether the Airbag site lets an extension page frame the card.
+ * Whether the Liqback site lets an extension page frame the card.
  *
  * It does when /embed answers with `frame-ancestors * chrome-extension:` (next.config.ts, EMBED_CSP):
  * Chrome does not count a chrome-extension:// page under `*` alone. With the older `frame-ancestors *`
@@ -36,7 +36,7 @@ export const CARD = Object.freeze({ width: 360, height: 220 });
  *
  * The switch stays so the card can be turned off again: against a site that does not send that header
  * the popup cannot see the refusal (the frame "loads" either way, onto Chrome's own error page). While
- * this is false the extension makes no frame at all and the popup says the quote is on Airbag.
+ * this is false the extension makes no frame at all and the popup says the quote is on Liqback.
  */
 export const CARD_IN_EXTENSION_PAGES = true;
 
@@ -119,7 +119,7 @@ export function embedUrl({ wallet, symbol, theme = "dark" } = {}) {
 
 /**
  * The cover link for this wallet, or null when the wallet is not a Solana address.
- * `autostart=1` only puts keyboard focus on Airbag's Activate key; nothing is bought by the link.
+ * `autostart=1` only puts keyboard focus on Liqback's Activate key; nothing is bought by the link.
  */
 export function coverLinkUrl({ wallet, symbol, window: win } = {}) {
   const w = cleanWallet(wallet);
@@ -144,7 +144,7 @@ export function shortWallet(raw) {
 
 /**
  * The market a Phoenix page is on, from its path alone: phoenix.trade serves a market at
- * `/<SYMBOL>` (`/SOL`, `/BTC`, `/ETH`). Any other page, or a market Airbag does not cover, is null.
+ * `/<SYMBOL>` (`/SOL`, `/BTC`, `/ETH`). Any other page, or a market Liqback does not cover, is null.
  */
 export function symbolFromPhoenixPath(pathname) {
   const first = (typeof pathname === "string" ? pathname : "").split("/").filter(Boolean)[0] ?? "";

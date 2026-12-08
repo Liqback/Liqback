@@ -1,15 +1,15 @@
-# Why Airbag works: the math and the evidence
+# Why Liqback works: the math and the evidence
 
-**Airbag for Phoenix**: liquidation cover for Phoenix perps, priced by Predict's pm-AMM and settled by a keeper.
+**Liqback for Phoenix**: liquidation cover for Phoenix perps, priced by Predict's pm-AMM and settled by a keeper.
 Public Beta on Solana **devnet** with test mUSDC. No real money is involved.
 
-- Live: <https://airbag-seven.vercel.app>
+- Live: <https://liqback.vercel.app>
 - pm-AMM program: `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`
 - Rules and formulas were checked against the code in this repository on Dec 6 2026.
 - **Live numbers are a snapshot, not current.** They were read from the site's public `/api` on
-  **Sun Dec 6 2026 at 8:16:57 AM CST** (`docs/why-airbag-verify/live/fetched_at.txt`), when the site and keeper ran
+  **Sun Dec 6 2026 at 8:16:57 AM CST** (`docs/why-liqback-verify/live/fetched_at.txt`), when the site and keeper ran
   version `0.1.0+e2ac717`. The keeper has been redeployed since. Where a rule changed after the snapshot, this doc
-  says so. For current values, read the same endpoints or open [`/proof`](https://airbag-seven.vercel.app/proof).
+  says so. For current values, read the same endpoints or open [`/proof`](https://liqback.vercel.app/proof).
 
 Every number in this doc comes from the code, a script in this repository or the saved snapshot. §8 lists each one
 with its source and how to check it. Backtest and simulation results are labelled **simulated**. They use real
@@ -22,10 +22,10 @@ historical prices and assumed buyer demand, and none of them is a promised retur
 **The problem.** A leveraged perp position gets liquidated when the price wicks to its liquidation line, even if
 the price bounces straight back. A stop-loss doesn't help: it closes the position on the same wick. Phoenix
 liquidations are real and frequent. In the 24 hours to 8:03 AM CST on Dec 6, Phoenix's public fills API showed
-**222 liquidation fills (171 transactions) worth $311,629 notional** across SOL, BTC and ETH (Airbag's Wick Tape,
+**222 liquidation fills (171 transactions) worth $311,629 notional** across SOL, BTC and ETH (Liqback's Wick Tape,
 `/api/keeper/state`, snapshot).
 
-**What Airbag does.** You keep your perp open and buy a fixed payout that pays if the price *touches* a trigger set
+**What Liqback does.** You keep your perp open and buy a fixed payout that pays if the price *touches* a trigger set
 just before your liquidation price, any time inside the cover window. Each cover is a YES token in its own pm-AMM
 market. One YES token pays $1, so the payout is fixed and already sitting in the pool's vault when you buy.
 
@@ -73,7 +73,7 @@ math, so the number shown is the number the swap is sized for. A 1% slippage flo
 The last row shows that pricing reacts to the market. When volatility is high and the price has been falling,
 cover for longs gets much more expensive, which protects the LPs.
 
-Reproduce (after `npm ci`): `npx tsx docs/why-airbag-verify/example.ts`. It imports the repo's own `liq.ts`,
+Reproduce (after `npm ci`): `npx tsx docs/why-liqback-verify/example.ts`. It imports the repo's own `liq.ts`,
 `strikes.ts`, `barrier.ts`, `pricing.ts` and `quote.ts`. Set `DUR=1h`, or `SIGMA=1.391634 BUSY=1.367`, for the
 other rows. All three rows were re-run on the current code on Dec 6 and match the saved outputs
 (`example-24h.json`, `example-1h.json`, `example-24h-now.json`).
@@ -88,7 +88,7 @@ For reserves x (YES) and y (NO) and liquidity L, the YES price is Φ((y − x)/L
 **L_eff = L₀·√(T − t)** as expiry approaches. In the paper's model, this "dynamic pm-AMM" loses value to
 arbitrageurs at a **constant expected rate** over the market's life, instead of a rate that climbs as expiry nears.
 In that same model, with no fees and nothing else done, an LP still expects to lose half its starting value to
-arbitrage by expiry, which is why Airbag adds a markup, a minimum price and the keeper's pulls (below and §4)
+arbitrage by expiry, which is why Liqback adds a markup, a minimum price and the keeper's pulls (below and §4)
 ([Paradigm, *pm-AMM: A Uniform AMM for Prediction Markets*](https://www.paradigm.xyz/2024/11/pm-amm)).
 
 **Why not the alternatives?**
@@ -97,10 +97,10 @@ arbitrage by expiry, which is why Airbag adds a markup, a minimum price and the 
   pm-AMM is built to keep that loss a uniform share of pool value at every price.
 - **Parimutuel.** A parimutuel pays a share of the final pot, so the payout isn't known when you buy. Liquidation
   cover needs a fixed payout that matches the margin at risk.
-- **Order book or options.** Airbag found no liquid book for exact-strike cover over windows of 5 minutes to
+- **Order book or options.** Liqback found no liquid book for exact-strike cover over windows of 5 minutes to
   24 hours.
 
-**What Airbag adds on top of the curve (all in the code today):**
+**What Liqback adds on top of the curve (all in the code today):**
 
 | Piece | Rule | Code |
 |---|---|---|
@@ -122,7 +122,7 @@ under 10 s old and its confidence interval is under 0.5%), but it is **off in th
 event. The trigger sits 0.5% before the liquidation line, so the cover is meant to trigger before the liquidation
 does.
 
-![Price of cover vs distance](why-airbag-charts/pricing-curve.png)
+![Price of cover vs distance](why-liqback-charts/pricing-curve.png)
 
 ---
 
@@ -196,7 +196,7 @@ Code: `src/lib/yield/waterfall.ts` and `params.ts` (`KAPPA 0.4`, `BOOST_TARGET 1
 | Boost after | $1,044 | **$566** (absorbs the whole loss) |
 
 The coupon weights use capital at risk, capped at principal. On Day 2 that's min(2,016, 2,000) and
-min(1,044, 1,000). Reproduce (after `npm ci`): `npx tsx docs/why-airbag-verify/epoch.ts` → `epoch.json`
+min(1,044, 1,000). Reproduce (after `npm ci`): `npx tsx docs/why-liqback-verify/epoch.ts` → `epoch.json`
 (re-run on the current code on Dec 6; identical).
 
 **Simulated results** (`docs/yield/yield-backtest.json` and `docs/yield/tranche.md`, produced by
@@ -226,7 +226,7 @@ now uses 1.5% in 5 minutes, 4% in 60 minutes or σ over 2.0x base); simple annua
 - These simulated returns are high because the assumed buyers pay well above the modelled touch rate. Competition
   would compress them. None of this is a forecast.
 
-![Simulated Safe vs Boost](why-airbag-charts/safe-boost-simulated.png)
+![Simulated Safe vs Boost](why-liqback-charts/safe-boost-simulated.png)
 
 ---
 
@@ -248,7 +248,7 @@ on Binance 1-minute prices; results in `docs/pause-study/results-modes-final.tsv
 | Last 30 days, same three rule sets | 9.51% → 9.51% → 6.54% | 17.31% → 9.97% → 6.61% | 15.78% → 10.53% → 6.44% | 20.06% → 13.86% → 9.30% |
 | Dec 1–6 2026, same three rule sets | 23.34% → 23.34% → 22.05% | 51.29% → 34.46% → 30.35% | 34.78% → 24.45% → 20.54% | 52.44% → 36.26% → 32.39% |
 
-![Pause rates](why-airbag-charts/pause-rates.png)
+![Pause rates](why-liqback-charts/pause-rates.png)
 
 **Why BTC and ETH paused so much at the snapshot.** Their base σ (0.55 and 0.65) had never been calibrated, so
 ordinary 1-minute noise tripped the 2x volatility trigger. The fix has two parts
@@ -281,7 +281,7 @@ More time on sale means more income for LPs, but a worse worst honest week. Fewe
 | Status | What |
 |---|---|
 | **In the code and running on devnet** | pm-AMM pricing (σ_eff, 1.3x markup, 3% minimum, busy-side surcharge); exact fee-aware quotes; buy-page model floor; Phoenix-mark touch rule; pull on touch; 1% halt zone; crisis pull; stale-data rules; caps; kill switch; calibrated BTC and ETH volatility bases (since Dec 6); `/safety` per-pool backing check; Wick Tape of Phoenix liquidations; a read-only **house book** that splits the keeper's devnet capital ⅔ Safe / ⅓ Boost and runs the real waterfall (snapshot, `/api/yield/state`: Safe $43,237.52, Boost $21,618.76, no epoch closed yet) |
-| **Live state at the snapshot, honestly** | 342 pm-AMM markets created and 327 settled. 295 of the 342 were sandbox demo pools. 568 swaps ($5,279.06 volume) were recorded on Airbag's pools and none counted as traction: 565 came from the keeper's own or test wallets and 3 were on sandbox pools. `/stats` counted **0 outside wallets, 0 policies and $0 premiums**. `/api/health` read **red** (HTTP 503 by the health rule): no standing pool was open, and BTC and ETH were in CRISIS. Since then a crisis reads amber "safety-pause" instead of red (`keeper/health.ts`). |
+| **Live state at the snapshot, honestly** | 342 pm-AMM markets created and 327 settled. 295 of the 342 were sandbox demo pools. 568 swaps ($5,279.06 volume) were recorded on Liqback's pools and none counted as traction: 565 came from the keeper's own or test wallets and 3 were on sandbox pools. `/stats` counted **0 outside wallets, 0 policies and $0 premiums**. `/api/health` read **red** (HTTP 503 by the health rule): no standing pool was open, and BTC and ETH were in CRISIS. Since then a crisis reads amber "safety-pause" instead of red (`keeper/health.ts`). |
 | **In the code, switched off** | Pyth as a touch feed (`pythEnabled: false`). The SURGE tier and the rest of the risk modes (`RISK_MODES_V2` off). |
 | **Not in use at the snapshot** | A sponsor RPC: at the snapshot the site thanked Helius and OrbitFlare as "RPC sponsors, not used on this beta". Changed on Dec 7 2026: the keeper reads through Helius's devnet RPC, and the site says "Helius (keeper RPC · live)". The site and visitors' browsers use the public devnet RPC, and OrbitFlare is not in use. |
 | **Not open on the live site** | User deposits into Safe/Boost (`safeDepositsOpen: false`) |
@@ -293,23 +293,24 @@ More time on sale means more income for LPs, but a worse worst honest week. Fewe
 
 ## 8. Verification appendix
 
-Live API reads: `https://airbag-seven.vercel.app/api/{health,stats,safety,keeper/state,yield/state,price}` on Sun
-Dec 6 2026 at 8:16:57 AM CST (site and keeper `0.1.0+e2ac717`). Saved copies are in
-`docs/why-airbag-verify/live/`. They are a snapshot: running the `curl` commands below today returns different
-numbers. Code paths are in this repository. Scripts live in `docs/why-airbag-verify/`, `docs/pause-study/` and
+Live API reads: `https://airbag-seven.vercel.app/api/{health,stats,safety,keeper/state,yield/state,price}` (the
+site's original domain, read before the product was renamed Liqback on Dec 7 2026) on Sun Dec 6 2026 at
+8:16:57 AM CST (site and keeper `0.1.0+e2ac717`). Saved copies are in
+`docs/why-liqback-verify/live/`. They are a snapshot: running the `curl` commands below today returns different
+numbers. Code paths are in this repository. Scripts live in `docs/why-liqback-verify/`, `docs/pause-study/` and
 `docs/yield/`.
 
 What can be re-run from a clean clone: the worked example and the worked epoch (`npx tsx`, after `npm ci`), the
-grid summary (`node docs/why-airbag-verify/summarize.cjs`) and the charts (`python charts.py` in
-`docs/why-airbag-verify/`, needs matplotlib). What cannot: the LP grid, the pause replay and the yield backtest
+grid summary (`node docs/why-liqback-verify/summarize.cjs`) and the charts (`python charts.py` in
+`docs/why-liqback-verify/`, needs matplotlib). What cannot: the LP grid, the pause replay and the yield backtest
 need Binance 1-minute price files and a replay engine that are not committed (file checksums are in
 `docs/pause-study/checks.txt`). Their rows below are checked against the committed result files.
 
 | # | Number in this doc | Value | Source | How to check |
 |---|---|---|---|---|
 | 1 | Phoenix liquidation fills, 24 h | 222 fills, 171 txs, $311,628.9 notional; window Dec 5 8:02:57 AM → Dec 6 8:02:57 AM CST | snapshot `live/keeper_state.json` `.tape.total` (from Phoenix's public fills API) | read the file; `curl …/api/keeper/state \| jq .tape` for today's |
-| 2 | Headline premium / payout / multiple | $19.755839 / $500 / 25.31x | `quote.ts` `quoteCover` on `syntheticMarket(seed 5000, 313 bps, 86400 s)` | `npx tsx docs/why-airbag-verify/example.ts` → `example-24h.json` |
-| 3 | Underfunded pools / loss beyond seed | 0 / 0 in 840 runs, for each of `current` and `P3e` | `lp-grid-rerun.json` (output of `docs/pause-study/lpgrid.cjs`, `SETS=current,P3e`) | `node docs/why-airbag-verify/summarize.cjs` → `lp-grid-summary.txt` |
+| 2 | Headline premium / payout / multiple | $19.755839 / $500 / 25.31x | `quote.ts` `quoteCover` on `syntheticMarket(seed 5000, 313 bps, 86400 s)` | `npx tsx docs/why-liqback-verify/example.ts` → `example-24h.json` |
+| 3 | Underfunded pools / loss beyond seed | 0 / 0 in 840 runs, for each of `current` and `P3e` | `lp-grid-rerun.json` (output of `docs/pause-study/lpgrid.cjs`, `SETS=current,P3e`) | `node docs/why-liqback-verify/summarize.cjs` → `lp-grid-summary.txt` |
 | 4 | Runs per rule set | 840 = 5 × 3 × 2 × 7 × 4 | `lpgrid.cjs` job loop × 4 seeds | count `lp-grid-rerun.json` rows per rule set (210) × 4 |
 | 5 | Markets created / settled / sandbox | 342 / 327 / 295 | snapshot `live/stats.json` `.pools.created/.settled/.demo` | read the file |
 | 6 | Avg expiry-to-settlement | 19.5 s over 327 settlements | `live/stats.json` `.pools.avgSettleLagSecs`, `.lagSamples` | same |
@@ -346,7 +347,7 @@ need Binance 1-minute price files and a replay engine that are not committed (fi
 | 37 | Worst pool loss/seed, worst any, worst honest (`current`) | 0.94, −40.3%, −3.0% | `lp-grid-rerun.json` | `summarize.cjs` |
 | 38 | Same, `P3e` | 0.77, −38.8%, −8.4% | same | same |
 | 39 | Tranche params | κ 0.4, Boost ⅓, floor 0.25, epoch 86,400 s | `src/lib/yield/params.ts` | read |
-| 40 | Worked epoch | coupons $16 and $8; Safe $2,016 → $2,024; Boost $1,044 → $566 | `waterfall.ts` `epochClose` | `npx tsx docs/why-airbag-verify/epoch.ts` → `epoch.json` |
+| 40 | Worked epoch | coupons $16 and $8; Safe $2,016 → $2,024; Boost $1,044 → $566 | `waterfall.ts` `epochClose` | `npx tsx docs/why-liqback-verify/epoch.ts` → `epoch.json` |
 | 41 | Safe/Boost/single pool, 2025 honest gross | +39.4 (37.9) / +83.1 (46.9) / +53.8% | `docs/yield/yield-backtest.json` `annual.gross_1k.full2025_launch_honest` | read the file (not re-runnable from this repo) |
 | 42 | $20k after rent | +39.6 / +53.7 / +44.3% | `…afterRent_20k.full2025_launch_honest` | same |
 | 43 | $5k after rent | +37.7 / −36.7 / +15.0% | `…afterRent_5k.full2025_launch_honest` | same |

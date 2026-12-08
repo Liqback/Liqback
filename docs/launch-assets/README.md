@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag launch assets (Public Beta · Devnet)
 Built Sun Dec 6, 2026 (box time, CST). Nothing has been posted. Source = HTML in `src/`, rendered with headless Chromium (`python3 src/render.py`). Every PNG also exists at `@2x`.
 Live site read: https://airbag-seven.vercel.app (palette/fonts/logo copied from the site's own CSS: bone #F4F1EA / orange #FF4D00 / Space Grotesk + Inter + JetBrains Mono).

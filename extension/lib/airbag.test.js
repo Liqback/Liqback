@@ -92,11 +92,11 @@ describe("the two URLs", () => {
     expect(coverLinkUrl()).toBeNull();
   });
 
-  it("only ever points at the Airbag origin, over https", () => {
+  it("only ever points at the Liqback origin, over https", () => {
     const urls = [embedUrl({ wallet: WALLET, symbol: "SOL" }), coverLinkUrl({ wallet: WALLET, symbol: "BTC", window: "24h" }), sandboxUrl()];
     for (const u of urls) {
       const parsed = new URL(u);
-      expect(parsed.origin).toBe("https://airbag-seven.vercel.app");
+      expect(parsed.origin).toBe("https://liqback.vercel.app");
       expect(parsed.username + parsed.password).toBe("");
     }
     expect(sandboxUrl()).toBe(`${AIRBAG_ORIGIN}/#protect`);
@@ -164,16 +164,16 @@ describe("the shipped files keep the promises in the README", () => {
     expect(manifest.content_scripts[0].world).toBeUndefined(); // the isolated world, never the page's own
     expect(manifest.content_scripts[0].all_frames ?? false).toBe(false);
     for (const war of manifest.web_accessible_resources) expect(war.matches).toEqual(["https://www.phoenix.trade/*"]);
-    expect(manifest.author).toBe("Airbag contributors");
+    expect(manifest.author).toBe("Liqback contributors");
     expect(manifest.description.length).toBeLessThanOrEqual(132);
   });
 
-  it("lets extension pages frame Airbag and reach no other network address", () => {
+  it("lets extension pages frame Liqback and reach no other network address", () => {
     const csp = manifest.content_security_policy.extension_pages;
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain(`frame-src ${AIRBAG_ORIGIN}`);
-    expect(csp).not.toMatch(/unsafe|https?:\/\/(?!airbag-seven\.vercel\.app)|\*/);
+    expect(csp).not.toMatch(/unsafe|https?:\/\/(?!liqback\.vercel\.app)|\*/);
   });
 
   it("every file the manifest names exists", () => {
@@ -199,7 +199,7 @@ describe("the shipped files keep the promises in the README", () => {
   });
 
   it("names no other host anywhere", () => {
-    const allowed = new Set(["airbag-seven.vercel.app", "www.phoenix.trade", "www.w3.org"]);
+    const allowed = new Set(["liqback.vercel.app", "www.phoenix.trade", "www.w3.org"]);
     for (const [name, text] of [...shipped, ["manifest.json", JSON.stringify(manifest)]]) {
       for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) expect(allowed.has(m[1].toLowerCase()), `${name}: ${m[0]}`).toBe(true);
     }

@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag: MASTER DEV HANDOFF (one ordered plan for every open item)
 
 Written Sun Dec 6 2026, about 7:40 AM CST, by Grok Bot for Nathan. **This replaces the to-do lists in the older docs.** Those docs stay as the detailed specs that each block points to.

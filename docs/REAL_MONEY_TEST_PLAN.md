@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag: Real-Money Test Plan
 
 Written Sat 5 Dec 2026, 1:15 PM CST, by Grok Bot for Nathan.

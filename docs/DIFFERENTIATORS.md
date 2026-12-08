@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # AIRBAG — Differentiators: features Tripwire and the others don't have
 
 Written Sat Dec 5, 2026, ~1 PM CST. For Nathan and the Claude dev. Hackathon: Solana Perps & Prediction Markets. **No time boxes: build everything as soon as possible in parallel sessions. Submit Tue Dec 8 (hard cutoff 3 PM CST).** Release label: "Public Beta · Devnet" + "Mainnet coming soon".

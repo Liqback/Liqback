@@ -1,12 +1,12 @@
-# Airbag for Phoenix
+# Liqback for Phoenix
 
 **One tap and your liquidation pays you.**
 
 **Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.
 
-Airbag is liquidation cover for [Phoenix](https://phoenix.trade) perp traders. You pay a small premium, and if the
+Liqback (formerly Airbag) is liquidation cover for [Phoenix](https://phoenix.trade) perp traders. You pay a small premium, and if the
 price touches a line just before your liquidation price inside the cover window, the pool pays you a fixed amount. A
-stop-loss sells your position on the wick; Airbag leaves the position open and pays you for the wick. Each cover is a
+stop-loss sells your position on the wick; Liqback leaves the position open and pays you for the wick. Each cover is a
 YES share in its own [Predict pm-AMM](https://predict-pm-amm.dev) market on Solana, so the premium is a live on-chain
 quote and the payout is held in the pool's vault before you buy. A keeper watches Phoenix's prices, records the touch
 on-chain and settles the market. Built for the Solana Perps & Prediction Markets hackathon and the PREDICT Spark pm-AMM
@@ -16,26 +16,26 @@ bounty.
 
 `Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)`
 
-**Live:** https://airbag-seven.vercel.app · **Live proof:** https://airbag-seven.vercel.app/proof · **For judges:**
-https://airbag-seven.vercel.app/guide#judges
+**Live:** https://liqback.vercel.app · **Live proof:** https://liqback.vercel.app/proof · **For judges:**
+https://liqback.vercel.app/guide#judges
 
 Keeper liveness: https://airbag-keeper.fly.dev/live · keeper health with its alerts (JSON):
 https://airbag-keeper.fly.dev/health
 
 ## Try it in 3 steps
 
-No wallet, no extension, no sign-up. Open https://airbag-seven.vercel.app in a fresh private window.
+No wallet, no extension, no sign-up. Open https://liqback.vercel.app in a fresh private window.
 
 1. **Get test funds.** Tap `Try it now — no wallet needed`. A burner wallet made in your browser asks Predict's
    faucet for test mUSDC on that first tap (a page you only read asks the faucet nothing). Wait for an mUSDC balance
    in the wallet pill (top right). If Predict's faucet refuses (it has a daily cap shared by everyone and answers 429
    once that is hit, so asking it again does not help), the card says "Predict's test-money faucet is busy." Tap
-   **Get test funds from Airbag** and Airbag's own test-funds wallet sends 100 test mUSDC and 0.02 SOL for fees
+   **Get test funds from Liqback** and Liqback's own test-funds wallet sends 100 test mUSDC and 0.02 SOL for fees
    instead, one claim per wallet per 24 hours.
 2. **Activate cover on the demo position.** The card shows a simulated **25x Long SOL** position ($500 collateral,
    opened at the live Phoenix price, so its liquidation line starts 4% below it). Pick a window (5m / 15m / 1h / 24h)
-   and a cover level (50% / 80% / 100%), or keep what the card offers, and tap **Activate Airbag**. That is one real
-   devnet swap, mUSDC → YES, and the card reads **AIRBAG ARMED** with the transaction on Solscan. The premium is a
+   and a cover level (50% / 80% / 100%), or keep what the card offers, and tap **Activate Liqback**. That is one real
+   devnet swap, mUSDC → YES, and the card reads **LIQBACK ARMED** with the transaction on Solscan. The premium is a
    live pm-AMM quote: about 4% of margin for full cover on a 5-minute window when the pool has its full $5,000 seed
    ($19.01 for $500), under half that at 50%, and more when the keeper's balance seeds a thinner pool.
 3. **See the payout path.** Tap the badged **Demo tool · Simulate -4% Scam Wick**. The keeper writes a touch memo
@@ -72,11 +72,11 @@ flowchart LR
 ```
 
 The site (Next.js on Vercel) reads Phoenix and builds the swap; one keeper worker (Fly.io) opens the pools and settles
-them. Airbag deploys no program of its own. The full diagram is under *How it works*.
+them. Liqback deploys no program of its own. The full diagram is under *How it works*.
 
 ## Solvency
 
-**[Why Airbag works (math + proof)](docs/WHY_AIRBAG_WORKS.md)** is the full argument: a worked example you can
+**[Why Liqback works (math + proof)](docs/WHY_LIQBACK_WORKS.md)** is the full argument: a worked example you can
 check by hand, the pricing rules, the keeper's guards, the simulations and a verification table that gives the source
 of each headline number and how to check it. In short:
 
@@ -105,10 +105,10 @@ flowchart LR
   subgraph Mainnet["Phoenix · mainnet (read-only)"]
     PX["Phoenix API<br/>positions · mark · oracle<br/>1-min candles · liquidation fills"]
   end
-  subgraph Site["Airbag site · Next.js on Vercel"]
+  subgraph Site["Liqback site · Next.js on Vercel"]
     UI["Get Covered · Earn Yield<br/>burner wallet in the browser"]
   end
-  subgraph Keeper["Airbag keeper · Fly.io"]
+  subgraph Keeper["Liqback keeper · Fly.io"]
     K["tick every 2 s: sample prices,<br/>open pools, pull on touch,<br/>write the proof memo, resolve"]
   end
   subgraph Devnet["Solana devnet"]
@@ -126,7 +126,7 @@ flowchart LR
 ```
 
 1. **Strike.** The barrier sits 0.5% to 1.5% on the safe side of the liquidation price, so the payout locks just
-   before Phoenix liquidates. Inside that band Airbag joins the open pool nearest the liquidation price. With none
+   before Phoenix liquidates. Inside that band Liqback joins the open pool nearest the liquidation price. With none
    open it uses a standard strike (a round distance from the live price) when one falls in the band, and 0.5% from
    liquidation otherwise. Cover is sized as a share of the margin (50 / 80 / 100%).
 2. **Price-move cover.** Pick a trigger of 1 / 2 / 3 / 5 / 8% from the live price instead of the liquidation line.
@@ -138,7 +138,7 @@ flowchart LR
    The keeper also keeps standing pools open on its own: one 24 h pool per asset and side at a 5% move, seeded
    1,000 mUSDC and never opened in a crisis pause, so a visitor at any hour finds a pool to buy from or underwrite.
 4. **Cover.** The trader's one tap is a pm-AMM swap from mUSDC into YES. For a real position it needs a quote the
-   server signed after reading that position from Phoenix itself. The burner (or Solflare) signs the swap; Airbag
+   server signed after reading that position from Phoenix itself. The burner (or Solflare) signs the swap; Liqback
    never takes custody.
 5. **Watch.** The keeper watches every open pool. Every 2 seconds it samples Phoenix **mark** and **oracle** (and Pyth Hermes when a key is configured)
    and tracks each open pool's running min/max. Once a touch is confirmed it withdraws its own liquidity, then writes
@@ -152,15 +152,15 @@ so one process signs with the keeper key.
 
 | Page | What it is |
 |---|---|
-| `/` Get Covered | The position card, the live quote and **Activate Airbag**, with **My policies**, **Cash-Out** on each armed policy, **Guardian**, and the proof strip with the Wick Tape (Phoenix's real liquidations, last 24 h). |
+| `/` Get Covered | The position card, the live quote and **Activate Liqback**, with **My policies**, **Cash-Out** on each armed policy, **Guardian**, and the proof strip with the Wick Tape (Phoenix's real liquidations, last 24 h). |
 | `/cover/[market]` | The policy page: the pool, the touch price and time, the min/max path, the proof memo and Solscan links, and the share card. |
 | `/earn` Earn Yield | The underwriter's side. Safe and Boost tranches over a house book, shown as backtest estimates; tranche deposits are switched off in this beta. Direct deposits into a single pool work with test mUSDC. |
 | `/stats` | Traction and pm-AMM usage counted from chain, each number linked to its source. Our own test wallets are left out, and the left-out trades are counted. |
 | `/safety` | Proof of Solvency: every open pool's vault against what it owes, on Solscan, plus a crash test on the live pools. |
 | `/proof` | Live proof. |
-| `/guide` | How to use Airbag, with a path for judges at `/guide#judges`. |
-| `/why-airbag-works.md` | [`docs/WHY_AIRBAG_WORKS.md`](docs/WHY_AIRBAG_WORKS.md) as plain text, linked from the judge path. |
-| `/replay` | A Phoenix wallet's recent real liquidations, each beside what an Airbag cover would have paid and cost (modelled). |
+| `/guide` | How to use Liqback, with a path for judges at `/guide#judges`. |
+| `/why-liqback-works.md` | [`docs/WHY_LIQBACK_WORKS.md`](docs/WHY_LIQBACK_WORKS.md) as plain text, linked from the judge path. |
+| `/replay` | A Phoenix wallet's recent real liquidations, each beside what a Liqback cover would have paid and cost (modelled). |
 | `/embed`, `/embed/docs` | A 360×220 cover card any perp UI can iframe (no script inside), and a cover link, `/?wallet=…&symbol=SOL`. |
 
 **Cash-Out.** Before a touch, an armed policy shows **Cover value now** (what the pool would pay today) and can sell
@@ -170,7 +170,7 @@ per YES at expiry.
 **Guardian.** Reads the card's positions every 15 seconds while the tab is open. It arms a 1-hour, 80% cover
 on a position that is new or within 5% of its liquidation price, at most 3 an hour, 5 a day and $60 of premium a day
 (the devnet cap). It stops after 24 hours, and a later cover never costs more than 1.5x the first. It buys with a
-signed quote, through the same pool lookup and checks as **Activate Airbag**.
+signed quote, through the same pool lookup and checks as **Activate Liqback**.
 
 ## Why a pm-AMM, not a CPMM or an order book
 
@@ -185,7 +185,7 @@ fill.
 | CPMM (Uniswap-style) | Underwriters bleed to loss-versus-rebalancing as expiry nears, and most of it lands in the last minutes. |
 | **pm-AMM** | Liquidity decays as `L·√(T−t)`, so the underwriters' loss is spread evenly to expiry. No LP wipe at the bell, and no book is needed: the pool quotes any window from 5 minutes up. |
 
-Airbag uses `@pm-amm/sdk@0.2.0` unmodified: no custom Rust, no fork, no token, and no program of its own.
+Liqback uses `@pm-amm/sdk@0.2.0` unmodified: no custom Rust, no fork, no token, and no program of its own.
 
 ## Solvency & Safety
 
@@ -281,7 +281,7 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   only to wallets that already hold faucet mUSDC and are out of SOL: once per wallet per hour and at most 5 times per
   wallet ever, at most 60 grants an hour in total, within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and
   never below the keeper's own 1 SOL reserve.
-- **Test funds from Airbag.** Whenever a wallet holds less than one cover costs, "Get test funds from Airbag"
+- **Test funds from Liqback.** Whenever a wallet holds less than one cover costs, "Get test funds from Liqback"
   (`POST /api/cover/faucet`, keeper `POST /faucet`) sends it 100 test mUSDC, and 0.02 SOL for fees to a wallet holding
   less, in one transaction out of a separate test-funds wallet the keeper derives from its own key. The keeper's own
   wallet never pays: when the test-funds wallet runs short, claims are refused. Limits: one claim per wallet per 24
@@ -289,7 +289,7 @@ Only what is in the code and logged in [`PROGRESS.md`](PROGRESS.md) with its tes
   wallet's balances and claims left, amber under 20. It is our own wallet, so traction leaves it out. Predict's
   faucet is asked again after its `retry-after`.
 
-**Survives crashes and pumps.** We replayed Airbag's pool math against real Binance SOL 1-minute prices from nine
+**Survives crashes and pumps.** We replayed Liqback's pool math against real Binance SOL 1-minute prices from nine
 market regimes: the FTX collapse (−62% in 9 days), the Aug 5 2024 flash crash, the Jan 2025 run to $295, an +80% bull
 grind, a choppy sideways month, two bear markets and the last 30 days (−38%). Across 42,048 simulated runs, no pool
 ever owed more than the collateral in its own vault, because every cover is fully backed in its own pm-AMM vault. With
@@ -310,10 +310,10 @@ It is not a guarantee, and underwriters can lose their deposit.
 | The −4% / +4% wick | — | The Demo tool button: sandbox pools (`:D`) only, memo `sim=1` |
 | A touch on a non-sandbox pool | The keeper's own Phoenix samples, or Phoenix candles | — |
 | Wick Tape | Phoenix's real liquidation fills, last 24 h, mainnet | — |
-| Replay | The wallet's real Phoenix liquidations | What Airbag would have cost and paid: modelled |
+| Replay | The wallet's real Phoenix liquidations | What Liqback would have cost and paid: modelled |
 | `/safety` | Vaults and supplies read from chain | The crash test: a simulation on live pool state |
 | Earn Yield | The pools and their deposits on devnet | Safe/Boost yield: backtest estimate; tranche deposits off |
-| `/embed` card | The position, read from Phoenix | The price: an estimate; the final quote is on Airbag |
+| `/embed` card | The position, read from Phoenix | The price: an estimate; the final quote is on Liqback |
 | Traction (`/stats`, top bar) | Read from chain | — (our own test wallets and sandbox pools are left out) |
 
 ## Devnet proof
@@ -347,7 +347,7 @@ the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`
 
 ## pm-AMM usage (PREDICT bounty)
 
-- **Every cover is a pm-AMM pool.** Airbag deploys no program. It uses `@pm-amm/sdk@0.2.0` and Predict's burner
+- **Every cover is a pm-AMM pool.** Liqback deploys no program. It uses `@pm-amm/sdk@0.2.0` and Predict's burner
   kit (`src/lib/pmamm-kit/`, copied unmodified) against the devnet program and Predict's mUSDC.
 - **Instructions used on-chain:** `InitializeMarket` + `DepositLiquidity` (one transaction per pool, so the `endTs` in
   the pool's name is the one in the account), `Swap` (buy cover, and sell it back on Cash-Out), `WithdrawLiquidity` +
@@ -361,24 +361,24 @@ the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`
   is too shallow, a fair-fill guard sells less at a fair price instead of the full amount at a poor one: the average
   fill may be at most 2.5× the pool's marginal price.
 - **Time decay is the point.** Windows run from 5 minutes to 24 hours, the range where `L·√(T−t)` matters most.
-- **Counted from chain.** `/stats` counts Airbag's pools, swaps and fees on pm-AMM, with our own test swaps shown
+- **Counted from chain.** `/stats` counts Liqback's pools, swaps and fees on pm-AMM, with our own test swaps shown
   apart from traction.
 - **Where to read it:** `src/lib/engine/quote.ts` (pricing), `keeper/core.ts` (pool creation and caps),
   `keeper/pull.ts` (pull on touch), `keeper/resolver.ts` (resolution), `src/lib/safety/` (the solvency ledger).
 
 ## Honest limits
 
-- **Parametric.** Airbag pays when the price touches the strike, not when Phoenix actually liquidates you. It can
+- **Parametric.** Liqback pays when the price touches the strike, not when Phoenix actually liquidates you. It can
   pay when you were not liquidated, and it does not pay if you are liquidated without the price touching the strike
   in the window (for example, after your margin changed).
 - **Keeper-resolved.** The keeper wallet creates every pool, is its market authority and resolves it. You trust that
   it reports the price honestly. You can check it: the pool, the swap, the memo, the resolution and the claim are all
   on Solscan, linked from every policy page.
 - **Permissionless pools.** Anyone can create a pm-AMM market or add liquidity to one. Only `ABG:` pools the keeper
-  created are Airbag cover. Underwriters lose when a barrier is touched.
+  created are Liqback cover. Underwriters lose when a barrier is touched.
 - **Devnet play money.** Cover is devnet mUSDC. Positions are read from Phoenix mainnet; no real money moves anywhere.
-  Airbag never places or routes orders on Phoenix.
-- **Unaudited.** Neither Airbag nor the pm-AMM program has had an audit.
+  Liqback never places or routes orders on Phoenix.
+- **Unaudited.** Neither Liqback nor the pm-AMM program has had an audit.
 - **Depth bounds cover.** A pool can sell roughly its seed in YES, and price impact grows with payout ÷ depth.
   Measured at a 3% seed price on a 5-minute pool: a $5,000 pool sells a $400 payout for $14.56 (27.5x); a $500
   pool sells $200 for $14.51. The keeper is the first underwriter, and repeated wick demos thin the next pool until
@@ -526,11 +526,11 @@ The three fonts are files in the repo (`src/assets/webfonts`), so the build down
   unmodified) belongs to Solflare. It is shown only beside "Connect Solflare", to identify the wallet.
 
 On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint
-`3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Airbag deploys no program of its own.
+`3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Liqback deploys no program of its own.
 
 ## License
 
 [MIT](LICENSE). Two parts keep their own terms: `src/lib/pmamm-kit/`, copied unmodified from Predict's pm-AMM
 hackathon kit, and the fonts in `src/assets/`, under the SIL Open Font License 1.1.
 
-`AIRBAG PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`
+`LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`

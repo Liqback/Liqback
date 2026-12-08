@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # Airbag: LP Yield Spec (Safe and Boost tranches, Earn Yield panel, token backstop)
 
 Written Sat Dec 5, 2026 (CST) for Nathan's Claude dev. It builds on `REGIME_BACKTEST.md`, `REAL_MONEY_TEST_PLAN.md` and `regime-backtest/results/adversarial.md`. Nothing here was deployed, sent or funded.

@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # AIRBAG — Continuous Autonomous Build, Test & Polish Prompt
 
 Paste this entire file into Claude Code / Claude AI as the working brief and **start immediately**. Do not wait for further instructions from Nathan.

@@ -1,3 +1,5 @@
+> Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. This file is kept as it was written, under the old name.
+
 # AIRBAG — Master Build Spec for Claude
 
 **Brand (LOCKED):** `Airbag` · wordmark `AIRBAG` · Logo concept #4 (rescue-orange app icon, white geometric **A** cradling a circular cushion core).
