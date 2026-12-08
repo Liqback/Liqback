@@ -15,6 +15,8 @@ import {
 import { amountText, directPoolMax, safeRoomFromState } from "../src/lib/yield/deposit-amount";
 import { parseYieldState } from "../src/lib/yield/house-book";
 import {
+  INK,
+  ORANGE,
   contrastReport,
   directPools,
   expectChrome,
@@ -130,7 +132,11 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
       await expect(card).toContainText(fmtYearlyRange(f.range));
       await expect(card).toContainText(fmtSignedPct(f.worstWindow.pct));
       // A card's key picks its tranche in the form below; it deposits nothing.
-      await expect(card.getByRole("button", { name: t === "safe" ? "Deposit in Safe" : "Deposit in Boost" })).toBeEnabled();
+      const pick = card.getByRole("button", { name: t === "safe" ? "Deposit in Safe" : "Deposit in Boost" });
+      await expect(pick).toBeEnabled();
+      // The orange primary key, jet ink on it, like "Try it now".
+      await expect(pick).toHaveCSS("background-color", ORANGE);
+      await expect(pick).toHaveCSS("color", INK);
     }
     // The Stress answer sits beside each headline (BUILD_REVIEW_02671a5 §2.2.7), computed like the calculator's.
     for (const t of ["safe", "boost"] as const) {

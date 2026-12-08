@@ -737,6 +737,10 @@ describe("the deposit form on the page (§8.2–8.4)", () => {
 
   it("each card's Deposit key picks its tranche in the form; it deposits nothing", () => {
     for (const t of ["Safe", "Boost"]) expect(html).toMatch(new RegExp(`data-part="tranche-pick"[^>]*>Deposit in ${t}<`));
+    // Both are the orange primary key, the class of "Try it now" and "Activate Airbag"; never shut.
+    const picks = [...html.matchAll(/<button type="button" class="([^"]*)" data-part="tranche-pick">/g)].map((m) => m[1]);
+    expect(picks).toEqual(["key key-primary w-full py-3 text-[14px]", "key key-primary w-full py-3 text-[14px]"]);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*data-part="tranche-pick"/);
     expect(html).not.toContain("Deposit (devnet)");
   });
 });

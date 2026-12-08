@@ -283,7 +283,7 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
   return (
     <Card className="flex flex-col p-5 sm:p-6" part={`tranche-${tranche}`} labelledBy={`tranche-${tranche}-name`}>
       <div className="sm:px-3">
-        {/* §2.4 E4: both cards weigh the same. No orange badge and no hatch: orange marks only the tranche picked in the form. */}
+        {/* §2.4 E4: both cards weigh the same. No orange badge and no hatch; each card's one orange thing is its key. */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id={`tranche-${tranche}-name`} className="font-display text-[30px] font-bold leading-none">
             {trancheName(tranche)}
@@ -331,8 +331,9 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
       </div>
 
       <div className="mt-auto pt-4 sm:px-3">
-        {/* Not a deposit: it picks this tranche in the form below and moves there (§8.2). */}
-        <button type="button" className="key key-outline w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
+        {/* Not a deposit: it picks this tranche in the form below and moves there (§8.2). The orange primary
+            key, the same as "Try it now" and "Activate Airbag"; always live, so it has no disabled or busy look. */}
+        <button type="button" className="key key-primary w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
           Deposit in {trancheName(tranche)}
         </button>
       </div>
