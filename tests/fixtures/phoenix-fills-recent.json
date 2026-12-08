@@ -1,0 +1,52 @@
+{
+  "_note": "RECORDED from GET https://perp-api.phoenix.trade/v1/trades/SOL/fills?limit=5 on 2026-12-07 21:39 CST, unedited apart from this note. A fill row names no trader: only its transaction.",
+  "data": [
+    {
+      "marketSymbol": "SOL",
+      "baseQty": "0.01",
+      "quoteQty": "-0.5941",
+      "price": "59.41",
+      "timestamp": "2026-12-08T03:38:23Z",
+      "transactionSignature": "61qztXo7S5qTT3297mE1cMjR2D5K7tk9XHsSANe2xbRNpM1AVm76ZvSse5Hu2gt3K8LvZsiFLfwt3oCL5XrqTwFT",
+      "instructionType": "PlaceMarketOrder"
+    },
+    {
+      "marketSymbol": "SOL",
+      "baseQty": "0.07",
+      "quoteQty": "-4.1587",
+      "price": "59.40999999999999",
+      "timestamp": "2026-12-08T03:38:23Z",
+      "transactionSignature": "61qztXo7S5qTT3297mE1cMjR2D5K7tk9XHsSANe2xbRNpM1AVm76ZvSse5Hu2gt3K8LvZsiFLfwt3oCL5XrqTwFT",
+      "instructionType": "PlaceMarketOrder"
+    },
+    {
+      "marketSymbol": "SOL",
+      "baseQty": "0.07",
+      "quoteQty": "-4.1566",
+      "price": "59.379999999999995",
+      "timestamp": "2026-12-08T03:37:29Z",
+      "transactionSignature": "4cwN7XRWfuu5zQfV5H2vd3EwDsJH5ioVQhdMD7NayxaYsGe1c5SLgjTsD6XTye1chz3UfSrmw3RDkVsCfW5dMbEm",
+      "instructionType": "PlaceMarketOrder"
+    },
+    {
+      "marketSymbol": "SOL",
+      "baseQty": "0.07",
+      "quoteQty": "-4.1545",
+      "price": "59.34999999999999",
+      "timestamp": "2026-12-08T03:36:35Z",
+      "transactionSignature": "4v3GSYCj1cKM1JdLbeYPrzfzj1iUEB3wCCDqai8pg8DvctZrx4xGH9p5QTedsud15yiz8pBTZvx8WNugEyPmv6A3",
+      "instructionType": "PlaceMarketOrder"
+    },
+    {
+      "marketSymbol": "SOL",
+      "baseQty": "-0.08",
+      "quoteQty": "4.7504",
+      "price": "59.379999999999995",
+      "timestamp": "2026-12-08T03:35:42Z",
+      "transactionSignature": "53RXGFL1terHbGb5fzb4Emcdb2csxwb3dmmwiM3tRReYQhra8qsPeWBfZDK5fDUg8ZMNuYXaJpHaHYQkGgMGEWQB",
+      "instructionType": "PlaceMarketOrder"
+    }
+  ],
+  "nextCursor": "b2xkZXIsMTc5NjcwMDk0MjAwMCw0Nzg4NDIwNjIsMTQ4LDQ=",
+  "hasMore": true
+}

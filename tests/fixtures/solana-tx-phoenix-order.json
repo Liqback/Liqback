@@ -1,0 +1,174 @@
+{
+  "_note": "RECORDED from Solana mainnet public RPC getTransaction (encoding json) on 2026-12-07 21:40 CST for the first signature in phoenix-fills-recent.json, unedited apart from this note. Its one signer is the Phoenix authority that placed the order.",
+  "jsonrpc": "2.0",
+  "result": {
+    "blockTime": 1796701103,
+    "meta": {
+      "computeUnitsConsumed": 389841,
+      "costUnits": 394889,
+      "err": null,
+      "fee": 9069,
+      "innerInstructions": [
+        {
+          "index": 1,
+          "instructions": [
+            {
+              "accounts": [
+                13
+              ],
+              "data": "dYUNoGqqvRb1eo2Ks6eFrQAaQ3saDsFQM3Y3dgLsKhyKLMXtouYB",
+              "programIdIndex": 12,
+              "stackHeight": 2
+            },
+            {
+              "accounts": [
+                13
+              ],
+              "data": "cRfmdLam9t9TDa6hqmp5xDz7gyrraFZ3gMUBWz5JN1eSNnrFnZViZgTwdQQ1XYZ6GZz7oyTew54KEc2UYgMSCXZGa89eBba1envsFaFsJiz9bASibGwckJbx1EL5dbDceuLNpR6gyqTnSRy4kkGWUgYG7JaLEj3qFqWwtsc3x1gLRvaHz5z6ryeeNnx1NQYkG2twAfGC8t3XcUCNbDW6QeiyoftZqqsEwmnXG55x1YneVkiVvUdaraCCM9zcP9u47oEQsgsm7859ZqES7X6yapmJw59M8tcSgkmCwLFxVftCH2jS2b5T4gS139BspGMufSDk3UR7dTE2Qg1pMrUthaiCxttEcsNhEcVhFmA4FnR2JKDrAi5wNwmvhkETFF6qbXHzcUKL4TWFEdteYwA5pd7s4di8ghUoh5eH7pkhm8PXS3WEvisNb4m7TSyKdGTtJAkyHDVxqJETRneLJ5QBEdByQVfkbEroubMRXjmaRQkXk7EzCVWpG2zDLs9dqzXju6UqPrtSWt6yuyK73Ks7LCuW9LdiEa28PeLvTdZFcRq4zsJQGKkawzZAWw69zcV4dUYsSu9zdyJH9EymjeYeza5PYnnUsjSabSVuwMqpGCGKZ1CkpcjHvKoVB8FYuKQBsmy7Zg21Qk3UqmSzietwqUZCuiW9btBSmEJR64MazmjFbGYMHeHViqY1sCamYU4jqXfkXxnxQPTbKqh6oeUgv9SX1p4cX768W8yRQzzvbX8AcUsJTQYeW2NDXaAJmXk7jrDUhxau84DQr5MFjXG8dkdVye31CPYbMmJzrzWqwJpikXy9XbC4QeGVp5wu9yk1t4s1ZkAkjd4TjNuEjAZM4w98FChauTnPd2NUwwMDbEczNPFHmEt72RZTpjcMxfBj4UF74YjP4cGrAiWMcxdvBeQH7Ex5WyJqHUsiA91VSCkB1BkNPR4SkSkDGWDtxCMY1aw788nCR6RpcifUJSTrZSMC85dxoSAEHueeSTTvk3ZHVPB6mHY6859TqZe9LkDT4RhnMWGTdsy97xW1ZDQ1d2mPcKimTXWUEPPj4xyPEW3Aq7dHWSkjUHGFv8tRQfHUcqTFcs5RHfg9tzoVP5PNU44dxRdWNPDTsSdAE8LmLEKdyyHr4NNYGwZiqFKPR2b2bs4odytA2VoHRmTtezaPaDtEtTUPuSGHFfL8Ed8LCSkoeSmY5yDzXsqs4Z3HDs1Fd9LaM76tQZTPE4WmJhXVUGRzjXHYBm6SbCr2sguwN1escLftLGpfwbaCYGTTvSw9fVvYLzNT69isC2EULG1tyMRmiXHkELikAaiKRhUmXoQ51LcMzAb84vnT69zPxzdVDPHH2sNYQpYKxbpZcgFXPAo",
+              "programIdIndex": 12,
+              "stackHeight": 2
+            }
+          ]
+        }
+      ],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program 11111111111111111111111111111111 invoke [1]",
+        "Program 11111111111111111111111111111111 success",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih invoke [1]",
+        "Program log: Phoenix Eternal: Place Market Order",
+        "Program log: Attempting to add position to trader",
+        "Program log: CrhWhzxEohhjooVdd8G9ZQnyWg9Kpuo2fmqWHhtZvEq2",
+        "Program log: Successfully added position to selected trader",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih invoke [2]",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih consumed 620 of 1012791 compute units",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih success",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih invoke [2]",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih consumed 466 of 1011161 compute units",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih success",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih consumed 389391 of 1399850 compute units",
+        "Program return: EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih AAAAAAAAAAAAAAAAAAAAAKCFSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "Program EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih success",
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success"
+      ],
+      "postBalances": [
+        1150806611,
+        3214350720,
+        11290456351,
+        18708480,
+        8249994267,
+        1447680,
+        38196480,
+        70197848,
+        3339463680,
+        1,
+        1,
+        42706560,
+        1241441,
+        0
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        1150815680,
+        3214350720,
+        11290456351,
+        18708480,
+        8249994267,
+        1447680,
+        38196480,
+        70197848,
+        3339463680,
+        1,
+        1,
+        42706560,
+        1241441,
+        0
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Ok": null
+      }
+    },
+    "slot": 478842819,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "BdHBxJjFrR8Ra6wQfp3P5VyinXm7u2EcJ1CRwtN38BBA",
+          "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+          "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+          "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+          "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2",
+          "CUPHBLtRH6npWET9SAqifaJNiHVFMGtxW7BXobyhZLcF",
+          "CrhWhzxEohhjooVdd8G9ZQnyWg9Kpuo2fmqWHhtZvEq2",
+          "EVhkquLbfm5rDRXtZu9FoyDSXX5mYq2EYU6yD8zfKEqM",
+          "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+          "11111111111111111111111111111111",
+          "ComputeBudget111111111111111111111111111111",
+          "SysvarRecentB1ockHashes11111111111111111111",
+          "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+          "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 5,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              5,
+              11,
+              0
+            ],
+            "data": "6vx8P",
+            "programIdIndex": 9,
+            "stackHeight": 1
+          },
+          {
+            "accounts": [
+              12,
+              13,
+              3,
+              0,
+              6,
+              2,
+              8,
+              1,
+              4,
+              7
+            ],
+            "data": "8z22RsHryQg66kpit1XeFqSdxRJwHWiD1t2kx7QBwsJK48tX8tLo5UvGzxEgdNQuoTdNwjoBcr6sw1zKt3iB6sDy1",
+            "programIdIndex": 12,
+            "stackHeight": 1
+          },
+          {
+            "accounts": [],
+            "data": "K1FDJ7",
+            "programIdIndex": 10,
+            "stackHeight": 1
+          },
+          {
+            "accounts": [],
+            "data": "3UX6KEArHoEf",
+            "programIdIndex": 10,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "8JX3mUAhjZpEsvnehPKcVQ3nNuaJF9VbUnxW5NPvGBTV"
+      },
+      "signatures": [
+        "61qztXo7S5qTT3297mE1cMjR2D5K7tk9XHsSANe2xbRNpM1AVm76ZvSse5Hu2gt3K8LvZsiFLfwt3oCL5XrqTwFT"
+      ]
+    },
+    "transactionIndex": 30,
+    "version": "legacy"
+  },
+  "id": 1
+}

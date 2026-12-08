@@ -1,0 +1,178 @@
+/**
+ * "Try a real trader", the discovery side: how the list in src/config/real-traders.ts is found.
+ * Pure: scripts/find-real-traders.ts makes the requests.
+ *
+ * Phoenix's public API has no list of traders, and a fill row names no trader: it carries the
+ * transaction's signature. The transaction itself is public on Solana mainnet, and the account that
+ * signed a Phoenix order is the trader's authority. So: recent fills → their transactions' signers →
+ * each signer's Phoenix state, read like any pasted wallet → the ones holding an open SOL, BTC or
+ * ETH perp with a real liquidation price, by the page's own rule (liqTier). Nothing is made up: an
+ * account is listed only because Phoenix answered with that position at the read time in the header.
+ */
+import { LIQUIDATION_INSTRUCTION } from "../../config/tape";
+import type { FillsPage } from "../tape/tape";
+import type { PerpPosition, Side, Sym } from "../types";
+import { isSolanaAddress } from "./guards";
+import { liqTier, pickRealTrader } from "./real-trader";
+
+/**
+ * The distinct transaction signatures on a fills page, newest first. A liquidation fill is left
+ * out: its transaction is signed by the liquidator, and the liquidated account is flat anyway.
+ */
+export function fillSignatures(page: FillsPage): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const f of Array.isArray(page?.data) ? page.data : []) {
+    const sig = f?.transactionSignature;
+    if (typeof sig !== "string" || sig.length < 64 || sig.length > 90 || seen.has(sig)) continue;
+    if (f.instructionType === LIQUIDATION_INSTRUCTION) continue;
+    seen.add(sig);
+    out.push(sig);
+  }
+  return out;
+}
+
+/** One from each list in turn, duplicates dropped: no one market uses up the lookups. */
+export function interleave(lists: string[][]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
+    for (const l of lists) {
+      const x = l[i];
+      if (x === undefined || seen.has(x)) continue;
+      seen.add(x);
+      out.push(x);
+    }
+  }
+  return out;
+}
+
+/**
+ * The accounts that signed a transaction, from Solana's `getTransaction` result (`encoding: "json"`):
+ * the first `numRequiredSignatures` account keys. Empty for anything that is not that shape.
+ */
+export function txSigners(result: unknown): string[] {
+  const msg = (result as { transaction?: { message?: { accountKeys?: unknown; header?: { numRequiredSignatures?: unknown } } } } | null)
+    ?.transaction?.message;
+  const keys = msg?.accountKeys;
+  const n = Number(msg?.header?.numRequiredSignatures);
+  if (!Array.isArray(keys) || !Number.isInteger(n) || n < 1) return [];
+  return keys.slice(0, n).filter((k): k is string => typeof k === "string" && isSolanaAddress(k));
+}
+
+/** One account that qualifies, described by the position the page would open on it. */
+export interface Candidate {
+  authority: string;
+  tier: 1 | 2;
+  symbol: Sym;
+  side: Side;
+  liqPrice: number;
+  distancePct: number;
+  /** Positions open on the same collateral, this one included; 1 means isolated. */
+  shared: number;
+  /** Other positions on the account that also have a real liquidation price. */
+  alsoQualifying: number;
+}
+
+/** The account as a candidate, or null when none of its positions has a real liquidation price. */
+export function candidateOf(authority: string, positions: PerpPosition[]): Candidate | null {
+  const pick = pickRealTrader([{ authority, positions }]);
+  if (!pick) return null;
+  const p = positions.find((x) => x.id === pick.positionId);
+  if (!p || p.liqPrice == null || p.distanceToLiqPct == null) return null;
+  return {
+    authority,
+    tier: pick.tier,
+    symbol: p.symbol,
+    side: p.side,
+    liqPrice: p.liqPrice,
+    distancePct: p.distanceToLiqPct,
+    shared: p.marginShared ?? 1,
+    alsoQualifying: positions.filter((x) => x.id !== p.id && liqTier(x) !== 0).length,
+  };
+}
+
+/** A position this close to its liquidation price may be gone within minutes: it goes to the back of its group. */
+export const NEARLY_GONE_PCT = 1.5;
+
+/**
+ * The list's order. Liquidation within reach of cover (tier 1) first, then the rest; in each,
+ * isolated positions before ones on shared collateral; in each of those, one from every asset and
+ * side in turn (so the top of the list is not all one market), nearer liquidation first, with a
+ * position under NEARLY_GONE_PCT from its line behind the others of its group.
+ */
+export function orderCandidates(cands: Candidate[]): Candidate[] {
+  const out: Candidate[] = [];
+  for (const tier of [1, 2] as const) {
+    for (const isolated of [true, false]) {
+      const groups = new Map<string, Candidate[]>();
+      for (const c of cands) {
+        if (c.tier !== tier || (c.shared <= 1) !== isolated) continue;
+        const key = `${c.symbol}:${c.side}`;
+        groups.set(key, [...(groups.get(key) ?? []), c]);
+      }
+      const rank = (c: Candidate) => (c.distancePct < NEARLY_GONE_PCT ? 1000 + c.distancePct : c.distancePct);
+      const lists = [...groups.keys()].sort().map((k) => groups.get(k)!.sort((a, b) => rank(a) - rank(b) || a.authority.localeCompare(b.authority)));
+      const longest = Math.max(0, ...lists.map((l) => l.length));
+      for (let i = 0; i < longest; i++) for (const l of lists) if (l[i]) out.push(l[i]);
+    }
+  }
+  return out;
+}
+
+const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 10_000 ? 0 : n >= 1000 ? 1 : 2 });
+const pct = (n: number) => (n < 10 ? n.toFixed(1) : n.toFixed(0));
+const COUNT_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const count = (n: number) => COUNT_WORDS[n] ?? String(n);
+
+/** The comment above one account in the list. */
+export function describeCandidate(c: Candidate): string {
+  const others = c.shared - 1;
+  const what =
+    others <= 0
+      ? `isolated ${c.symbol} ${c.side}`
+      : `${c.symbol} ${c.side} sharing collateral with ${count(others)} other position${others === 1 ? "" : "s"}`;
+  const more = c.alsoQualifying > 0 ? `; ${count(c.alsoQualifying)} more with a liquidation price` : "";
+  return `${what}, liquidation ${price(c.liqPrice)} (${pct(c.distancePct)}% away)${more}`;
+}
+
+export interface ListFileInput {
+  /** e.g. "2026-12-07 ~22:10 CST" */
+  readAt: string;
+  marks: Record<Sym, number>;
+  /** Already in list order (orderCandidates). */
+  candidates: Candidate[];
+  /** The e2e fixture account, always last, with its own comment. */
+  fixture: { authority: string; comment: string };
+}
+
+/** The whole of src/config/real-traders.ts for these accounts, ready to paste or write. */
+export function formatListFile(i: ListFileInput): string {
+  const day = i.readAt.slice(0, 10);
+  const t1 = i.candidates.filter((c) => c.tier === 1 && c.authority !== i.fixture.authority);
+  const t2 = i.candidates.filter((c) => c.tier === 2 && c.authority !== i.fixture.authority);
+  const rows = (cs: Candidate[]) => cs.flatMap((c) => [`  // ${describeCandidate(c)}`, `  "${c.authority}",`]);
+  return [
+    "/**",
+    ' * "Try a real trader": public Phoenix mainnet accounts the judge path reads, read-only, when a',
+    " * visitor has no perp of their own. Found by `npx tsx scripts/find-real-traders.ts` (the signers of",
+    ` * recent Phoenix fills, each then read through the Phoenix \`trader/state\` API) on ${day} because`,
+    " * each then held an open SOL, BTC or ETH perp with a real liquidation price. Nothing here is a",
+    " * position: the page reads the accounts live, in this order, and takes the first one whose position",
+    " * has a real liquidation price (Phoenix's `-1` means \"no boundary\" and does not count). Positions",
+    " * close and get liquidated, so the list is long and is found again with the same command; when none",
+    " * is open the page says so and stays on the simulated position. It never invents one.",
+    " *",
+    ` * Recorded ${i.readAt} (marks SOL ${price(i.marks.SOL)}, BTC ${price(i.marks.BTC)}, ETH ${price(i.marks.ETH)}):`,
+    ` * ${t1.length} with liquidation within 15% of the mark, ${t2.length} further away, and the e2e fixture.`,
+    " */",
+    "export const REAL_TRADERS: readonly string[] = [",
+    ...(t1.length ? ["  // Liquidation within 15% of the mark when read: cover can be priced at the liquidation line.", ...rows(t1)] : []),
+    ...(t2.length ? ["  // Liquidation further than 15% away when read: price-move cover.", ...rows(t2)] : []),
+    `  // ${i.fixture.comment}`,
+    `  "${i.fixture.authority}",`,
+    "];",
+    "",
+  ].join("\n");
+}

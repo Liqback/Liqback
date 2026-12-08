@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REAL_TRADERS } from "@/config/real-traders";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { liqTier, noPickReason, pickRealTrader, type TraderRead } from "@/lib/engine/real-trader";
+import { WALK_MAX_ACCOUNTS } from "@/lib/server/real-trader-walk";
 import type { PerpPosition } from "@/lib/types";
 
 const pos = (id: string, liqPrice: number | null, distanceToLiqPct: number | null): PerpPosition => ({
@@ -88,10 +89,15 @@ describe("noPickReason", () => {
 });
 
 describe("the short list", () => {
-  it("is a few real mainnet addresses, no duplicates", () => {
+  it("is real mainnet addresses, no duplicates, and no longer than one press can read", () => {
     expect(REAL_TRADERS.length).toBeGreaterThanOrEqual(3);
-    expect(REAL_TRADERS.length).toBeLessThanOrEqual(10);
+    expect(REAL_TRADERS.length).toBeLessThanOrEqual(WALK_MAX_ACCOUNTS);
+    expect(WALK_MAX_ACCOUNTS).toBe(45);
     expect(new Set(REAL_TRADERS).size).toBe(REAL_TRADERS.length);
     for (const a of REAL_TRADERS) expect(isSolanaAddress(a), a).toBe(true);
+  });
+
+  it("ends with the e2e fixture account", () => {
+    expect(REAL_TRADERS.at(-1)).toBe("1imt7zeK3mE17dvdfztuEDhfoCUwnK8RVcjRzxnXLba");
   });
 });

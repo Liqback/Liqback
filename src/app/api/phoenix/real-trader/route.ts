@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { REAL_TRADERS } from "@/config/real-traders";
-import { noPickReason, pickRealTrader, type RealTraderPick, type TraderRead } from "@/lib/engine/real-trader";
+import { noPickReason, type RealTraderPick } from "@/lib/engine/real-trader";
 import { readTraderPositions } from "@/lib/server/phoenix-positions";
+import { walkList } from "@/lib/server/real-trader-walk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** The walk answers within 20 s at worst (src/lib/server/real-trader-walk.ts); this leaves room. */
+export const maxDuration = 30;
 
 /** One answer is shared by every visitor for this long: Phoenix allows only a few reads a second. */
 const CACHE_MS = 30_000;
-/** A gap between two accounts' reads, so a walk down the list stays inside Phoenix's rate. */
-const GAP_MS = 300;
 
 export type RealTraderAnswer =
   | ({ ok: true } & RealTraderPick)
@@ -20,16 +21,12 @@ let cache: { at: number; answer: RealTraderAnswer } | null = null;
 let running: Promise<RealTraderAnswer> | null = null;
 
 async function walk(): Promise<RealTraderAnswer> {
-  const reads: TraderRead[] = [];
-  for (const [i, authority] of REAL_TRADERS.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, GAP_MS));
-    const r = await readTraderPositions(authority);
-    reads.push({ authority, positions: r.ok ? r.positions : null });
-    const pick = pickRealTrader(reads);
-    // The first account with a position insurable at its liquidation line ends the walk.
-    if (pick?.tier === 1) return { ok: true, ...pick };
-  }
-  const pick = pickRealTrader(reads);
+  const { reads, pick } = await walkList(REAL_TRADERS, {
+    read: async (authority) => {
+      const r = await readTraderPositions(authority);
+      return r.ok ? r.positions : null;
+    },
+  });
   if (pick) return { ok: true, ...pick };
   return noPickReason(reads) === "none-open"
     ? { ok: true, authority: null, reason: "none-open" }
@@ -48,7 +45,7 @@ export async function GET() {
     running = null;
   });
   const a = await running;
-  // A failed walk is not kept: the next visitor asks Phoenix again.
+  // A pick and "none open" are both kept; a failed walk is not: the next visitor asks Phoenix again.
   if (a.ok) cache = { at: Date.now(), answer: a };
   return answer(a);
 }
