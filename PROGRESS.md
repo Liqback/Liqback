@@ -2706,3 +2706,56 @@ smoke.
   and `guide.spec.ts`: 38/38 desktop and 41/41 phone.
 
 Test keeper SOL: 3.6333 before and after. The full suite on this tip follows; its result goes in the next entry.
+
+### 2026-12-08 04:25 CST — Train 12, full suite: the wick-tape fold's test fixed and run for the first time, the solvency ledger shot retaken with pools open
+
+The full suite on train 12's tip `b9052bb` (as the fast-gate rule requires), the one test it found wrong, and the
+guide's solvency ledger shot. Test and docs only: nothing under src/ or keeper/ changed, so nothing to deploy.
+
+**Full suite on `b9052bb`**, 02:42 to 04:03 CST, on a fresh build with the test keeper. The Phoenix tape was read
+once by the keeper's own tape job before the server started (110 fills, complete).
+- Desktop part A, without the 8 held tests: 135/136.
+- Phone: 133/134.
+- Desktop part B, the 8 held tests: 5/8.
+- The failure in A and on the phone was the same test, `e2e/n2-collapse.spec.ts:165` (the latest liquidations fold
+  behind "Show n more"), and it failed again alone.
+  - The fold's key reads "▸Show 7 more": the arrow is an aria-hidden span (`src/components/WickTapeView.tsx`), and
+    the test compared the whole text with "Show 7 more".
+  - That branch of the test runs only when the tape has more than three rows. Every earlier gate had no tape on its
+    server (the tape timer runs only in the Fly worker), so it took the "nothing to fold" branch. The tape pass that
+    train 12 added made it run for the first time.
+- The three part-B failures were the public devnet RPC rate-limiting the run (372 "429 Too Many Requests" lines in
+  the server log in 03:41-03:42), and each passed alone:
+  - `guardian.spec.ts:33`: "Skipped: Devnet RPC is rate-limiting".
+  - `judge-path.spec.ts:96`: the wick was refused because the YES-holders read failed.
+  - `solflare.spec.ts:137`: an uncaught "429 Connection rate limits exceeded".
+- Health samples: 68 amber, 10 red (6 of them in the first minutes after the restart), 1 unreadable. One unsold
+  pool, whose seed the keeper took back.
+
+**The fold's test** (session rename-site, `9ea23c2`, `e2e/n2-collapse.spec.ts` only):
+- The key's text without its aria-hidden parts must equal "Show n more" exactly.
+- The whole key must read "▸Show n more", so nothing else can be in it.
+- The click uses the same locator.
+
+Run on the same build, with the tape read again (110 fills): `n2-collapse.spec.ts` 8/8 on desktop and 9/9 on the
+phone. The fold branch ran on both (no "nothing to fold" note, 20 tape rows on /state):
+- closed on load;
+- rows 1-3 visible and the rest hidden;
+- all visible after the tap;
+- one Solscan tx link per row.
+
+**`docs/guide-shots/safety-d.png` retaken**: the 02:37 shot showed the test keeper's empty ledger, "NO OPEN POOLS".
+- The cover was bought by a real flow first: judge-instant's phone cold start, 25x Short SOL (1 passed, 2.5 min).
+- A small script then took /safety exactly as `scripts/guide-shots.ts` does: 1280×800, the default theme, and
+  faucets, gas, pool opens and wicks refused. It saves only when the badge reads exactly FULLY BACKED.
+- First try, 04:10: the keeper had restarted 3.5 minutes before and was still measuring. Health calls that a
+  safety pause, so the badge read "FULLY BACKED · SAFETY PAUSE" and nothing was saved.
+- Second try, after a restart on the same build: SOL, BTC and ETH all read NORMAL and health was amber with mode
+  normal. Taken at 04:24 with 2 sandbox pools open:
+  - one bought: $5,014.27 backing, $400.02 owed if it touches;
+  - one with its LP liquidity pulled.
+  - The ledger reads FULLY BACKED.
+- `docs/HOW_TO_USE_LIQBACK.md` line 7 and `docs/GUIDE_AND_TOUR_SPEC.md` line 9 say so.
+
+Test keeper SOL: 3.6333 before the suite; 3.5227 after part A; 3.3839 after the phone; 3.1917 after part B;
+3.1644 after the rerun and the shot.

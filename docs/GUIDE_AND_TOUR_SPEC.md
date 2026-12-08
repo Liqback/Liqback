@@ -6,7 +6,7 @@
 **Submission closes:** Tue Dec 8, 3:00 PM CST. Public Beta · Devnet. No token exists. No real money.
 
 Companion file: `HOW_TO_USE_AIRBAG.md` (standalone user guide for the README/submission; same facts, same wording).
-Screenshots: `docs/guide-shots/` (1280×800 and 390×844). Retaken Dec 8, about 2:37 AM CST, after the rename, on a local build with its own test keeper, with SOL/BTC/ETH NORMAL (`scripts/guide-shots.ts` against localhost, the site's default dark theme), so the Get Covered card shows a quote; the pools, balances and counts are the test keeper's, not the live site's. `policy-d.png`, `policy-m.png` and `replay-result-d.png` are not taken by the script: they were taken the same minute in the light theme, as before (a resolved-YES sandbox pool's proof page, and `/replay` after tapping the example trader HUBy…T1WU). See §8.
+Screenshots: `docs/guide-shots/` (1280×800 and 390×844). Retaken Dec 8, about 2:37 AM CST, after the rename, on a local build with its own test keeper, with SOL/BTC/ETH NORMAL (`scripts/guide-shots.ts` against localhost, the site's default dark theme), so the Get Covered card shows a quote; the pools, balances and counts are the test keeper's, not the live site's. `policy-d.png`, `policy-m.png` and `replay-result-d.png` are not taken by the script: they were taken the same minute in the light theme, as before (a resolved-YES sandbox pool's proof page, and `/replay` after tapping the example trader HUBy…T1WU). `safety-d.png` was retaken at about 4:24 AM CST, the same page and size as the script's, while two of the test keeper's sandbox pools were open (one bought, one pulled), so the ledger reads FULLY BACKED instead of NO OPEN POOLS. See §8.
 
 ---
 
