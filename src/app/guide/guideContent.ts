@@ -215,7 +215,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
     },
     {
       title: "The wick simulator.",
-      body: "On the demo position, and only on sandbox pools, a DEMO TOOL button simulates a wick so you can watch a payout in seconds. It is labelled SIMULATED · DEMO everywhere and cannot make a real pool pay.",
+      body: "On the demo position, and only on sandbox pools, a DEMO TOOL button simulates a wick so you can watch a payout in seconds. The payout it locks is labelled SIMULATED WICK, and it cannot make a real pool pay.",
     },
   ];
 }

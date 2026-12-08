@@ -12,6 +12,7 @@ import * as guide from "@/app/guide/guideContent";
 import { guideNumbers, type GuideNumbers } from "@/app/guide/guideNumbers";
 import { judgeCoverPaused } from "@/app/guide/judgePause";
 import { SIM_DOC } from "@/config/proof";
+import { WICK_TOOL_LABEL } from "@/lib/policy-face";
 import { hintRecord, hintShows, readTourStored, TOUR_HINT_DISMISS, TOUR_HINT_LABEL, TOUR_STEPS, TOUR_STORAGE_KEY, tourParam, tourRecord } from "@/components/tour/steps";
 import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
 import { SURGE_CARD_COPY } from "@/lib/risk/modes";
@@ -409,5 +410,18 @@ describe("two words the site never uses for the product", () => {
     // The chart's badge reads "Simulated wick" and is drawn in capitals (.badge is uppercase), as the share card's is.
     expect(read("src/components/PositionCard.tsx")).toContain('<span className="badge badge-red flash">Simulated wick</span>');
     expect(guide.JUDGE_STOPS.find((s) => s.buys)!.see).toBe("LIQBACK ARMED, then PAYOUT LOCKED, labelled SIMULATED WICK. The claim opens when the 5-minute window ends.");
+    // The guide's own paragraph on the wick tool says the same, and names the tool by the badge above its key.
+    const tool = guide.getCoveredSteps(guideNumbers()).find((s) => s.title === "The wick simulator.")!;
+    expect(tool.body).toBe(
+      "On the demo position, and only on sandbox pools, a DEMO TOOL button simulates a wick so you can watch a payout in seconds. The payout it locks is labelled SIMULATED WICK, and it cannot make a real pool pay.",
+    );
+    expect(WICK_TOOL_LABEL).toBe("Demo tool");
+    expect(read("src/components/WickTool.tsx")).toContain('<span className="badge">{WICK_TOOL_LABEL}</span>');
+    // “SIMULATED · DEMO” is another label, on a simulated position in Guardian's list and on a demo pool named on
+    // /stats and /proof. The FAQ explains that one; no sentence of the guide puts it on the wick's result.
+    expect(read("src/components/GuardianPanel.tsx")).toContain(">SIMULATED · DEMO</span>");
+    expect(read("src/components/ProofStrip.tsx")).toContain("SIMULATED · DEMO");
+    expect(allCopy().match(/SIMULATED · DEMO/g)).toHaveLength(1);
+    expect(guide.faqs(guideNumbers()).find((f) => f.id === "demo")!.q).toBe("What does “SIMULATED · DEMO” mean?");
   });
 });
