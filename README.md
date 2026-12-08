@@ -83,7 +83,7 @@ The site is Next.js on Vercel and the keeper runs on Fly.io. The full diagram, e
 - **Live proof:** https://liqback.fun/proof
 - **Solvency, read from chain:** https://liqback.fun/safety
 - **Usage, counted from chain:** https://liqback.fun/stats
-- **[Why Liqback works (math + proof)](docs/WHY_LIQBACK_WORKS.md)** ([PDF](docs/WHY_LIQBACK_WORKS.pdf)): a worked example you can check by hand, the pricing rules, and the source of each headline number.
+- **[Why Liqback works (math + proof)](docs/WHY_LIQBACK_WORKS.md)**: a worked example you can check by hand, the pricing rules, and the source of each headline number.
 - **[Technical notes](docs/TECHNICAL.md):** the safety rules one by one, the devnet transactions, and how to run and deploy it.
 
 ### Why Solana
@@ -146,6 +146,6 @@ On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcp
 
 ## License
 
-[MIT](LICENSE). Three parts keep their own terms: `src/lib/pmamm-kit/`, copied from Predict's pm-AMM hackathon kit and unmodified apart from one comment line in `burner.ts`; the fonts in `src/assets/`, under the SIL Open Font License 1.1; and the Solflare mark (`public/brand/solflare.svg`), which belongs to Solflare.
+[MIT](LICENSE). Three parts keep their own terms, listed in [NOTICE.md](NOTICE.md): `src/lib/pmamm-kit/`, copied from Predict's pm-AMM hackathon kit and unmodified apart from one comment line in `burner.ts`; the fonts in `src/assets/`, under the SIL Open Font License 1.1; and the Solflare mark (`public/brand/solflare.svg`), which belongs to Solflare.
 
 `LIQBACK v0.1 · NON-CUSTODIAL · SOLANA DEVNET`

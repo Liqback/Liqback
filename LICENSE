@@ -19,15 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Not covered by this license, each keeping its own terms:
-
-- src/lib/pmamm-kit/ — copied from Predict's pm-AMM hackathon kit, unmodified
-  apart from one comment line in burner.ts.
-- src/assets/fonts/ and src/assets/webfonts/ — Space Grotesk, Inter and
-  JetBrains Mono, under the SIL Open Font License 1.1 (see the LICENSE.md in
-  each folder).
-- public/brand/solflare.svg — Solflare's own app icon, unmodified; the mark
-  belongs to Solflare.
