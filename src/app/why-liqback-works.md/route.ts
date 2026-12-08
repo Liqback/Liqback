@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { SIM_DOC } from "@/config/proof";
 
 /**
  * `docs/WHY_LIQBACK_WORKS.md` at a stable URL, for the link in the judge card on /guide. The site serves nothing
@@ -10,10 +11,9 @@ import path from "node:path";
  */
 export const dynamic = "force-static";
 
-/** The document, repo-relative: the README links this path and src/config/proof.ts names it. */
-export const WHY_DOC_FILE = "docs/WHY_LIQBACK_WORKS.md";
-
+// The document's repo path is SIM_DOC (src/config/proof.ts), the one /proof names and the README links. A route
+// file may export only route fields (here `dynamic` and `GET`), or `next build` fails its type check.
 export async function GET() {
-  const text = await readFile(path.join(process.cwd(), ...WHY_DOC_FILE.split("/")), "utf8");
+  const text = await readFile(path.join(process.cwd(), ...SIM_DOC.split("/")), "utf8");
   return new Response(text, { headers: { "content-type": "text/plain; charset=utf-8" } });
 }

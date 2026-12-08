@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import * as guide from "@/app/guide/guideContent";
 import { guideNumbers, type GuideNumbers } from "@/app/guide/guideNumbers";
 import { judgeCoverPaused } from "@/app/guide/judgePause";
+import { SIM_DOC } from "@/config/proof";
 import { hintRecord, hintShows, readTourStored, TOUR_HINT_DISMISS, TOUR_HINT_LABEL, TOUR_STEPS, TOUR_STORAGE_KEY, tourParam, tourRecord } from "@/components/tour/steps";
 import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
 import { SURGE_CARD_COPY } from "@/lib/risk/modes";
@@ -89,8 +90,13 @@ describe("the written proof, linked from the judge card", () => {
 
   it("the site serves the committed document itself, as UTF-8 text", async () => {
     expect(existsSync(join(ROOT, "src/app", guide.WHY_DOC.href, "route.ts"))).toBe(true);
-    const { GET, dynamic, WHY_DOC_FILE } = await import("@/app/why-liqback-works.md/route");
-    expect(WHY_DOC_FILE).toBe("docs/WHY_LIQBACK_WORKS.md");
+    const route = await import("@/app/why-liqback-works.md/route");
+    // A route file may export only route fields: anything else fails `next build`'s route type check.
+    expect(Object.keys(route).sort()).toEqual(["GET", "dynamic"]);
+    const { GET, dynamic } = route;
+    // The file it reads is the one /proof names.
+    expect(SIM_DOC).toBe("docs/WHY_LIQBACK_WORKS.md");
+    expect(read("src/app/why-liqback-works.md/route.ts")).toContain("...SIM_DOC.split(\"/\")");
     expect(dynamic).toBe("force-static");
     const res = await GET();
     expect(res.status).toBe(200);
@@ -103,6 +109,7 @@ describe("the written proof, linked from the judge card", () => {
   it("the address it had before the rename still serves the same document, not a redirect", async () => {
     expect(existsSync(join(ROOT, "src/app/why-airbag-works.md/route.ts"))).toBe(true);
     const old = await import("@/app/why-airbag-works.md/route");
+    expect(Object.keys(old).sort()).toEqual(["GET", "dynamic"]);
     expect(old.dynamic).toBe("force-static");
     const res = await old.GET();
     expect(res.status).toBe(200);
