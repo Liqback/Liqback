@@ -4,9 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/app-context";
 import { useTxBusy } from "@/lib/in-flight";
-import { SOLFLARE_ICON } from "@/lib/solflare-icon";
 import { AirbagLockup } from "./AirbagLogo";
 import { CircuitBreakerBanner } from "./CircuitBreaker";
+import { SolflareMark } from "./SolflareMark";
 import { StatusStrip } from "./StatusStrip";
 import { ThemeToggle } from "./ThemeToggle";
 import { TourButton } from "./tour/TourButton";
@@ -97,11 +97,8 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
                   onClick={() => void solflare.connect()}
                   aria-label="Connect Solflare"
                 >
-                  {/* A 16px place for Solflare's own mark, left of the label: empty (nothing drawn, no gap) until
-                      lib/solflare-icon.ts names the official file. */}
-                  {SOLFLARE_ICON && (
-                    <span aria-hidden data-part="solflare-icon" className="h-4 w-4 shrink-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${SOLFLARE_ICON})` }} />
-                  )}
+                  {/* Solflare's own app icon, 16px, left of the label (lib/solflare-icon.ts names the file). */}
+                  <SolflareMark />
                   {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
                 </button>
               </span>

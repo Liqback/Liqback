@@ -249,7 +249,17 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     // (It used to show on phones too, and pushed the wallet onto a row of its own.)
     const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });
     if (phone) await expect(headerSolflare).toBeHidden();
-    else await expect(headerSolflare).toBeVisible();
+    else {
+      await expect(headerSolflare).toBeVisible();
+      // Solflare's own icon, 16px, left of the label: the site's own file, and it loads.
+      const mark = headerSolflare.locator("img[data-part='solflare-icon']");
+      await expect(mark).toHaveAttribute("src", "/brand/solflare.svg");
+      await expect.poll(() => mark.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: "Solflare's icon loads" }).toBeGreaterThan(0);
+      const [markBox, keyBox] = [(await mark.boundingBox())!, (await headerSolflare.boundingBox())!];
+      expect([markBox.width, markBox.height], "the icon is 16px").toEqual([16, 16]);
+      expect(markBox.x - keyBox.x, "the icon is at the key's left").toBeLessThan(20);
+      await expect(headerSolflare).toHaveText("Connect Solflare");
+    }
     // The bar's keys (Connect Solflare on a wide screen, Tour, the theme switch, the wallet) are one shape: 36px
     // tall, one radius, one border, their middles on one line, the same gap between each.
     const keys = await bar.locator(".bar-key").evaluateAll((els) =>

@@ -1,8 +1,9 @@
 /**
- * Solflare's own mark for the header's "Connect Solflare" key: a 16px place left of the label.
+ * Solflare's own mark for the "Connect Solflare" keys (the header's, and the wallet menu's row): a 16px place
+ * left of the label, drawn by components/SolflareMark.tsx.
  *
- * The value is the path, under /public, of Solflare's official file (say "/solflare.svg"). It is null until
- * that file has been approved and added: nothing is drawn then, and the key is its label alone. The mark is
- * never redrawn by hand here.
+ * The value is the path, under /public, of Solflare's official app icon: the file is Solflare's, copied
+ * unmodified (public/brand/solflare.svg), never recoloured, cropped or redrawn here, and shown only to identify
+ * the wallet. Null takes the mark off both keys and leaves their labels.
  */
-export const SOLFLARE_ICON: string | null = null;
+export const SOLFLARE_ICON: string | null = "/brand/solflare.svg";

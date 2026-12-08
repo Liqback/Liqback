@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Coins, Copy, KeyRound, LogOut, PlugZap, RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronDown, Coins, Copy, KeyRound, LogOut, RefreshCw, RotateCcw } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { solscanAccount } from "@/lib/config";
 import { fmtNum, shortAddr } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { BALANCE_UNAVAILABLE_LABEL } from "@/lib/funding";
 import { FundingNotice } from "./FundingNotice";
+import { SolflareMark } from "./SolflareMark";
 import { TestFundsOffer, TestFundsToast } from "./TestFundsOffer";
 
 /**
@@ -185,7 +186,7 @@ export function WalletPill() {
                   aria-label="Connect Solflare"
                   onClick={() => void solflare.connect().then((ok) => ok && setOpen(false))}
                 >
-                  <PlugZap size={14} aria-hidden /> {solflare.connecting ? "Waiting for Solflare… tap to ask again" : "Connect Solflare"}
+                  <SolflareMark /> {solflare.connecting ? "Waiting for Solflare… tap to ask again" : "Connect Solflare"}
                 </button>
               </>
             )}

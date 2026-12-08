@@ -3,6 +3,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SolflareMark } from "@/components/SolflareMark";
 import { SOLFLARE_ICON } from "@/lib/solflare-icon";
 
 const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8").replace(/\s+/g, " ");
@@ -56,15 +59,27 @@ describe("the header's keys are one shape", () => {
     expect(count(bar, "<TourButton />")).toBe(1);
   });
 
-  it("Connect Solflare has a 16px place for Solflare's own mark, empty until the official file is named", () => {
-    expect(SOLFLARE_ICON).toBeNull();
-    expect(read("src/lib/solflare-icon.ts")).toContain("export const SOLFLARE_ICON: string | null = null;");
-    expect(bar).toContain('import { SOLFLARE_ICON } from "@/lib/solflare-icon";');
-    expect(bar).toContain(
-      '{SOLFLARE_ICON && ( <span aria-hidden data-part="solflare-icon" className="h-4 w-4 shrink-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${SOLFLARE_ICON})` }} /> )} {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}',
-    );
-    // Nothing of Solflare's is drawn by hand in the bar.
+  it("Connect Solflare shows Solflare's own app icon at 16px left of the label: the unmodified file, as an image", () => {
+    expect(SOLFLARE_ICON).toBe("/brand/solflare.svg");
+    // Decorative (the label names the wallet), 16px, a plain <img> of the file, with no preload beside it.
+    expect(renderToStaticMarkup(createElement(SolflareMark))).toBe('<img src="/brand/solflare.svg" alt="" width="16" height="16" loading="lazy" class="shrink-0" data-part="solflare-icon"/>');
+    // The file is Solflare's, as downloaded: 1,643 bytes, paths only, no script and nothing fetched from elsewhere.
+    const file = readFileSync(join(__dirname, "..", "public/brand/solflare.svg"), "utf8").replace(/\r\n/g, "\n");
+    expect(file.length).toBe(1643);
+    expect(file.startsWith('<svg width="290" height="290" viewBox="0 0 290 290" fill="none" xmlns="http://www.w3.org/2000/svg">')).toBe(true);
+    expect(file).toContain('fill="#FFEF46" stroke="#EEDA0F"');
+    expect(file).not.toMatch(/<script|href=|url\((?!#)|<image|<foreignObject|\son\w+=/i);
+    // In the header's key and in the wallet menu's row (a phone's way to connect), each left of an unchanged label.
+    expect(bar).toContain('<SolflareMark /> {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}');
+    expect(wallet).toContain('<SolflareMark /> {solflare.connecting ? "Waiting for Solflare… tap to ask again" : "Connect Solflare"}');
+    expect(count(bar, 'aria-label="Connect Solflare"')).toBe(1);
+    expect(count(wallet, 'aria-label="Connect Solflare"')).toBe(1);
+    // Nothing of Solflare's is drawn by hand: no inline drawing in the bar, and the mark is used nowhere else.
     expect(count(bar, "<svg")).toBe(0);
     expect(count(bar, "<path")).toBe(0);
+    expect(count(bar, "<SolflareMark")).toBe(1);
+    expect(count(wallet, "<SolflareMark")).toBe(1);
+    // The README says whose it is.
+    expect(read("README.md")).toContain("belongs to Solflare. It is shown only beside \"Connect Solflare\", to identify the wallet.");
   });
 });

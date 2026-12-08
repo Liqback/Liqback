@@ -521,6 +521,8 @@ The three fonts are files in the repo (`src/assets/webfonts`), so the build down
   (the site says "keeper RPC · live", from the keeper's own report); the site and visitors' browsers use the public
   devnet RPC, and OrbitFlare is not in use.
 - **Solana Spark** — the PREDICT bounty.
+- **[Solflare](https://solflare.com)** — the Solflare mark (`public/brand/solflare.svg`, Solflare's own app icon,
+  unmodified) belongs to Solflare. It is shown only beside "Connect Solflare", to identify the wallet.
 
 On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint
 `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Airbag deploys no program of its own.
