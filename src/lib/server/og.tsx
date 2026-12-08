@@ -19,7 +19,6 @@ export const OG_SIZE = { width: 1200, height: 630 };
 
 const C = {
   bone: "#F4F1EA",
-  grid: "#E5E0D5",
   card: "#FAF8F3",
   ink: "#111111",
   ink2: "#525252",
@@ -93,7 +92,7 @@ function Pill({ children }: { children: string }) {
   );
 }
 
-/** Paper, grid, ink frame, crosshairs, lockup row and footer shared by both cards. */
+/** Flat paper (no grid, as on the site), ink frame, crosshairs, lockup row and footer shared by both cards. */
 function Frame({
   right,
   children,
@@ -112,8 +111,6 @@ function Frame({
         height: OG_SIZE.height,
         display: "flex",
         background: C.bone,
-        backgroundImage: `linear-gradient(to right, ${C.grid} 1px, transparent 1px), linear-gradient(to bottom, ${C.grid} 1px, transparent 1px)`,
-        backgroundSize: "24px 24px",
         padding: 24,
       }}
     >
