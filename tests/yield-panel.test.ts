@@ -925,7 +925,7 @@ describe("the Earn declutter (§2.4 E1–E11)", () => {
   });
 });
 
-// Dec 7 (Nathan, "Yes, add both"): in Stress the form's figures read as a forecast, and the house book's Boost share
+// Dec 7 (the owner, "Yes, add both"): in Stress the form's figures read as a forecast, and the house book's Boost share
 // price under $1 came with no reason. Copy only: no figure changes, and the ledger counts what it counted.
 describe("Stress said as a worst case, and Boost's share price under $1 said why", () => {
   const src = read("src/components/EarnYieldPanel.tsx");

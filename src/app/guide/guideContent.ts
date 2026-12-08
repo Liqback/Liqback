@@ -6,7 +6,7 @@ import { RULES_SECTION_NAME } from "@/lib/folds";
 import { SURGE_CARD_COPY } from "@/lib/risk/modes";
 import type { GuideNumbers } from "./guideNumbers";
 
-/** SESSION M, M1: the one quiet roadmap line, exactly as Nathan decided it on Dec 6. Plain text, nothing else. */
+/** SESSION M, M1: the one quiet roadmap line, exactly as the owner decided it on Dec 6. Plain text, nothing else. */
 export const ROADMAP_LINE = "Multi-venue next: Drift, Jupiter Perps, Hyperliquid.";
 
 export const GUIDE_TITLE = "How Liqback works";

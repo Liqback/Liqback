@@ -19,14 +19,14 @@
  *     exactly. Never prints a key or an RPC URL.
  *
  * Usage (once, after the deploy that ships the test-funds wallet, on the coordinator's word; the SOL first):
- *   npx tsx scripts/fund-test-funds-wallet.ts sol 2.5 --approved "Nathan, Dec 6: Yes, from keeper"
- *   npx tsx scripts/fund-test-funds-wallet.ts usdc 10000 --approved "Nathan's Dec 6 pack: 10,000 mUSDC"
+ *   npx tsx scripts/fund-test-funds-wallet.ts sol 2.5 --approved "the owner, Dec 6: Yes, from keeper"
+ *   npx tsx scripts/fund-test-funds-wallet.ts usdc 10000 --approved "the owner's Dec 6 pack: 10,000 mUSDC"
  *   (--site <url> reads another deployment's /api/health for the burn; read-only, never printed.)
  *
  * Approvals:
- *   - 2.5 SOL: Nathan answered "Yes, from keeper" on Dec 6 to "Take 2.5 devnet SOL for the new test-funds
+ *   - 2.5 SOL: the owner answered "Yes, from keeper" on Dec 6 to "Take 2.5 devnet SOL for the new test-funds
  *     wallet from the live keeper?" (relayed by the coordinator). 2.5 SOL serves 113 claims; the mUSDC binds at 100.
- *   - 10,000 mUSDC: Nathan's Dec 6 pack (DEV_PROMPT_TONIGHT Session 2), about 100 claims.
+ *   - 10,000 mUSDC: the owner's Dec 6 pack (DEV_PROMPT_TONIGHT Session 2), about 100 claims.
  */
 import "../keeper/load-env";
 import { Connection, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   if (leg !== "usdc" && leg !== "sol") throw new Error(usage);
   if (leg === "usdc" && (!Number.isInteger(amount) || amount <= 0)) throw new Error(usage);
   if (leg === "sol" && !(Number.isFinite(amount) && amount > 0 && amount < 100)) throw new Error(usage);
-  if (!approved) throw new Error("name the approval (--approved): moving the live keeper's funds needs Nathan's yes");
+  if (!approved) throw new Error("name the approval (--approved): moving the live keeper's funds needs the owner's yes");
 
   const env = keeperEnv();
   const live = env.keypair;

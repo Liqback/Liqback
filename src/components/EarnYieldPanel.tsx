@@ -87,7 +87,7 @@ export const EARN_COPY = {
 } as const;
 
 /**
- * The Stress scenario said as what it is (Dec 7, Nathan: "Yes, add both"): a worst case, not a forecast, where a bot on
+ * The Stress scenario said as what it is (Dec 7, the owner: "Yes, add both"): a worst case, not a forecast, where a bot on
  * every pool knows the price a minute ahead (YIELD_SPEC §1.3: 1-minute perfect foresight plus a post-touch sniper). Each
  * tranche's line ends on that tranche's own max-loss sentence, word for word; tests hold the two together. The estimate
  * beside it is unchanged.

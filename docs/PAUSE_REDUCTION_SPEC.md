@@ -2,7 +2,7 @@
 
 # Airbag: Pause Reduction Spec ("Cover paused" far less often, without giving up LP safety)
 
-Written Sun Dec 6 2026, 7:20–7:40 AM CST, by Grok Bot for Nathan. Read-only against the repo (`main` = `e2ac717`) and the live site. Nothing was deployed, sent or spent.
+Written Sun Dec 6 2026, 7:20–7:40 AM CST, by Grok Bot for the owner. Read-only against the repo (`main` = `e2ac717`) and the live site. Nothing was deployed, sent or spent.
 
 > **Status, Dec 6 2026 (evening): PROPOSED, mostly NOT LIVE.** This is a design and a simulation, not a description of the live site.
 > - **Live:** layer 1 only, the calibrated base σ (BTC 0.75, ETH 0.80, SOL 0.85; `src/lib/engine/barrier.ts`, commit `ecb128a`). The keeper reports those bases on `/api/keeper/state`.
@@ -10,7 +10,7 @@ Written Sun Dec 6 2026, 7:20–7:40 AM CST, by Grok Bot for Nathan. Read-only ag
 > - So every "recommended (P3e)" row and every pause share in §0 and §4 is a **simulated** result of the full design. With only layer 1 live, the site does not pause as rarely as those rows say.
 > - **"Today" in this document is not the live rule set either.** "Today's rules (e2ac717)" is the study's `current` set (`pause-study/rules.cjs`): the strict triggers at the **old** bases, BTC 0.55 and ETH 0.65. Every "today" pause share, and the "today" column of the 840-run LP grid in §4.4, was run at those bases, before `ecb128a`. The live rule set since Dec 6 is the study's `calOnly` (the same strict triggers at the calibrated bases): its 12-month hard-pause shares are SOL 4.27% / BTC 2.15% / ETH 4.18% (§3 and `pause-study/results-modes-final.tsv`). `calOnly` is **not** one of the two rule sets in the final LP grid: `pause-study/results-final-lp.txt` holds `current` and `P3e` only, 840 runs each.
 
-Nathan's ask: "not a huge fan of the cover paused … seems like it's on a lot." He's right. It is on a lot, and most of it is **not** a crash.
+The owner's ask: "not a huge fan of the cover paused … seems like it's on a lot." He's right. It is on a lot, and most of it is **not** a crash.
 
 ---
 
@@ -196,7 +196,7 @@ Ground rules: one branch; merge only on green (typecheck, lint, vitest, playwrig
 after a green devnet smoke; never weaken pull-on-touch, the 1% halt-zone floor, last-minute freeze, min price,
 stale-feed CRISIS or the kill switch. Do P1 first and ship it alone if P2 isn't green by ~1 PM Tue (flag RISK_MODES_V2).
 
-P1. Calibration (approved by Nathan): DEFAULT_VOL = {SOL 0.85, BTC 0.75, ETH 0.80} in src/lib/engine/barrier.ts with a
+P1. Calibration (approved by the owner): DEFAULT_VOL = {SOL 0.85, BTC 0.75, ETH 0.80} in src/lib/engine/barrier.ts with a
     source comment (Binance 1m BTC/ETH Dec 2025–Dec 6 2026; equal share of minutes over 2x base as SOL@0.85; 90-day
     shares BTC 2.00% / ETH 2.11% / SOL 2.08%; sha256 list in scripts/vol-calibration.data.txt). Pin with a unit test.
     Run FINAL_SWEEP §6 a–g. Expect 12-mo hard pause BTC 5.25%→2.15%, ETH 7.03%→4.18%.

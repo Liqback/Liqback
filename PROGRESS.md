@@ -22,8 +22,8 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - visual audit: `e2e/visual-audit.spec.ts`, part of the Playwright suite above. The screenshots in `artifacts/screenshots/` were taken before the rename of Dec 7 and show the old wordmark.
 
 ## Standing notes
-- `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` lived in Nathan's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them. On 4 Dec 2026 (cycle 27) they were no longer there; §7 was taken from the copy read earlier in the session.
-- **Deliberate deviation from spec §5.3 ("skip rows with `liqPrice === null`").** Nathan approved price-move cover on 2026-12-03 after live mainnet reads showed real Phoenix accounts are cross-margin with no usable liquidation price. Such rows are never offered *liquidation* cover (that pill is disabled); they can buy cover on a 1–8% price move instead. Recorded in the README under "Deviations from the build spec". **Superseded 2026-12-05 by P0-3 item 1** (DEV_POLISH_ROUND: the server-side quote "requires … a valid liq price (not `-1`)"): a live row with no liquidation price now gets no cover and says Airbag cannot verify it; a row with a far liquidation price still gets price-move cover. The rule is one branch in `src/lib/risk/margin.ts`; Nathan can restore the Dec 3 behaviour there.
+- `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md` lived in the owner's Downloads folder, not in this repo. They were read from there; nothing in the repo depends on them. On 4 Dec 2026 (cycle 27) they were no longer there; §7 was taken from the copy read earlier in the session.
+- **Deliberate deviation from spec §5.3 ("skip rows with `liqPrice === null`").** The owner approved price-move cover on 2026-12-03 after live mainnet reads showed real Phoenix accounts are cross-margin with no usable liquidation price. Such rows are never offered *liquidation* cover (that pill is disabled); they can buy cover on a 1–8% price move instead. Recorded in the README under "Deviations from the build spec". **Superseded 2026-12-05 by P0-3 item 1** (DEV_POLISH_ROUND: the server-side quote "requires … a valid liq price (not `-1`)"): a live row with no liquidation price now gets no cover and says Airbag cannot verify it; a row with a far liquidation price still gets price-move cover. The rule is one branch in `src/lib/risk/margin.ts`; the owner can restore the Dec 3 behaviour there.
 - Production: web https://liqback.vercel.app (Vercel, manual CLI deploys; the first host, https://airbag-seven.vercel.app, still serves the same site, with no redirect), keeper https://airbag-keeper.fly.dev (Fly). The keeper reads through Helius's devnet RPC; the site and visitors' browsers use the public devnet RPC, and OrbitFlare is not in use (the README's credits say the same).
 
 ## Log
@@ -130,7 +130,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - **Pins:** `@solana/web3.js` 1.98.4 (one copy, enforced by `overrides`), `@pm-amm/sdk` 0.2.0. `.env.example` holds no values that are not public.
 - **README:** added the 2-minute judge walkthrough, "how to demo it cleanly" (incognito, wait for the green wallet dot, 25x preset, Activate, Simulate Wick, Underwrite), a mermaid architecture diagram (Phoenix reads → engine / `quoteSwap` → pm-AMM YES cover → keeper tick / proof → resolve after `endTs` → claim), the Option D + Logo #4 design statement, program and mint addresses, the e2e and lint commands, and the honest RPC-sponsor line.
 - Tests run: tsc pass · lint pass · vitest 134/134 · playwright 31/31 (8.6 min) · build pass · smoke GREEN.
-- Remaining risks: nothing in Phases 5–7 is pushed or deployed. The hosted keeper and site still run the 8a3cf85 release until Nathan approves a push and redeploy (keeper first, then web).
+- Remaining risks: nothing in Phases 5–7 is pushed or deployed. The hosted keeper and site still run the 8a3cf85 release until the owner approves a push and redeploy (keeper first, then web).
 
 ### 2026-12-03 12:53 CST — Phase 8, cycle 1 (keeper durability, traction correctness, error copy)
 - **Audit → backlog picked:** #2 keeper durability (`resolved.sig = null`), #9 traction bar correctness, #3 error copy.
@@ -159,7 +159,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Tests run: tsc pass · lint pass · vitest 173/173 · playwright 35/35 (11.4 min) · build pass. Smoke not re-run this cycle (no keeper or devnet path changed).
 - Remaining risks: **the live site still has the keeper-outage crash until this is deployed.** That is the strongest reason so far to push and redeploy.
 
-### 2026-12-03 15:36 CST — Release: Phase 5–8 work is live (Nathan approved: "Yes, deploy")
+### 2026-12-03 15:36 CST — Release: Phase 5–8 work is live (the owner approved: "Yes, deploy")
 - Pushed `main` to GitHub: `8a3cf85..68be810` (9 commits, Phases 5, 6, 7 and hardening cycles 1 and 2).
 - **Keeper redeployed first** (Fly, one machine, same free-tier size, nothing scaled). Fly printed its usual "not listening on the expected address" warning during start-up; the machine then reached a good state. Checked afterwards:
   - `/health` → `ok`, last tick 2 seconds old.
@@ -176,7 +176,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 
 ### 2026-12-03 18:16 CST — Phase 8, cycle 3 (traction honesty, old pools stay findable)
 - **Audit → backlog picked:** #9 traction bar correctness, #1 anything that can fail the demo (stale links), #7 performance (measured, see below).
-- **Found: the traction bar was counting our own tests.** Read from the hosted keeper's store: seven wallets had ever bought cover, all on 3 Dec, all ours (26 of 36 policies from the browser-test wallet, four smoke-run buyers, two manual tries). A judge reads "7 wallets · 36 policies" as users. Nathan's decision (3 Dec): leave test wallets out, even though the bar then reads zero.
+- **Found: the traction bar was counting our own tests.** Read from the hosted keeper's store: seven wallets had ever bought cover, all on 3 Dec, all ours (26 of 36 policies from the browser-test wallet, four smoke-run buyers, two manual tries). A judge reads "7 wallets · 36 policies" as users. The owner's decision (3 Dec): leave test wallets out, even though the bar then reads zero.
   - Traction is now computed by a pure function (`keeper/public.ts`) that skips the keeper, the keeper's test-wallet family, and the addresses in `TRACTION_EXCLUDE_WALLETS` (the seven are listed in `fly.toml`; they are public addresses).
   - Smoke runs no longer use a random buyer. They take an unused wallet from a family of 512 derived one-way from the keeper key (`keeper/test-wallets.ts`). The keeper derives the same family, so no list has to be kept, and nobody without the keeper key can make one, so the rule cannot hide a real trader.
   - Excluded wallets' trades still show in the live feed (they happened on-chain). Pools are counted as they are.
@@ -188,10 +188,10 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - claim `3X4wYqRUC195cjxjehhsHnFwwpNgfgUCKSukSd4ieePMW2ziWWgGtTJ2yDkc3TUj6XQNeDTH239hRxzfWHNqjZwR`
 - Tests run: tsc pass · lint pass · vitest 191/191 · playwright 35/35 twice (16.9 min on the lookup commit, 11.0 min on this one) · build pass · smoke GREEN.
 - One unexplained result, recorded rather than buried: a single full vitest run at 15:46 reported 1 failure out of 185 on a busy machine. I did not capture which test. Four full runs since (one deliberately under CPU load) were all green. Suspected a timeout in a test that imports a route module cold; not confirmed.
-- Process note: a compound shell command (`a & b & c; wait`) hung for about 1 h 45 min until Nathan interrupted it. No background `&` jobs in one-off commands from here on.
+- Process note: a compound shell command (`a & b & c; wait`) hung for about 1 h 45 min until the owner interrupted it. No background `&` jobs in one-off commands from here on.
 - Remaining risks: a manual try on the live site creates a burner wallet that counts as a user until its address is added to `TRACTION_EXCLUDE_WALLETS`. The same goes for the browser-test wallet if `.data/e2e/burner.json` is ever recreated. The site half of the old-pool lookup is not built.
 
-### 2026-12-03 18:21 CST — Release: cycle 3 is live (Nathan approved: "Yes, deploy when the runs pass")
+### 2026-12-03 18:21 CST — Release: cycle 3 is live (the owner approved: "Yes, deploy when the runs pass")
 - Pushed `68be810..851b8c0` (release log, keeper lookup, traction change).
 - Keeper redeployed on Fly (same single machine, nothing scaled): `/health` ok; traction now reads 0 wallets · 0 policies · $0 volume · 43 pools; `GET /market?pda=` returns the oldest listed pool (200) and refuses a junk address (400). Keeper fee wallet 3.50 SOL.
 - Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app: `/`, `/api/price`, `/api/keeper/state` all 200. In a real browser: headline, `KEEPER LIVE`, traction bar `WALLETS 0 · POLICIES 0 · COVERED $0 · VOLUME $0`, no console errors.
@@ -210,7 +210,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Tests run: tsc pass · lint pass · vitest 195/195 · playwright 37/37 (11.2 min) · build pass. Smoke not re-run (no keeper or devnet path changed; the keeper side went out green at 18:10).
 - Remaining risks: not deployed yet (site only; the keeper already serves the lookup). Beyond 400 pools the keeper forgets the oldest; claims still work from chain, but the proof page for those would read "Unknown pool".
 
-### 2026-12-03 18:49 CST — Release: cycle 4 is live (Nathan approved: "Yes, deploy")
+### 2026-12-03 18:49 CST — Release: cycle 4 is live (the owner approved: "Yes, deploy")
 - Pushed `dbc9570..74e4ee9`. Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app. Keeper untouched (it already served the lookup).
 - Checked on the live site:
   - `/api/keeper/market?pda=` → the oldest listed pool (200, pool returned), an address the keeper has never seen (200, `market: null`), a junk address (400).
@@ -237,7 +237,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Process notes: one build failed fetching Google Fonts ("An error occurred in next/font") and passed on retry. Two temporary working copies under `E:\Claude\worktrees\AirBag\` were created for the comparison and removed afterwards.
 - Remaining risks: `inlineCss` is an experimental Next.js flag (15.5.29 here); the browser suite covers colours, layout and the full buy/claim path with it on. Not deployed yet. Blocking time (about 500 ms on a throttled phone) is mostly React itself plus the wallet libraries and is unchanged.
 
-### 2026-12-03 20:11 CST — Release: cycle 5 is live (Nathan approved: "Yes, deploy")
+### 2026-12-03 20:11 CST — Release: cycle 5 is live (the owner approved: "Yes, deploy")
 - Pushed `b1f4e62..812f76e`. Site redeployed on Vercel and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - Checked on the live site:
   - `/` → 200; the HTML carries one inline `<style>` and no stylesheet link, the headline is in the first response, and that response is 16.7 kB over the wire (Brotli).
@@ -266,7 +266,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Noticed, not changed: the header's "Connect Solflare" key is meant to be hidden below 1024 px (`hidden lg:inline-flex`) but has always shown on phones, because the `.key` style sets `display` and wins. It fits and is useful there, so it stays; the two classes are misleading.
 - Remaining risks: the real-extension check above (a two-minute manual pass with Solflare installed would close it). A tap that Solflare refuses has already opened the pool (the keeper opens it before the signature is asked for); harmless on devnet, and unchanged. Not deployed yet.
 
-### 2026-12-03 21:37 CST — Release: cycle 6 is live (Nathan approved: "Yes, deploy")
+### 2026-12-03 21:37 CST — Release: cycle 6 is live (the owner approved: "Yes, deploy")
 - Pushed `5f368a1..d3ef8cf`. Site redeployed on Vercel (`airbag-pbaw53l8z-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - Checked on the live site:
   - `/`, `/api/price?symbols=SOL`, `/api/keeper/state` → 200; the headline is in the first response and the stylesheet is still inline.
@@ -292,7 +292,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Tests run: tsc pass · lint pass · vitest 223/223 (15 files) · playwright 45/45 (11.5 min) · build pass, one gate run, green first time. Smoke not re-run (no keeper or devnet path changed).
 - Remaining risks: CI itself has not run on this change yet (it runs on push), and the preload links above need a look on the hosted build. The demo script was checked against code and the automated runs, not re-walked by hand on the live site this cycle. Not deployed yet. Carried over: the real Solflare extension has still not been driven by hand.
 
-### 2026-12-03 22:14 CST — Release: cycle 7 is live (Nathan approved: "Yes, deploy")
+### 2026-12-03 22:14 CST — Release: cycle 7 is live (the owner approved: "Yes, deploy")
 - Pushed `452666c..9705821`. Site redeployed on Vercel (`airbag-k8el08bf2-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.** That run built with no font download; the three before it were green too, so one run proves nothing about the one-in-four failure, only that the new setup builds on a clean Linux machine.
 - **The open question from cycle 7 is closed: the hosted build preloads the fonts.** The live page carries three `<link rel="preload" as="font">` tags for the three files, each served from the site itself (200, `font/woff2`, 22,320 / 31,340 / 48,432 bytes: the same files as before). No reference to Google's font hosts is left in the page.
@@ -323,7 +323,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Remaining risks: the buttons on the live site were not pressed in this cycle (same code, same keeper, same chain, but Vercel's hosting of the pages was only read). Not deployed yet. Carried over: the real Solflare extension has still not been driven by hand.
 - Housekeeping: `.claude/launch.json` gains an `airbag-prod` entry (`next start -p 3100`) for hand checks of the production build. It must be stopped before a gate run, which needs that port.
 
-### 2026-12-04 06:19 CST — Release: cycle 8 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 06:19 CST — Release: cycle 8 is live (the owner approved: "Yes, deploy")
 - Pushed `6ac2c88..48623bc`. Site redeployed on Vercel (`airbag-bblg3916w-…`) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green** (1m28s).
 - **The link preview now matches the receipt on the live site.** For the pool from the hand walk (`9UhRGpXy…`), `/api/og/payout` with `payout=500.29` draws `+$500.29` (looked at the image: strike $65.63, touched at $64.97, RESOLVED YES, `Cost $19.03 · 26.3x save`). A forged `payout=9999` returns the same image, byte for byte, as `payout=505.00`: still held to the cap plus 1%.
@@ -351,7 +351,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Remaining risks: not deployed. The phone layout was checked at 390×844 in the test browser and the live header was measured at 375 wide before the change; no real phone was used. `display: contents` on the header is supported by every current browser, but it is the one new layout dependency in this cycle. Carried over: the real Solflare extension has still not been driven by hand.
 - README: the demo script now says where the underwriter's deposit is settled and what the row shows afterwards.
 
-### 2026-12-04 07:31 CST — Release: cycle 9 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 07:31 CST — Release: cycle 9 is live (the owner approved: "Yes, deploy")
 - Pushed `e264081..1c92ca8`. Site redeployed on Vercel (`airbag-e0odvn3et-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - **The phone header, measured on the live site at 375×812:** pinned bar 110px (was 228px, measured the same way before the change). At the top of the page the bar plus the cluster line and traction end at 174px; after scrolling 900px the bar is still at 110px with the tabs on screen, and the cluster line and traction have scrolled away. The header's "Connect Solflare" key is not shown at that width.
@@ -378,7 +378,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - Carried over: the wick candle slides under the "PAYOUT LOCKED" banner as it ages.
 - Remaining risks: not deployed. Carried over: the real Solflare extension has still not been driven by hand; no real phone has been used.
 
-### 2026-12-04 08:17 CST — Release: cycle 10 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 08:17 CST — Release: cycle 10 is live (the owner approved: "Yes, deploy")
 - Pushed `f4814b7..c45aeb9`. Site redeployed on Vercel (`airbag-hbe168gwf-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - **The fix, seen on the live site** (tab changes only; nothing was bought or signed). The browser pane's own test wallet still had an old, expired policy as its current one, with a saved position entered at $68.58 while the price was $65.47. Protect → Underwrite → Protect, twice: entry $68.58 and liquidation $65.84 both times, while the mark moved from $65.47 to $65.51. On the previous release each return would have reset the entry to the price at that second.
@@ -410,7 +410,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Left on the test wallet in the browser pane: one more demo policy from the last hand check, payout locked ($250.09), pool since expired, not claimed.
 - Remaining risks: not deployed. An emulated phone is not a phone: touch scrolling, the on-screen browser bars and iOS Safari's own scroll behaviour have not been seen. The real Solflare extension has still not been driven by hand.
 
-### 2026-12-04 09:11 CST — Release: cycle 11 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 09:11 CST — Release: cycle 11 is live (the owner approved: "Yes, deploy")
 - Pushed `5959cc4..9dd0b20`. Site redeployed on Vercel (`airbag-9jsfc9l8p-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - **Seen on the live site at phone width** (reading only; nothing was bought or signed): the My policies rows on the browser pane's own test wallet have the policy on a full-width row under its status (name starts 34px below the badge, 301px wide in a 301px row); the chart carries the new `wick-stage` anchor the wick tap scrolls to; no status bar is shown for that wallet's expired policy, as intended; no console errors.
@@ -440,7 +440,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - Carried over: after a reload the page starts in demo mode even when the current policy was bought on a live Phoenix position.
 - Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 09:40 CST — Release: cycle 12 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 09:40 CST — Release: cycle 12 is live (the owner approved: "Yes, deploy")
 - Pushed `8d911af..b8d03d3`. Site redeployed on Vercel (`airbag-oxxxiwz29-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - Checked live (reading only; nothing was bought or signed): home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200 (Phoenix), `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`. The Underwrite tab opens with no console errors and reads the wallet balance.
@@ -480,7 +480,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Left on the test wallet in the browser pane: one armed-then-expired $20.45 BTC policy from the hand check, and one older claimable demo policy ($250.09), not claimed.
 - Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 10:25 CST — Release: cycle 13 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 10:25 CST — Release: cycle 13 is live (the owner approved: "Yes, deploy")
 - Pushed `0e1daf6..48f8744`. Site redeployed on Vercel (`airbag-kxml4j6dt-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - Checked live (reading only; nothing was bought or signed): home 200 with the headline in the first response, `/api/price?symbols=SOL` → 200, `/api/keeper/state` → 200, traction `0 · 0 · $0 · $0`. The browser pane's wallet has a finished (expired) demo policy open: it is drawn beside the demo position at the policy's own entry ($68.58), and both source pills are enabled with no lock line, as intended for a finished policy. Underwrite opens with no console errors.
@@ -512,7 +512,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - In the browser pane at under 300px wide (narrower than any phone) the chart overflows the card. Not a supported width.
 - Remaining risks: not deployed. One real account has been looked at. Phoenix's isolated-margin positions have not been seen at all: I am treating "alone on its subaccount" as "has its own collateral", which matches the data but is my reading, not Phoenix's documentation. Carried over: no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 10:54 CST — Release: cycle 14 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 10:54 CST — Release: cycle 14 is live (the owner approved: "Yes, deploy")
 - Pushed `38d9471..a69622d`. Site redeployed on Vercel (`airbag-mq0u30a72-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - **Seen on the live site** (reading only; nothing was bought or signed): the fixture trader's wallet pasted and read. The card shows "Long BTC", "On-chain · Mainnet read", "Cross margin · account 6.4x", "Position value $674.42 · uPnL −$18.22" and "Collateral of $398,452.18 is shared by 70 positions on this account. This one has no margin of its own."; the three rows read "Long BTC · position $674.42 · …", "Long ETH · position $41,979.60 · …", "Short SOL · position $227.52 · …". No console errors. Tapping "Paste Phoenix wallet" on the pane's finished policy put that policy away, as cycle 13 intended.
@@ -547,7 +547,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - The server's one retry holds the request open up to two seconds longer. Within Vercel's limits; the visitor sees "Reading Phoenix…" for that time.
 - Remaining risks: not deployed. Carried over: liquidation cover sizing on a cross-margin account not exercised; no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 11:52 CST — Release: cycle 15 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 11:52 CST — Release: cycle 15 is live (the owner approved: "Yes, deploy")
 - Pushed `a87cd14..c2ede3b`. Site redeployed on Vercel (`airbag-ikzmk8k1s-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - **Seen on the live site** (reading only; nothing was bought or signed): the first read of the fixture trader's wallet straight from the freshly deployed server answered 200 with its three positions in 135 ms, where the same first read after the cycle 14 deploy was refused. In the page: wallet pasted and read, "Long BTC", "Cross margin · account 6.4x", three rows, no "Phoenix is busy" line, and the wallet read again by itself 9, 19 and 29 seconds later (the ten-second round, working). No console errors.
@@ -576,7 +576,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - The figure moves with the live price between Phoenix reads; the liquidation price itself is as of the last read (every 10 s), and on a cross-margin account it moves with every other position.
 - Remaining risks: not deployed. Carried over: no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 12:17 CST — Release: cycle 16 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 12:17 CST — Release: cycle 16 is live (the owner approved: "Yes, deploy")
 - Pushed `4815b1d..c86f116`. Site redeployed on Vercel (`airbag-ju8oirvsu-…`, Ready) and aliased to https://airbag-seven.vercel.app. Keeper untouched (no keeper change in this cycle).
 - **CI on the pushed commit: green.**
 - **Seen on the live site** (reading only; nothing was bought or signed): the demo reads word for word what it did ("25x Long SOL", "Cover — share of margin", "$19.01 · 3.8% of margin", "$500.00 · 26.3x payout", "eff. leverage 23.8x", "Airbag pays the margin instead"). The fixture trader's wallet, pasted and read: "Long BTC", three rows, Liquidation off, −3% selected, "Cover — share of the loss at −3%", "You pay $0.61 · hedges a $19.85 loss · You receive if touched $19.85 · 32.4x payout", "Airbag leaves it open and pays the loss instead". No console errors.
@@ -609,7 +609,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - The guard test pins wording, so rewording a guarded sentence means updating the test. That is the point, and it is a cost.
 - Remaining risks: not deployed (README and tests only; the site's behaviour is unchanged by this cycle, one code comment aside). Carried over: no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 12:43 CST — Push: cycle 17 is on GitHub (Nathan approved: "Yes, push")
+### 2026-12-04 12:43 CST — Push: cycle 17 is on GitHub (the owner approved: "Yes, push")
 - Pushed `2ec54bc..3997f7a`. **CI on the pushed commit: green** (it now also runs the README guard test).
 - **No redeploy:** the cycle changed the README, one code comment and a test. The site still runs the cycle 16 build (`airbag-ju8oirvsu-…`), whose behaviour is identical. Keeper untouched.
 
@@ -650,22 +650,22 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - A tab that was hidden for a minute shows "Price delayed · Phoenix last answered 60s ago" for the tenth of a second before its first new price arrives.
 - Remaining risks: not deployed; the live site still says `LIVE` at any balance until it is. The 0.0278 SOL figure is today's rent for today's account sizes, a measurement and not a constant. One run each for the first-visit and wick timings; two for the tap. Carried over: no real phone; the real Solflare extension not driven by hand.
 
-### 2026-12-04 13:50 CST — Release: cycle 18 is live (Nathan approved: "Yes, deploy")
+### 2026-12-04 13:50 CST — Release: cycle 18 is live (the owner approved: "Yes, deploy")
 - Pushed `13c2346..3803cbb`. **CI on the pushed commit: green.**
 - **Site:** deployed to Vercel (`airbag-e1lujuhtl-…`, Ready, aliased to https://airbag-seven.vercel.app). **Keeper: not redeployed** (nothing under `keeper/` changed).
 - **Checked on the live site** (reading only; nothing bought or signed, no answer edited): home 200; at 1280 wide the header's keeper status is the new element and reads `LIVE` with the green pulsing dot and no hover text, which is right for a keeper holding 0.876 SOL; the demo quotes "$19.01 · 3.8% of margin · $500.00 · 26.3x payout"; the key reads "Activate Airbag"; no horizontal overflow; no console errors. Keeper `/health` → `{"ok":true,"lastTickAgeSecs":0}`.
 - **Not seen live:** `LOW ON SOL` and `OUT OF SOL`. The keeper is above both floors, and answers are not edited on the hosted site. Both were seen on the local build and in the browser tests.
 - **Traction: `0 · 0 · $0 · $0`** (pools 110). **Keeper SOL: 0.876, still to be topped up** (`solana airdrop 2 DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn --url devnet`, or https://faucet.solana.com).
 
-### 2026-12-04 14:01 CST — The keeper's SOL top-up: the RPC airdrop is closed (Nathan approved the attempt: "Yes, try it")
+### 2026-12-04 14:01 CST — The keeper's SOL top-up: the RPC airdrop is closed (the owner approved the attempt: "Yes, try it")
 - One `requestAirdrop` for 2 SOL to the keeper on `api.devnet.solana.com` → HTTP 410, "The RPC faucet is closed on this cluster. Request test SOL at https://faucet.solana.com". One attempt; not retried. **The keeper still holds 0.876 SOL.**
 - So `solana airdrop 2 <keeper> --url devnet`, which the README, `scripts/fund-keeper.ts` and the two entries above all gave, does not work: it calls the same closed faucet. **The command in those two entries is wrong.**
 - **Corrected:** the README's "Run it" paragraph now sends the reader to https://faucet.solana.com and says why; `npm run keeper:fund`'s low-balance message does the same, and its "~0.05 SOL rent per cover pool" is now the measured 0.028.
 - Tests run: tsc pass · lint pass · vitest 357/357. The browser tests were not re-run: a README paragraph and one console message changed, nothing the site or the keeper runs.
-- **Still to do, and it is Nathan's:** https://faucet.solana.com, wallet `DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn`, devnet. The site asks for a human check (and a GitHub sign-in for larger amounts), which is not something for me to get past.
+- **Still to do, and it is the owner's:** https://faucet.solana.com, wallet `DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn`, devnet. The site asks for a human check (and a GitHub sign-in for larger amounts), which is not something for me to get past.
 - Remaining risks: at 0.876 SOL the keeper has about 28 pools, or about 14 first-time demos with fee grants, before the header changes. Not pushed.
 
-### 2026-12-04 14:15 CST — Push: the airdrop correction is on GitHub; CI did not run (Nathan approved: "Yes, push")
+### 2026-12-04 14:15 CST — Push: the airdrop correction is on GitHub; CI did not run (the owner approved: "Yes, push")
 - Pushed `eb495c1..3cb9c94`. No redeploy: a README paragraph and one console message.
 - **CI on the pushed commit: not run, and marked failed.** GitHub did not start the job: "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings". Re-run once: the same answer. The run before it (`eb495c1`, 23 minutes earlier) had passed.
   - This is the GitHub account's Actions billing, not the code. On this commit, locally: tsc pass · lint pass · vitest 357/357.
@@ -691,7 +691,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - **Verdict: nothing changed.** There is no one cause to remove. The largest task is two unrelated things back to back, and cycle 5 already showed that moving the wallet libraries out of the first load moves the work without shrinking it (495 → 517 ms). The key-pair arithmetic is inside the kit hook, which is used untouched. What is left is tens of milliseconds a piece, at a quarter of a phone's CPU, in the wallet and first-render path, four days before the deadline. The page is painted by then and never blocks again. **The backlog item is closed as measured.**
 - **What the measuring found instead: a page load alone costs the keeper 0.012 SOL.** A browser with no saved wallet makes a new burner on load, claims from Predict's faucet, and (the faucet's SOL drip being off) asks the keeper for the fee grant straight away, before the visitor has touched anything. My first two profile loads did exactly that: keeper 0.876 → 0.852 SOL. The same goes for anything else that opens the page in a fresh browser and runs its scripts: a Lighthouse run, a monitor, a judge who reads and leaves.
   - The profiler now blocks both funding requests; the three later loads cost nothing (keeper still 0.852).
-  - **Not changed in the product.** Asking for the grant on the visitor's first touch or tap instead would stop it, but it is a change to the one path a judge takes first (a new wallet's first tap), which the browser tests cannot drive against the real chain with a truly new wallet without that wallet landing on the traction bar. Put to Nathan as a choice.
+  - **Not changed in the product.** Asking for the grant on the visitor's first touch or tap instead would stop it, but it is a change to the one path a judge takes first (a new wallet's first tap), which the browser tests cannot drive against the real chain with a truly new wallet without that wallet landing on the traction bar. Put to the owner as a choice.
 - Tests run: none. No file under `src/`, `e2e/`, `keeper/` or `tests/` changed; this entry is the whole commit. Last full gate: cycle 18 (357/357, 55/55).
 - Process notes: the profile script is scratch (`.data/tmp/prof.mjs`, not in the repo). Playwright's own browser build is not installed on this PC, so it used the installed Edge, as the e2e suite does. Its first attempt timed out on navigation and was re-run. One patch to it made through the shell lost its backslashes and three runs did not start; fixed with a direct edit.
 - Remaining risks: the numbers are from a Windows build, which does not preload fonts (the hosted build does), and from desktop hardware slowed four times, not a phone. The keeper holds **0.852 SOL**; the top-up at https://faucet.solana.com is still open, and so is the GitHub Actions billing refusal (CI has not run since `eb495c1`). Carried over: no real phone; the real Solflare extension not driven by hand.
@@ -703,7 +703,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   | Item | State |
   |---|---|
   | Live public URL | **Done.** https://airbag-seven.vercel.app answers 200 without sign-in. |
-  | Public GitHub repo | **Not yet: the repo is private.** Nathan's switch. See "Before the repo goes public" below. |
+  | Public GitHub repo | **Not yet: the repo is private.** The owner's switch. See "Before the repo goes public" below. |
   | Demo video, ≤ 2 min | **Not made.** The README carries the beat sheet ("The 2-minute judge walkthrough"); it has no video link yet. |
 
 - **README must include** (§7), checked by reading it:
@@ -735,8 +735,8 @@ Each line names the train that recorded it. The trains' entries are at the end o
 
 - **Before the repo goes public** (it shows its whole history, not just today's files):
   - **Keys and tokens: none found.** Every text file ever committed (419 versions, all history) was scanned. 1,027 strings shaped like a Solana secret key were each tested as one (does the second half equal the public key of the first half); none is. No GitHub, Fly or Vercel tokens, no RPC URL with a key in it, no private-key blocks, no email addresses in any file. `.env.example` has every secret field empty in both of its versions.
-  - **Every commit carries its author's personal email address.** That becomes public with the repo. Nathan's decision whether that matters.
-  - **`PROGRESS.md` names Nathan 26 times** and records approvals and working notes. Also his decision whether this log goes public with the code.
+  - **Every commit carries its author's personal email address.** That becomes public with the repo. The owner's decision whether that matters.
+  - **`PROGRESS.md` names the owner 26 times** and records approvals and working notes. Also his decision whether this log goes public with the code.
   - **No licence file.** Without one, a public repo is "all rights reserved" by default. His choice.
   - The repo has no description and no homepage link set on GitHub.
 - **Open, and not mine:**
@@ -750,13 +750,13 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Tests run: the two README guard files, 17/17. No gate: one README bullet and this entry.
 - Remaining risks: this is a check against the spec's checklist, not against the hackathon's own submission form, which I have not seen. Not pushed.
 
-### 2026-12-04 15:40 CST — Push: cycles 19 and 20 are on GitHub; CI still not run (Nathan approved: "Yes, push")
+### 2026-12-04 15:40 CST — Push: cycles 19 and 20 are on GitHub; CI still not run (the owner approved: "Yes, push")
 - Pushed `aa0864e..07fbf2f` (two commits: `PROGRESS.md` and one README bullet). No redeploy: nothing the site runs changed.
 - **CI: not run, marked failed**, with the same answer as before: GitHub did not start the job because of the account's Actions billing. Not re-run this time. Locally on this commit: the two README guard files 17/17; the last full gate is cycle 18's.
 - Keeper SOL 0.852. Traction `0 · 0 · $0 · $0`.
 
 ### 2026-12-04 16:45 CST — Phase 8, cycle 21 (the devnet smoke test again, keeper restart included)
-- **Why:** the smoke test was last green on 3 Dec at 18:10, before fifteen cycles of changes, and it is the only check of a keeper restart in the middle of a policy window. The keeper was topped up today (Nathan: 0.85 → 10.85 SOL), so the run could be afforded.
+- **Why:** the smoke test was last green on 3 Dec at 18:10, before fifteen cycles of changes, and it is the only check of a keeper restart in the middle of a policy window. The keeper was topped up today (the owner: 0.85 → 10.85 SOL), so the run could be afforded.
 - **Result: SMOKE GREEN, exit 0, 18 checks.** `npm run smoke`, nothing stubbed. Log: `artifacts/smoke-latest.log`.
   - Phoenix: stats for SOL, BTC and ETH, and the fixture trader's state parsed (3 positions).
   - Keeper opened `ABG:SOL:DN:58.8400:1796424254:D` with a 5,000 mUSDC seed at 3.00%.
@@ -768,7 +768,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - **Seen in the run, not a failure:** the RPC answered **429 "Too Many Requests" 64 times** in seven minutes; web3.js retried each and every step passed. Part of that load is this PC's own stale keeper record (it "recovered" the resolution signatures of 51 old pools it had never recorded), which the hosted keeper does not share. It is still a count worth having next to the open item "the site and keeper run on a rate-limited public RPC".
 - Keeper afterwards: 10.81 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 111).
 - Tests run: the smoke test only. No file under `src/`, `e2e/`, `keeper/` or `tests/` changed, so no gate.
-- Remaining risks: unchanged from cycle 20's list, less the keeper's SOL. CI still does not run (Nathan: "use local"; the local gate is the check of record). Not pushed.
+- Remaining risks: unchanged from cycle 20's list, less the keeper's SOL. CI still does not run (the owner: "use local"; the local gate is the check of record). Not pushed.
 
 ### 2026-12-04 17:36 CST — Phase 8, cycle 22 (a judge's walk of the live site, desktop and phone; two fixes and one test repair)
 - **Why:** nobody had read the live site end to end as a stranger since the last three releases. On the hosted site I only read (tab changes, the public fixture wallet pasted, two policy pages); nothing was bought or signed there.
@@ -779,9 +779,9 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Tests added: `tests/public.test.ts` +6 (the flag marks exactly the events traction leaves out and the two cannot drift apart; path min/max with no touch, a touch already inside, an adopted touch, an up barrier, an old receipt without min/max); `e2e/resilience.spec.ts` +1 on desktop and mobile (the keeper's own answer with only the `test` flag set on the first feed row, then on none; screenshots `resilience-feed-test-wallet`).
 - Tests run: tsc pass · lint pass · **vitest 363/363** · **playwright 57/57** (13.2 min, second run; first run 56/57 as above) · build pass · **`npm run smoke` GREEN** (keeper opened `ABG:SOL:DN:55.4500:1796427281:D`, buyer test wallet #263, restart mid-window kept the touch and min/max 54.7776 / 57.20, claim +241.55 exactly; the RPC answered 429 116 times, each retried).
 - Keeper afterwards: 10.52 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 121).
-- Remaining risks: neither fix is live. The hosted keeper still runs the old code, so the live feed is untagged and the smoke pools' pages still show the mismatch until the keeper is redeployed (Fly) and the site after it (Vercel); both need Nathan's go-ahead. The tag is checked in e2e by setting the flag on the keeper's real answer, not yet against a keeper that sets it itself; that is a one-look check after the deploy. Other e2e tests may also have wording that a real barrier touch changes; none failed. CI still does not run (local gate is the check of record). Committed locally, not pushed.
+- Remaining risks: neither fix is live. The hosted keeper still runs the old code, so the live feed is untagged and the smoke pools' pages still show the mismatch until the keeper is redeployed (Fly) and the site after it (Vercel); both need the owner's go-ahead. The tag is checked in e2e by setting the flag on the keeper's real answer, not yet against a keeper that sets it itself; that is a one-look check after the deploy. Other e2e tests may also have wording that a real barrier touch changes; none failed. CI still does not run (local gate is the check of record). Committed locally, not pushed.
 
-### 2026-12-04 17:39 CST — Release: cycle 22 is live, keeper first, then the site (Nathan approved: "Yes, deploy")
+### 2026-12-04 17:39 CST — Release: cycle 22 is live, keeper first, then the site (the owner approved: "Yes, deploy")
 - Pushed `a251c5e..4a02322` (cycles 21 and 22). CI not waited on (Actions billing; the local gate is the check of record).
 - **Keeper (Fly):** `fly deploy --ha=false --yes`, machine healthy, ticking 1 s after the deploy. Its `/state` now flags feed events from wallets traction leaves out (24 of 24 non-keeper events in the last 40 are our test wallets) and publishes min/max with the touch receipt included: today's first smoke pool reads min 58.1184 / touch 58.1184, the second 54.7776 / 54.7776. No pool in the list has a touch outside its min/max.
 - **Site (Vercel):** `airbag-jo0kcuave-…`, READY, aliased to https://airbag-seven.vercel.app.
@@ -792,13 +792,13 @@ Each line names the train that recorded it. The trains' entries are at the end o
 ### 2026-12-04 17:56 CST — Phase 8, cycle 23 (which other tests would a real barrier touch break?)
 - **Why:** cycle 22's gate lost a run to a real market move. SOL was falling fast, and a second lost run close to the deadline costs fifteen minutes. Read every e2e test that mentions a touch, an armed policy or a pool's strike line.
 - **One more wording-dependent spot, in the same Underwrite test.** It sorted the pool cards into touched and untouched by their text and then looked them up again by that text, so a pool crossing its barrier between the two steps would have lost the card. It now reads every card once (pool address, touched or not, strike line) and finds each by its address from then on. If a pool is touched between that reading and the yield-estimate check, the "touched" line is accepted only when the keeper's own state has a touch on record for that pool, and the test notes it.
-- **Everything else that is touch-sensitive depends on a real change of state, not on wording,** and was left alone: buy → ARMED → early exit (phone burner, Solflare), buy → ARMED → demo wick (desktop and phone judge paths), ARMED on a real trader's position. If the market really crosses the barrier in those seconds the policy rightly becomes PAYOUT LOCKED, the early exit and the demo wick are rightly gone, and the scenario cannot go on. No locator fixes that. What would: re-running a failed test once, and only when the keeper recorded a real (not simulated) touch during it. That changes what a green gate means, so it is Nathan's decision and was not done.
+- **Everything else that is touch-sensitive depends on a real change of state, not on wording,** and was left alone: buy → ARMED → early exit (phone burner, Solflare), buy → ARMED → demo wick (desktop and phone judge paths), ARMED on a real trader's position. If the market really crosses the barrier in those seconds the policy rightly becomes PAYOUT LOCKED, the early exit and the demo wick are rightly gone, and the scenario cannot go on. No locator fixes that. What would: re-running a failed test once, and only when the keeper recorded a real (not simulated) touch during it. That changes what a green gate means, so it is the owner's decision and was not done.
 - **How often:** of the keeper's newest 80 pools (since 3 Dec 18:07), 2 were really touched, both in one six-minute fall today (17:03–17:09), 130 s and 199 s after they opened. 46 were demo wicks, 32 never touched.
 - Tests run: tsc pass · lint pass · vitest 363/363 · **playwright 57/57** (12.4 min, first run) · build pass. No smoke: nothing under `keeper/` or `src/` changed, only `e2e/underwrite.spec.ts`.
 - Keeper afterwards: 10.41 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 125).
 - Remaining risks: a real touch inside one of the buy → ARMED windows still fails that test, correctly reported as a failure; the answer today is to run the gate again. Committed locally, not pushed.
 
-### 2026-12-04 17:59 CST — Push: cycle 23 is on GitHub (Nathan approved: "Yes, push")
+### 2026-12-04 17:59 CST — Push: cycle 23 is on GitHub (the owner approved: "Yes, push")
 - Pushed `5e0dfc9..0796e24` (one test file, the e2e log and `PROGRESS.md`). No redeploy: nothing the site or the keeper runs changed.
 - CI not waited on (Actions billing; the local gate is the check of record). Locally on this commit: the full gate, 57/57.
 
@@ -814,7 +814,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Keeper afterwards: 10.12 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 133).
 - Remaining risks: not live. The live site and keeper still answer 422 until redeployed; the site alone is enough to stop the red line, the keeper makes its own answer match. Committed locally, not pushed.
 
-### 2026-12-04 19:15 CST — Release: cycle 24 is live, keeper first, then the site (Nathan approved: "Yes, private repo")
+### 2026-12-04 19:15 CST — Release: cycle 24 is live, keeper first, then the site (the owner approved: "Yes, private repo")
 - Pushed `78c136a..8f4ad01`. The repo is still private (checked: `PRIVATE`). CI not waited on (Actions billing; the local gate is the check of record).
 - **Keeper (Fly):** `fly deploy --ha=false --yes`, machine healthy, ticking. A read-only lookup straight to the keeper (`findOnly`, liquidation line just under SOL's price) now answers **200** `{"ok":false,"code":"uninsurable","error":"Price is already at the liquidation buffer."}`; before this deploy it was 422.
 - **Site (Vercel):** `airbag-7o6jnhbfv-…`, READY, aliased to https://airbag-seven.vercel.app. The same lookup through the site: 200. `/favicon.ico` and `/icon`: both 200 `image/png`, the same 1,385 bytes.
@@ -834,7 +834,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Keeper afterwards: 9.78 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 145).
 - Remaining risks: not live; committed locally, not pushed. Site-only change (no keeper deploy needed).
 
-### 2026-12-04 20:27 CST — Release: cycle 25 is live, site only (Nathan approved: "Yes, deploy")
+### 2026-12-04 20:27 CST — Release: cycle 25 is live, site only (the owner approved: "Yes, deploy")
 - Pushed `e611915..7ba37bd`. The repo is still private (checked: `PRIVATE`). CI not waited on (Actions billing; the local gate is the check of record).
 - **Keeper:** not redeployed; nothing under `keeper/` changed in cycle 25.
 - **Site (Vercel):** `airbag-92szuyb7o-…`, READY, aliased to https://airbag-seven.vercel.app. The served scripts carry the new copy: the no-new-pool notice, the Underwrite reason and "indicative: pool just opened, reading it".
@@ -850,7 +850,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Keeper afterwards: 9.67 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 149).
 - Remaining risks: not live; committed locally, not pushed. Site-only deploy. The gate itself never takes the capped path (real Phoenix answers in under a second), so the hand check above is its only end-to-end run.
 
-### 2026-12-04 21:39 CST — Release: cycle 26 is live, site only (Nathan approved: "Yes, deploy")
+### 2026-12-04 21:39 CST — Release: cycle 26 is live, site only (the owner approved: "Yes, deploy")
 - Pushed `9cc832c..91a9150`. The repo is still private (checked: `PRIVATE`). CI not waited on (Actions billing; the local gate is the check of record).
 - **Keeper:** not redeployed; it does not use the capped read.
 - **Site (Vercel):** `airbag-6ygoy2x3o-…`, READY, aliased to https://airbag-seven.vercel.app.
@@ -862,17 +862,17 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - **Why:** submission is Tue 8 Dec, 1:30 PM CST, and needs a live public URL, a public GitHub repo and a demo video of two minutes or less. Feature freeze is Mon 7 Dec, 6 PM CST.
 - **README against §7's "must include":** all there. Locked headline, Why Solana, Why pm-AMM, the keeper-as-resolver trust note, how to demo (incognito, wait for the funded burner, 25x preset, Activate, Simulate Wick, Underwrite), Option D and Logo #4 with no dark theme, credits (Helius, OrbitFlare, Predict's `@pm-amm/sdk` and program `GV1FMG…N16y`, Phoenix, Pyth), cluster honesty, `.env.example` with no secrets, traction read from chain, mainnet cover and companion coin out of scope.
 - **§7's QA list, where each stands:** a fresh-profile load funds a burner (cycle 24's live check: 1,000 mUSDC); Activate makes a devnet transaction on Solscan (judge path, every gate); a 5-minute pool is resolved by the keeper after `endTs` and the claim pays $1.00 per YES (smoke, 18:37 today: +241.55 exactly); Simulate Wick is a badged demo tool that only acts on `:D` pools; a keeper restart mid-window keeps the touch and min/max (smoke); build clean and the cluster guard tested (every gate).
-- **Before the repo goes public:** every added line in all 67 commits was scanned for secret-shaped strings (keypair arrays, `SECRET_KEY=` values, API keys in URLs, GitHub/Fly/Vercel tokens, JWTs, PEM keys): none. No `.env`, `.data/` or key file was ever committed. No local paths in `artifacts/`. Two things for Nathan to decide, since a public repo shows them: every commit's author address is a personal mail address, and this log names him where it records his approvals. No licence file: without one the code is all rights reserved.
+- **Before the repo goes public:** every added line in all 67 commits was scanned for secret-shaped strings (keypair arrays, `SECRET_KEY=` values, API keys in URLs, GitHub/Fly/Vercel tokens, JWTs, PEM keys): none. No `.env`, `.data/` or key file was ever committed. No local paths in `artifacts/`. Two things for the owner to decide, since a public repo shows them: every commit's author address is a personal mail address, and this log names him where it records his approvals. No licence file: without one the code is all rights reserved.
 - **Found:** the live site never linked to its source, so a judge on the URL could not reach the repo. **Fix:** the footer links to it (**SOURCE ON GITHUB ↗**, new tab) when `NEXT_PUBLIC_SOURCE_URL` is set to an https URL, and shows nothing when it is not: while the repo is private no visitor is sent to a 404, and the link follows the repo if it moves. Documented in the README's deploy table and `.env.example`. Seen in a scratch production build with it set (funding calls blocked, so the fresh browser cost the keeper nothing): in the footer strip at 1440 and 390 wide, no sideways scroll.
 - **Found:** the README said CI runs on every push. GitHub has not started those runs on this repo since 4 Dec (a GitHub account setting, per the earlier note), so a judge would see red or missing checks. The README now says so and points to the local gate in this log.
 - **Checked, left alone:** link previews are complete (absolute 1200×630 image, title, description, large card). `og:url` is missing, but set in the root layout it would give every policy page the home page's URL.
 - Tests added: `tests/readme-claims.test.ts` +2 (the source link: unset, blank, http, `javascript:`, junk and a bare host give no link, a padded https URL is trimmed; the footer, config, `.env.example` and README carry it, and the README explains the missing CI checks).
 - Tests run: tsc pass · lint pass · **vitest 384/384** · **playwright 63/63** (13.1 min) · build pass. Smoke not run: nothing the keeper runs changed.
 - Keeper afterwards: 9.55 SOL, ticking. **Traction `0 · 0 · $0 · $0`** (pools 153).
-- **Left for Nathan:** make the repo public (or move it), then set `NEXT_PUBLIC_SOURCE_URL` on Vercel and redeploy; record the video; decide on a licence and the two items above. Tuesday's buffer (§6.2) stays: 8 AM production smoke, 10 AM code freeze, 11 AM keeper health with ≥ 1 SOL, 1:30 PM submit, keeper left running through judging.
+- **Left for the owner:** make the repo public (or move it), then set `NEXT_PUBLIC_SOURCE_URL` on Vercel and redeploy; record the video; decide on a licence and the two items above. Tuesday's buffer (§6.2) stays: 8 AM production smoke, 10 AM code freeze, 11 AM keeper health with ≥ 1 SOL, 1:30 PM submit, keeper left running through judging.
 - Remaining risks: not live; committed locally, not pushed. Site-only change.
 
-### 2026-12-04 22:13 CST — Release attempt: cycle 27 pushed, site deploy not done (Nathan approved: "Yes, deploy")
+### 2026-12-04 22:13 CST — Release attempt: cycle 27 pushed, site deploy not done (the owner approved: "Yes, deploy")
 - Pushed `1f7b787..a8c1fd8`.
 - **Site (Vercel): not deployed.** `vercel deploy --prod` failed twice with `fetch failed`. The network here was degraded at the time: a connection to `api.vercel.com` did not complete within 25 s, GitHub's API took 13 s for its TLS handshake (so the repo's visibility could not be re-checked this time), and the live site took about 6 s to answer. Not retried further.
 - **Live site:** still cycle 26 (`airbag-6ygoy2x3o-…`), answering 200. Cycle 27 changes nothing a visitor sees until `NEXT_PUBLIC_SOURCE_URL` is set, so nothing is lost meanwhile; the README changes are on GitHub with the push.
@@ -883,7 +883,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - **Checked, read-only:** home 200 in 0.46 s with the footer strip and no source link (`NEXT_PUBLIC_SOURCE_URL` is not set); price 200 in 0.40 s; a `findOnly` lookup 200. The repo is still private (checked: `PRIVATE`).
 - Keeper: 9.55 SOL. **Traction `0 · 0 · $0 · $0`** (pools 153).
 
-### 2026-12-04 22:18 CST — Licence: MIT (Nathan: "yes add one")
+### 2026-12-04 22:18 CST — Licence: MIT (the owner: "yes add one")
 - `LICENSE`: MIT, copyright "Airbag contributors" (the holder can be changed to a person's name). Two parts are excluded and keep their own terms: `src/lib/pmamm-kit/`, copied unmodified from Predict's hackathon kit (no licence stated in those files; Predict's `@pm-amm/sdk` itself is MIT), and the fonts in `src/assets/` (SIL OFL 1.1, as their own `LICENSE.md` files say).
 - `package.json` and the lockfile's root entry say `"license": "MIT"`; the README has a short License section above the footer line.
 - Checks run: tsc pass · lint pass · **vitest 384/384**. No code changed, so the browser suite was not re-run. Committed locally, not pushed.
@@ -919,7 +919,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Remaining risks: not live; committed locally, not pushed.
 
 ### 2026-12-05 10:47 CST — Phase 8, cycle 30 (logo C, and an opt-in dark theme)
-- **Asked for (5 Dec):** a clearer logo; Nathan picked option C, "Catch" ("Use logo option C (Catch) - I love that one!"). Then: "I also want a dark theme for users to swap from white to dark gray or so for the background." Agreed shape: opt-in, bone paper stays the default, a header switch, brand images stay light, both in before the final video take.
+- **Asked for (5 Dec):** a clearer logo; the owner picked option C, "Catch" ("Use logo option C (Catch) - I love that one!"). Then: "I also want a dark theme for users to swap from white to dark gray or so for the background." Agreed shape: opt-in, bone paper stays the default, a header switch, brand images stay light, both in before the final video take.
 - **Logo C:** an orange tile (rx 22) with a white bar falling onto a white half-dome cushion. One geometry in `src/lib/logo.ts`, drawn by `AirbagLogo` (header and hero), the favicon, the link previews (`og.tsx`) and the payout share card's canvas. The chart's "armed" mark on K and the "deployed" mark where the wick is caught are now small copies of the logo (they were Logo #4's cushion circle). The video compositor's logo follows.
 - **Dark theme:** a sun/moon key in the header beside the wallet (`ThemeToggle`, a toggle button: "Dark theme", `aria-pressed`). Dark swaps the paper for dark gray `#1C1B19` (cards `#252420`, grid `#2A2825`), the ink for bone, keeps the same orange, and lifts green to `#34D399` and red to `#F87171` for contrast. Text and rules on orange surfaces stay jet ink in both themes. The price chart's colours were fixed hex values; they now follow the theme. The choice is kept in localStorage and applied by a small script in `<head>` before the page paints (no light flash); the browser's theme colour follows. A dark-mode system setting on its own still changes nothing. The share card PNG, the link previews and the favicon stay on bone paper. README "Design" says so.
 - **Checked in the browser** (dev build, both sizes): header, hero, instrument, chart and payout zone, Earn Yield, in light and dark; dark is kept after a reload; nothing in the console.
@@ -929,14 +929,14 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Remaining risks: not live; committed locally, not pushed. The armed and deployed chart marks in dark were seen only through the tests' light-theme run and the dark idle chart (arming in the browser pane would buy cover from a wallet traction counts); the video's phone scene shows the switch.
 
 ### 2026-12-05 11:42 CST — Release: cycles 28–30 are live (deploy per item approved 5 Dec)
-- **Approval:** Nathan's polish round (5 Dec) says to deploy after each item; asked and confirmed in chat ("Yes, deploy each item"), gate first, live re-check after.
+- **Approval:** the owner's polish round (5 Dec) says to deploy after each item; asked and confirmed in chat ("Yes, deploy each item"), gate first, live re-check after.
 - **Pushed** `b9a8e0f`, `59eedf6`, `5f13e17` (nav, share card footer, logo C + dark theme) to the private repo. **Site deployed**; keeper unchanged since cycle 27.
 - **Two deploy problems found and fixed:**
   - The Vercel CLI does not read `.gitignore`, so every deploy uploaded `.data/` (video frames, traces, the local keeper state and the e2e test wallet's devnet key file) to the project's build source. That source is private to the Vercel account and never served, but it should not be there. This time it was 19,612 files, over Vercel's 15,000 cap. `d4977e1` adds `.vercelignore` (scratch, secrets, test output).
   - Vercel blocked the deploy because the commit author (the project address since this morning's history rewrite) is not a member of the Vercel team. Deploys now go from an export of the committed tree (`git archive HEAD` into `E:Claudescratchairbag-deploy` plus the `.vercel` link), which carries no git metadata, and holds only tracked files.
 - **Live re-check (read-only):** the page has logo C's dome path and no polygon, the theme boot script and the "Dark theme" switch, the `/earn` link; `/icon` 200 PNG; `/earn` 200. Keeper via the site: ok, 8.99 SOL, traction `0 · 0 · $0 · $0`, pools 171.
 - **Share card footer on the production host: seen.** The video's take 3 recorded the card at `airbag-seven.vercel.app` with the real fonts: "airbag-seven.vercel.app · One tap and your liquidation pays you." sits beside the protocol line with clear space (cycle 29's open point).
-- **Demo video, take 3:** 85.7 s, 1920×1080, with the score; real devnet cover, wick, claim of $500.29, proof page, Earn Yield, the phone with the dark-theme switch. Sent to Nathan as a draft ("a good start… needs more polishing"); a polish pass and a re-record on the final UI are planned.
+- **Demo video, take 3:** 85.7 s, 1920×1080, with the score; real devnet cover, wick, claim of $500.29, proof page, Earn Yield, the phone with the dark-theme switch. Sent to the owner as a draft ("a good start… needs more polishing"); a polish pass and a re-record on the final UI are planned.
 
 
 ### 2026-12-05 12:55 CST — Polish round P0-1 (lock down the endpoints that spend keeper SOL and mUSDC)
@@ -998,10 +998,10 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - P-W1..P-W9 at 10,000 fast-check runs each;
   - T-GOLD: all 8 golden cases match the reference waterfall to 1e-6.
   - fast-check is a new devDependency.
-- **Open for Nathan:** P-W8 conflicts with the tranche-wide seniority invariant P-W2 (notes `yield-y1-waterfall.md`). Decide before Y4 (deposits) is turned on. Y4 stays off behind its flag.
+- **Open for the owner:** P-W8 conflicts with the tranche-wide seniority invariant P-W2 (notes `yield-y1-waterfall.md`). Decide before Y4 (deposits) is turned on. Y4 stays off behind its flag.
 
 ### 2026-12-05 15:10 CST — Release label, P0-2 keeper health (Block F), two phone fixes and Block B (the resolver), in one gate
-- **Release label and polish** (`07acdd4`, merged as `dfebc8e`): "Public Beta · Devnet" with "Mainnet coming soon" (no date). It sits beside the logo from lg up, and in the status strip below that. The footer line reads "Devnet test funds only — no real money." "Demo" now names only the wick button's badge and the demo position preset. From Nathan's screenshots:
+- **Release label and polish** (`07acdd4`, merged as `dfebc8e`): "Public Beta · Devnet" with "Mainnet coming soon" (no date). It sits beside the logo from lg up, and in the status strip below that. The footer line reads "Devnet test funds only — no real money." "Demo" now names only the wick button's badge and the demo position preset. From the owner's screenshots:
   - The nav is 16 px and centred on the wordmark.
   - The position and cover cards fill the row, and the chart takes the spare height.
   - The six triggers stay on one row where they fit.
@@ -1036,7 +1036,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - All six of the pool's minutes were found on live Phoenix.
   - The first vitest attempt stopped at 496/500: four price-adapter tests hit their 5 s timeout while other sessions' dev servers held the CPU at 86%. That file passed 62/62 alone, and the re-run was green with nothing changed.
 - Keeper SOL 8.19 → 8.03.
-- **Open decisions (Nathan):**
+- **Open decisions (the owner):**
   - Should a whole one-minute mark candle through K still count as YES once the two-sample touch rule (Block D) lands?
   - A pool whose first or last minute crosses K is held for a look. There is no operator override yet; roughly 1–3% of pools without a live receipt.
 - **Merge order from here:** C (pull-on-touch and halt zone) rebased on B, then D, then E, each gated once on the one before. Feature and yield gates wait until all four are on main.
@@ -1051,7 +1051,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - the live house book from `/api/yield/state`, reading "unavailable" on a failed read, never zeros;
   - the §1.5 caveats.
 - Deposit keys are disabled: tranche deposits (Y4) are off in this beta. The direct per-pool deposit moves under a collapsed "Advanced: back one pool directly (no tranche, pro-rata)". Its fee copy says direct LPs get no creator-fee share.
-- The §4.3 copy is used word for word. There is no APY badge, and the page never says "guaranteed", "risk-free" or "stable". Nathan's h1 and subtitle stay. In integration the panel's own "Earn Yield" heading became a screen-reader heading (73c635f), so the promise is said once.
+- The §4.3 copy is used word for word. There is no APY badge, and the page never says "guaranteed", "risk-free" or "stable". The owner's h1 and subtitle stay. In integration the panel's own "Earn Yield" heading became a screen-reader heading (73c635f), so the promise is said once.
 
 ### 2026-12-05 15:42 CST — P0-7: "Airbag for Phoenix", the Arm → Wick → Paid first screen, private until launch (session brand-hero, `a5edd3e`)
 - "Airbag for Phoenix" is in the title, OG and Twitter cards, manifest, footer and README H1. The on-page H1 stays the locked tagline.
@@ -1067,7 +1067,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - **25x Short SOL demo preset beside Long** (Long stays the default and the video's path): "Simulate +4% Scam Wick" draws an up-candle, and the strike is an UP barrier.
 - **Calm, branded retry notices** for: Phoenix stale or down, the keeper unreachable, a rate-limited RPC on Activate, and the faucet refusing.
 - **Tests:** vitest +21. `e2e/judge-instant.spec.ts` runs the short judge path from a cold browser at both viewports, timed from load to PAYOUT LOCKED, and claims on-chain at expiry on desktop.
-- **Open for Nathan:** `chooseStrike` takes the qualifying K *closest* to liquidation (the highest K ≤ 0.995 P_liq for a short). The P0-6 text says "lowest K ≤ 0.995 P_liq", which would take the furthest one. Pinned as built in `tests/short-side.test.ts`.
+- **Open for the owner:** `chooseStrike` takes the qualifying K *closest* to liquidation (the highest K ≤ 0.995 P_liq for a short). The P0-6 text says "lowest K ≤ 0.995 P_liq", which would take the furthest one. Pinned as built in `tests/short-side.test.ts`.
 
 ### 2026-12-05 15:45 CST — Differentiator F4: Proof of Solvency + Crash Test (`/safety`) — session 2, branch `claude/wick-tape-safety-d7e8f1`
 - **Asked for (DIFFERENTIATORS F4):** a public ledger showing, pool by pool, that every open cover pool holds the mUSDC its token holders would be paid, with Solscan links to check it; a crash test on the live pool state; the keeper's capital and SOL runway; the backtest numbers. The badge is never green by default.
@@ -1105,7 +1105,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - Checks: typecheck, lint, vitest 518/518 (18 new), build. 0 SOL spent. Screenshots: `artifacts/screenshots/proof-strip-{desktop,mobile,mobile-first-screen}.png`, `stats-{desktop,mobile}.png`.
 
 ### 2026-12-05 15:46 CST — F2 Cash-Out Now (session 4): cover value meter and sell back; pull-to-par stays off (probe V7 failed)
-- **Asked for:** DIFFERENTIATORS.md §4 F2, handed to session 4 by session 1: run probe V7 first, then (a) a cover value meter, (b) sell back, (c) pull-to-par on a touch only if V7 passes. Mid-task, session 1 relayed Nathan's new priority (REAL_MONEY_TEST_PLAN.md): the keeper will withdraw all its liquidity from a pool on a touch and when spot nears the strike, so a sale back to that pool fails with InsufficientLiquidity (6004). F2 must not offer sell-back on a touched or halted pool, must say it pays at expiry instead, and must word a 6004 plainly.
+- **Asked for:** DIFFERENTIATORS.md §4 F2, handed to session 4 by session 1: run probe V7 first, then (a) a cover value meter, (b) sell back, (c) pull-to-par on a touch only if V7 passes. Mid-task, session 1 relayed the owner's new priority (REAL_MONEY_TEST_PLAN.md): the keeper will withdraw all its liquidity from a pool on a touch and when spot nears the strike, so a sale back to that pool fails with InsufficientLiquidity (6004). F2 must not offer sell-back on a touched or halted pool, must say it pays at expiry instead, and must word a 6004 plainly.
 - **Probe V7 (devnet, 12:58–13:09 CST): FAIL.** `scripts/probe-v7.ts` runs the keeper in-process with a throwaway store. Non-demo SOL 5m pool `HkkGkGDE6DuWpDWoqUnAa4P89VpF8KNbR5R7QXyvhVR5`, seed 50 mUSDC at 300 bps; test wallet #110 (keeper-derived family, out of traction) bought 25.04 YES for 2.25 mUSDC; touch forced and published with `sim=1`.
   - Pull-to-par under the spec caps (97% of the YES held outside the pool, vault headroom, keeper floor): the cap bound at 24.29 mUSDC and the price went **17.73% → 82.31%**. Reaching 95% would have needed 41.60 mUSDC. A second call skipped (`already-done`).
   - The holder sold everything for **16.28 mUSDC = 65.0% of the 25.04 payout** (pass: 90%). The sale took the price back to 47.96%.
@@ -1249,7 +1249,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
   - claim `22mgPuYJ…kuDC`
 - Keeper SOL 7.57 → 7.34 (one e2e run, two smokes, and the live keeper's own activity in the same 30 minutes).
 - **Wallet `E94G…TM7v` on the traction bar is not from this gate.** Both Playwright projects load the saved burner (`AetV…`), and the Solflare stand-in signs as it too. The one clean-browser test (16:07, desktop) refuses the faucet. This run's Earn Yield deposit and withdrawal on `2kH6…` were AetV's (16:11:57–16:12:09), and its last browser test ended at 16:12:24, before E94G's LP deposit at 16:12:43.
-- **Open decisions (Nathan):**
+- **Open decisions (the owner):**
   - Whole candles: at expiry, with no receipt, a one-minute mark candle through K still resolves YES (resolver and verifier agree), even when the live rule saw a single print there and refused it.
   - Optional: also pull on the first sample through K when the oracle is outside the halt zone (`m.cross` set). That removes the ~2 s in the mark-wick case, at the cost of pulling (and closing the pool) on one-sample glitches.
 - **Remaining risks:** the smoke's fill check (±0.005 YES) can fail when the RPC rate-limits between the quote and the swap; the payout check still holds.
@@ -1335,7 +1335,7 @@ its flag.
   unknown pools and over-insured wallet-pools. The header reads "unique wallets (devnet)".
 - **P0-6** `claude/judge-path` 2ca56db: "Try a real trader" (a public Phoenix mainnet position, read-only),
   the payout locked the moment the keeper answers, a 25x Short SOL demo preset and calm retry notices.
-  Open for Nathan: the strike rule takes the qualifying K closest to liquidation. The P0-6 text says
+  Open for the owner: the strike rule takes the qualifying K closest to liquidation. The P0-6 text says
   "lowest", which for a short would take the furthest one.
 - **P0-7** `claude/brand-hero` a5edd3e: "Airbag for Phoenix" branding, the Arm → Wick → Paid first screen,
   one sponsor strip per page, and one launch switch (`src/config/launch.ts SEARCH_INDEXING = false`:
@@ -1376,7 +1376,7 @@ its flag.
 
 **Fixes made while merging** (integrate branch):
 - 73c635f: `/earn` said its promise twice (page header + panel heading). The panel's h2 is now for screen
-  readers only. Nathan's h1 and subtitle stay.
+  readers only. The owner's h1 and subtitle stay.
 - 9ae7d07: two tests that each counted the other's work. The embed framing-rule test now also asserts that
   every non-framing rule carries only X-Robots-Tag. The launch-switch test lists the two embed files that
   are always noindex and checks they never index. Nothing was loosened.
@@ -1492,7 +1492,7 @@ green smoke (18:52, e024e67) ran the keeper code that is live now (5e84383 chang
 **Deployed:** the site (Vercel) from this entry's commit. The keeper stays on 5e84383; c72d042's wording
 goes live with the adoption fix, once a smoke passes.
 
-**Open items for Nathan:**
+**Open items for the owner:**
 - P-W8 vs P-W2 in YIELD_SPEC (Y1 notes): this decides Y4.
 - The P0-6 strike direction (above).
 - The SEARCH_INDEXING flip on Tuesday after submission.
@@ -1509,7 +1509,7 @@ goes live with the adoption fix, once a smoke passes.
   a volatile spell stays too dear for Guardian after SOL calms ($28.69 at σ 1.02 on Dec 5). For the video,
   record that beat when /safety has shown SOL NORMAL for an hour. If it should work in any NORMAL market,
   the choices are a smaller cover for Guardian's demo or a higher devnet cap; both change F5's stated
-  defaults, so they are Nathan's call.
+  defaults, so they are the owner's call.
 - E94G3YPo…TM7v: a wallet nobody here recognises. It ran the judge path once on the live site at 16:11
   CST (faucet, $500 cover on a demo pool, LP 50 in and out). With the P0-5 keeper live (19:03 CST), it is
   left out as demo-pool cover, and the header reads 0 unique wallets: /stats leaves out 413 trades from the
@@ -1614,14 +1614,14 @@ volatility pause.
 
 ### 2026-12-06 05:05 CST — BUILD_REVIEW_02671a5 fixes: health split, SOL runway, sandbox caps, adoption follow-up, 1-minute σ, site copy and headers, in one gate
 
-Nathan forwarded an outside review of 02671a5 (`BUILD_REVIEW_02671a5.md`, a 6th docs zip, extracted to
+The owner forwarded an outside review of 02671a5 (`BUILD_REVIEW_02671a5.md`, a 6th docs zip, extracted to
 `E:\Claude\scratch\airbag-docs-v6\docs\`). Its fix list and decisions (a)–(g) were split across four sessions
 and merged here clean, in this order: `claude/recursing-sammet-6d5f28` (a6476f5),
 `claude/health-runway-111b5e` (480f74e, 33a6be6, 2515ec3, e29bcdc, 492c7ae), `claude/vol-calibration-6ccc36`
 (b862cfb, a639fa4), `claude/site-copy-b2f538` (7ef4c49, 3756cb6, d5d4b8c, faf4b92). Every claim in the review
 was checked in code before acting; where the code differed, the code's facts are below.
 
-One decision differs from the review on purpose: §4.3 asks for a separately funded smoke key. Nathan answered
+One decision differs from the review on purpose: §4.3 asks for a separately funded smoke key. The owner answered
 "Keep using production" to that on Dec 5, so the smoke keeps the production key and acts only on pools it
 opened itself (below), which removes the second writer without a new key.
 
@@ -1643,7 +1643,7 @@ opened itself (below), which removes the second writer without a new key.
 - `solBurn.perDay` and `runwayDays` were null because the SOL log restarts at each deploy and the rate needed
   6 h of samples. /safety now shows an early estimate from 1 h and 3 samples, labelled with its span, then the
   firm figure at 6 h; "measuring" before that; never an invented figure.
-- Nathan topped the keeper up by 10 SOL (5.10 → 15.07 at 00:09 CST).
+- The owner topped the keeper up by 10 SOL (5.10 → 15.07 at 00:09 CST).
 
 **Sandbox pools have their own caps** (e29bcdc). A sandbox request needs no quote, and it shared the live
 pool-opening buckets, so anyone could use up the 12-an-hour cap and lock judges out of live cover. Sandbox
@@ -1667,7 +1667,7 @@ unchanged byte for byte.
   from the noise-inflated level.
 - **The per-asset bases are unchanged** (SOL 0.85, BTC 0.55, ETH 0.65). The gate the review asks for needs
   BTC/ETH 1-minute history and the reviewer's backtest engine, and neither is on this machine; downloading
-  needs Nathan's OK. `scripts/vol-calibration.ts` replays Binance 1-minute files through the keeper's own code
+  needs the owner's OK. `scripts/vol-calibration.ts` replays Binance 1-minute files through the keeper's own code
   for when the data is approved. On Dec 5 BTC's own 1-minute σ had a median of 1.07 (1.95× its base), so this
   step alone will likely not end BTC pauses on such a day.
 
@@ -1779,7 +1779,7 @@ passed alone), build OK. Playwright, on the live keeper before the coordinator s
 the pre-rebase tree, a 30-minute run started ~08:15 CST (the one failure, the zero-wallet judge test, was an uncaught RPC 429 from the
 burner's balance refresh, unrelated; follow-up below); after the rebase, judge-path + guide on desktop 7/7
 (09:22–09:30) and the phone project 71/71 with setup 1/1 and the refund 1/1 (09:32–09:44).
-**Smoke waived by Nathan** ("Ship it now", relayed by the coordinator at ~10:15 CST, for these two commits only):
+**Smoke waived by the owner** ("Ship it now", relayed by the coordinator at ~10:15 CST, for these two commits only):
 `npm run smoke` at 10:05 CST passed steps 1–3s (live Phoenix, the Wick Tape, a 5m sandbox pool opened and
 fully backed) and stopped at step 4 on Predict's faucet daily cap ("try again in 3 h"). It ran against the live
 keeper before I had seen the coordinator's rule against that; nothing ran on the live keeper after it. A full
@@ -1792,7 +1792,7 @@ a keeper restart drops the in-memory volatility marks, so a volatility crisis in
 in the report and the next entry.
 
 ### 2026-12-06 10:39 CST — Risk modes behind RISK_MODES_V2 (PAUSE_REDUCTION_SPEC P3e, MASTER_DEV_HANDOFF Session C2–C4), with C1's BTC/ETH bases
-Nathan's "cover paused … seems like it's on a lot". Each asset now runs in one of four modes instead of one CRISIS line:
+The owner's "cover paused … seems like it's on a lot". Each asset now runs in one of four modes instead of one CRISIS line:
 NORMAL (1% halt zone), ELEVATED (σ > 1.5×: no live 24h, 1.5% zone), SURGE (1.5%/5m, a fresh 4%/60m or σ > 2×: 1-hour
 cover only, strikes ≥ 4% from spot, ×1.15 price, ⅓ size, 2.5% pull zone; clears 10 min after its last trigger) and HARD
 (2.5%/5m, a fresh 7%/60m, σ > 3× or a stale price: nothing sells, every pool pulled; clears after 15 calm minutes). A
@@ -1912,18 +1912,18 @@ CST at that rate. Health red (standing 0/6 in the CRISIS hold, Session A's item)
 - Unchanged: one Playwright run at a time on port 3100 (`mkdir E:/Claude/locks/airbag-e2e`), desktop first,
   phone once `/state` shows no visitor pools, no smoke or RPC-heavy script alongside. A run costs the test
   keeper about 0.3–0.4 SOL; the line for funding it is in the setup's refusal.
-- Funding SOL: the public devnet airdrop is closed ("The RPC faucet is closed on this cluster", 410). Nathan
+- Funding SOL: the public devnet airdrop is closed ("The RPC faucet is closed on this cluster", 410). The owner
   sent 10 devnet SOL from faucet.solana.com (two drops of 5 SOL, 08:43 CST).
 - Funding mUSDC: a fresh keeper can only get mUSDC from Predict's faucet (about 1,000 an hour, capped daily; it
   was capped all morning), and the suite's caps assume a keeper with tens of thousands (full payout caps from
   12,500; several 5,000 sandbox seeds at once). The first test-keeper run (09:48–10:58 CST, 0 mUSDC) passed 59
-  and failed 25, every failure a quote that could not price or a pool that could not open. **Nathan approved,
+  and failed 25, every failure a quote that could not price or a pool that could not open. **The owner approved,
   Dec 6**: one transfer of 30,000 devnet mUSDC from the live keeper to the test keeper, made with
-  `scripts/fund-test-keeper.ts` (run from the coordinator session with Nathan's permission) at 11:04:33 CST,
+  `scripts/fund-test-keeper.ts` (run from the coordinator session with the owner's permission) at 11:04:33 CST,
   signature `4uf3W52XgJXXsC5eAzDvL8TSvVWNEHqDzCxkHAbXFHF9RE3Xj3xhKF7GAFYwpzjVcHPVYSwz7SDnCAGggHKi7wPz`.
   Live keeper 74,914.180128 → 44,914.180128 mUSDC, SOL 13.432914150 unchanged (it only signed the transfer);
   test keeper 0 → 30,000 mUSDC, SOL 10.000000000 → 9.999235525 (it paid the fee and its token account). Any
-  later top-up needs Nathan's yes again; the script refuses without a named approval or if the live keeper
+  later top-up needs the owner's yes again; the script refuses without a named approval or if the live keeper
   would keep under 12,500 mUSDC.
 - The test keeper's **house book** (keeper/yield) started at 10:06 CST during that first run, from the 0
   mUSDC it held then; mUSDC that arrives later joins the book only at the next 00:00 UTC close. Every cap
@@ -2116,11 +2116,11 @@ vitest 89 files / 1405 passed; build ok; smoke GREEN (18:52–18:59 CST, net 241
 **Deployed:** the keeper (Fly) and the site (Vercel) from this entry's commit, after this entry; the live check is
 in the report.
 
-**Owed from steps 1–2** (smoke waived by Nathan at 10:15): the full smoke on the test keeper is the one above, GREEN (18:52–18:59).
+**Owed from steps 1–2** (smoke waived by the owner at 10:15): the full smoke on the test keeper is the one above, GREEN (18:52–18:59).
 
 ### 2026-12-06 21:25 CST — The site train: Airbag's own test funds and lazy funding (D1), D2–D8 polish, the link-preview spoof fix (F1), the SOL ledger's paced reads (B), the risk-modes and tour e2e fixes (C2, E), the SURGE chip, the crisis log's no-pull rows (A)
 
-One gate, one push and one deploy (keeper first, then site) for the branches Nathan approved combining
+One gate, one push and one deploy (keeper first, then site) for the branches the owner approved combining
 (coordinator, 17:00): MASTER_DEV_HANDOFF Session D (D1 P0, D2–D9 P1; D6 is Session E's 404) with Session F's F1,
 Session E's and C2's e2e follow-ups, Session B's ledger fix and Session A's two crisis-log commits. Run by Session D
 on the test keeper.
@@ -2204,7 +2204,7 @@ in this order; the tip is c4c876d.
   claim per wallet per 24 hours, 15 per network (a salted hash of the IP, kept 24 h), 40 in all per 24 hours; a short
   wallet refuses and never falls back to keeper funds. The wallet is excluded from traction with the derived test
   family. `/health` reports its address, mUSDC, SOL and claims left (amber under 20; a failed read is unavailable).
-  `scripts/fund-test-funds-wallet.ts` (not run in this train): SOL step first, 2.5 SOL on Nathan's Dec 6 "Yes, from
+  `scripts/fund-test-funds-wallet.ts` (not run in this train): SOL step first, 2.5 SOL on the owner's Dec 6 "Yes, from
   keeper", refused below the live keeper's 5-day runway line; then 10,000 mUSDC. The guide, its spec, the wallet menu
   and the README name the claim the same way.
 - **Session D, the smoke** (`707d935`): step 4's fallback claims Airbag's test funds as a visitor does, one claim from
@@ -2250,7 +2250,7 @@ in this order; the tip is c4c876d.
 OK. Playwright desktop 143 passed, 1 failed in 45.6 min: solflare.spec.ts:137, the public devnet RPC answered 429 (10
 calls refused in 11 s at 06:43; the card said "Devnet RPC is rate-limiting"), so the blank-signature step never got
 its message; it passed alone in 1.0 min. Phone 133 passed in 17.4 min. The test keeper went from 4.6704 to 4.3672 SOL
-over both runs (topped up from 1.6704 with 3 SOL from the live keeper on Nathan's "Yes, move 3 SOL"). The keeper
+over both runs (topped up from 1.6704 with 3 SOL from the live keeper on the owner's "Yes, move 3 SOL"). The keeper
 logged 567 RPC 429 lines during the runs; two touch memos failed on 429 (both pools still pulled and resolved from
 the keeper's receipt) and one 429 surfaced as an unhandled rejection. Smoke green on 849d83d (expected net 241.53, got
 241.53; the second claim refused; 0 stray rejections); nothing it loads changed since. Pre-flights on 658317c
@@ -2316,7 +2316,7 @@ On this tip they were checked by tsc, lint, the full vitest and the whole risk-m
 against a fresh e2e server, not by a second full run.
 
 **Deployed**: after this entry, on the coordinator's go-ahead: keeper first, then site. The live keeper stays on the
-public RPC; HELIUS_RPC_URL is set on Fly by Nathan, not by this train.
+public RPC; HELIUS_RPC_URL is set on Fly by the owner, not by this train.
 
 ### 2026-12-07 15:43 CST — Train 5: an unsold sandbox pool gives its seed back after 7 minutes and sandbox pools open 5% above their floor, Airbag for Phoenix (a Chrome extension) and the /embed header it needs, launch kit v2 with the first real product footage, the demo video script rewritten
 
@@ -2346,7 +2346,7 @@ One train, no deploy from the gate session. 13 commits on train 4's tip 37f20a8,
   0ed8f58, is not taken). It names no RPC, Helius, OrbitFlare or sponsor.
 - **The keeper's RPC in the docs** (`db9c814`, from the held 0ed8f58): README, WHY_AIRBAG_WORKS and the two
   launch-assets notes say the keeper reads through Helius's devnet RPC and the site and browsers use the public devnet
-  RPC. Taken after Nathan set the Fly secret (14:06) and the live keeper's /health read `chainProvider: "Helius"`
+  RPC. Taken after the owner set the Fly secret (14:06) and the live keeper's /health read `chainProvider: "Helius"`
   (15:39); its hunk in DEMO_VIDEO_SCRIPT.md is left out.
 - **The underwrite test** (`2b1b37a`, test only): it deposits only into a sandbox pool the keeper cannot be about to
   pull (a listed one someone else is in, by the keeper's own rule on /state's events, or one opened under 3 minutes
@@ -2377,13 +2377,13 @@ test, run alone on desktop and in the full phone run); `7781b34` (the footage, i
 `db9c814` and this entry are docs and media. On this tip: tsc, lint and the full vitest.
 
 **Not deployed** by this train's gate session, which set no Helius variable. The live keeper (train 4,
-0.1.0+37f20a8) reads through Helius since Nathan set the Fly secret at 14:06 CST.
+0.1.0+37f20a8) reads through Helius since the owner set the Fly secret at 14:06 CST.
 
 ### 2026-12-07 18:10 CST — Train 6: Earn says Stress is a worst case, not a forecast, and why Boost's share price is under $1; the product footage with the local build's address covered
 
 One train, no deploy from the gate session. 3 commits on train 5's tip 300aeb3, in this order; the tip is this entry's commit.
 
-- **The Earn panel copy** (`674a804`, the tip of `claude/earn-stress-copy`; Nathan: "Yes, add both"). The deposit form's
+- **The Earn panel copy** (`674a804`, the tip of `claude/earn-stress-copy`; the owner: "Yes, add both"). The deposit form's
   Stress line now reads as a worst case, not a forecast, where a bot on every pool knows the price a minute ahead, and
   ends on that tranche's own max-loss sentence word for word (Safe: above principal in every simulated run; Boost:
   wiped in 15 of 16 year-long fast-bot tests); the backtests' With bots line says the same. While Boost's share price
@@ -2426,7 +2426,7 @@ phone 661 (worst 17:50 217) and 86, one sandbox pull sent but not confirmed afte
 third attempt (17:51:05, 98 s after the touch); 0 unhandled rejections; no lockout by the analyzer's rule.
 
 The test keeper went from 2.8697 to 5.4731 SOL: the gate spent 0.3966 (smoke 0.0392, desktop 0.2207, phone 0.1125,
-the two solo runs 0.0242), and on Nathan's "Yes, move 3 SOL" the coordinating session sent 3 devnet SOL from the live
+the two solo runs 0.0242), and on the owner's "Yes, move 3 SOL" the coordinating session sent 3 devnet SOL from the live
 keeper to the test keeper during the desktop run (2HdTqW5U…Ckui1; 2.6376 to 5.6376), for a train 7 gate tonight.
 
 The commits after the gated tip are media and docs only: `f14b62c` (launch-assets/ only) and this entry. On this
@@ -2437,7 +2437,7 @@ tip: tsc, lint and the full vitest.
 
 ### 2026-12-07 20:34 CST — Train 7: what the browser draws follows the theme, and the phone layout (one-row header, the chart edge to edge, the tape, the cards' sides, the logo's place to tap)
 
-One train, no deploy from the gate session. 6 commits on train 6's tip d33a56f, in this order; the tip is this entry's commit. Nathan asked for the browser-drawn scrollbars and controls to follow the theme, and (18:00) for a better phone layout ("navbar, chart, etc."); the homepage session wrote both, the coordinating session reviewed them and read the phone screenshots of the preview passes.
+One train, no deploy from the gate session. 6 commits on train 6's tip d33a56f, in this order; the tip is this entry's commit. The owner asked for the browser-drawn scrollbars and controls to follow the theme, and (18:00) for a better phone layout ("navbar, chart, etc."); the homepage session wrote both, the coordinating session reviewed them and read the phone screenshots of the preview passes.
 
 - **Native controls follow the theme** (`3ce2afd`): the page's scrollbar a gray thumb on the paper in each theme,
   inner scrollers (wide tables, code blocks, the tour) the same thumb, thin, with no track; `accent-color` the one
@@ -2545,7 +2545,7 @@ the home page, /earn's deposit card, a policy page and (390) the open wallet men
 background-image `none` and 0 px of sideways overflow at every size; Connect Solflare shown at 1440 and 1024 and not
 below 1024, as built (`lg`).
 
-**A fast-gate push, under Nathan's word at 21:12 CST ("Yes, fast gate").** For tonight a looks-only train (styles
+**A fast-gate push, under the owner's word at 21:12 CST ("Yes, fast gate").** For tonight a looks-only train (styles
 and markup; nothing under `keeper/`, pricing, payouts or wallet logic) may be pushed and deployed on a fast gate,
 with the full suite run straight after on the same tip; a real fault found there means the coordinating session rolls
 the site back. Train 8 is looks-only: no file under `keeper/`, and its src changes are the header's keys, the Tour
@@ -2589,7 +2589,7 @@ train 8's tip 73e075c; the tip is this entry's commit.
   on desktop and phone for that reason alone (each also failed alone; "$46,201" against `\.\d{2}$`).
 - **Airbag is Liqback on the site** (session rename-site, `c61832c` `aaf01fe` `051b505` `43c0485` `a1070e8` `7a0f22d`):
   src/, e2e/, tests/, package.json, the head (title "Liqback — liquidation cover for Phoenix perps", twitter:site
-  @LiqbackTrade), the manifest and the OG image. A touched policy reads "LIQBACK TRIGGERED — PAYOUT LOCKED" (Nathan,
+  @LiqbackTrade), the manifest and the OG image. A touched policy reads "LIQBACK TRIGGERED — PAYOUT LOCKED" (the owner,
   23:00 CST). `scripts/check-brand.sh` fails on the old name anywhere outside `scripts/brand-allowlist.txt` (50
   rules). Storage keys, `__airbag*` globals, the `ABG:` prefix, env var names and `keeper/` are untouched, so a
   burner made before the rename is still there after it. `7a0f22d` fixed the one fault the gate's build found: the
@@ -2597,7 +2597,7 @@ train 8's tip 73e075c; the tip is this entry's commit.
 - **The docs say Liqback** (session rename-docs, `ed92543` `8d56218` `73b0448` `3997730` `e695fb6`): README, LICENSE,
   this file's title, docs/ (the judge doc is docs/WHY_LIQBACK_WORKS.md, with a PDF; the old paths are one-line stubs),
   the extension. /why-liqback-works.md and the old /why-airbag-works.md serve the same document.
-- **The logo is "Return"** (session liqback-logos, `677be02`; Nathan's pick, draft C): one white Return-key arrow
+- **The logo is "Return"** (session liqback-logos, `677be02`; the owner's pick, draft C): one white Return-key arrow
   on the orange tile, in the header, favicon, link previews, share card, embed card, chart marker and the extension.
 - **The launch kit's sources** (session launch-visuals; cherry-picked as `5ef353b` `be0544d` `d5bc09d` `745e751`
   `61bfef2`): the flat page, the new name, the new stamp's words, the new mark. Nothing rendered yet. One conflict on
@@ -2636,13 +2636,13 @@ The test keeper went from 4.4312 SOL (train 9's e2e) to 4.2668 (train 10's start
 The commit after the gated tip is this entry. On this tip: tsc, lint and the full vitest.
 
 **Not deployed** by this train's gate session, which set no Helius variable. The live site runs train 8; the
-coordinating session deploys train 10 on this push, under Nathan's 00:28 CST word for overnight deploys of site-only
+coordinating session deploys train 10 on this push, under the owner's 00:28 CST word for overnight deploys of site-only
 trains (the keeper is not restarted).
 
 ### 2026-12-08 01:39 CST — Train 11: flat link previews and share cards; the launch kit rendered on the renamed build, with a captioned demo video
 
 A looks-only train with a fast gate, at the coordinating session's word (site-only, overnight deploys allowed by
-Nathan at 00:28 CST). The base is train 10's tip d1550c1; the tip is this entry's commit. keeper/ is untouched, so
+the owner at 00:28 CST). The base is train 10's tip d1550c1; the tip is this entry's commit. keeper/ is untouched, so
 there is no smoke.
 
 - **Flat link previews and share cards** (session rename-site, `da2c780`, merged as `0e872bd`): the faint 24px grid

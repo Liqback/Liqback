@@ -85,13 +85,13 @@
 ##    its text has the same one sentence as the markdown.
 ## ---------------------------------------------------------------------------------------------------------------
 
-# The one deliberate line that carries the old name (Nathan's rename file, Rule 0). Nowhere else in the repo.
+# The one deliberate line that carries the old name (the owner's rename file, Rule 0). Nowhere else in the repo.
 ^README\.md$ :: Liqback \(formerly Airbag\)
 # The keeper's Fly.io app and host. The Fly app is not renamed and the keeper is not redeployed.
 ^README\.md$ :: airbag-keeper(\.fly\.dev)?
 # WIDE. The dev log: its dated entries are kept as written, under a rename note on line 3. Its title says Liqback.
 ^PROGRESS\.md$ :: .*
-# The judge doc, section 8: the live API reads were made on the original domain, before the rename. Kept on Nathan's word.
+# The judge doc, section 8: the live API reads were made on the original domain, before the rename. Kept on the owner's word.
 ^docs/WHY_LIQBACK_WORKS\.md$ :: https://airbag-seven\.vercel\.app/api/
 # Paths and file names of draft videos on another machine. Renamed here, they would name files that do not exist.
 ^docs/RECORDING_KIT\.md$ :: /workspace/airbag-videos/(drafts/airbag-(main|x30|teaser15)-draft\.mp4)?

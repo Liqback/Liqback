@@ -84,7 +84,7 @@ setup("the build runs the test keeper, never the live one, and it can pay for th
       capacity,
       `the test keeper's house book has ${capacity} mUSDC of capacity; the suite needs ${TEST_KEEPER_MIN_BOOK_USDC} (full caps). ` +
         `Its pending top-ups (${y?.pendingTopUpsUsdc ?? 0} mUSDC) join it at the next close, ${next}. To book them now, stop this run ` +
-        "and run `npm run test-keeper:close`, then start the suite again. Fund it with mUSDC from Predict's faucet, never from the live keeper without Nathan's yes.",
+        "and run `npm run test-keeper:close`, then start the suite again. Fund it with mUSDC from Predict's faucet, never from the live keeper without the owner's yes.",
     ).toBeGreaterThanOrEqual(TEST_KEEPER_MIN_BOOK_USDC);
   }
   expect(payout, `the test keeper pays at most $${payout} per cover, so no quote can price (house book: ${bookLine})`).toBeGreaterThan(0);

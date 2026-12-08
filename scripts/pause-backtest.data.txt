@@ -5,7 +5,7 @@ can re-fetch them and check them against the sha256 lists here and in scripts/vo
 SOURCE
   Binance spot 1-minute klines, BTCUSDT / ETHUSDT / SOLUSDT:
     https://data.binance.vision/data/spot/monthly/klines/<SYM>/1m/<SYM>-1m-<YYYY-MM>.zip
-  Fetched Dec 6 2026 about 8:05 AM CST with E:/Claude/scratch/airbag-tools/binance-klines-dl.sh (Nathan
+  Fetched Dec 6 2026 about 8:05 AM CST with E:/Claude/scratch/airbag-tools/binance-klines-dl.sh (the owner
   approved the download), which checks every zip against Binance's own <zip>.CHECKSUM before unzipping:
       2025-12, 2026-01 ... 2026-08 (this file)
   The rest of the 12 months, the crash months 2022-11 and 2024-08, Nov 1 - Dec 5 2026 (daily files) and

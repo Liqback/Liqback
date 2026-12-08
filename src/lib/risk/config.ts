@@ -2,7 +2,7 @@
  * The numbers behind the sale rules of DEV_POLISH_ROUND P0-3 (SOLVENCY_ANTIGAMING_SPEC §2) and the
  * REGIME_BACKTEST §5 risk update, in one place. Block C's halt-zone and crisis code stays in
  * keeper/halt.ts and reads its numbers from here; Block E's caps stay in keeper/limits.ts and
- * keeper/profile.ts. No env overrides: a new env var needs Nathan's approval.
+ * keeper/profile.ts. No env overrides: a new env var needs the owner's approval.
  *
  * REGIME_BACKTEST §5 applies to live pools only: `:D` demo pools stay exempt (SOLVENCY spec §2).
  */

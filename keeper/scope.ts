@@ -1,7 +1,7 @@
 /**
  * Which pools this keeper process may write to (BUILD_REVIEW_02671a5 §4 item 3).
  *
- * The smoke runs an in-process keeper with the production keeper key. Nathan, 5 Dec 2026: "Keep using
+ * The smoke runs an in-process keeper with the production keeper key. The owner, 5 Dec 2026: "Keep using
  * production". The smoke's store is its own, but the file lease (./lease) only keeps apart two processes
  * that share one disk. It does not keep the smoke on this PC away from the hosted keeper on Fly. Left as
  * a full keeper, the smoke adopted every keeper pool on chain, and could pull, resolve, recycle or sweep

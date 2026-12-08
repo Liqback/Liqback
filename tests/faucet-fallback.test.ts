@@ -1,5 +1,5 @@
 /**
- * D1, as Nathan's Dec 6 pack changes it (DEV_PROMPT_TONIGHT Session 2, DECLUTTER_SPEC §0.1, §4.6):
+ * D1, as the owner's Dec 6 pack changes it (DEV_PROMPT_TONIGHT Session 2, DECLUTTER_SPEC §0.1, §4.6):
  * Liqback's test funds come out of a separate test-funds wallet, never the keeper's.
  *   - src/lib/test-funds.ts: 100 mUSDC + 0.02 SOL a claim; one claim per wallet per 24 h, 15 per network,
  *     40 in all per 24 h; health warns under 20 claims left; every refusal word for word.
@@ -78,7 +78,7 @@ const empty = (): TestFundsLog => ({ claims: [], nets: {} });
 const claim = (wallet: string, ts: number) => ({ wallet, ts, usdc: TEST_FUNDS_USDC, sol: TEST_FUNDS_SOL, sig: `sig-${wallet}-${ts}` });
 
 describe("test-funds amounts (src/lib/test-funds.ts)", () => {
-  it("100 mUSDC and 0.02 SOL a claim, and the limits Nathan's pack asks for", () => {
+  it("100 mUSDC and 0.02 SOL a claim, and the limits the owner's pack asks for", () => {
     expect(TEST_FUNDS_USDC).toBe(100);
     expect(TEST_FUNDS_SOL).toBe(0.02);
     expect(TEST_FUNDS_WALLET_SECS).toBe(24 * H);

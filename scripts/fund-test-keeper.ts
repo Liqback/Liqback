@@ -1,6 +1,6 @@
 /**
  * One mUSDC transfer from the live keeper to the e2e test keeper (scripts/lib/test-keeper.ts), only
- * with Nathan's yes for that amount. The test keeper seeds its own pools like any keeper, and Predict's
+ * with the owner's yes for that amount. The test keeper seeds its own pools like any keeper, and Predict's
  * faucet gives about 1,000 mUSDC an hour at best, so a fresh test keeper cannot reach the capital the
  * suite's caps assume (full payout caps from 12,500; several sandbox pools of 5,000 open at once).
  *
@@ -12,7 +12,7 @@
  *     the amount. Never prints a key or an RPC URL.
  *
  * Usage: npx tsx scripts/fund-test-keeper.ts <whole mUSDC> --approved "<who, when>"
- * First use: 30,000 mUSDC, "Nathan approved, Dec 6".
+ * First use: 30,000 mUSDC, "the owner approved, Dec 6".
  */
 import "../keeper/load-env";
 import { Connection, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   const at = process.argv.indexOf("--approved");
   const approved = at > 0 ? (process.argv[at + 1] ?? "").trim() : "";
   if (!Number.isInteger(amount) || amount <= 0) throw new Error('usage: fund-test-keeper.ts <whole mUSDC> --approved "<who, when>"');
-  if (!approved) throw new Error("name the approval (--approved): every top-up of the test keeper needs Nathan's yes");
+  if (!approved) throw new Error("name the approval (--approved): every top-up of the test keeper needs the owner's yes");
 
   const env = keeperEnv();
   const live = env.keypair;

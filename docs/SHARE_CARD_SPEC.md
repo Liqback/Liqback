@@ -2,9 +2,9 @@
 
 # Airbag: Share Cards for X (results you can post, server-verified)
 
-Written Sun Dec 6 2026 by Grok Bot for Nathan. Read-only review of `main` = `e2ac717` and the live site.
+Written Sun Dec 6 2026 by Grok Bot for the owner. Read-only review of `main` = `e2ac717` and the live site.
 
-Nathan's ask: "a way to share your results / win or loss? As a nice photo to post on X."
+The owner's ask: "a way to share your results / win or loss? As a nice photo to post on X."
 
 ---
 

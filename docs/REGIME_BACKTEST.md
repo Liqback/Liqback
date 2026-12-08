@@ -46,7 +46,7 @@ Written Sat Dec 5, 2026, ~11:45 AM CST. Scripts, raw data and full results: `/wo
 | Products (demand mix) | 5m ±1% (20%), 15m ±2% (10%), 1h ±3% (20%), 1h ±5% (10%), 24h ±3% (10%), ±5% (15%), ±8% (10%), ±12% (5%). Long and short each 50% unless skewed | spec §3.2 ladders. 5m uses ±1% instead of the demo ±0.25%, because live pools must clear the 0.5% halt zone |
 | Pool math | pm-AMM invariant with L_eff = L0·√(T−t) and seed→L mapping. Closed form **matches `@pm-amm/sdk` `estimateSwapOutput` to 6 decimals** (`test.cjs`) | `solvency-sim/sim.cjs`, MAINNET_READINESS §2 (V6 calibration) |
 | Price | Seed = clamp(p_model, 3%, 95%) with σ_eff = max(0.85, 1.25 × realized 15-min vol). Guardian lifts price to p_model when the pool is < 0.90 × p_model, budget-capped at 10% of seed per pool. Sales are refused below 0.85 × p_model. Buyers pay the pool price plus price impact plus the **2% fee** | R-PRICE-1/2, R-GUARD-1 |
-| Fees | 1% to the protocol DAO. 1% creator fee split **80% to LPs, 20% to the project** (Nathan's split). LPs keep 100% of premium | Nathan Dec 5 |
+| Fees | 1% to the protocol DAO. 1% creator fee split **80% to LPs, 20% to the project** (the owner's split). LPs keep 100% of premium | The owner Dec 5 |
 | Safety rules | Halt within 0.5% of strike or after touch, last-minute freeze, utilization stop 80%, premium ≤ 35% of payout, min strike distance, CRISIS (vol > 2.5× or ≥ 2.5% move in 5 min or stale feed, 5-min hysteresis), ELEVATED (vol > 1.5×: half payout caps), global seed cap 80%, side cap 50%, keeper pulls liquidity on halt/touch/crisis | R-HALT, R-SOLV, R-VOL, R-GUARD-2 |
 | Tiers | A $250 (seed $125, max cover $10), B $1,000 ($250, $25), C $5,000 ($1,250, $125) | MAINNET_READINESS §2 |
 | Pools | Created on demand per (direction, expiry, strike), joined by later buyers while ≥ half their life is left. Rent ~$2.2 each (0.04 SOL at ~$55), reported separately and **not** charged to LPs | MAINNET_READINESS §1/§3 |
@@ -270,7 +270,7 @@ What the variants taught us:
 
 **For LP marketing:** "survives crashes and pumps" is supported by the numbers for honest flow. "High yield" is supported only as a backtest estimate that depends on demand and on our pricing staying above real touch odds. Say both plainly, and show realized yield from real pools once they exist.
 
-## 5. Recommended rules: paste-ready for Nathan's dev
+## 5. Recommended rules: paste-ready for the owner's dev
 
 > **Airbag risk update from the regime backtest (P1, before the Mon Dec 7 6:00 PM CST freeze). Config plus small gate logic only, no new SDK calls.** Source: `/workspace/airbag/REGIME_BACKTEST.md` §5. All numbers go in `src/lib/risk/config.ts` (`RISK`). Live pools only; `:D` demo pools stay exempt as in SOLVENCY spec §2.
 >

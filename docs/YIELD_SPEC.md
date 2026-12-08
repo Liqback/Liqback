@@ -2,7 +2,7 @@
 
 # Airbag: LP Yield Spec (Safe and Boost tranches, Earn Yield panel, token backstop)
 
-Written Sat Dec 5, 2026 (CST) for Nathan's Claude dev. It builds on `REGIME_BACKTEST.md`, `REAL_MONEY_TEST_PLAN.md` and `regime-backtest/results/adversarial.md`. Nothing here was deployed, sent or funded.
+Written Sat Dec 5, 2026 (CST) for the owner's Claude dev. It builds on `REGIME_BACKTEST.md`, `REAL_MONEY_TEST_PLAN.md` and `regime-backtest/results/adversarial.md`. Nothing here was deployed, sent or funded.
 
 The only fixed date is **submission: Tue Dec 8, 3 PM CST**. Anything in the "Dec 8" column that isn't stable at submission ships with its flag off and lands after.
 
@@ -57,7 +57,7 @@ The only fixed date is **submission: Tue Dec 8, 3 PM CST**. Anything in the "Dec
 ### 1.1 What was modelled
 
 - **Engine:** `regime-backtest/adversarial.cjs`, reused verbatim. `tranche.cjs` loads it and instruments `settle()` to emit per-pool events (LP income, claims paid, the project's fee share), plus each pool creation for rent.
-- **Rules:** `FIX_ALL` = pull on touch + 1% halt/pull zone + 40% side cap + 60% global cap + 0.85× model floor + crisis pull (2.5% move in 5 min; an older, simpler crisis rule than the live keeper's 1.5% in 5 min / 4% in 60 min / 2× volatility) + windowed candles. This is the "critical fixes in" case Nathan asked for.
+- **Rules:** `FIX_ALL` = pull on touch + 1% halt/pull zone + 40% side cap + 60% global cap + 0.85× model floor + crisis pull (2.5% move in 5 min; an older, simpler crisis rule than the live keeper's 1.5% in 5 min / 4% in 60 min / 2× volatility) + windowed candles. This is the "critical fixes in" case the owner asked for.
 - **Book:** Tier B, $1,000 ($250 seed, $25 max cover). Percent results scale with book size because seeds and cover caps scale with it. **Pool rent does not scale**, so rent is modelled separately at $5k and $20k.
 - **Fees:**
   - The pm-AMM fee is 2%: 1% to the protocol and 1% to the market creator (the keeper).
@@ -327,7 +327,7 @@ Backstop (USDC) = reserve R in the waterfall: absorbs losses BEFORE Boost
 Backstop above its target (15% of book) ─► deposited into Boost as protocol-owned liquidity (POL)
 ```
 
-The 70/30 split and the 15% target are proposals for Nathan to set.
+The 70/30 split and the 15% target are proposals for the owner to set.
 
 ### 3.2 Treasury policy (publish this verbatim)
 

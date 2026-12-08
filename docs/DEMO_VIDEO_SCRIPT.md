@@ -1,6 +1,6 @@
 # Liqback demo video: the script
 
-For Nathan. Screen recording and voiceover. This replaces the earlier script, which was written for the old light page. Every label, button and page name below is quoted from the code of the build this script ships with (section 9 says where each one lives). If something on your screen reads differently, the site is on another build: say what the screen says, not what this file says.
+For the owner. Screen recording and voiceover. This replaces the earlier script, which was written for the old light page. Every label, button and page name below is quoted from the code of the build this script ships with (section 9 says where each one lives). If something on your screen reads differently, the site is on another build: say what the screen says, not what this file says.
 
 **Deadlines.** Hand the finished file (or an unlisted YouTube / Streamable / Google Drive link) to the dev **before Tuesday, Dec 8, 2026, 1:30 PM CST**, so it can go in the README. Hackathon submissions close **Tue Dec 8, 2026, 3:00 PM CST**.
 

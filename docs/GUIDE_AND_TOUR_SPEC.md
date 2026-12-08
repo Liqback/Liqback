@@ -2,7 +2,7 @@
 
 # Airbag — Guided Tour, /guide Page and Judge Quick-Start (spec for the dev)
 
-**Written:** Sun Dec 6, 2026 (CST) · **For:** Nathan's Claude dev · **Site read:** https://airbag-seven.vercel.app (live, read-only, ~7 AM CST)
+**Written:** Sun Dec 6, 2026 (CST) · **For:** the owner's Claude dev · **Site read:** https://airbag-seven.vercel.app (live, read-only, ~7 AM CST)
 **Submission closes:** Tue Dec 8, 3:00 PM CST. Public Beta · Devnet. No token exists. No real money.
 
 Companion file: `HOW_TO_USE_AIRBAG.md` (standalone user guide for the README/submission; same facts, same wording).
@@ -61,7 +61,7 @@ A 120-line component beats a library here (driver.js / react-joyride add 15–40
 ### 1.2 The header button
 - Visible label: `?` in a 32 px circle (mono), `aria-label="Take the tour"`, `title="Take the tour"`. On ≥1024 px show `? Tour` text next to it. Place it left of the theme toggle (`Dark theme`).
 - A second, text link **Guide** in the footer links row: `ON-CHAIN STATS · SOLVENCY LEDGER · REPLAY · EMBED · GUIDE`.
-- Also add **Replay** to the footer (exists) and make the final tour step link to it. Optional: a small "Guide" link in the header beside the `?` on desktop only. Do not add a third main tab; Nathan's nav stays Get Covered / Earn Yield.
+- Also add **Replay** to the footer (exists) and make the final tour step link to it. Optional: a small "Guide" link in the header beside the `?` on desktop only. Do not add a third main tab; the owner's nav stays Get Covered / Earn Yield.
 
 ### 1.3 Steps (7). Exact copy.
 Copy rules: ≤ 28 words in the body, plain words, devnet always honest, no "guaranteed", no token. Buttons: `Back` · `Next` · `Skip tour` (always visible, left) · last step `Done`.
@@ -77,7 +77,7 @@ Eyebrow for each: `STEP n OF 7`.
 | 6 | `extras` → Guardian card + Wick Tape (`[data-tour=guardian]`, `[data-tour=wick-tape]`) | above | **Guardian and Wick Tape.** | Guardian can buy small covers for you while this tab stays open, within hard daily caps. Wick Tape shows real Phoenix liquidations, live. | If Guardian is not mounted, say only the Wick Tape half (title becomes "Wick Tape: the real thing, live."). |
 | 7 | `nav` → the header nav (`Get Covered` / `Earn Yield` + `?`) | below | **Where to next.** | **Earn Yield:** back the payouts and earn estimated yield. **Replay:** paste a wallet to see what Airbag would have paid. **Stats** and **Safety:** the numbers, counted from chain. | Four link-buttons: `Earn Yield →` `Replay →` `Safety →` `Full guide →`. Primary: `Done`. Small: "Reopen any time with the ? button." |
 
-**Why 7 and not 5:** steps 2 and 6 can be dropped by a flag (`TOUR_SHORT=true`) giving a 5-step cut (1,3,4,5,7) if Nathan wants it shorter. Default 7.
+**Why 7 and not 5:** steps 2 and 6 can be dropped by a flag (`TOUR_SHORT=true`) giving a 5-step cut (1,3,4,5,7) if the owner wants it shorter. Default 7.
 
 ### 1.4 Anchors to add (additive, one line each)
 ```
@@ -100,7 +100,7 @@ data-tour="nav"         the <nav> with the two tabs
 
 ## 2. `/guide` page ("How it works")
 
-**Route:** `src/app/guide/page.tsx` (Next app router; match the existing page shell, theme and footer). Title: **"How Airbag works"**. `<title>`: `How Airbag works · Airbag (Public Beta · Devnet)`. Indexable only when Nathan turns search indexing on (he decided Tue ~1:30 PM).
+**Route:** `src/app/guide/page.tsx` (Next app router; match the existing page shell, theme and footer). Title: **"How Airbag works"**. `<title>`: `How Airbag works · Airbag (Public Beta · Devnet)`. Indexable only when the owner turns search indexing on (he decided Tue ~1:30 PM).
 **Layout:** 760 px reading column; sticky left table of contents ≥1024 px; collapsible "On this page" `<details>` at the top on mobile; every section has an `id` and a copy-link `#` on hover. Sections are `<section aria-labelledby>`. Top bar of the page: `PUBLIC BETA · DEVNET` chip + buttons `Replay the tour` and `Judge quick-start ↓`.
 **Tech:** pure TSX + a `guideContent.ts` data file for the FAQ and glossary (so the tour, the FAQ and the tests share one source). No MDX dependency.
 **Numbers:** never hard-code figures that live elsewhere. Pull the Safe/Boost ranges, caps and the pause thresholds from the same config modules `/earn` and Risk Rules use (the page then can't drift). Where a figure must be static, show "as of Dec 6" and keep it to the ones in the live copy below.

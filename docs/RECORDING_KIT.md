@@ -2,12 +2,12 @@
 
 > Superseded by [`DEMO_VIDEO_SCRIPT.md`](DEMO_VIDEO_SCRIPT.md) for the submission demo.
 
-For Nathan and the dev. Everything you need to record the four videos: scripts with voiceover (VO), shot lists with exact URLs and clicks, settings, a pre-recording checklist, and which of Max's draft videos you can use as they are.
+For the owner and the dev. Everything you need to record the four videos: scripts with voiceover (VO), shot lists with exact URLs and clicks, settings, a pre-recording checklist, and which of the video maker's draft videos you can use as they are.
 
 - Live site: https://liqback.vercel.app (labels checked live on **Sun Dec 6, 2026, 7:00–7:25 AM CST**, during a CRISIS pause)
 - Hackathon video limit: 2:00. Our target: **≤ 1:55**.
 - Deadline for the finished video link (for README + submission): **Tue Dec 8, 1:30 PM CST**. Submissions close **3:00 PM CST**.
-- Draft videos and the tools that made them: `/workspace/airbag-videos/` (on Max's box, see §7).
+- Draft videos and the tools that made them: `/workspace/airbag-videos/` (on the video maker's box, see §7).
 - Related docs: `GUIDE_AND_TOUR_SPEC.md` (tour + /guide), `FINAL_SWEEP_e2ac717.md` (§J3 sandbox during a circuit breaker, §J7 the crisis-pull video beat), `SHARE_CARD_SPEC.md` (being written separately; the share-card shot below is optional until it ships).
 - Replaces the old `DEMO_VIDEO_SCRIPT.md` labels: **Protect → Get Covered**, **Underwrite → Earn Yield**.
 
@@ -60,7 +60,7 @@ Read the live numbers off the screen wherever the script says `$PREMIUM`, `$PAYO
 | 1:16–1:30 | `/safety` | Hover **FULLY BACKED**; scroll to **CRASH TEST**; click **−30% long cover**; hover **Every payout covered by its own vault: YES** and **Keeper capital left**. | "The solvency ledger reads every pool's vault on chain. Then crash it: move every market thirty percent, and every payout is still covered by its own vault." |
 | *(1:16–1:24 optional, J7)* | `/safety#crisis-log` once it ships, or Home's pause banner during a real crisis | Hover the log line. | "When BTC moved 5.4% in an hour this morning, the keeper paused new cover and pulled liquidity from 12 pools in about 30 seconds." (Then shorten the crash-test beat to 6 s.) |
 | 1:30–1:44 | `/earn` | Hover **Safe** then **Boost**; scroll to **CALCULATOR**; click **Boost** → **Stress** → **Typical** → **Safe**; hover **MAX LOSS**. Never click **Deposit (devnet)**. | "On the other side, underwriters earn the premiums. Safe is paid first; Boost takes the first loss for a higher estimated yield. These are backtest estimates, not promises, and the max loss sits right next to them." |
-| 1:44–1:55 | `/` top, then end card | Click **Get Covered**. Hold. | "Liqback for Phoenix. One tap, and your liquidation pays you. Public beta on devnet now, mainnet coming soon." End card: `liqback.vercel.app` (Max's `cards/d_end.png`). |
+| 1:44–1:55 | `/` top, then end card | Click **Get Covered**. Hold. | "Liqback for Phoenix. One tap, and your liquidation pays you. Public beta on devnet now, mainnet coming soon." End card: `liqback.vercel.app` (the video maker's `cards/d_end.png`). |
 
 If it runs long, cut in this order: the Solscan detour (keep the tx link visible instead), then the optional crisis beat, then Earn down to one sentence. Never cut the hero, Replay or the pm-AMM line.
 
@@ -77,7 +77,7 @@ If it runs long, cut in this order: the Solscan detour (keep the tx link visible
 | 0:20–0:25 | `/replay` → **HUBy…T1WU** | Tap chip | "Replay any wallet. This trader would have been paid up to $PAYS." (badge: MODELLED) |
 | 0:25–0:30 | End card (`cards/p_end.png`) | Hold | "Liqback. Public beta on devnet." |
 
-Draft-only alternative (no live buy): swap 0:13–0:20 for `/safety` crash test ("Every cover is its own funded pool. Crash test it yourself.") and `/earn` ("Or take the other side and earn the premiums."). That's what Max's draft does.
+Draft-only alternative (no live buy): swap 0:13–0:20 for `/safety` crash test ("Every cover is its own funded pool. Crash test it yourself.") and `/earn` ("Or take the other side and earn the premiums."). That's what the video maker's draft does.
 
 Post copy (draft only, Roxy owns the thread; **do not post before launch**): "Wicked out on Phoenix? Liqback pays you. One-tap liquidation cover, priced by @Predict's pm-AMM. Public beta on Solana devnet: liqback.vercel.app" (check the handles before posting).
 
@@ -112,11 +112,11 @@ Phone insert (optional, 5–8 s, overlay or cut-in): `/?tour=1` at 390×844 show
 
 ---
 
-## 7. Max's draft videos (what you can use as-is)
+## 7. The video maker's draft videos (what you can use as-is)
 
 Made Sun Dec 6, ~7:00–7:25 AM CST, by headless browser on the live site, **read-only** (no cover bought, no wick pressed, no deposit, no Guardian toggle). Voiceover = synthetic voice (Microsoft Edge neural TTS, "Andrew"); captions burned in; .srt sidecars included. All three were recorded **during the morning CRISIS pause**.
 
-| File (on Max's box) | Length | Use as-is? |
+| File (on the video maker's box) | Length | Use as-is? |
 |---|---|---|
 | `/workspace/airbag-videos/drafts/airbag-main-draft.mp4` (1280×800) + `.srt` | 1:42 | **Usable as an honest fallback**, e.g. an unlisted backup link if the real recording slips. Flaws: synthetic voice; the wallet pill reads **0.00 mUSDC** (red dot); the quote beat shows **Cover paused** (narrated as the safety system working); the hero is the *recorded sandbox proof page* `/cover/8UJ9…` instead of a live Activate → wick; `/safety` numbers read $0.00 because liquidity was pulled. **Not the final submission video.** |
 | `/workspace/airbag-videos/drafts/airbag-x30-draft.mp4` (1080×1920) + `.srt` | 0:29 | **Draft only.** Title → Wick Tape → quote card (shows "Cover paused") → Replay → /safety → end card; wallet pill reads 0.00 mUSDC. Re-record per §4 with the live hero. |
@@ -125,9 +125,9 @@ Made Sun Dec 6, ~7:00–7:25 AM CST, by headless browser on the live site, **rea
 | `/workspace/airbag-videos/raw/{desktop,phone}/*.webm` | — | Clean B-roll of every page (hero, Wick Tape, quote, proof page, Replay, /safety crash test, /earn calculator, Guardian card, /stats). Usable as cut-ins for Replay and /earn. |
 | `/workspace/airbag-videos/tools/` | — | `record.py` (read-only recorder), `cuts.py` + `compose.py` (TTS + captions + assembly). Re-run once markets are NORMAL: `python3 tools/record.py desktop && python3 tools/record.py phone && python3 tools/cuts.py` rebuilds all three drafts with calm-market footage and the live numbers in the VO. |
 
-## 8. Shots only Nathan or the dev can record
+## 8. Shots only the owner or the dev can record
 
-These need a real click that spends devnet funds or a signed-in wallet, so Max didn't do them:
+These need a real click that spends devnet funds or a signed-in wallet, so the video maker didn't do them:
 
 1. **Activate Liqback on the demo position** (5m Fast) → **LIQBACK ARMED** → **tx ↗** on Solscan. (Main 0:15–0:35, X 0:07–0:13, how-to 0:40–1:00.)
 2. **Simulate wick → LIQBACK TRIGGERED — PAYOUT LOCKED → payout card** — the hero. (Main 0:35–1:00, X 0:13–0:20, teaser 0:05–0:10.)
@@ -137,11 +137,11 @@ These need a real click that spends devnet funds or a signed-in wallet, so Max d
 6. **Connect Solflare** (optional how-to insert): show the wallet popup once, then switch back to the burner for the rest.
 7. **Paste Phoenix wallet** with your own mainnet wallet (optional): only if it has an open SOL/BTC/ETH perp.
 8. **Tour + /guide** footage for the how-to, after T1/T2 are live.
-9. **Calm-market re-records** (Max can redo these with the tools above, or you can): the quote card with a live price, `/safety` with real backing numbers, the Guardian card. Then rebuild the drafts.
+9. **Calm-market re-records** (the video maker can redo these with the tools above, or you can): the quote card with a live price, `/safety` with real backing numbers, the Guardian card. Then rebuild the drafts.
 
 ## 9. Notes and things found while recording
 
-- Each fresh browser profile gets a new burner wallet funded from the faucet; Max's recon created about 5 devnet burners this morning (small keeper/faucet cost). Later burners stayed at **0.00 mUSDC** (red dot). That looks like a per-IP faucet limit, or funding paused during the crisis. Worth a check, because a judge who sees 0.00 thinks it's broken.
+- Each fresh browser profile gets a new burner wallet funded from the faucet; the video maker's recon created about 5 devnet burners this morning (small keeper/faucet cost). Later burners stayed at **0.00 mUSDC** (red dot). That looks like a per-IP faucet limit, or funding paused during the crisis. Worth a check, because a judge who sees 0.00 thinks it's broken.
 - `/cover/<pool>` headline time ("before 05:36:11?") has no time zone label.
 - During a crisis `/safety` reads **FULLY BACKED** with all totals at **$0.00**. That's true, since everything is pulled, but it looks broken; FINAL_SWEEP J-items cover the amber banner/crisis log.
 - Wick Tape's 24 h count moves quickly (283 fills / $520.1K at 6:53 AM, 228 / $317.2K at 7:13 AM CST). Read it live; never script it.

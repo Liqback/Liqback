@@ -48,7 +48,7 @@ export const DUST_CAUSE = "pm-AMM's withdraw rounding left an LP a few micro-tok
 /**
  * Have REGIME_BACKTEST.md §5's hardened risk rules shipped in the keeper? §6's pool-result,
  * drawdown and FTX-pause numbers were measured with those rules, so `/safety` shows them only
- * once they are live (Nathan's standing rule). They are, as of 2026-12-05 (live pools; demo pools
+ * once they are live (the owner's standing rule). They are, as of 2026-12-05 (live pools; demo pools
  * are exempt): PRICE_MULT 1.3 and the 0.85 × 1.3 floor (item 1), the flat 1% halt zone and 1.5% live
  * 5m strikes (2), CRISIS at 2.0x σ, 1.5%/5 min and 4%/60 min with 20 calm minutes and a pull (3),
  * the 24 h seed limit and no 24 h sales in ELEVATED (4), busy-side pricing (5), and the 60% global

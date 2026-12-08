@@ -37,7 +37,7 @@ const SPEC_RULES = {
   elevX: 1.5, crisisX: 2.5, crisisMove5m: 0.025, hysteresisMin: 5, // R-VOL-1
   crisisMove60m: null, cooldownMin: 0,
   elevPayoutMult: 0.5, elevDistMult: 1.5,
-  lpFeeShare: 0.8,                                  // Nathan: LPs get 80% of the 1% creator half; 100% of premium
+  lpFeeShare: 0.8,                                  // the owner: LPs get 80% of the 1% creator half; 100% of premium
   reserveFrac: 0,                                   // share of premium diverted to a first-loss reserve
   balance: null,                                    // direction balancing {kImb, kMom, cap}
   cap24hFrac: null, no24hWhenElevated: false,

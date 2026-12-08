@@ -54,5 +54,5 @@ Current live values (fine to keep): og:title "Airbag for Phoenix (Public Beta ·
 - Header copy says "Mainnet coming soon": fine, but keep "Public Beta · Devnet" next to it.
 - Hero: "Pays minutes after the wick, not tomorrow" next to "Cash is claimable at expiry, from 5 minutes": consistent with our cards, never say "instant".
 - Sponsor line on the site credits Helius as "keeper RPC · live" (the keeper reads through Helius's devnet RPC; the site and visitors' browsers use the public devnet RPC), OrbitFlare as "RPC sponsor, not used on this beta" and Pyth as "supported, off on this beta". Our cards only name Phoenix and Predict.
-- Accent locked Dec 6: Nathan kept the site's `#FF4D00` as the one accent. The avatar and X header use that orange on obsidian `#0B0E14` (picked so the mark stays bold at 48px). All other cards already used `#FF4D00` on the site's bone `#F4F1EA`. Earlier `#FF7A00` avatar/header exports are archived as `*-ff7a00.png`.
+- Accent locked Dec 6: the owner kept the site's `#FF4D00` as the one accent. The avatar and X header use that orange on obsidian `#0B0E14` (picked so the mark stays bold at 48px). All other cards already used `#FF4D00` on the site's bone `#F4F1EA`. Earlier `#FF7A00` avatar/header exports are archived as `*-ff7a00.png`.
 - Never used: token mentions, "instant payout", "guaranteed", "risk-free", "insurance".

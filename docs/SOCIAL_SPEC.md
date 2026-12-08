@@ -2,7 +2,7 @@
 
 # Airbag: Social layer (profiles, one leaderboard page, light touches)
 
-Written Sun Dec 6 2026 by Grok Bot for Nathan (t79u: "social features … leaderboard, profile/history, etc — without cluttering the website!"). Read-only review of `main` = `e2ac717`.
+Written Sun Dec 6 2026 by Grok Bot for the owner (t79u: "social features … leaderboard, profile/history, etc — without cluttering the website!"). Read-only review of `main` = `e2ac717`.
 
 **Principles:**
 - **Lightweight and mobile-first.** It adds two pages (`/u/<wallet>` and `/leaderboard`) and **one** entry point in each of two places: the footer link "Leaderboard", and "My profile" in the wallet-pill menu. There is no new header tab, no pop-ups, and nothing on the home page except reusing the Wick Tape strip (§3).

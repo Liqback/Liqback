@@ -4,7 +4,7 @@
 
 Paste this file next to `CLAUDE_SPEC.md` and `CLAUDE_CONTINUOUS_PROMPT.md`. Written Thu Dec 3, 2026, ~10 PM CST. Deadline Tue Dec 8, 3:00 PM CST. **Feature freeze Mon Dec 7, 6:00 PM CST.**
 
-**Why this exists (Nathan, Dec 3):** "make sure everything works properly and there is no way to scam or game the system, and that during high volatility we are able to fund all airbags."
+**Why this exists (the owner, Dec 3):** "make sure everything works properly and there is no way to scam or game the system, and that during high volatility we are able to fund all airbags."
 
 **Precedence.** `CLAUDE_SPEC.md` still wins on product, brand, SDK contracts and copy. This addendum *adds* guardrails and explicitly **overrides only** the items listed in §9 ("Overrides"). Everything stays 100% TypeScript, zero custom Rust, token-free, devnet cover. Do not invent SDK APIs: every SDK call used below is in `sdk-reference.md` / `llms.txt`; anything not yet proven is tagged **[UNVERIFIED → probe V#]** and must be proven by the Day-1 probes in §6 before you rely on it.
 
@@ -282,7 +282,7 @@ Each probe logs the signature(s) and result in `PROGRESS.md`. If a probe fails, 
 
 | Probe | What to do (SDK calls from `llms.txt`/`sdk-reference.md` only) | Pass criterion | If it fails |
 |---|---|---|---|
-| **V1 Collateral conservation** | Create a 300 s market with `depositUsdc=25` at 300 / 2000 / 5000 bps; buy YES; read the vault token balance (`client.marketVault`) and YES/NO mint supplies (`spl-token getMint`) after every step | `vaultBalance ≥ max(yesSupply, noSupply)` at every step (allow ≤ 2 raw units dust) | STOP: the whole "fully funded" claim is wrong. Alert Nathan; redesign payout statement; add per-pool cap `soldPayout ≤ vault` hard gate |
+| **V1 Collateral conservation** | Create a 300 s market with `depositUsdc=25` at 300 / 2000 / 5000 bps; buy YES; read the vault token balance (`client.marketVault`) and YES/NO mint supplies (`spl-token getMint`) after every step | `vaultBalance ≥ max(yesSupply, noSupply)` at every step (allow ≤ 2 raw units dust) | STOP: the whole "fully funded" claim is wrong. Alert the owner; redesign payout statement; add per-pool cap `soldPayout ≤ vault` hard gate |
 | **V2 Sold-payout accounting** | Compare `yesSupply − reserveYes_now − LP-held YES` against sum of test wallets' YES balances | Within 1% | Use wallet-sum from `getTokenLargestAccounts`/indexing, or cap by `yesSupply` (conservative) |
 | **V3 Double claim** | After resolving YES: `claimWinnings` twice from one wallet | 2nd call fails or pays 0; balance correct | Keep UI single-flight; add on-chain balance re-check; document |
 | **V4 Double resolve** | `resolveMarket` twice; and before `endTs` | 2nd fails harmlessly; early call fails | Rely on R-IDEM-1/2 locks only |
