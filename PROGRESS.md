@@ -2374,3 +2374,59 @@ test, run alone on desktop and in the full phone run); `7781b34` (the footage, i
 
 **Not deployed** by this train's gate session, which set no Helius variable. The live keeper (train 4,
 0.1.0+37f20a8) reads through Helius since Nathan set the Fly secret at 14:06 CST.
+
+### 2026-12-07 18:10 CST — Train 6: Earn says Stress is a worst case, not a forecast, and why Boost's share price is under $1; the product footage with the local build's address covered
+
+One train, no deploy from the gate session. 3 commits on train 5's tip 300aeb3, in this order; the tip is this entry's commit.
+
+- **The Earn panel copy** (`674a804`, the tip of `claude/earn-stress-copy`; Nathan: "Yes, add both"). The deposit form's
+  Stress line now reads as a worst case, not a forecast, where a bot on every pool knows the price a minute ahead, and
+  ends on that tranche's own max-loss sentence word for word (Safe: above principal in every simulated run; Boost:
+  wiped in 15 of 16 year-long fast-bot tests); the backtests' With bots line says the same. While Boost's share price
+  is under $1, one line under the form's shares line (Boost only) and one under the house book's figures say the book
+  is test capital that counts sandbox pools, where a simulated wick pays out on purpose (checked: the ledger books
+  every settled pool with no sandbox filter, and a simulated wick pays every YES holder of a sandbox pool from the
+  keeper's seed). Copy only: no figure, ledger or count changed. Six new vitest tests in tests/yield-panel.test.ts
+  (source pins fail if the ledger starts filtering sandbox pools), new Stress and With bots checks in
+  e2e/earn-yield.spec.ts, and docs/YIELD_SPEC.md §4.
+- **The product footage recut** (`f14b62c`, from d058dbf; launch-assets/ only). The share receipt's footer printed the
+  local build's address, `localhost:3100`, for 4.6 s (20.5 s to 25.2 s); a plain 91x15 px box in the frame's colour
+  now covers that one word in both MP4s, listed with its reason under `covers` in src/data/product-edit.json. Nothing
+  is written in its place and nothing else is covered or cut; recut from the same Dec 7 take, both files still 59.7 s.
+  product-take.mjs leaves 60 px more of the page above the chart for a future take (not run yet).
+
+**Gate** (the test keeper, the public devnet RPC; nothing on the live keeper), on 674a804: tsc 0, lint 0, vitest 111
+files / 1801 tests, no timeout, build OK; the extension's own vitest 19 tests, eslint on it 0 problems. Smoke alone
+green (expected net 241.49, got 241.49; 78 checks; 45 429 retries; 1 stray 429 rejection run past). The first e2e
+start (16:01) waited its full 25 minutes for no open SOL pool and stopped before any test: the open pool was the
+1-hour sandbox pool train 5's solo guardian.spec.ts:33 run opened at 15:34, held by the suite's burner and so never
+pulled, ending 16:34:51. Re-armed on a fresh server at 16:28.
+
+Desktop 143 passed, 1 failed (40.9 min): judge-instant.spec.ts:108, whose simulated wick got a 503. Its body, from
+the test's trace, is the wick guard's "Could not check who holds cover in this demo pool right now"
+(`WICK_HOLDERS_UNAVAILABLE`, keeper/core.ts): the keeper's read of who holds YES in the pool (one
+getMultipleAccountsInfo through `withRpc`, keeper/wick-guard.ts) was refused through both of its tries, each with
+web3.js's 429 ladder up to 4 s; the request took 17.3 s (16:50:09-16:50:27) while the server log shows three 429
+ladders up to 4000 ms. The guard fails closed on purpose: no wick on a pool another wallet may hold YES in. Phone 132
+passed, 1 failed (11.0 min): crisis.spec.ts:160, where /safety stayed on "Reading the open pools from devnet…" and so
+never drew the crisis log, which is drawn only with a report: /api/safety, built on the server from the keeper's
+state and pool reads over the RPC, did not answer in the test's 30 s (/api/keeper/state took 18.8 s) while the
+server logged 147, 217 and 134 web3.js 429 retries a minute (17:49-17:51) and /health was unreadable at 17:50. Both passed
+alone on the same server: judge-instant.spec.ts:108 on desktop (5.7 min, claimed at expiry), crisis.spec.ts:160 on
+the phone (3.8 s). Under the standing rule (a 429 failure that passes alone is environment, reported with its
+cause), the train went ahead.
+
+No pool was pulled as unsold during the gate (0 UNSOLD lines). Server log, every line stamped: desktop 317 web3.js
+429 retry lines (worst 16:40 126, 16:50 52) and 44 websocket 429s, one touch memo not written on a 429 (16:40);
+phone 661 (worst 17:50 217) and 86, one sandbox pull sent but not confirmed after 30 s, then a 429, landed on its
+third attempt (17:51:05, 98 s after the touch); 0 unhandled rejections; no lockout by the analyzer's rule.
+
+The test keeper went from 2.8697 to 5.4731 SOL: the gate spent 0.3966 (smoke 0.0392, desktop 0.2207, phone 0.1125,
+the two solo runs 0.0242), and on Nathan's "Yes, move 3 SOL" the coordinating session sent 3 devnet SOL from the live
+keeper to the test keeper during the desktop run (2HdTqW5U…Ckui1; 2.6376 to 5.6376), for a train 7 gate tonight.
+
+The commits after the gated tip are media and docs only: `f14b62c` (launch-assets/ only) and this entry. On this
+tip: tsc, lint and the full vitest.
+
+**Not deployed** by this train's gate session, which set no Helius variable. The live site and keeper run train 5,
+0.1.0+300aeb3, deployed by the coordinating session at 15:47 CST; the keeper reads through Helius.
