@@ -117,9 +117,17 @@ describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", (
     const calm = drawCompact(false);
     const tagsLeft = Math.min(...calm.tags.map((t) => t.left));
     expect(calm.live + 7, "the live dot and its ring").toBeLessThan(tagsLeft);
+    // The line runs to 8px short of the wider tag: what is held on the right is the tags' own width, 8px
+    // before them and 4px after (it was 30px before them, for a candle beside the live price).
+    expect(tagsLeft - calm.live).toBeCloseTo(8, 0);
+    expect(628 - calm.live, "held on the right: 67px of tag + 12").toBeCloseTo(79, 0);
     expect(calm.armed + 11, "the armed mark, 22px").toBeLessThan(tagsLeft);
+    // The live price is drawn after the armed mark, so the mark never covers it.
+    expect(calm.html.indexOf('data-part="armed-mark"')).toBeGreaterThan(0);
+    expect(calm.html.indexOf('data-part="live-dot"')).toBeGreaterThan(calm.html.indexOf('data-part="armed-mark"'));
     const hit = drawCompact(true);
-    expect(hit.candle - hit.live).toBeCloseTo(14, 0);
+    // The candle stands on the line's end, the time of the touch.
+    expect(hit.candle - hit.live).toBeCloseTo(0, 0);
     expect(hit.candle + 5, "the candle, 10px").toBeLessThan(tagsLeft);
     expect(hit.cushion + 20, "the Catch mark, 40px").toBeLessThan(tagsLeft);
     expect(hit.html).toContain('<g transform="translate(-20 -20) scale(0.3125)">');
@@ -145,5 +153,10 @@ describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", (
     expect([...html.matchAll(/<g transform="translate\(546 [\d.]+\)" data-part="chart-tag"><rect x="-2" y="-8" width="84"/g)]).toHaveLength(2);
     expect(html).toMatch(/<text x="546" y="[\d.]+" class="mono fill-ink-3" font-size="10" data-part="axis-price">/);
     expect(html).toContain('<g transform="translate(-32 -32) scale(0.5)">');
+    // Armed and calm: the live price 63.6px in from the plot's edge, drawn before the armed mark, as it was.
+    const armed = renderToStaticMarkup(createElement(PriceChart, { symbol: "SOL", side: "long", history: HISTORY, liqPrice: 64, strike: 64.6, armed: true, wick: null }));
+    expect(armed).toContain('data-part="live-dot" data-x="476.4"');
+    expect(armed).toContain('<g transform="translate(524 ');
+    expect(armed.indexOf('data-part="live-dot"')).toBeLessThan(armed.indexOf('data-part="armed-mark"'));
   });
 });

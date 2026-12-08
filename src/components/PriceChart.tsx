@@ -116,9 +116,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
 
     const plotW = width - pad.l - pad.r;
     const plotH = height - pad.t - pad.b;
-    // Leave a gutter on the right for the wick candle and the armed mark; on a phone it also holds the
-    // tags and the axis prices (30px for the candle beside the live price, then the tags, 4px from the edge).
-    const gutter = narrow ? tagsW + 34 : Math.min(64, plotW * 0.12);
+    // Leave a gutter on the right for the wick candle and the armed mark. On a phone it holds only the tags
+    // and the axis prices: the line ends 8px short of them, and they end 4px inside the plot's edge.
+    const gutter = narrow ? tagsW + 12 : Math.min(64, plotW * 0.12);
     const x = (t: number) => pad.l + ((t - tMin) / Math.max(tMax - tMin, 1)) * (plotW - gutter);
     const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * plotH;
 
@@ -174,7 +174,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const liqY = liqPrice != null ? y(liqPrice) : null;
   const strikeY = strike != null ? y(strike) : null;
   const { touchX, touchY } = model;
-  const candleX = touchX != null ? placeCandle(touchX, lastX, narrow ? 14 : Math.min(22, model.gutter * 0.45)) : null;
+  // On a phone the candle stands on the time of the touch from the start (the line's end while fresh): there
+  // is no room beside the live price that is not the tags'.
+  const candleX = touchX != null ? placeCandle(touchX, lastX, narrow ? 0 : Math.min(22, model.gutter * 0.45)) : null;
   const wickY = wick ? y(wick.lowPx) : null;
   // On a phone the tags sit inside the plot, their right edges 4px from its edge; marks stay left of them.
   const tagsLeft = right - 4 - tagsW;
@@ -184,6 +186,13 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const cushion = narrow ? 40 : 64;
   const cushionX = candleX == null ? null : narrow ? Math.max(pad.l + 24, Math.min(candleX, tagsLeft - 22)) : Math.max(pad.l + 36, Math.min(candleX, right - 40));
   const cushionOn = Boolean(wick && wick.phase >= 2 && strikeY != null && cushionX != null);
+
+  const liveDot = (
+    <>
+      <circle cx={lastX} cy={lastY} r="4" className="fill-ink" data-part="live-dot" data-x={lastX.toFixed(1)} />
+      <circle cx={lastX} cy={lastY} r="7" fill="none" strokeOpacity="0.25" className="pulse-dot stroke-ink" />
+    </>
+  );
 
   // Keep the two right-hand labels from colliding.
   // Tags stay inside the plot's height: a line just off the scale keeps its tag on the frame.
@@ -299,8 +308,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         </g>
 
         {/* live price dot + tag */}
-        <circle cx={lastX} cy={lastY} r="4" className="fill-ink" data-part="live-dot" data-x={lastX.toFixed(1)} />
-        <circle cx={lastX} cy={lastY} r="7" fill="none" strokeOpacity="0.25" className="pulse-dot stroke-ink" />
+        {!narrow && liveDot}
 
         {/* armed mark: the logo sitting on K, waiting */}
         {armed && strikeY != null && !wick && (
@@ -308,6 +316,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <CatchMark size={22} />
           </g>
         )}
+        {/* On a phone the line ends under the armed mark's place, so the live price is drawn over the mark:
+            with the price a few pixels from K the dot is still on show. */}
+        {narrow && liveDot}
         {/* deployed: the logo pops at K where the wick was caught */}
         {cushionOn && cushionX != null && strikeY != null && (
           <g transform={`translate(${cushionX} ${strikeY})`} data-part="cushion-mark">

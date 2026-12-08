@@ -760,6 +760,20 @@ test.describe("the control-room home page", () => {
         expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)), `the two tour links share a row ${at}`).toBeLessThanOrEqual(3);
       }
 
+      // The liquidation tape under the hero: its label is two lines, so what follows it (the first liquidation, or
+      // "unavailable") starts on screen, well clear of the edge; what the edge still cuts fades out.
+      const tapeRow = await tape(page).evaluate((row) => {
+        const r = row.getBoundingClientRect();
+        const label = row.children[0].getBoundingClientRect();
+        const next = row.children[1].getBoundingClientRect();
+        const cs = getComputedStyle(row);
+        return { width: r.width, label: label.width, labelHeight: label.height, nextLeft: next.left - r.left, fade: cs.maskImage || cs.webkitMaskImage };
+      });
+      expect(tapeRow.labelHeight, `the tape's label is two lines ${at}: ${tapeRow.labelHeight}px tall`).toBeGreaterThan(24);
+      expect(tapeRow.label, `the tape's label ${at}: ${tapeRow.label}px of ${tapeRow.width}px`).toBeLessThan(tapeRow.width * 0.6);
+      expect(tapeRow.nextLeft, `what follows the tape's label starts on screen ${at}: at ${tapeRow.nextLeft}px of ${tapeRow.width}px`).toBeLessThan(tapeRow.width - 68);
+      expect(tapeRow.fade, `the tape fades out at the edge ${at}`).toContain("linear-gradient");
+
       // The position card: text 16 to 22px from the card's edge, no corner marks, and the chart's plot running that
       // text column edge to edge with the K / LIQ tags and the axis prices inside it.
       const instrument = page.locator("#instrument");

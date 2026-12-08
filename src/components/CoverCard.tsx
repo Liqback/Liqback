@@ -695,7 +695,7 @@ function QuotePanel(p: Props & AdjustState) {
                 <span className="text-green">{fmtUsd(q.payoutUsdc)}</span>
               </div>
               {/* Shown whole: it wraps to a second line on a narrow phone rather than be cut. */}
-              <div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2">
+              <div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2 max-sm:text-balance">
                 if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]}
               </div>
             </div>
@@ -852,7 +852,7 @@ function PolicyPanel({
                   {v.error}
                 </div>
               ) : (
-                <div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2">{bar.sub}</div>
+                <div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2 max-sm:text-balance">{bar.sub}</div>
               )}
             </div>
             {bar.action === "claim" ? (

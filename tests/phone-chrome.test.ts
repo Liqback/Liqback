@@ -72,6 +72,15 @@ describe("the status strip on a phone", () => {
     // Only on a phone: the fade is not in the stylesheet outside the phone block.
     expect(count(css, ".strip-fade")).toBe(1);
   });
+
+  it("the liquidation tape under the hero: a two-line label, so the first value is on screen; the same fade; the last link clears it", () => {
+    const tape = read("src/components/LiquidationTape.tsx");
+    // Still one row that scrolls sideways; the 32px on the right is a phone's, and from `sm` up it is the 1px it was.
+    expect(tape).toContain("className={`scroll-x mono strip-fade flex items-center gap-x-3.5 border-y border-line py-2 pr-8 text-[12px] font-medium tracking-[0.04em] text-ink-2 sm:pr-px ${className}`}");
+    // The label breaks after "PHOENIX" on a phone only: the break is hidden from `sm` up, and no word of it changes.
+    expect(tape).toContain('<span className="mr-1 shrink-0 font-bold tracking-[0.08em] text-ink max-sm:leading-[1.35]"> LATEST PHOENIX <br className="sm:hidden" /> LIQUIDATIONS <span className="font-medium text-ink-3">· MAINNET</span> </span>');
+    expect(count(tape, "<br")).toBe(1);
+  });
 });
 
 describe("cards on a phone", () => {
@@ -137,8 +146,9 @@ describe("the hero and the bottom bars on a phone", () => {
 
   it("the bottom bars show their second line whole: it wraps, it is not cut", () => {
     const card = read("src/components/CoverCard.tsx");
-    expect(card).toContain('<div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2"> if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]} </div>');
-    expect(card).toContain('<div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2">{bar.sub}</div>');
+    // Balanced when it wraps, so no word is left alone on the second row (at 360px "Fast" was).
+    expect(card).toContain('<div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2 max-sm:text-balance"> if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]} </div>');
+    expect(card).toContain('<div className="mono mt-1 text-[10.5px] leading-[1.3] text-ink-2 max-sm:text-balance">{bar.sub}</div>');
     expect(card).not.toMatch(/mono mt-1 truncate/);
   });
 });

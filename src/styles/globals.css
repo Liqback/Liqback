@@ -377,7 +377,8 @@ body:has(#policy-top) [data-part="tour-hint"] {
 
 /* ---- phones (below `sm`) --------------------------------------------------- */
 @media (max-width: 639px) {
-  /* The status strip fades out over its last 28px: what the edge cuts reads as more to swipe to. */
+  /* The status strip and the liquidation tape fade out over their last 28px: what the edge cuts reads as more
+     to swipe to. */
   .strip-fade {
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);

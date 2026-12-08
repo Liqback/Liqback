@@ -357,7 +357,8 @@ describe("the tape of the latest Phoenix liquidations", () => {
   it("each chip opens its transaction on Solscan mainnet, and the row ends with the way to the full list", () => {
     const html = view(snapshot());
     expect(html).toMatch(/^<section aria-label="Phoenix liquidation tape" data-part="liq-tape" data-state="fresh" class="scroll-x /);
-    expect(html).toContain("LATEST PHOENIX LIQUIDATIONS");
+    // One label; the break in it is a phone's (hidden from `sm` up), so a wide screen reads it as one line.
+    expect(html).toContain('LATEST PHOENIX <br class="sm:hidden"/>LIQUIDATIONS <span class="font-medium text-ink-3">· MAINNET</span>');
     expect(html).toContain("· MAINNET");
     const chips = chipsIn(html);
     expect(chips.map((m) => m[2])).toEqual(["SOL · LONG · $1.2K · 1m ago", "BTC · SHORT · $250.0K · 2m ago", "ETH · LONG · $1.2K · 3m ago"]);

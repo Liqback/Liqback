@@ -41,10 +41,13 @@ export function LiquidationTapeView({
       aria-label="Phoenix liquidation tape"
       data-part="liq-tape"
       data-state={state}
-      className={`scroll-x mono flex items-center gap-x-3.5 border-y border-line py-2 pr-px text-[12px] font-medium tracking-[0.04em] text-ink-2 ${className}`}
+      className={`scroll-x mono strip-fade flex items-center gap-x-3.5 border-y border-line py-2 pr-8 text-[12px] font-medium tracking-[0.04em] text-ink-2 sm:pr-px ${className}`}
     >
-      <span className="mr-1 shrink-0 font-bold tracking-[0.08em] text-ink">
-        LATEST PHOENIX LIQUIDATIONS <span className="font-medium text-ink-3">· MAINNET</span>
+      {/* On a phone the label is two lines, so the first value (or "unavailable") is on screen beside it; what
+          the edge still cuts fades out, and the right padding lets the last link clear the fade. */}
+      <span className="mr-1 shrink-0 font-bold tracking-[0.08em] text-ink max-sm:leading-[1.35]">
+        LATEST PHOENIX <br className="sm:hidden" />
+        LIQUIDATIONS <span className="font-medium text-ink-3">· MAINNET</span>
       </span>
       {state === "loading" && (
         <span className="shrink-0 text-ink-3" data-part="liq-tape-state">
