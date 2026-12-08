@@ -2430,3 +2430,85 @@ tip: tsc, lint and the full vitest.
 
 **Not deployed** by this train's gate session, which set no Helius variable. The live site and keeper run train 5,
 0.1.0+300aeb3, deployed by the coordinating session at 15:47 CST; the keeper reads through Helius.
+
+### 2026-12-07 20:34 CST — Train 7: what the browser draws follows the theme, and the phone layout (one-row header, the chart edge to edge, the tape, the cards' sides, the logo's place to tap)
+
+One train, no deploy from the gate session. 6 commits on train 6's tip d33a56f, in this order; the tip is this entry's commit. Nathan asked for the browser-drawn scrollbars and controls to follow the theme, and (18:00) for a better phone layout ("navbar, chart, etc."); the homepage session wrote both, the coordinating session reviewed them and read the phone screenshots of the preview passes.
+
+- **Native controls follow the theme** (`3ce2afd`): the page's scrollbar a gray thumb on the paper in each theme,
+  inner scrollers (wide tables, code blocks, the tour) the same thumb, thin, with no track; `accent-color` the one
+  orange variable for any checkbox, radio, slider or progress bar; selected text jet ink on the orange (white on it was
+  3.3:1); the embed card and the extension's panel the same; the embed docs preview frame says `color-scheme: light`.
+  New tests/native-controls.test.ts.
+- **The phone layout** (`8d13363`, `c1b382b`, `5b006ee`): the header's bar is one row (logo; tour, theme, wallet) over
+  a two-tab row, and only the bar follows the scroll; the status strip's first screen is the release label and the
+  keeper, then a fade; the chart's plot runs the card's text column edge to edge with the K / LIQ tags inside it, the
+  wick candle on the line's end; the liquidation tape's label is two lines on a phone and its cut edge fades;
+  Earn Yield's cards and the policy page's cards have 20px sides. "Mainnet coming soon" is hidden under 640px.
+  Everything is phone-only (below sm) except the header's markup. New tests/phone-chrome.test.ts and price-chart pins,
+  and a new e2e test of phones 360, 390 and 430 wide.
+- **The logo's place to tap** (`a3c4105`, gated as 701e1e2): with a long wallet label ("Creating wallet…" at 390) the
+  header row was over-full, the logo's box was squeezed under its own link and the tour key's 44px place to tap landed
+  on the wordmark; the logo now gives way, never below its 36px mark. Found by the preview pass
+  (home-control-room "on a phone every key is at least 44px to the finger").
+- **The status strip's "unavailable" check reads both lists** (`c93de54`, gated as 8f5c2c2; e2e only):
+  `8d13363` split the strip's readings into two lists (the keeper; cover and liquidations), and
+  home-control-room.spec.ts:223 still asked for one, so it stopped on a strict-mode error before checking anything.
+  It now takes the text of both, pins that there are two, and makes the same no-figure assertion over all of it.
+
+The two last commits' subjects were `fix:` and `test:`; they are written `polish:` and `harden:` here, the repo's
+prefixes. Only the messages changed: every tree and author is the one gated (checked commit by commit).
+
+**Preview passes** (not the gate; phone tests that write the reviewed screenshots, on the e2e build): r0 on the theme
+commit alone, 8 of 8; r1 on the first phone cut and r2 on 5b006ee, 11 of 12 each, the logo's place to tap failed;
+r3 on 701e1e2, 12 of 12.
+
+**Gate** (the test keeper, the public devnet RPC; nothing on the live keeper), on 701e1e2: tsc 0, lint 0, vitest 113
+files / 1831 tests, no timeout, build OK; the extension's own vitest 19 tests, eslint on it 0 problems. Smoke alone
+green (expected net 241.45, got 241.45; 78 checks; 35 429 retries; 0 unhandled rejections). Desktop 141 passed,
+3 failed (39.8 min); phone 133 passed, 1 failed (9.0 min).
+
+- home-control-room.spec.ts:223 failed on both, on the strict-mode error above: a real fault in the spec, fixed by
+  `c93de54`, which then passed alone on desktop (4.3 s) and the phone (3.0 s) on the gate's server (its build is the
+  same: `c93de54` changes only the spec).
+- guardian.spec.ts:33 (desktop): Guardian's buy was skipped, and its log said so in the page's words ("Skipped: Devnet
+  RPC is rate-limiting. Wait a few seconds and tap again.", 19:17:11), where the test waits for "Guardian armed it".
+  The server logged 247 web3.js 429 retries in 19:17 and 1454 in 19:18, /health was unreadable at 19:16, 19:18 and
+  19:19, and the analyzer counts a lockout 19:16-19:19. Passed alone (45.5 s).
+- cashout.spec.ts:26 (desktop): the policy was armed and the panel offered "Sell back for $7.87", but "EXITED EARLY"
+  never came in the test's 150 s: the browser's sell-back was refused by the public devnet RPC's rate limit. The
+  trace holds 27 browser console errors, every one a 429 on web3.js's ladder up to 4000 ms, and no other error; the
+  server logged 44 429 retries in 19:07. Passed alone (23.4 s).
+
+Under the standing rule (a 429 failure that passes alone is environment, reported with its cause), the train went
+ahead.
+
+**What the browser draws, read in the page** (theme-probe, after the phone run, against the same probe on 300aeb3
+before the train): before, every scrollbar colour and width and the accent were the browser's `auto`, and the
+embed docs preview's corner was white in dark. After: the page's bar `color(srgb 0.449 0.442 0.426)` on
+rgb(28, 27, 25) dark and `color(srgb 0.512 0.506 0.492)` on rgb(244, 241, 234) light; inner scrollers `thin` with
+the same thumb on no track (the phone's proof table bar 10 px, the embed docs code 12 px; they were 15 and 17);
+`accent-color` rgb(255, 77, 0) on html and body of /, /earn, /proof and /embed/docs and on their inner scrollers,
+dark and light; the embed preview's corner pixel the host's own in both themes, rgb(37, 36, 32) in dark. The phone shots at 360, 390 and
+430 wide: 0 px of sideways overflow.
+
+**The unsold sandbox pool is pulled** (train 5's rule, the first time in a gate run): guardian.spec.ts:33's request
+opened ABG:SOL:DN:57.3100:1796696211:D at 19:16:27; the buy it was for was the one skipped on the 429s, so no one
+bought into it, and at 19:23:27 (7.0 min) the keeper logged "UNSOLD … no buy 7 min after it opened; the keeper
+takes its seed back", withdrew the seed (19:23:28) and redeemed 4999.999999 pairs (19:23:29); it resolved NO at
+20:18:53 and settled at a 0.000001 loss. On /earn its card says CLOSED, "closed · no estimate", and "Sandbox pool
+closed: nobody bought cover here in its first 7 minutes, so the keeper took its seed back. Ask for cover again and a
+fresh pool opens."
+
+Server log, every line stamped: desktop (19:00:57-19:40:50) 2328 web3.js 429 retry lines (500/1000/2000/4000 ms:
+601/585/579/563; worst 19:18 1454, 19:17 247) and 10 websocket 429s, /health unreadable at 19:07, 19:10, 19:16,
+19:18 and 19:19, 0 sends not confirmed, 0 pulls not landed; phone (20:17:51-20:26:55) 55 (worst 20:21 27), no
+lockout.
+
+The test keeper went from 5.4731 to 4.9112 SOL: 0.5619 in all (the four preview passes 0.1104, smoke 0.0392,
+desktop 0.2472, phone 0.1125, the four solo runs 0.0526).
+
+The commit after the gated tip is this entry. On this tip: tsc, lint and the full vitest.
+
+**Not deployed** by this train's gate session, which set no Helius variable. The live site and keeper run train 5,
+0.1.0+300aeb3; train 6 (d33a56f) is on main and waits for the coordinating session's site deploy.
