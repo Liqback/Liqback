@@ -6,170 +6,170 @@
     "height": 900
   },
   "keeper": "CKJw42kheNXpCiz9A9tUDAfyRmwEcwqG4e45Mg91oTWx",
-  "startedAt": "2026-12-08T07:10:10.275Z",
-  "frames": 2305,
+  "startedAt": "2026-12-08T07:50:02.230Z",
+  "frames": 2314,
   "marks": [
     {
       "name": "capture-on",
-      "t": 3.173
+      "t": 3.765
     },
     {
       "name": "home",
-      "t": 3.18,
-      "label": "wallet 2298.62 mUSDC, theme dark"
+      "t": 3.772,
+      "label": "wallet 3016.81 mUSDC, theme dark"
     },
     {
       "name": "home-end",
-      "t": 11.684
+      "t": 12.28
     },
     {
       "name": "sandbox",
-      "t": 13.35,
+      "t": 13.922,
       "label": "Simulated · you pay $19.01, you get if touched $500.00"
     },
     {
       "name": "sandbox-end",
-      "t": 20.366
+      "t": 20.929
     },
     {
       "name": "tap",
-      "t": 22.22,
+      "t": 22.768,
       "label": "Try a real trader",
       "x": 276,
       "y": 494
     },
     {
       "name": "real-loaded",
-      "t": 24.457,
-      "label": "25x Long BTC · list"
+      "t": 25.245,
+      "label": "24x Long BTC · list"
     },
     {
       "name": "capture-off",
-      "t": 28.964
+      "t": 29.757
     },
     {
       "name": "pool-room",
-      "t": 28.988,
+      "t": 29.772,
       "label": "0 open BTC pool(s)"
     },
     {
       "name": "capture-on",
-      "t": 30.557
+      "t": 31.344
     },
     {
       "name": "tap",
-      "t": 31.42,
+      "t": 32.202,
       "label": "Adjust",
       "x": 846,
       "y": 489
     },
     {
       "name": "adjust-open",
-      "t": 31.925
+      "t": 32.724
     },
     {
       "name": "tap",
-      "t": 33.07,
+      "t": 33.868,
       "label": "5m Fast",
       "x": 857,
       "y": 522
     },
     {
       "name": "real-quoted",
-      "t": 34.502,
-      "label": "you pay $4.67, you get if touched $143.38"
+      "t": 35.313,
+      "label": "you pay $5.00, you get if touched $152.91"
     },
     {
       "name": "tap",
-      "t": 36.736,
+      "t": 37.551,
       "label": "Activate Liqback",
       "x": 1006,
       "y": 494
     },
     {
       "name": "real-armed",
-      "t": 40.638
+      "t": 40.945
     },
     {
       "name": "real-end",
-      "t": 45.164
+      "t": 45.482
     },
     {
       "name": "tap",
-      "t": 45.454,
+      "t": 45.767,
       "label": "Policy page",
       "x": 1149,
       "y": 181
     },
     {
       "name": "pool-open",
-      "t": 46.519,
-      "label": "Will BTC touch $46,434 before 1:16 AM CST, Dec 8?"
+      "t": 46.84,
+      "label": "Will BTC touch $46,434 before 1:56 AM CST, Dec 8?"
     },
     {
       "name": "pool-end",
-      "t": 56.522
+      "t": 56.848
     },
     {
       "name": "proof",
-      "t": 58.249
+      "t": 58.568
     },
     {
       "name": "proof-events",
-      "t": 64.441
+      "t": 64.757
     },
     {
       "name": "proof-end",
-      "t": 69.456
+      "t": 69.769
     },
     {
       "name": "safety",
-      "t": 70.846,
+      "t": 71.144,
       "label": "FULLY BACKED"
     },
     {
       "name": "safety-end",
-      "t": 78.85
+      "t": 79.146
     },
     {
       "name": "guide",
-      "t": 80.377,
+      "t": 80.68,
       "label": "Judging Liqback? Sixty seconds, in this order."
     },
     {
       "name": "guide-end",
-      "t": 85.879
+      "t": 86.187
     },
     {
       "name": "capture-off",
-      "t": 85.922
+      "t": 86.242
     },
     {
       "name": "capture-on",
-      "t": 508.397
+      "t": 508.562
     },
     {
       "name": "pool-resolved",
-      "t": 509.302,
+      "t": 509.467,
       "label": "Resolved NO — not touched, 452 s after the open page"
     },
     {
       "name": "resolve-link",
-      "t": 515,
+      "t": 515.165,
       "x": 353,
       "y": 626
     },
     {
       "name": "resolved-end",
-      "t": 520.511
+      "t": 520.67
     },
     {
       "name": "capture-off",
-      "t": 520.551
+      "t": 520.717
     },
     {
       "name": "end",
-      "t": 520.552,
+      "t": 520.718,
       "label": "home ok, sandbox ok, real ok, pool ok, proof ok, safety ok, guide ok, resolved ok"
     }
   ],
@@ -200,25 +200,25 @@
     }
   },
   "shown": {
-    "walletBefore": 2298.62,
+    "walletBefore": 3016.81,
     "theme": "dark",
     "headline": "One tap and your liquidation pays you.",
-    "tape": "LATEST PHOENIX LIQUIDATIONS · MAINNETunavailableWick Tape →",
+    "tape": "LATEST PHOENIX LIQUIDATIONS · MAINNETBTC · LONG · $713 · 4h agoBTC · LONG · $694 · 4h agoBTC · LONG · $98 · 4h agoBTC · LONG · $28 · 4h agoBTC · LONG · $1.0K · 4h agoBTC · LONG · $1.7K · 4h agoWick Ta",
     "simulatedLabel": "Simulated",
     "sandboxPay": "$19.01",
     "sandboxGet": "$500.00",
-    "realTitle": "25x Long BTC",
+    "realTitle": "24x Long BTC",
     "realSymbol": "BTC",
     "realSource": "list",
     "realLine": "A public Phoenix trader, read live from mainnet. Read-only.",
-    "realPay": "$4.67",
-    "realGet": "$143.38",
-    "realPaysIf": "Pays if BTC touches $46,434 by 01:15.",
-    "realPolicyLine": "Pays $143.41 if BTC touches $46,434",
-    "realPremiumPaid": "$4.67",
+    "realPay": "$5.00",
+    "realGet": "$152.91",
+    "realPaysIf": "Pays if BTC touches $46,434 by 01:55.",
+    "realPolicyLine": "Pays $152.94 if BTC touches $46,434",
+    "realPremiumPaid": "$5.00",
     "realPoolNote": true,
     "poolBadge": true,
-    "poolHeadline": "Will BTC touch $46,434 before 1:16 AM CST, Dec 8?",
+    "poolHeadline": "Will BTC touch $46,434 before 1:56 AM CST, Dec 8?",
     "proofSimulatedOffScreen": true,
     "safetyHeadline": "Every cover is its own funded pool. Check it, then crash it.",
     "safetyBadge": "FULLY BACKED",
@@ -228,8 +228,8 @@
     "waitSecs": 452
   },
   "links": {
-    "realCover": "https://solscan.io/tx/3uCVfGq4cChQN7TXcSmTgeimzhMjonmm3iY3Fx9QajfJrE4RTzjbDzKj7StuABB8hYaJi5snqSNu2nweR6yMN9KL?cluster=devnet",
-    "pool": "http://localhost:3100/cover/FoJeog2QoDT9MTr4pctvNeg1en2LbpBZmt7Q5krepG1b",
-    "resolution": "https://solscan.io/tx/5GM1gtHzkr4q3ohUHnN143c4J45Do4qtEYJxQNjharB531LPTRZTYD18Xggo3ntKG4efmLVKLfj7JWpp1NNKAcn5?cluster=devnet"
+    "realCover": "https://solscan.io/tx/3tQRkRBZ9HdJZ3gbiSNmkWV3qdHJA3A8gcy3zV7ivDfTprvtb6yhCLs8r4vkTQMSXcrTE7ZRzZtRhTDGsrzVaaxY?cluster=devnet",
+    "pool": "http://localhost:3100/cover/DaEwJbypLEvdQcqjygyjWi7aPEigszxRJCAhZCsiW6GD",
+    "resolution": "https://solscan.io/tx/3ELPgcHUaZ261Pm598SBHZA36KTwSp8shdMKqsaB4V7KRGxyhxHgj72W43gLFhMAxpzrDNevgCjT85zYfCUNG37c?cluster=devnet"
   }
 }

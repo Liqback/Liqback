@@ -1,12 +1,12 @@
 {
   "about": "The cut of the take in product-take.json. Times are seconds on the take's clock. Pieces play at recorded speed; a card marks every cut.",
-  "take": "2026-12-08T07:04:09.796Z",
+  "take": "2026-12-08T07:58:48.804Z",
   "square": true,
-  "clockZero": 4.992,
+  "clockZero": 2.453,
   "segments": [
     {
-      "from": 4.992,
-      "to": 37.02
+      "from": 2.453,
+      "to": 32.969
     },
     {
       "card": "5 minutes later",
@@ -15,55 +15,55 @@
       "caption": "The claim opens when the <span class='orange'>window ends.</span>"
     },
     {
-      "from": 333.285,
-      "to": 360.233
+      "from": 329.264,
+      "to": 353.706
     }
   ],
   "captions": [
     {
-      "at": 4.992,
+      "at": 2.453,
       "text": "The real page, on a <span class='orange'>sandbox position.</span>"
     },
     {
-      "at": 13.68,
+      "at": 11.141,
       "text": "One tap: <span class='orange'>Activate Liqback.</span>"
     },
     {
-      "at": 17.073,
+      "at": 14.052,
       "text": "Cover is armed at the <span class='orange'>liquidation price.</span>"
     },
     {
-      "at": 20.913,
+      "at": 17.891,
       "text": "A <span class='orange'>simulated wick</span> hits the line."
     },
     {
-      "at": 24.666,
+      "at": 20.596,
       "text": "The payout <span class='orange'>locks at the touch.</span>"
     },
     {
-      "at": 32.469,
+      "at": 28.409,
       "text": "The claim opens when the <span class='orange'>window ends.</span>"
     },
     {
-      "at": 333.285,
+      "at": 329.264,
       "text": "The window ended. <span class='orange'>Claim.</span>"
     },
     {
-      "at": 353.847,
+      "at": 347.312,
       "text": "Claimed: <span class='orange'>$500.42</span> in test mUSDC."
     }
   ],
   "steps": [
     {
-      "at": 4.992,
+      "at": 2.453,
       "label": "01 Activate"
     },
     {
-      "at": 20.913,
+      "at": 17.891,
       "label": "02 Wick · simulated"
     },
     {
-      "at": 32.469,
+      "at": 28.409,
       "label": "03 Claim"
     }
   ],

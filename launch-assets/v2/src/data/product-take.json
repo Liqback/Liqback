@@ -5,106 +5,106 @@
     "height": 900
   },
   "keeper": "CKJw42kheNXpCiz9A9tUDAfyRmwEcwqG4e45Mg91oTWx",
-  "startedAt": "2026-12-08T07:04:09.796Z",
-  "frames": 1863,
+  "startedAt": "2026-12-08T07:58:48.804Z",
+  "frames": 1685,
   "marks": [
     {
       "name": "pool-room",
-      "t": 1.332,
-      "label": "1 open SOL pool(s)"
+      "t": 0.982,
+      "label": "0 open SOL pool(s)"
     },
     {
       "name": "loaded",
-      "t": 4.992,
-      "label": "wallet 1817.23 mUSDC, theme dark"
+      "t": 2.453,
+      "label": "wallet 3011.81 mUSDC, theme dark"
     },
     {
       "name": "tap",
-      "t": 8.232,
+      "t": 5.708,
       "label": "Try it now",
       "x": 179,
       "y": 580
     },
     {
       "name": "quoted",
-      "t": 9.873,
+      "t": 7.336,
       "label": "you pay $19.01, you get if touched $500.00"
     },
     {
       "name": "tap",
-      "t": 13.68,
+      "t": 11.141,
       "label": "Activate Liqback",
       "x": 1006,
       "y": 588
     },
     {
       "name": "armed",
-      "t": 17.073
+      "t": 14.052
     },
     {
       "name": "tap",
-      "t": 20.913,
+      "t": 17.891,
       "label": "Simulate -4% Scam Wick",
       "x": 1006,
       "y": 523
     },
     {
       "name": "wick-sent",
-      "t": 21.429,
+      "t": 18.395,
       "together": false
     },
     {
       "name": "locked",
-      "t": 24.666
+      "t": 20.596
     },
     {
       "name": "counter",
-      "t": 27.197,
+      "t": 23.117,
       "label": "+$500.42 USDC"
     },
     {
       "name": "countdown",
-      "t": 32.469,
+      "t": 28.409,
       "label": "Claim in 05:08"
     },
     {
       "name": "capture-paused",
-      "t": 37.02
+      "t": 32.969
     },
     {
       "name": "capture-resumed",
-      "t": 333.285,
-      "label": "Claim in 00:07"
+      "t": 329.264,
+      "label": "Claim in 00:08"
     },
     {
       "name": "claim-open",
-      "t": 345.661,
+      "t": 342.175,
       "label": "Claim $500.42"
     },
     {
       "name": "tap",
-      "t": 348.967,
+      "t": 345.477,
       "label": "Claim $500.42",
       "x": 1006,
       "y": 440
     },
     {
       "name": "claimed",
-      "t": 353.847
+      "t": 347.312
     },
     {
       "name": "end",
-      "t": 360.233,
-      "label": "wallet 1798.2 mUSDC"
+      "t": 353.706,
+      "label": "wallet 3493.2 mUSDC"
     }
   ],
   "shown": {
-    "walletBefore": 1817.23,
+    "walletBefore": 3011.81,
     "theme": "dark",
     "simulatedLabel": "Simulated",
     "youPay": "$19.01",
     "youGet": "$500.00",
-    "policyLine": "Pays $500.42 if SOL touches $58.05",
+    "policyLine": "Pays $500.42 if SOL touches $57.75",
     "premiumPaid": "$19.03",
     "wickKey": "Simulate -4% Scam Wick",
     "lockedBanner": "LIQBACK TRIGGERED — PAYOUT LOCKED",
@@ -114,11 +114,11 @@
     "countdown": "Claim in 05:08",
     "claimKey": "Claim $500.42",
     "claimedLine": "+$500.42 claimed to your wallet for a $19.03 premium.",
-    "walletAfter": 1798.2
+    "walletAfter": 3493.2
   },
   "links": {
-    "cover": "https://solscan.io/tx/5m3Z47QRJvrgcSoUyjgAUnnw8qTTjuuDMYPv41GRRdmg82mGdeDqN7V3foRa4TZuwJKWLuW5MzUQeEBkKp15ppAD?cluster=devnet",
-    "resolution": "https://solscan.io/tx/2WXWt9EqbDtQbqKgPFyYi1nK5iqCGTKcNyJ4Wsjjh96R8VMkFpbtw1taXE1FMddUmhFwWf4d6Yrg8PWbnKfJaZt8?cluster=devnet",
-    "claim": "https://solscan.io/tx/2kW4x49CT64XRmuB5KhY1FJzuvBATGRkztbPAuqoSAVJWZb2drdRpdE3rGyLoZDxaV4uC9ZM2LiTcHkquPt4yC65?cluster=devnet"
+    "cover": "https://solscan.io/tx/2acYrJGix7hpPKmrjRx6Eb8qthonK7crS228hHPcr6jhb5h8pQaeL4Vyp8xCYznoDYvgWx32Z1ePs6HehEn693Sm?cluster=devnet",
+    "resolution": "https://solscan.io/tx/3Bf3ojVFJfbxMbAroMG5SGJre7r5Rn4cytzN4A4uL45ikNfBVd2xL8fbGXu3wvNDjEhyRYdrEweQ4roq1B6MfWhT?cluster=devnet",
+    "claim": "https://solscan.io/tx/39htW9gNFKfBfcQeaBBhUt79KfMkTt1nHNaEzUgj1Wjw9ykPnhJWneU9zpcMtJhgcTQ1QdgjfmuzopbKBiPbfHy3?cluster=devnet"
   }
 }
