@@ -196,9 +196,11 @@ describe("internal identifiers did not move (Rule 0): a wallet or a setting save
     expect(proxy).toContain('headers["x-airbag-proxy"] = proxySecret;');
   });
 
-  it("the package keeps its name; its description and homepage say Liqback", () => {
-    const pkg = JSON.parse(read("package.json")) as { name: string; description: string; homepage?: string };
-    expect(pkg.name).toBe("airbag");
+  it("the package is named liqback; its description, homepage and repository say Liqback", () => {
+    const pkg = JSON.parse(read("package.json")) as { name: string; description: string; homepage?: string; repository?: unknown };
+    expect(pkg.name).toBe("liqback");
+    expect(JSON.parse(read("package-lock.json")).name).toBe("liqback");
+    expect(pkg.repository).toEqual({ type: "git", url: `https://github.com/${REPO}` });
     expect(pkg.description).toBe("Liqback, liquidation cover for Phoenix perps. One tap and your liquidation pays you. Priced by Predict's pm-AMM, on Solana devnet.");
     expect(pkg.homepage).toBe(SITE_URL);
   });

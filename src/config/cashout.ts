@@ -10,7 +10,7 @@
  * (pass needs 90%). So the switch is off and only the value meter and the sell-back ship.
  */
 export const CASHOUT = Object.freeze({
-  /** Pull-to-par on a touched pool. Off: probe V7 failed (see above and PROGRESS.md). */
+  /** Pull-to-par on a touched pool. Off: probe V7 failed (see above and docs/BUILD_LOG.md). */
   TOUCH_PAR_ENABLED: false,
   /** Target YES price after the keeper's buy, in basis points (95%). */
   TOUCH_PAR_BPS: 9500,

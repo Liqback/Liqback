@@ -1,4 +1,4 @@
-# Airbag keeper worker. Run ONE replica.
+# Liqback keeper worker. Run ONE replica.
 # The web app deploys to Vercel; this image is only the long-running keeper
 # (`npm run keeper`): it watches Phoenix prices, publishes touch proofs and
 # resolves cover pools on Solana devnet.

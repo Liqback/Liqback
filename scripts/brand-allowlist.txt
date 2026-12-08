@@ -58,10 +58,6 @@
 ^tests/profile\.test\.ts$ :: Airbag v1 cover is devnet-only
 # Pins a health alert keeper/health.ts writes. keeper/ is frozen; the site shows it through displayBrand.
 ^tests/faucet-fallback\.test\.ts$ :: Airbag's test-funds wallet can serve
-# A folder on the owner's PC, named in a note about where the price data came from.
-^scripts/pause-backtest\.data\.txt$ :: scratch/airbag-tools
-# The npm package name. Private package; scripts and logs print it, nothing shows it to a visitor.
-^package(-lock)?\.json$ :: "name": "airbag"
 
 ## ---------------------------------------------------------------------------------------------------------------
 ## 2. keeper/, fly.toml, Dockerfile, .env.example                                   (frozen for the rename; complete)
@@ -79,7 +75,7 @@
 ^(fly\.toml|Dockerfile|\.env\.example)$ :: Airbag|airbag-keeper
 
 ## ---------------------------------------------------------------------------------------------------------------
-## 3. README.md, LICENSE, PROGRESS.md, docs/, artifacts/, .github/   (complete, Dec 7 2026; reasons from rename-docs)
+## 3. README.md, LICENSE, docs/ (the dev log is docs/BUILD_LOG.md), .github/  (complete, Dec 7 2026; reasons from rename-docs)
 ##    LICENSE and .github/ have no hit. The stubs docs/WHY_AIRBAG_WORKS.md and docs/HOW_TO_USE_AIRBAG.md carry the
 ##    old name in their path only (paths are not scanned). docs/WHY_LIQBACK_WORKS.pdf is binary and is not scanned;
 ##    its text has the same one sentence as the markdown.
@@ -89,8 +85,8 @@
 ^README\.md$ :: Liqback \(formerly Airbag\)
 # The keeper's Fly.io app and host. The Fly app is not renamed and the keeper is not redeployed.
 ^docs/TECHNICAL\.md$ :: airbag-keeper(\.fly\.dev)?
-# WIDE. The dev log: its dated entries are kept as written, under a rename note on line 3. Its title says Liqback.
-^PROGRESS\.md$ :: .*
+# WIDE. The dev log: its dated entries are kept as written, under a rename note below its title. Its title says Liqback.
+^docs/BUILD_LOG\.md$ :: .*
 # The judge doc, section 8: the live API reads were made on the original domain, before the rename. Kept on the owner's word.
 ^docs/WHY_LIQBACK_WORKS\.md$ :: https://airbag-seven\.vercel\.app/api/
 # Paths and file names of draft videos on another machine. Renamed here, they would name files that do not exist.
@@ -99,10 +95,6 @@
 ^docs/pause-study/sim_pause\.cjs$ :: // Airbag regime backtest engine
 # WIDE. Internal specs and the mainnet readiness note, kept as written under a one-line rename note at the top of each.
 ^docs/(GUIDE_AND_TOUR_SPEC|MAINNET_READINESS|PAUSE_REDUCTION_SPEC|REGIME_BACKTEST|SHARE_CARD_SPEC|SOCIAL_SPEC|SOLVENCY_ANTIGAMING_SPEC|YIELD_SPEC)\.md$ :: .*
-# Recorded output of the Dec 4 smoke run: npm's banner, a status it printed, the keeper host. The next npm run smoke rewrites it.
-^artifacts/smoke-latest\.log$ :: > airbag@0\.1\.0 smoke|AIRBAG ARMED|airbag-keeper\.fly\.dev
-# A folder path on the build PC, in a recorded stack trace.
-^artifacts/e2e-anchor-before\.log$ :: Github.AirBag.e2e
 
 ## ---------------------------------------------------------------------------------------------------------------
 ## 4. extension/                                                     (complete, Dec 7 2026; reasons from rename-docs)
@@ -132,9 +124,3 @@
 # WIDE. The first kit (Dec 6): its README and sources, left as they were when its images and two clips were made, under a Liqback opening (Dec 8) that points to v2/. The v2 kit replaces it.
 ^launch-assets/(README\.md|src/) :: .*
 
-## ---------------------------------------------------------------------------------------------------------------
-## 6. .claude/                                                                           (complete, Dec 7 2026)
-## ---------------------------------------------------------------------------------------------------------------
-
-# Names of the two dev-server configurations the Claude desktop app starts. Tooling names: nothing a visitor sees.
-^\.claude/launch\.json$ :: "name": "airbag-(dev|prod)"

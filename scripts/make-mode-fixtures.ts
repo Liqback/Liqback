@@ -11,7 +11,7 @@
  * and the 24 hours before those as 15-minute high/low envelopes, which the test spreads over their
  * minutes to fill the crash guard's ring, as the keeper's candle backfill does.
  *
- *   npx tsx scripts/make-mode-fixtures.ts --data E:/Claude/scratch/binance-klines/csv
+ *   npx tsx scripts/make-mode-fixtures.ts --data ./binance-klines/csv
  *
  * Rows: `SYM,k,minute,o,h,l,c`, where k is "m" (a 1-minute bar) or "q" (a 15-minute envelope) and minute
  * is the unix minute the bar opens.

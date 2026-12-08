@@ -1,3 +1,5 @@
+Raw development log kept during the hackathon. Start with [README.md](../README.md) and [docs/TECHNICAL.md](TECHNICAL.md).
+
 # Liqback — Dev Progress
 
 > Note: the product was renamed from Airbag to Liqback on Dec 7, 2026. Entries below are kept as they were written, under the old name.
@@ -235,7 +237,7 @@ Each line names the train that recorded it. The trains' entries are at the end o
 - In Lighthouse's default simulated mode all three builds score the same within noise (85 / 83 / 82): the improvement is on real devices, not in that number. Recorded so nobody chases it again.
 - Lighthouse (default simulated, this build): mobile 84 / 96 / 100 / 100 · desktop 99 / 96 / 100 / 100. `artifacts/lighthouse/summary.json` now also carries the throttled before/after.
 - Tests run: tsc pass · lint pass · vitest 195/195 · playwright 37/37 (9.7 min) · build pass. Smoke not re-run (no keeper or devnet path changed).
-- Process notes: one build failed fetching Google Fonts ("An error occurred in next/font") and passed on retry. Two temporary working copies under `E:\Claude\worktrees\AirBag\` were created for the comparison and removed afterwards.
+- Process notes: one build failed fetching Google Fonts ("An error occurred in next/font") and passed on retry. Two temporary working copies in a local scratch folder were created for the comparison and removed afterwards.
 - Remaining risks: `inlineCss` is an experimental Next.js flag (15.5.29 here); the browser suite covers colours, layout and the full buy/claim path with it on. Not deployed yet. Blocking time (about 500 ms on a throttled phone) is mostly React itself plus the wallet libraries and is unchanged.
 
 ### 2026-12-03 20:11 CST — Release: cycle 5 is live (the owner approved: "Yes, deploy")
@@ -1616,7 +1618,7 @@ volatility pause.
 ### 2026-12-06 05:05 CST — BUILD_REVIEW_02671a5 fixes: health split, SOL runway, sandbox caps, adoption follow-up, 1-minute σ, site copy and headers, in one gate
 
 The owner forwarded an outside review of 02671a5 (`BUILD_REVIEW_02671a5.md`, a 6th docs zip, extracted to
-`E:\Claude\scratch\airbag-docs-v6\docs\`). Its fix list and decisions (a)–(g) were split across four sessions
+a local scratch folder). Its fix list and decisions (a)–(g) were split across four sessions
 and merged here clean, in this order: `claude/recursing-sammet-6d5f28` (a6476f5),
 `claude/health-runway-111b5e` (480f74e, 33a6be6, 2515ec3, e29bcdc, 492c7ae), `claude/vol-calibration-6ccc36`
 (b862cfb, a639fa4), `claude/site-copy-b2f538` (7ef4c49, 3756cb6, d5d4b8c, faf4b92). Every claim in the review
@@ -1910,7 +1912,7 @@ CST at that rate. Health red (standing 0/6 in the CRISIS hold, Session A's item)
   run's pools), saying to fund it from a devnet faucet, never from the live keeper.
 - `npm run smoke` signs with the test keeper too. `npm run smoke:final` is the **one** final pre-submission
   smoke on the live keeper (handoff §0), and prints a banner saying so.
-- Unchanged: one Playwright run at a time on port 3100 (`mkdir E:/Claude/locks/airbag-e2e`), desktop first,
+- Unchanged: one Playwright run at a time on port 3100 (a local lock folder), desktop first,
   phone once `/state` shows no visitor pools, no smoke or RPC-heavy script alongside. A run costs the test
   keeper about 0.3–0.4 SOL; the line for funding it is in the setup's refusal.
 - Funding SOL: the public devnet airdrop is closed ("The RPC faucet is closed on this cluster", 410). The owner

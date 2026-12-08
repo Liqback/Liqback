@@ -158,7 +158,7 @@ The rules themselves, one by one, are under *Solvency & Safety* below.
 
 ## Solvency & Safety
 
-Only what is in the code and logged in [`PROGRESS.md`](../PROGRESS.md) with its tests and devnet runs.
+Only what is in the code and logged in [`docs/BUILD_LOG.md`](BUILD_LOG.md) with its tests and devnet runs.
 
 - **Each pool backs itself.** A pm-AMM pool's vault holds one mUSDC for each complete YES+NO set, so it can pay every
   winning token whichever way it settles, and an underwriter loses at most their seed. `/safety` reads this pool
@@ -293,8 +293,8 @@ A pool nobody touched resolves NO from Phoenix's candles, two minutes after it e
 | Keeper resolves NO | [`3ABQcC…`](https://solscan.io/tx/3ABQcCjeYwrdNKU2zWhpxUFWS6YtnvtawRkZPTCNzz3rYXi8t39o12SyZzXQKUvvSwcUXaPsdyMGVgLgUDtYjCMQ?cluster=devnet) |
 
 The site's proof strip and `/stats` pick their links live from the keeper. `npm run smoke` runs the whole loop through
-the same code the app uses; its runs and signatures are logged in [`PROGRESS.md`](../PROGRESS.md), the latest output in
-[`artifacts/smoke-latest.log`](../artifacts/smoke-latest.log).
+the same code the app uses; its runs and signatures are logged in [`docs/BUILD_LOG.md`](BUILD_LOG.md); each run writes its output to
+`artifacts/smoke-latest.log` (not committed).
 
 Keeper liveness: https://airbag-keeper.fly.dev/live · keeper health with its alerts (JSON):
 https://airbag-keeper.fly.dev/health
@@ -388,8 +388,8 @@ measured (4 Dec 2026). Without it, and above the 1 SOL reserve it keeps for sett
 Both `npm run smoke` and `npm run test:e2e` run an in-process **test keeper** with a devnet key of its own, made on
 the first run under the git-ignored `.data/e2e/`. Fund that wallet with at least 1.5 devnet SOL from a devnet faucet
 before the first run; it asks Predict's faucet for its mUSDC. Neither command signs with your keeper key or adds to
-the traction bar. Progress and gate results are logged in [`PROGRESS.md`](../PROGRESS.md);
-screenshots from the last e2e run are in [`artifacts/screenshots/`](../artifacts/screenshots).
+the traction bar. Progress and gate results are logged in [`docs/BUILD_LOG.md`](BUILD_LOG.md);
+each e2e run writes its screenshots to `artifacts/screenshots/` (not committed).
 
 ## Deploy it
 
@@ -464,7 +464,7 @@ The type-check, the linter, the unit tests and a production build run locally be
 `.github/workflows/ci.yml` runs the same four checks on GitHub, but only when started by hand from the Actions tab.
 From 4 Dec 2026 GitHub stopped starting those runs on this repository (a GitHub account setting, not the code), so
 on 8 Dec 2026 the workflow's push and pull-request triggers were removed, and a missing check on a commit says
-nothing about it. The record of each change is the local gate, logged with its results in [`PROGRESS.md`](../PROGRESS.md).
+nothing about it. The record of each change is the local gate, logged with its results in [`docs/BUILD_LOG.md`](BUILD_LOG.md).
 The three fonts are files in the repo (`src/assets/webfonts`), so the build downloads nothing.
 
 ## Price sources and RPC, in full

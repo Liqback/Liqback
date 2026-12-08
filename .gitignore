@@ -23,8 +23,10 @@ npm-debug.log*
 
 # test output
 test-results/
-artifacts/playwright-report/
-artifacts/downloads/
+artifacts/
 
 # the commit a deploy export was cut from (read by next.config.ts for /api/health)
 BUILD_SHA
+
+# local Claude Code settings
+.claude/

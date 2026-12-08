@@ -1,4 +1,4 @@
-# Airbag keeper worker on Fly.io. One machine, always on, with a small volume
+# Liqback keeper worker on Fly.io. One machine, always on, with a small volume
 # for the keeper's store (touch proofs, traction, fee-sponsorship ledger).
 #
 # The app name must be unique on Fly: change it if `fly launch` says it is

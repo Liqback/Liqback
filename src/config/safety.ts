@@ -27,7 +27,7 @@ export const SAFETY_MAX_LP_SCANS = 8;
  * the pool. On every pool that settled YES the vault still held exactly the minted YES (plus at most
  * 3 raw units) after the LP took its share, and on open pools the vault covers both supplies
  * (REAL_MONEY_TEST_PLAN invariant I2).
- * Recorded in PROGRESS.md.
+ * Recorded in docs/BUILD_LOG.md.
  */
 export const BACKING_RULE = {
   confirmed: true,

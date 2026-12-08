@@ -111,7 +111,7 @@ export function affordableSlots(sol: number, now: number): number {
   return Math.max(0, Math.min(STANDING_SLOTS.length, Math.floor(spare / perSlot)));
 }
 
-/** Devnet SOL a day the standing set costs at `slots` slots (what PROGRESS.md and /api/health report). */
+/** Devnet SOL a day the standing set costs at `slots` slots (what docs/BUILD_LOG.md and /api/health report). */
 export const dailyStandingSol = (slots: number): number => slots * POOL_SOL_COST * (1 + TOUCH_ALLOWANCE);
 
 /** The open pool that keeps `slot` filled: any open, untouched, non-demo pool on that side with time left. */

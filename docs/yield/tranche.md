@@ -1,5 +1,5 @@
 
-# REGIME WINDOWS — FIX_ALL rules, 6 demand seeds per row, real Binance SOL 1m candles, assumed demand
+# Safe and Boost tranches over regime windows: 6 demand seeds per row, real Binance SOL 1m candles, assumed demand
 
 ## Recommended split (Boost 33% of book, floor 25%, Safe coupon 40% of its pro-rata gross income) — gross of pool rent, $1,000 book (comparable to adversarial.md)
 Window return, mean (worst seed). Run-rate = mean x 365/days, simple, not a forecast (short crash windows annualise to silly numbers).
@@ -160,7 +160,7 @@ Window return, mean (worst seed). Run-rate = mean x 365/days, simple, not a fore
 | Boost 40% / Safe coupon 75% | +2.4 | 0.0% | 0/162 | +29.5 | -100.0 | -4.7 | 16/162 | -34.2 |
 | single pool (today) | -37.7 | n/a | 47/162 | +11.4 | — | — | — | — |
 
-# LONG RUNS — FIX_ALL rules, 4 demand seeds per row, real Binance SOL 1m candles, assumed demand
+# Safe and Boost tranches over long runs: 4 demand seeds per row, real Binance SOL 1m candles, assumed demand
 
 ## Recommended split (Boost 33% of book, floor 25%, Safe coupon 40% of its pro-rata gross income) — gross of pool rent, $1,000 book (comparable to adversarial.md)
 Window return, mean (worst seed). Run-rate = mean x 365/days, simple, not a forecast (short crash windows annualise to silly numbers).

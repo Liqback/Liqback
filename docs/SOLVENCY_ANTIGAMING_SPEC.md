@@ -278,7 +278,7 @@ Add a new **Phase 1.5 — Risk engine** before Phase 2 (implement `src/lib/risk/
 
 ### 5.2 Phase 3 additions — live devnet **probes** (real signatures; run first thing Fri Dec 4; they decide the design)
 
-Each probe logs the signature(s) and result in `PROGRESS.md`. If a probe fails, **do not paper over it**: apply the stated fallback and note it in the README.
+Each probe logs the signature(s) and result in `docs/BUILD_LOG.md`. If a probe fails, **do not paper over it**: apply the stated fallback and note it in the README.
 
 | Probe | What to do (SDK calls from `llms.txt`/`sdk-reference.md` only) | Pass criterion | If it fails |
 |---|---|---|---|

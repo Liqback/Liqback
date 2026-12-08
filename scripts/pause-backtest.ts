@@ -13,7 +13,7 @@
  *   - 0 underfunded pools and 0 losses beyond a pool's seed, in every run;
  *   - honest-flow worst ≥ −10%, any-flow worst ≥ −40% (the book's lowest NAV at a daily close).
  *
- *   npx tsx scripts/pause-backtest.ts --data E:/Claude/scratch/binance-klines/csv [--out DIR] [--seeds 4]
+ *   npx tsx scripts/pause-backtest.ts --data ./binance-klines/csv [--out DIR] [--seeds 4]
  *     [--periods last12,last30,dec1to6,ftx,aug24] [--assets SOL,BTC,ETH] [--skip-lp] [--workers N]
  *
  * Offline: it reads data.binance.vision 1-minute CSVs already on disk (their sha256 in
