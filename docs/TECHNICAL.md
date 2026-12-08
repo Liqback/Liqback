@@ -302,7 +302,8 @@ https://airbag-keeper.fly.dev/health
 ## pm-AMM usage (PREDICT bounty)
 
 - **Every cover is a pm-AMM pool.** Liqback deploys no program. It uses `@pm-amm/sdk@0.2.0` and Predict's burner
-  kit (`src/lib/pmamm-kit/`, copied unmodified) against the devnet program and Predict's mUSDC.
+  kit (`src/lib/pmamm-kit/`, copied unmodified apart from one comment line in `burner.ts`) against the devnet program
+  and Predict's mUSDC.
 - **Instructions used on-chain:** `InitializeMarket` + `DepositLiquidity` (one transaction per pool, so the `endTs` in
   the pool's name is the one in the account), `Swap` (buy cover, and sell it back on Cash-Out), `WithdrawLiquidity` +
   `RedeemPair` (the pull on touch, and underwriter exits), `ResolveMarket`, `ClaimWinnings` and `ClaimLpResiduals`.

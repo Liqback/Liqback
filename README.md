@@ -101,7 +101,7 @@ A liquidation is a *barrier event*: did the price touch K before T? That is a ye
 
 ### pm-AMM usage (PREDICT bounty)
 
-- **Every cover is a pm-AMM pool.** Liqback uses `@pm-amm/sdk@0.2.0` and Predict's burner kit unmodified: no custom Rust, no fork, and no program of its own.
+- **Every cover is a pm-AMM pool.** Liqback uses `@pm-amm/sdk@0.2.0` and Predict's burner kit, unmodified apart from one comment line in `burner.ts`: no custom Rust, no fork, and no program of its own.
 - **Instructions used on-chain:** `InitializeMarket` + `DepositLiquidity`, `Swap`, `WithdrawLiquidity` + `RedeemPair`, `ResolveMarket`, `ClaimWinnings` and `ClaimLpResiduals`.
 - **Both sides, counted from chain.** Traders buy YES, underwriters deposit liquidity, and `/stats` counts Liqback's pools, swaps and fees on pm-AMM.
 
@@ -141,6 +141,6 @@ On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcp
 
 ## License
 
-[MIT](LICENSE). Two parts keep their own terms: `src/lib/pmamm-kit/`, copied unmodified from Predict's pm-AMM hackathon kit, and the fonts in `src/assets/`, under the SIL Open Font License 1.1.
+[MIT](LICENSE). Three parts keep their own terms: `src/lib/pmamm-kit/`, copied from Predict's pm-AMM hackathon kit and unmodified apart from one comment line in `burner.ts`; the fonts in `src/assets/`, under the SIL Open Font License 1.1; and the Solflare mark (`public/brand/solflare.svg`), which belongs to Solflare.
 
 `LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`

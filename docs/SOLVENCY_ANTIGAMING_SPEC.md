@@ -295,7 +295,7 @@ Also add **invariant assertions inside `smoke-devnet.ts`** (run on every smoke):
 
 ### 5.3 Stress simulation script — `scripts/stress-sim.ts` (Phase 5 gate)
 
-Pure TypeScript, deterministic seeded RNG, uses `marketState`/`quoteSwap` from the **verbatim kit** on real-shaped `MarketAccount` fixtures captured from probe V6 (so the seed→depth mapping is real, not assumed). A reference prototype of the curve and scenarios is at `/workspace/airbag/solvency-sim/sim.cjs` — port its scenario loop, replace its `newPool()` seed mapping with the V6 fixtures.
+Pure TypeScript, deterministic seeded RNG, uses `marketState`/`quoteSwap` from the kit's **unmodified** `pm-amm-helpers.ts` on real-shaped `MarketAccount` fixtures captured from probe V6 (so the seed→depth mapping is real, not assumed). A reference prototype of the curve and scenarios is at `/workspace/airbag/solvency-sim/sim.cjs` — port its scenario loop, replace its `newPool()` seed mapping with the V6 fixtures.
 
 Runs S1–S8 (§3.3) plus 5,000 random GBM paths (σ ∈ {0.5, 0.85, 1.5, 3.0} × buyer arrival rates), with the RISK gates **on** and **off** (report both).
 
