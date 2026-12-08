@@ -183,6 +183,8 @@ fill.
 | Stop-loss | Closes the perp on the wick and loses the rebound. |
 | Options / order book | Short-dated, exact-strike cover has no liquid book. Spreads eat the hedge, and a 5-minute window has no market maker. |
 | CPMM (Uniswap-style) | Underwriters bleed to loss-versus-rebalancing as expiry nears, and most of it lands in the last minutes. |
+| LMSR | Like a CPMM, it suffers large loss-versus-rebalancing, as a share of pool value, when an outcome token's price is near 0 or 1 ([Paradigm's pm-AMM paper](https://www.paradigm.xyz/2024/11/pm-amm)). Cover tokens live there, at a few cents. |
+| Parimutuel | Pays a share of the final pot, so the payout isn't known when you buy. Liquidation cover needs a fixed payout that matches the margin at risk. |
 | **pm-AMM** | Liquidity decays as `L·√(T−t)`, so the underwriters' loss is spread evenly to expiry. No LP wipe at the bell, and no book is needed: the pool quotes any window from 5 minutes up. |
 
 Liqback uses `@pm-amm/sdk@0.2.0` unmodified: no custom Rust, no fork, no token, and no program of its own.
@@ -498,7 +500,7 @@ is set, nor on a Vercel preview.
 
 - `https://<site>/api/keeper/state` returns `"configured": true`, and the top bar says **KEEPER LIVE** (the
   status is shown at tablet width and up, not on a phone).
-- Run *Test it in 30 seconds* on the live URL, through to **Claim**.
+- Run *Try it in 3 steps* on the live URL, through to **Claim**.
 - Keep the keeper at ≥ 2 devnet SOL. Its mUSDC balance is the depth of every new pool. Under 2 SOL the top bar
   reads **KEEPER LOW ON SOL**; under its 1 SOL reserve it opens no pool and pays no new wallet's fees, and the bar
   reads **KEEPER OUT OF SOL**.
