@@ -7,7 +7,9 @@
  *   every other   the demo take (demo-take.mjs): the home page, the sandbox position, a real Phoenix position
  *                 and its pool, the pool resolved, /proof, /safety, /guide#judges.
  * The captions are the script's spoken lines, shortened to read in the time the row is on screen. The script's
- * [PREMIUM] and [PAYOUT] are the amounts the page showed in the take, never numbers written here.
+ * [PREMIUM] and [PAYOUT] are the amounts the page showed in the take, never numbers written here, and each is
+ * named for what it is: before the tap the card's two numbers are its estimate, and row 3 says so; once the
+ * cover is armed the row gives the premium paid and the payout the policy pays, which can differ by cents.
  *
  * WHAT IS CUT, AND HOW IT SHOWS. Every piece plays at the speed it was recorded. A wait is cut, never sped up:
  * the two long ones (the cover window running out, rows 5 and 8) get a card that says how long was skipped,
@@ -150,20 +152,25 @@ export function buildPlan(P, D, { name }) {
   const claimOpen = p.at("claim-open");
   const tapClaim = p.tap(/^Claim /) ?? claimOpen + 2;
   const claimed = p.at("claimed");
-  // [PREMIUM] and [PAYOUT] as the card showed them before the tap; the live pool's own price if it asked again.
-  const premium = (accept && amount(accept.label)) ?? amount(P.shown?.youPay);
+  // [PREMIUM] and [PAYOUT]. Before the tap: the card's estimate (shown.youPay, shown.youGet). After it: what was
+  // paid and what the policy pays (shown.premiumPaid, shown.policyLine), the figures every later frame shows.
+  const premium = amount(P.shown?.youPay);
   const payout = amount(P.shown?.youGet);
+  const policyPays = amount(P.shown?.policyLine);
   const lockedAmount = amount(P.shown?.counter) ?? amount(P.shown?.claimKey);
   const claimAmount = amount(P.shown?.claimKey);
   const premiumPaid = amount(P.shown?.premiumPaid);
   if (!premium || !payout) throw new Error("the product take did not record the card's two numbers (shown.youPay, shown.youGet)");
-  // Row 3 hands over to row 4 a little before the wick is tapped, so the wick's caption is up before the wick.
-  const handOver = Math.max(armed + 1.0, tapWick - 2.5);
+  // Row 3 hands over to row 4 a little before the wick is tapped, so the wick's caption is up before the wick,
+  // and not before the armed card's two figures have had their moment.
+  const handOver = Math.min(tapWick - 0.5, Math.max(armed + 2.4, tapWick - 1.2));
   rows.push({
     n: 3, clip: "A2", title: "Two numbers, one tap",
     pieces: product([[Math.max(p.at("loaded"), (tapTry ?? quoted) - 0.4), tapAct + 1.4], accept ? [accept.t - 0.8, accept.t + 1.0] : null, [armed - 0.8, handOver]]),
-    // Said as the card's numbers: before the tap they are the card's estimate, and the pool's own price can differ by cents.
-    beats: [{ html: `Two numbers on the card: pay ${premium}, and get ${payout} if SOL touches my liquidation price in the next five minutes. ${orange("One tap.")}` }],
+    beats: [
+      { html: `Two numbers. The card's estimate: I pay ${premium}, and I get ${payout} if SOL touches my liquidation price in the next five minutes. ${orange("One tap.")}` },
+      ...(premiumPaid ? [{ t: armed, html: `Armed. Premium paid: ${orange(premiumPaid)}${policyPays ? `, for ${policyPays} if touched` : ""}.` }] : []),
+    ],
     tags: [DEVNET],
   });
   const row4End = Math.min(p.at("countdown") + 1.0, locked + 9.5, p.at("capture-paused"));
@@ -368,7 +375,7 @@ export function buildPlan(P, D, { name }) {
     said,
     takes: { product: P.startedAt, demo: D.startedAt },
     clockZero: { product: p.at("loaded"), demo: D.marks.find((m) => m.name === "capture-on")?.t ?? 0 },
-    amounts: { premium, payout, locked: lockedAmount, claimed: claimAmount },
+    amounts: { estimatePay: premium, estimateGet: payout, premiumPaid, policyPays, locked: lockedAmount, claimed: claimAmount },
   };
 }
 

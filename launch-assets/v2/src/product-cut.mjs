@@ -6,8 +6,9 @@
  *   node launch-assets/v2/src/product-cut.mjs --take=<folder> --stills=<folder>     PNGs at each step, to look at
  *   ... --size=1920x1080                                                            one size only
  *
- * THE EDIT is data/product-edit.json, and it belongs to one take (its `take` is that take's start time):
- * with another take's edit this script stops and says so. When it is missing it is written from the take's marks: everything
+ * THE EDIT is data/product-edit.json, and it belongs to one take (its `take` is that take's start time). When
+ * it is missing, or is another take's (a retake), it is written anew from this take's marks and the script
+ * says so: another take's times, captions and covers are never used. A new edit is: everything
  * from the loaded page to the claim countdown, a card for the wait, then from just before the claim opens
  * to the end. Every piece plays at the speed it was recorded (each output frame shows the screencast frame
  * that was on screen at that moment of the take); a cut is always a card that says how long was skipped.
@@ -94,18 +95,19 @@ function defaultEdit() {
   };
 }
 
-if (!existsSync(EDIT)) {
+// An edit's times, captions and covers are one take's. On another take they would land in the wrong places
+// (and carry that take's words), so another take's edit is never used: a new one is written from this take's
+// marks. The earlier edit stays in git.
+const earlier = existsSync(EDIT) ? JSON.parse(readFileSync(EDIT, "utf8")) : null;
+if (!earlier || earlier.take !== manifest.startedAt) {
+  if (earlier) {
+    console.log(`data/product-edit.json was the edit of the take started ${earlier.take ?? "(not recorded)"}; this take started ${manifest.startedAt}, so a new edit is written from this take's marks.`);
+    if (earlier.covers?.length) console.log(`  The earlier edit had ${earlier.covers.length} cover box(es). They are that take's and are NOT carried over: look at this take's receipt seconds before posting.`);
+  }
   writeFileSync(EDIT, `${JSON.stringify(defaultEdit(), null, 2)}\n`);
   console.log(`wrote the default edit to ${EDIT}`);
 }
 const edit = JSON.parse(readFileSync(EDIT, "utf8"));
-// An edit's times, captions and covers are one take's. On another take they would land in the wrong places
-// (and carry that take's words), so a mismatch stops here instead of cutting.
-if (edit.take !== manifest.startedAt)
-  throw new Error(
-    `data/product-edit.json is the edit of the take started ${edit.take ?? "(not recorded)"}, and this take started ${manifest.startedAt}: ` +
-      "delete the file to have a new edit written from this take's marks, or cut the take it belongs to",
-  );
 // Each card stands where the next piece of the take starts.
 edit.segments.forEach((s, i) => {
   if (s.card) s.resumeAt = edit.segments[i + 1]?.from ?? edit.segments[i - 1]?.to ?? 0;

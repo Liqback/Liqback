@@ -36,6 +36,8 @@ const VIEWPORT = { width: 1280, height: 900 };
 const statePath = arg("state");
 const keeper = arg("keeper");
 const out = arg("out");
+/** Opt-in: do not start while the home page's liquidation tape reads "unavailable". Without it the take is as before. */
+const needTape = process.argv.includes("--need-tape");
 if (!statePath || !keeper || !out) throw new Error("usage: product-take.mjs --state=<burner.json> --keeper=<test keeper address> --out=<folder>");
 if (keeper === LIVE_KEEPER) throw new Error("that is the live keeper: refusing");
 mkdirSync(out, { recursive: true });
@@ -139,6 +141,18 @@ try {
     await hold(600);
   }
   manifest.shown.theme = await page.locator("html").getAttribute("data-theme");
+  // --need-tape: the home page's "LATEST PHOENIX LIQUIDATIONS" line must show the tape before anything is
+  // recorded or bought. On a build whose keeper cannot read Phoenix right now it reads "unavailable", in
+  // every frame of the home page; the take then stops here, with nothing spent, to be run again later.
+  if (needTape) {
+    const tapeLine = page.locator("[data-part='liq-tape']").first();
+    for (const deadline = Date.now() + 45_000; ; ) {
+      const words = ((await textIf(tapeLine)) ?? "").replace(/\s+/g, " ");
+      if (words && !/unavailable/i.test(words)) break;
+      if (Date.now() > deadline) throw new Error(`the liquidation tape reads "${words || "nothing"}" on this build: the take is not started (--need-tape)`);
+      await hold(3000);
+    }
+  }
   mark("loaded", { label: `wallet ${manifest.shown.walletBefore} mUSDC, theme ${manifest.shown.theme}` });
   await hold(3000);
 

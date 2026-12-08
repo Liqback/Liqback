@@ -4,6 +4,7 @@
  * (activate, simulated wick, claim): the demo cut takes those from the product take.
  *
  *   node launch-assets/v2/src/demo-take.mjs --state=<.data/e2e/burner.json> --keeper=<test keeper address> --out=<folder for the frames>
+ *   ... --need-tape     do not start while the home page's liquidation tape reads "unavailable" (nothing is recorded or bought)
  *
  * WHERE IT MAY RUN. The same place as product-take.mjs and nowhere else: the local e2e build on
  * http://localhost:3100, answering as the test keeper named on the command line (never the live keeper), with
@@ -50,7 +51,8 @@ const MAX_PREMIUM = 150;
 const statePath = arg("state");
 const keeper = arg("keeper");
 const out = arg("out");
-if (!statePath || !keeper || !out) throw new Error("usage: demo-take.mjs --state=<burner.json> --keeper=<test keeper address> --out=<folder>");
+const needTape = process.argv.includes("--need-tape");
+if (!statePath || !keeper || !out) throw new Error("usage: demo-take.mjs --state=<burner.json> --keeper=<test keeper address> --out=<folder> [--need-tape]");
 if (keeper === LIVE_KEEPER) throw new Error("that is the live keeper: refusing");
 mkdirSync(out, { recursive: true });
 
@@ -181,6 +183,18 @@ try {
     await hold(600);
   }
   manifest.shown.theme = await page.locator("html").getAttribute("data-theme");
+  // --need-tape: the home page's "LATEST PHOENIX LIQUIDATIONS" line must show the tape before anything is
+  // recorded or bought. On a build whose keeper cannot read Phoenix right now it reads "unavailable", in
+  // every frame of the home page; the take then stops here, with nothing spent, to be run again later.
+  if (needTape) {
+    const tapeLine = page.locator("[data-part='liq-tape']").first();
+    for (const deadline = Date.now() + 45_000; ; ) {
+      const words = ((await textIf(tapeLine)) ?? "").replace(/\s+/g, " ");
+      if (words && !/unavailable/i.test(words)) break;
+      if (Date.now() > deadline) throw new Error(`the liquidation tape reads "${words || "nothing"}" on this build: the take is not started (--need-tape)`);
+      await hold(3000);
+    }
+  }
   // The chip "New here? 20-second tour" is closed with its own ×, as the script says to before recording.
   const hint = page.locator("[data-part='tour-hint'] button").last();
   if ((await hint.count()) > 0 && (await hint.isVisible().catch(() => false))) await hint.click().catch(() => {});
