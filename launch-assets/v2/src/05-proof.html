@@ -91,7 +91,7 @@
   document.getElementById("sim-sets").textContent = AB.num(sets.length);
   // One row per rule set, named as /proof names it, with whether the keeper ever ran it.
   document.getElementById("sim-lines").innerHTML = sets
-    .map((s) => `<div class="line"><span class="k">${s.label}${s.shipped ? "" : ", not shipped"}</span><span class="v mono">${AB.num(s.underfunded)} · ${AB.num(s.lossBeyondSeed)} of ${AB.num(s.runs)}</span></div>`)
+    .map((s) => `<div class="line"><span class="k">${s.label}${s.shipped || /not shipped/i.test(s.label) ? "" : ", not shipped"}</span><span class="v mono">${AB.num(s.underfunded)} · ${AB.num(s.lossBeyondSeed)} of ${AB.num(s.runs)}</span></div>`)
     .join("");
 </script>
 </body>
