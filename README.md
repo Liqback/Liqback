@@ -6,6 +6,8 @@
 
 **Live site:** https://liqback.vercel.app · **Judges start here:** https://liqback.vercel.app/guide#judges
 
+**Try it in 60 seconds, no wallet:** open https://liqback.vercel.app, tap “Try it now — no wallet needed”, then **Activate Liqback**.
+
 **Built during the hackathon:** everything in this repository was written during the hackathon; the first commit is dated Dec 3, 2026. Three parts are not ours: Predict's pm-AMM hackathon kit (`src/lib/pmamm-kit/`), unmodified apart from one comment line in `burner.ts`; three open fonts; and the Solflare mark (`public/brand/solflare.svg`), unmodified.
 
 ## What it is
@@ -16,8 +18,6 @@ Liqback (formerly Airbag) is liquidation cover for traders on [Phoenix](https://
 - **The cover.** You pay a small premium up front and pick a time window, from 5 minutes to 24 hours.
 - **The payout.** If the price touches a line just before your liquidation price inside that window, a fixed payout locks for you. You claim it when the window ends.
 - **Otherwise.** The cover expires, and the premium was its cost.
-
-> Payout locks in on touch, claimable at settlement.
 
 **An example.** The site's sample position is a 25x long on SOL with $500 of margin. Full cover on a 5-minute window is quoted at about $19.01 when the pool holds its full $5,000, and it pays $500 if the price touches the line.
 
@@ -68,7 +68,7 @@ The site is Next.js on Vercel and the keeper runs on Fly.io. The full diagram, e
 | **Try a real trader** | A public Phoenix mainnet account, read live and read-only | — |
 | Cover, pools, resolution, claims | Real transactions on Solana devnet, through Predict's pm-AMM program | — |
 | Money | — | mUSDC is devnet test money from Predict's faucet, with no value |
-| The −4% / +4% wick | — | The Demo tool button: sandbox pools (`:D`) only, memo `sim=1` |
+| The −4% / +4% wick | — | The demo button. It works only on sandbox pools, and its on-chain note marks it as simulated (`sim=1`) |
 | A touch on a non-sandbox pool | The keeper's own Phoenix samples, or Phoenix candles | — |
 | Wick Tape | Phoenix's real liquidation fills, last 24 h, mainnet | — |
 | Replay | The wallet's real Phoenix liquidations | What Liqback would have cost and paid: modelled |
@@ -86,6 +86,10 @@ The site is Next.js on Vercel and the keeper runs on Fly.io. The full diagram, e
 - **[Why Liqback works (math + proof)](docs/WHY_LIQBACK_WORKS.md)** ([PDF](docs/WHY_LIQBACK_WORKS.pdf)): a worked example you can check by hand, the pricing rules, and the source of each headline number.
 - **[Technical notes](docs/TECHNICAL.md):** the safety rules one by one, the devnet transactions, and how to run and deploy it.
 
+### Why Solana
+
+Phoenix, the perps Liqback covers, and Predict's pm-AMM both run on Solana, so the position, its price and the cover market sit on one chain (in this beta, Phoenix is read on mainnet and cover runs on devnet). Each trigger and window gets its own market, opened, bought, resolved and claimed on-chain, for windows as short as 5 minutes. That only works where opening a market per trigger and window is cheap and settlement lands within seconds of the window ending; /stats shows the live settle time.
+
 ### Why a pm-AMM
 
 A liquidation is a *barrier event*: did the price touch K before T? That is a yes-or-no market, and its payout is fixed and held in the pool before anyone buys.
@@ -97,16 +101,17 @@ A liquidation is a *barrier event*: did the price touch K before T? That is a ye
 | CPMM (Uniswap-style) | Underwriters bleed to loss-versus-rebalancing as expiry nears, and most of it lands in the last minutes. |
 | LMSR | Like a CPMM, it suffers large loss-versus-rebalancing, as a share of pool value, when an outcome's price is near 0 or 1 ([Paradigm's pm-AMM paper](https://www.paradigm.xyz/2024/11/pm-amm)). Cover is priced there, at a few cents. |
 | Parimutuel | Pays a share of the final pot, so the payout isn't known when you buy. Liquidation cover needs a fixed payout that matches the margin at risk. |
-| **pm-AMM** | Liquidity decays as `L·√(T−t)`, so the underwriters' loss is spread evenly to expiry. No LP wipe at the bell, and no book is needed: the pool quotes any window from 5 minutes up. |
+| **pm-AMM** | Liquidity shrinks as `L·√(T−t)`, so underwriters' expected loss is spread evenly over the window instead of piling up at the end. No order book is needed: pm-AMM pools quote every window Liqback offers, from 5 minutes to 24 hours. |
 
 ### pm-AMM usage (PREDICT bounty)
 
-- **Every cover is a pm-AMM pool.** Liqback uses `@pm-amm/sdk@0.2.0` and Predict's burner kit, unmodified apart from one comment line in `burner.ts`: no custom Rust, no fork, and no program of its own.
+- **Every cover is a pm-AMM pool.** Liqback uses `@pm-amm/sdk@0.2.0` and the throwaway-wallet kit (Predict's burner kit), unmodified apart from one comment line in `burner.ts`: no custom Rust, no fork, and no program of its own.
 - **Instructions used on-chain:** `InitializeMarket` + `DepositLiquidity`, `Swap`, `WithdrawLiquidity` + `RedeemPair`, `ResolveMarket`, `ClaimWinnings` and `ClaimLpResiduals`.
 - **Both sides, counted from chain.** Traders buy YES, underwriters deposit liquidity, and `/stats` counts Liqback's pools, swaps and fees on pm-AMM.
 
 ## Honest limits
 
+- **No outside users yet.** On Dec 8, /stats counts 0 outside cover buyers, 0 policies and $0 premiums; every swap so far came from our keeper, test wallets or sandbox pools. /stats also shows 7 underwriter wallets. They are one automated client we have not identified: every 3 hours since Dec 5 a new site wallet deposits $50 into a live pool and withdraws it within 30 seconds. We do not count them as users.
 - **It pays on a price touch, not on your liquidation.** It can pay when you were not liquidated, and it does not pay if you are liquidated without the price touching the line in the window.
 - **You trust the keeper.** One keeper wallet creates every pool and resolves it. You can check it: the pool, the swap, the memo, the resolution and the claim are all on Solscan, linked from every policy page.
 - **Test money only.** Cover is devnet mUSDC. No real money moves anywhere.
@@ -143,4 +148,4 @@ On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcp
 
 [MIT](LICENSE). Three parts keep their own terms: `src/lib/pmamm-kit/`, copied from Predict's pm-AMM hackathon kit and unmodified apart from one comment line in `burner.ts`; the fonts in `src/assets/`, under the SIL Open Font License 1.1; and the Solflare mark (`public/brand/solflare.svg`), which belongs to Solflare.
 
-`LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`
+`LIQBACK v0.1 · NON-CUSTODIAL · SOLANA DEVNET`

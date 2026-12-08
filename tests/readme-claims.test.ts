@@ -21,7 +21,7 @@ import {
   TICK_PER_IP_PER_MINUTE,
 } from "../keeper/limits";
 import { MAX_BODY_BYTES } from "../src/lib/server/schemas";
-import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, SETTLEMENT_LINE, sourceLink, TAGLINE } from "@/lib/config";
+import { CLUSTER_LABEL, DEVNET_USDC_MINT, PM_AMM_PROGRAM_ID_DEFAULT, sourceLink, TAGLINE } from "@/lib/config";
 import { AGREE_RATIO, PERSIST_MS, PYTH_MAX_AGE_MS, PYTH_MAX_CONF_RATIO, SEED_BPS_MAX, SEED_BPS_MIN } from "@/lib/engine/barrier";
 import { BACKTEST, REGIME_RULES_SHIPPED } from "@/config/safety";
 import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
@@ -50,9 +50,10 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { de
 describe("the README's and docs/TECHNICAL.md's figures are the code's figures", () => {
   it("the locked lines", () => {
     expect(readme).toContain(`**${TAGLINE}**`);
-    expect(readme).toContain(`> ${SETTLEMENT_LINE}`);
+    // The settlement rule, in the payout bullet (the blockquote that repeated it is gone, train 19).
+    expect(readme).toContain("a fixed payout locks for you. You claim it when the window ends.");
     expect(readme).toContain(`\`${CLUSTER_LABEL}\``);
-    expect(readme).toContain("`LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT`");
+    expect(readme).toContain("`LIQBACK v0.1 · NON-CUSTODIAL · SOLANA DEVNET`");
     expect(readme).toContain("`Try it now — no wallet needed`");
   });
 
