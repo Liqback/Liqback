@@ -33,10 +33,12 @@
   --card-radius: 12px;
   /* A pressed pill: orange on paper, bone in the control room (orange is kept for the one call to action). */
   --pill-on: var(--orange);
-  /* Gridlines inside a chart (the page's own grid is --grid). */
+  /* Gridlines inside a chart (on paper, --grid; the page itself is flat, with no grid). */
   --chart-grid: var(--grid);
   /* A scrollbar's thumb: a quiet gray between ink and paper, 3:1 or better on the paper and on a card. */
   --scroll-thumb: color-mix(in srgb, var(--ink) 50%, var(--bone));
+  /* The cards' corner "+" marks on wide screens, both themes: `block` draws them, `none` takes them off every card. */
+  --corner-marks: block;
 }
 
 /* The control room: dark-gray paper, bone ink, the same rescue orange; green and red lifted for contrast. */
@@ -126,12 +128,9 @@ html {
 }
 
 body {
+  /* A flat page in both themes: no grid lines, no gradient (nothing to band on a cheap screen). A card stands
+     off it by its own fill and edge. */
   background-color: var(--bone);
-  /* technical graph paper: 1px lines at 24px */
-  background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -183,8 +182,9 @@ body * {
   border-radius: var(--card-radius);
 }
 
-/* corner "+" registration marks */
+/* corner "+" registration marks (wide screens; --corner-marks is the switch) */
 .crosshair {
+  display: var(--corner-marks);
   position: absolute;
   width: 11px;
   height: 11px;

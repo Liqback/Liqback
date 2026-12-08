@@ -158,12 +158,15 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(html).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("body")).toHaveCSS("background-color", DARK_PAPER);
+    // A flat page: no grid lines, no gradient.
+    await expect(page.locator("body")).toHaveCSS("background-image", "none");
     await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#1C1B19");
 
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(html).not.toHaveAttribute("data-theme", "dark");
     await expect(page.locator("body")).toHaveCSS("background-color", BONE);
+    await expect(page.locator("body")).toHaveCSS("background-image", "none");
     await expect(page.locator("meta[name='theme-color']")).toHaveAttribute("content", "#F4F1EA");
 
     // Kept after a reload, and set before the page paints: paper already at DOMContentLoaded, so no dark flash.
@@ -247,9 +250,6 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });
     if (phone) await expect(headerSolflare).toBeHidden();
     else await expect(headerSolflare).toBeVisible();
-    // On a phone the header ends with the two-tab row under the bar (it was two loose rows inside the bar, 22%).
-    const tabs = page.locator("[data-part='nav-tabs']");
-    if (phone) await expect(tabs).toBeVisible();
     // The bar's keys (Connect Solflare on a wide screen, Tour, the theme switch, the wallet) are one shape: 36px
     // tall, one radius, one border, their middles on one line, the same gap between each.
     const keys = await bar.locator(".bar-key").evaluateAll((els) =>
@@ -268,6 +268,9 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     expect(new Set(keys.map((k) => k.border)).size, `one border: ${keys.map((k) => k.border).join(" | ")}`).toBe(1);
     const gaps = keys.slice(1).map((k, i) => Math.round(k.left - keys[i].right));
     expect([...new Set(gaps)], `the same gap between the keys: ${gaps.join(", ")}`).toEqual([phone ? 10 : 8]);
+    // On a phone the header ends with the two-tab row under the bar (it was two loose rows inside the bar, 22%).
+    const tabs = page.locator("[data-part='nav-tabs']");
+    if (phone) await expect(tabs).toBeVisible();
     else await expect(tabs).toBeHidden();
     const top = await bottom(phone ? tabs : bar);
     expect(top / screen, `header at the top of the page: ${top}px of ${screen}px`).toBeLessThan(phone ? 0.16 : 0.13);
