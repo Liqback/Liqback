@@ -100,12 +100,14 @@ try {
     await locator.scrollIntoViewIfNeeded();
     const box = await locator.boundingBox();
     if (!box) throw new Error(`nothing to tap: ${label}`);
-    const x = box.x + box.width / 2;
+    // On the control's left third (at least 24 px in), so the cut's ring does not sit on the label's figures.
+    const dx = Math.max(box.width / 6, Math.min(box.width / 2, 24));
+    const x = box.x + dx;
     const y = box.y + box.height / 2;
     await page.mouse.move(x, y, { steps: 12 });
-    mark("tap", { label, x: Math.round(x), y: Math.round(y) });
+    mark("tap", { label, x: Math.round(x), y: Math.round(y), w: Math.round(box.width), h: Math.round(box.height) });
     await hold(450);
-    await locator.click();
+    await locator.click({ position: { x: dx, y: box.height / 2 } });
   };
   const scrollTo = async (top) => {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "smooth" }), Math.max(0, Math.round(top)));
