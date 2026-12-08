@@ -44,7 +44,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   {
     path: "/stats",
     title: "Stats: pm-AMM cover pools, live",
-    description: `Live counts from Solana devnet: cover pools opened and settled, average settle time, swaps and outside users, test activity left out. ${RELEASE_LABEL}.`,
+    description: `Live counts from Solana devnet: cover pools created and settled, average settle lag, cover buyers and swaps, with test runs left out. ${RELEASE_LABEL}.`,
     changeFrequency: "hourly",
     priority: 0.7,
   },
@@ -58,7 +58,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   {
     path: "/earn",
     title: "Earn Yield: back liquidation cover",
-    description: `Back liquidation cover pools on Predict's pm-AMM and earn the premiums traders pay. Yield is a backtest estimate; you can lose money. ${RELEASE_LABEL}.`,
+    description: `Back liquidation cover payouts and earn the premiums traders pay. A backtest estimate, not a promise: you can lose your deposit. ${RELEASE_LABEL}.`,
     changeFrequency: "weekly",
     priority: 0.6,
   },
@@ -72,7 +72,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   {
     path: "/embed/docs",
     title: "Embed liquidation cover in a perp UI",
-    description: `Add Liqback cover to any perp trading UI with one URL: a cover link, an embeddable card and a link button. ${RELEASE_LABEL}, test money.`,
+    description: `Add Liqback cover to any perp UI with one URL: a cover link or button, and an embedded card for a position row. ${RELEASE_LABEL}.`,
     changeFrequency: "monthly",
     priority: 0.5,
   },

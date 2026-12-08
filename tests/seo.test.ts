@@ -15,7 +15,7 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { JsonLd } from "@/components/JsonLd";
 import { SEARCH_INDEXING } from "@/config/launch";
-import { PAGE_TITLE, SITE_URL } from "@/lib/brand";
+import { OTHER_SITE_HOSTS, PAGE_TITLE, SITE_URL } from "@/lib/brand";
 import { BRAND, RELEASE_LABEL } from "@/lib/config";
 import { faqJsonLd, pageMetadata, PUBLIC_PAGES, SITE_DESCRIPTION, siteJsonLd } from "@/lib/seo";
 import { DEFAULT_THEME, THEME_COLOR } from "@/lib/theme";
@@ -86,6 +86,29 @@ describe("sitemap and robots", () => {
   });
 });
 
+describe("one canonical address", () => {
+  it("is https://liqback.fun: the sitemap, robots, the structured data, and the production canonical and og:url", () => {
+    expect(SITE_URL).toBe("https://liqback.fun");
+    // The www name and both Vercel addresses (lib/brand OTHER_SITE_HOSTS) serve the same site and are never canonical.
+    expect(OTHER_SITE_HOSTS.length).toBeGreaterThanOrEqual(3);
+    // Every absolute URL search sees comes from SITE_URL, never another host the site answers on.
+    const urls = [
+      ...PUBLIC_PAGES.map((p) => (p.path === "/" ? SITE_URL : `${SITE_URL}${p.path}`)),
+      `${SITE_URL}/sitemap.xml`,
+      ...JSON.stringify([siteJsonLd(), faqJsonLd(faqs(guideNumbers()))]).match(/https?:\/\/[^"]+/g)!,
+    ];
+    for (const u of urls) for (const h of OTHER_SITE_HOSTS) expect(u.includes(`//${h}`), u).toBe(false);
+    for (const u of JSON.stringify(siteJsonLd()).match(/"(url|@id|logo)":"[^"]+"/g)!) expect(u, u).toContain(`"${SITE_URL}`);
+    for (const e of sitemap()) expect(e.url.startsWith(SITE_URL), e.url).toBe(true);
+    // Production pins metadataBase to SITE_URL, so canonical and og:url ("./") resolve there on every host.
+    const layout = read("src/app/layout.tsx");
+    expect(layout).toMatch(/process\.env\.VERCEL_ENV === "production"\s*\?\s*SITE_URL/);
+    expect(layout).toMatch(/metadataBase: new URL\(siteUrl\)/);
+    expect(layout).toMatch(/alternates: \{ canonical: "\.\/" \}/);
+    expect((pageMetadata("/proof").openGraph as { url: string }).url).toBe("./");
+  });
+});
+
 describe("structured data", () => {
   it("the FAQ is the guide's twelve questions, word for word, each with its anchor", () => {
     const list = faqs(guideNumbers());
@@ -115,9 +138,9 @@ describe("structured data", () => {
 });
 
 describe("manifest", () => {
-  it("uses the default theme's colour, the same as the page's meta theme-color", () => {
+  it("the theme colour is the brand's one accent, #FF4D00; the launch screen is the page's background", () => {
     const m = manifest();
-    expect(m.theme_color).toBe(THEME_COLOR[DEFAULT_THEME]);
+    expect(m.theme_color).toBe("#FF4D00");
     expect(m.background_color).toBe(THEME_COLOR[DEFAULT_THEME]);
     expect(read("src/app/layout.tsx")).toMatch(/themeColor: THEME_COLOR\[DEFAULT_THEME\],/);
   });
