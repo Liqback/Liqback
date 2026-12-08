@@ -10,6 +10,7 @@ import { buildCustomRoute } from "next/dist/lib/build-custom-route";
 import nextConfig from "../next.config";
 import { EMBED } from "@/config/embed";
 import { reportOnlyCsp, STATIC_SECURITY_HEADERS } from "@/config/headers";
+import { SEARCH_INDEXING } from "@/config/launch";
 import { coverLinkHref, linkedPositionId, linkSymbol, parseCoverLink } from "@/lib/cover-link";
 import { DEFAULT_VOL, seedPriceBps } from "@/lib/engine/barrier";
 import {
@@ -95,10 +96,11 @@ describe("framing headers", () => {
   it("no path matches both framing rules, so a deny can never land on /embed", async () => {
     const all = ((await nextConfig.headers?.()) ?? []) as Rule[];
     const framing = (r: Rule) => r.headers.some((h) => /^(content-security-policy|x-frame-options)$/i.test(h.key));
-    // Any other rule (P0-7's noindex until launch, nosniff and the referrer policy) sets no framing
-    // header, so it can never carry a deny; and nothing else rides on those rules.
+    // Any other rule (nosniff, the referrer policy, and P0-7's noindex while SEARCH_INDEXING is off) sets
+    // no framing header, so it can never carry a deny; and nothing else rides on those rules.
     const others = all.filter((r) => !framing(r)).flatMap((r) => r.headers.map((h) => h.key));
-    expect([...new Set(others)].sort()).toEqual(["Referrer-Policy", "X-Content-Type-Options", "X-Robots-Tag"]);
+    const robots = SEARCH_INDEXING ? [] : ["X-Robots-Tag"];
+    expect([...new Set(others)].sort()).toEqual(["Referrer-Policy", "X-Content-Type-Options", ...robots]);
     const rules = all.filter(framing);
     expect(rules).toHaveLength(2);
     const [embed, rest] = rules.map((r) => new RegExp((buildCustomRoute("header", r) as { regex: string }).regex, "i"));
