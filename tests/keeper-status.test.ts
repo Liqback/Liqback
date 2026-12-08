@@ -79,8 +79,8 @@ describe("the floor is the keeper's own", () => {
     expect(core).toMatch(/if \(keeperSol < KEEPER_MIN_SOL\) \{/);
   });
 
-  it("the README gives the floor, the warning, the labels, and what a pool and a new wallet cost", () => {
-    const prose = readFileSync(join(root, "README.md"), "utf8").replace(/\s+/g, " ");
+  it("docs/TECHNICAL.md gives the floor, the warning, the labels, and what a pool and a new wallet cost", () => {
+    const prose = readFileSync(join(root, "docs/TECHNICAL.md"), "utf8").replace(/\s+/g, " ");
     expect(prose).toContain(
       `Under ${KEEPER_LOW_SOL} SOL the top bar reads **KEEPER LOW ON SOL**; under its ${KEEPER_FLOOR_SOL} SOL reserve it opens no pool and pays no new wallet's fees, and the bar reads **KEEPER OUT OF SOL**.`,
     );

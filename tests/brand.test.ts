@@ -93,7 +93,7 @@ describe("Liqback for Phoenix branding (P0-7)", () => {
     const footer = renderToStaticMarkup(createElement(Footer));
     expect(footer).toContain("Built on Predict&#x27;s pm-AMM — no new on-chain trust.");
     expect(footer).toContain("NO TOKEN · 100% TYPESCRIPT");
-    for (const f of [...walk("src"), "README.md"].filter((p) => /\.(tsx?|md)$/.test(p))) {
+    for (const f of [...walk("src"), "README.md", "docs/TECHNICAL.md"].filter((p) => /\.(tsx?|md)$/.test(p))) {
       expect(read(f), f).not.toMatch(/no custom program/i);
     }
   });

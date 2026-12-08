@@ -329,6 +329,7 @@ describe("payout and LP estimate copy", () => {
     const readme = read("README.md");
     expect(readme).toContain("**Public Beta · Devnet** · *Mainnet coming soon.* Devnet test funds only — no real money.");
     expect(readme).not.toMatch(/live demo/i);
+    expect(read("docs/TECHNICAL.md")).not.toMatch(/live demo/i);
     // "Demo" is the name of the wick button's badge and the position preset, never of the product.
     for (const f of [
       "src/app/layout.tsx",

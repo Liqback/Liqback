@@ -395,7 +395,7 @@ describe("panel copy (§4.3)", () => {
     // So "never below principal" (and "never happened") is not said anywhere on the panel or in its source.
     const wrong = /never\s+(went\s+|dipped\s+)?below\s+(its\s+)?principal|never\s+happened/i;
     expect(text).not.toMatch(wrong);
-    for (const f of ["src/components/EarnYieldPanel.tsx", "src/lib/yield/backtest.ts", "src/lib/yield/params.ts", "src/app/guide/guideContent.ts", "README.md", "docs/YIELD_SPEC.md"]) {
+    for (const f of ["src/components/EarnYieldPanel.tsx", "src/lib/yield/backtest.ts", "src/lib/yield/params.ts", "src/app/guide/guideContent.ts", "README.md", "docs/TECHNICAL.md", "docs/YIELD_SPEC.md"]) {
       expect(read(f).replace(/\*\(Corrected Dec 6:[^)]*\)\*/g, ""), f).not.toMatch(wrong);
     }
   });

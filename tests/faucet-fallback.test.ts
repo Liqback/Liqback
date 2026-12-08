@@ -554,15 +554,17 @@ describe("the one button and the toast (src/lib/funding.ts testFundsOffer)", () 
 describe("where the button and the numbers live (source pins)", () => {
   const read = (p: string) => fs.readFileSync(path.resolve(p), "utf8");
 
-  it("the README's figures are the code's", () => {
+  it("the README's and docs/TECHNICAL.md's figures are the code's", () => {
     const readme = read("README.md").replace(/\s+/g, " ");
     expect(readme).toContain(`sends ${TEST_FUNDS_USDC} test mUSDC and ${TEST_FUNDS_SOL} SOL for fees instead`);
-    expect(readme).toContain(`sends it ${TEST_FUNDS_USDC} test mUSDC, and ${TEST_FUNDS_SOL} SOL for fees to a wallet holding less`);
-    expect(readme).toContain(
+    const tech = read("docs/TECHNICAL.md").replace(/\s+/g, " ");
+    expect(tech).toContain(`sends it ${TEST_FUNDS_USDC} test mUSDC, and ${TEST_FUNDS_SOL} SOL for fees to a wallet holding less`);
+    expect(tech).toContain(
       `one claim per wallet per 24 hours, ${TEST_FUNDS_PER_IP_DAY} per network (a hashed IP, kept 24 hours) and ${TEST_FUNDS_GLOBAL_DAY} in all per 24 hours`,
     );
-    expect(readme).toContain(`claims left, amber under ${TEST_FUNDS_WARN_CLAIMS}`);
+    expect(tech).toContain(`claims left, amber under ${TEST_FUNDS_WARN_CLAIMS}`);
     expect(readme).not.toMatch(/250 test mUSDC/);
+    expect(tech).not.toMatch(/250 test mUSDC/);
   });
 
   it("the card's test-funds button is an outline key, so Activate Liqback stays the card's one filled key (§1.1)", () => {

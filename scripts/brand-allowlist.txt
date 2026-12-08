@@ -88,7 +88,7 @@
 # The one deliberate line that carries the old name (the owner's rename file, Rule 0). Nowhere else in the repo.
 ^README\.md$ :: Liqback \(formerly Airbag\)
 # The keeper's Fly.io app and host. The Fly app is not renamed and the keeper is not redeployed.
-^README\.md$ :: airbag-keeper(\.fly\.dev)?
+^docs/TECHNICAL\.md$ :: airbag-keeper(\.fly\.dev)?
 # WIDE. The dev log: its dated entries are kept as written, under a rename note on line 3. Its title says Liqback.
 ^PROGRESS\.md$ :: .*
 # The judge doc, section 8: the live API reads were made on the original domain, before the rename. Kept on the owner's word.
