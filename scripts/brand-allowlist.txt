@@ -129,7 +129,7 @@
 ##    that rewrites the README's number table from the new live read, and the first-kit rule if the first kit is removed.
 ## ---------------------------------------------------------------------------------------------------------------
 
-# WIDE. The first kit (Dec 6): its README and sources, left as they were when its images and two clips were made. The v2 kit replaces it.
+# WIDE. The first kit (Dec 6): its README and sources, left as they were when its images and two clips were made, under a Liqback opening (Dec 8) that points to v2/. The v2 kit replaces it.
 ^launch-assets/(README\.md|src/) :: .*
 
 ## ---------------------------------------------------------------------------------------------------------------
