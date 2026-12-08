@@ -20,12 +20,9 @@
 html, body { width: 100%; height: 100%; overflow: hidden; }
 
 body {
+  /* The site's page: one flat colour in both themes, no grid lines and no gradient (src/styles/globals.css
+     `body`). A card stands off it by its own fill and edge. */
   background-color: var(--bone);
-  /* The site's graph paper: 1px lines at 24px. */
-  background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
   color: var(--ink);
   font-family: "Inter", sans-serif;
   -webkit-font-smoothing: antialiased;
