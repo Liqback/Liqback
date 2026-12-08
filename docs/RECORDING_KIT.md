@@ -71,7 +71,7 @@ If it runs long, cut in this order: the Solscan detour (keep the tx link visible
 | 0:00–0:03 | Title card **Wicked out on Phoenix? Liqback pays you.** (`cards/p_title.png`) or the Home hero | — | "Wicked out of a Phoenix perp? Liqback pays you." |
 | 0:03–0:07 | Home proof strip, Wick Tape line | Scroll | "N_FILLS Phoenix liquidation fills, $USD_24H, in one day." |
 | 0:07–0:13 | Crash cover card → **Activate Liqback** | Tap Activate (jump-cut the confirm) | "One tap buys cover at your liquidation line, priced live by Predict's pm-AMM." |
-| 0:13–0:20 | Simulated wick → **LIQBACK DEPLOYED — PAYOUT LOCKED** | Tap the simulate-wick button | "Wick hits the line: payout locked." (caption badge: SIMULATED · DEMO) |
+| 0:13–0:20 | Simulated wick → **LIQBACK TRIGGERED — PAYOUT LOCKED** | Tap the simulate-wick button | "Wick hits the line: payout locked." (caption badge: SIMULATED · DEMO) |
 | 0:20–0:25 | `/replay` → **HUBy…T1WU** | Tap chip | "Replay any wallet. This trader would have been paid up to $PAYS." (badge: MODELLED) |
 | 0:25–0:30 | End card (`cards/p_end.png`) | Hold | "Liqback. Public beta on devnet." |
 
@@ -128,7 +128,7 @@ Made Sun Dec 6, ~7:00–7:25 AM CST, by headless browser on the live site, **rea
 These need a real click that spends devnet funds or a signed-in wallet, so Max didn't do them:
 
 1. **Activate Liqback on the demo position** (5m Fast) → **LIQBACK ARMED** → **tx ↗** on Solscan. (Main 0:15–0:35, X 0:07–0:13, how-to 0:40–1:00.)
-2. **Simulate wick → LIQBACK DEPLOYED — PAYOUT LOCKED → payout card** — the hero. (Main 0:35–1:00, X 0:13–0:20, teaser 0:05–0:10.)
+2. **Simulate wick → LIQBACK TRIGGERED — PAYOUT LOCKED → payout card** — the hero. (Main 0:35–1:00, X 0:13–0:20, teaser 0:05–0:10.)
 3. **Share your result** card (optional, after SHARE_CARD_SPEC.md ships): hover Download / Post to X, don't post.
 4. **Claim** after a 5-minute window (optional how-to polish: pre-arm, wick, wait 5 min, then film **Claim**). Say the payout locked on the touch and is claimed at settlement.
 5. **Guardian ON buying a cover** (optional): needs SOL NORMAL ~1 h and the $60 devnet cap.
