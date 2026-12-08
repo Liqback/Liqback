@@ -43,7 +43,7 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
     const errors = trackPageErrors(page);
     const res = await page.goto("/guide#judges");
     expect(res!.status()).toBe(200);
-    await expect(page).toHaveTitle(/^How Liqback works · /);
+    await expect(page).toHaveTitle(/^Liquidation protection, explained · /);
     await expect(page.getByRole("heading", { level: 1, name: "How Liqback works" })).toBeVisible();
     await expect(page.locator("[data-part='guide-beta']")).toHaveText(RELEASE_LABEL);
 

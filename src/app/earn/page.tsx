@@ -2,12 +2,9 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { TopBar } from "@/components/TopBar";
 import { UnderwriteView } from "@/components/UnderwriteView";
-import { EARN_YIELD_SUBTITLE } from "@/lib/config";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Earn Yield",
-  description: `${EARN_YIELD_SUBTITLE} Fund Predict pm-AMM cover pools on Solana devnet.`,
-};
+export const metadata: Metadata = pageMetadata("/earn");
 
 /** Earn Yield: the underwriter's side, on its own page. */
 export default function EarnPage() {

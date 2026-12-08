@@ -522,7 +522,7 @@ describe("the /proof page", () => {
 describe("/proof is wired into the site", () => {
   it("the page exists, is public and read-only, and names itself", () => {
     const page = read("src/app/proof/page.tsx");
-    expect(page).toMatch(/title:\s+"Proof"/);
+    expect(page).toMatch(/export const metadata: Metadata = pageMetadata\("\/proof"\);/);
     expect(page).toMatch(/<TopBar\s*\/>[^]*<ProofLive\s*\/>[^]*<Footer\s*\/>/);
     const live = read("src/app/proof/ProofLive.tsx");
     // The three answers the site already reads, and nothing that funds a wallet or starts a keeper pass.
@@ -540,9 +540,9 @@ describe("/proof is wired into the site", () => {
     expect(read("src/components/StatsView.tsx")).toMatch(/href="\/proof"\s+className="[^"]*"\s+data-part="proof-stats-link"/);
   });
 
-  it("follows the site's one robots switch: no page-level robots rule and no sitemap to add it to", () => {
+  it("follows the site's one robots switch: no page-level robots rule, and the sitemap follows the switch too", () => {
     expect(read("src/app/proof/page.tsx")).not.toMatch(/robots/);
     expect(read("src/app/robots.ts")).toContain("SEARCH_INDEXING");
-    expect(fs.existsSync(path.join(root, "src/app/sitemap.ts"))).toBe(false);
+    expect(read("src/app/sitemap.ts")).toMatch(/if \(!SEARCH_INDEXING\) return \[\];/);
   });
 });

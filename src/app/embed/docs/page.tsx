@@ -6,12 +6,10 @@ import { EMBED } from "@/config/embed";
 import { SITE_HOST, SITE_HOSTS, SITE_URL } from "@/lib/brand";
 import { coverLinkHref, linkSymbol } from "@/lib/cover-link";
 import { isSolanaAddress } from "@/lib/engine/guards";
+import { pageMetadata } from "@/lib/seo";
 import { SYMBOLS } from "@/lib/types";
 
-export const metadata: Metadata = {
-  title: "Embed",
-  description: "Add Liqback cover to any perp UI with one URL: a cover link, an embeddable card and a link button.",
-};
+export const metadata: Metadata = pageMetadata("/embed/docs");
 
 const PLACEHOLDER = "<WALLET>";
 

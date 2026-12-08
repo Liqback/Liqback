@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { TopBar } from "@/components/TopBar";
+import { pageMetadata } from "@/lib/seo";
 import { ProofLive } from "./ProofLive";
 
-export const metadata: Metadata = {
-  title: "Proof",
-  description:
-    "Liqback on Solana devnet, checkable: markets created and settled, settle lag, swaps and payouts, the keeper's balance and SOL runway, and live solvency, each with its source and time. Simulated results are labelled and kept apart. Links to devnet transactions on Solscan.",
-};
+export const metadata: Metadata = pageMetadata("/proof");
 
 /** `/proof`: live figures with their sources, simulated results labelled apart, and explorer links. Public, no wallet needed. */
 export default function ProofPage() {

@@ -1,9 +1,15 @@
 import type { MetadataRoute } from "next";
+import { APP_ICONS } from "@/app/app-icon/[size]/icons";
 import { BRAND_NAME } from "@/lib/brand";
 import { BRAND, BRAND_LINE } from "@/lib/config";
-import { THEME_COLOR } from "@/lib/theme";
+import { LOGO_ORANGE } from "@/lib/logo";
+import { DEFAULT_THEME, THEME_COLOR } from "@/lib/theme";
 
-/** /manifest.webmanifest: the name a phone shows when the site is added to the home screen. */
+/**
+ * /manifest.webmanifest: the name a phone shows when the site is added to the home screen. The theme colour is
+ * the brand's one accent (#FF4D00, lib/logo LOGO_ORANGE); the launch screen is the default theme's background,
+ * the page a visitor first sees. Once a page loads, its own meta theme-color (app/layout.tsx) colours the bar.
+ */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: BRAND,
@@ -11,8 +17,11 @@ export default function manifest(): MetadataRoute.Manifest {
     description: `${BRAND}: ${BRAND_LINE}.`,
     start_url: "/",
     display: "standalone",
-    background_color: THEME_COLOR.light,
-    theme_color: THEME_COLOR.light,
-    icons: [{ src: "/icon", sizes: "64x64", type: "image/png" }],
+    background_color: THEME_COLOR[DEFAULT_THEME],
+    theme_color: LOGO_ORANGE,
+    icons: [
+      { src: "/icon", sizes: "64x64", type: "image/png" },
+      ...APP_ICONS.map((i) => ({ src: `/app-icon/${i.id}`, sizes: `${i.px}x${i.px}`, type: "image/png", purpose: i.maskable ? ("maskable" as const) : ("any" as const) })),
+    ],
   };
 }
