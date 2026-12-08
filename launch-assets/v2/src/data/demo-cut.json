@@ -1,428 +1,961 @@
 {
-  "file": "liqback-demo-captioned-1920x1080.mp4",
-  "total": 116.23600000000009,
+  "file": "liqback-demo-voiced-1920x1080.mp4",
+  "total": 97.22099999999999,
   "segments": [
     {
       "kind": "title",
       "at": 0,
-      "secs": 3.2
+      "secs": 3.4
     },
     {
       "kind": "footage",
-      "at": 3.2,
-      "secs": 7.5,
+      "at": 3.4,
+      "secs": 4.4990000000000006,
       "row": 1,
       "src": "demo",
       "from": 4.772,
-      "to": 12.272,
+      "to": 9.271,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 10.7,
-      "secs": 8.042000000000003,
+      "at": 7.899000000000001,
+      "secs": 1.966000000000001,
+      "row": 1,
+      "src": "demo",
+      "from": 9.271,
+      "to": 11.237000000000002,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 9.865000000000002,
+      "secs": 5.9140000000000015,
       "row": 2,
       "src": "demo",
-      "from": 12.28,
-      "to": 20.322000000000003,
+      "from": 11.237000000000002,
+      "to": 17.151000000000003,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 18.742000000000004,
-      "secs": 11.383,
+      "at": 15.779000000000003,
+      "secs": 0.6000000000000014,
+      "row": 2,
+      "src": "demo",
+      "from": 17.151000000000003,
+      "to": 17.222,
+      "hold": 0.5290000000000035,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 16.379000000000005,
+      "secs": 3.4019999999999975,
+      "row": 2,
+      "src": "demo",
+      "from": 17.222,
+      "to": 20.624,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 19.781000000000002,
+      "secs": 7.770958000000002,
       "row": 3,
       "src": "product",
-      "from": 5.308,
-      "to": 16.691,
+      "from": 8.293,
+      "to": 11.356,
+      "hold": 4.707958000000001,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 30.125000000000004,
-      "secs": 12.718,
+      "at": 27.551958000000006,
+      "secs": 1.689041999999997,
+      "row": 3,
+      "src": "product",
+      "from": 11.356,
+      "to": 13.045041999999997,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 29.241000000000003,
+      "secs": 3.759,
+      "row": 3,
+      "src": "product",
+      "from": 14.718,
+      "to": 18.375999999999998,
+      "hold": 0.1010000000000022,
+      "chip": "cut · 2 s"
+    },
+    {
+      "kind": "footage",
+      "at": 33,
+      "secs": 0.40000000000000147,
       "row": 4,
       "src": "product",
-      "from": 16.691,
-      "to": 29.409,
+      "from": 18.375999999999998,
+      "to": 18.576,
+      "hold": 0.19999999999999862,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 33.4,
+      "secs": 3.554999999999999,
+      "row": 4,
+      "src": "product",
+      "from": 18.576,
+      "to": 20.069,
+      "hold": 2.0620000000000003,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 36.955,
+      "secs": 2.6359579999999987,
+      "row": 4,
+      "src": "product",
+      "from": 20.069,
+      "to": 21.442,
+      "hold": 1.2629579999999976,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 39.590958,
+      "secs": 1.5086250000000039,
+      "row": 4,
+      "src": "product",
+      "from": 21.442,
+      "to": 22.392000000000003,
+      "hold": 0.558625000000001,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 41.099583,
+      "secs": 3.393416999999996,
+      "row": 4,
+      "src": "product",
+      "from": 22.392000000000003,
+      "to": 25.785417,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "card",
-      "at": 42.843,
+      "at": 44.492999999999995,
       "secs": 1.5,
       "row": 5,
       "big": "5 minutes later",
       "small": "The cover window runs out. The keeper resolves the pool on-chain.",
       "src": "product",
-      "resumeAt": 343.277
+      "resumeAt": 344.547
     },
     {
       "kind": "footage",
-      "at": 44.343,
-      "secs": 7.635000000000048,
+      "at": 45.992999999999995,
+      "secs": 2.3509580000000234,
       "row": 5,
       "src": "product",
-      "from": 343.277,
-      "to": 350.91200000000003,
+      "from": 344.547,
+      "to": 346.34700000000004,
+      "hold": 0.550958000000012,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 51.97800000000005,
-      "secs": 5.977,
-      "row": 6,
-      "src": "demo",
-      "from": 22.168,
-      "to": 28.145,
+      "at": 48.343958000000015,
+      "secs": 0.21104199999996354,
+      "row": 5,
+      "src": "product",
+      "from": 346.34700000000004,
+      "to": 346.558042,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 57.955000000000055,
-      "secs": 10.820999999999998,
-      "row": 6,
-      "src": "demo",
-      "from": 32.424,
-      "to": 43.245,
-      "chip": "cut · 4 s"
+      "at": 48.55499999999998,
+      "secs": 3.630999999999972,
+      "row": 5,
+      "src": "product",
+      "from": 348.399,
+      "to": 352.03,
+      "hold": 0,
+      "chip": "cut · 2 s"
     },
     {
       "kind": "footage",
-      "at": 68.77600000000005,
-      "secs": 10.372999999999998,
+      "at": 52.18599999999995,
+      "secs": 4.047000000000001,
+      "row": 6,
+      "src": "demo",
+      "from": 24.095000000000002,
+      "to": 28.142000000000003,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 56.23299999999995,
+      "secs": 1.7962500000000006,
+      "row": 6,
+      "src": "demo",
+      "from": 33.271750000000004,
+      "to": 35.068000000000005,
+      "hold": 0,
+      "chip": "cut · 5 s"
+    },
+    {
+      "kind": "footage",
+      "at": 58.02924999999995,
+      "secs": 1.3827500000000015,
+      "row": 6,
+      "src": "demo",
+      "from": 37.169875000000005,
+      "to": 38.552625000000006,
+      "hold": 0,
+      "chip": "cut · 2 s"
+    },
+    {
+      "kind": "footage",
+      "at": 59.41199999999995,
+      "secs": 4.950000000000003,
       "row": 7,
       "src": "demo",
-      "from": 45.267,
-      "to": 55.64,
+      "from": 45.49,
+      "to": 50.440000000000005,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 64.36199999999995,
+      "secs": 4.609999999999999,
+      "row": 7,
+      "src": "demo",
+      "from": 50.440000000000005,
+      "to": 55.050000000000004,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "card",
-      "at": 79.14900000000006,
+      "at": 68.97199999999995,
       "secs": 1.5,
       "row": 8,
-      "big": "7 min 34 s later",
+      "big": "7 min 35 s later",
       "small": "The cover window runs out. The keeper resolves the pool from recorded prices.",
       "src": "demo",
-      "resumeAt": 509.167
+      "resumeAt": 510.06699999999995
     },
     {
       "kind": "footage",
-      "at": 80.64900000000006,
-      "secs": 10.198000000000036,
+      "at": 70.47199999999995,
+      "secs": 3.8950000000000387,
       "row": 8,
       "src": "demo",
-      "from": 509.167,
-      "to": 519.365,
+      "from": 510.06699999999995,
+      "to": 513.962,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 90.8470000000001,
-      "secs": 9.689000000000007,
+      "at": 74.36699999999999,
+      "secs": 3.1970000000000027,
+      "row": 8,
+      "src": "demo",
+      "from": 513.962,
+      "to": 517.159,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 77.564,
+      "secs": 1.6158330000000012,
       "row": 9,
       "src": "demo",
       "from": 59.068,
-      "to": 68.757,
+      "to": 60.068,
+      "hold": 0.6158330000000012,
       "chip": "recorded during the wait"
     },
     {
       "kind": "footage",
-      "at": 100.5360000000001,
-      "secs": 6.5,
-      "row": 10,
+      "at": 79.17983299999999,
+      "secs": 2.461166999999996,
+      "row": 9,
       "src": "demo",
-      "from": 71.444,
-      "to": 77.944,
+      "from": 60.068,
+      "to": 62.529166999999994,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "footage",
-      "at": 107.0360000000001,
-      "secs": 4.599999999999994,
+      "at": 81.64099999999999,
+      "secs": 2.614999999999995,
+      "row": 9,
+      "src": "demo",
+      "from": 65.45700000000001,
+      "to": 68.072,
+      "hold": 0,
+      "chip": "cut · 3 s"
+    },
+    {
+      "kind": "footage",
+      "at": 84.25599999999999,
+      "secs": 2.1795419999999943,
+      "row": 10,
+      "src": "demo",
+      "from": 71.444,
+      "to": 72.444,
+      "hold": 1.1795419999999943,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 86.43554199999998,
+      "secs": 1.9214580000000012,
+      "row": 10,
+      "src": "demo",
+      "from": 72.444,
+      "to": 74.365458,
+      "hold": 0,
+      "chip": null
+    },
+    {
+      "kind": "footage",
+      "at": 88.35699999999999,
+      "secs": 3.3359999999999985,
       "row": 11,
       "src": "demo",
       "from": 80.88000000000001,
-      "to": 85.48,
+      "to": 84.21600000000001,
+      "hold": 0,
       "chip": null
     },
     {
       "kind": "end",
-      "at": 111.6360000000001,
-      "secs": 4.6
+      "at": 91.69299999999998,
+      "secs": 5.5280000000000005
     }
   ],
   "captions": [
     {
-      "at": 3.2,
+      "at": 3.65,
       "row": 1,
+      "key": "01a",
       "html": "You were right about the trade. One wick liquidated you anyway.",
-      "secs": 4.2,
+      "ends": 7.799000000000001,
+      "secs": 4.2490000000000006,
       "words": 11
     },
     {
-      "at": 7.4,
+      "at": 7.899000000000001,
       "row": 1,
+      "key": "01b",
       "html": "<span class='orange'>Liqback pays you</span> when that happens.",
-      "secs": 3.299999999999999,
+      "ends": 9.765000000000002,
+      "secs": 2.216000000000001,
       "words": 6
     },
     {
-      "at": 10.7,
+      "at": 10.115000000000002,
       "row": 2,
-      "html": "Cover for Phoenix perp traders. A public beta on Solana devnet: <span class='orange'>all test money.</span>",
-      "secs": 4.642000000000001,
-      "words": 14
-    },
-    {
-      "at": 15.342,
-      "row": 2,
-      "html": "This first position is a <span class='orange'>simulated</span> 25x SOL long.",
-      "secs": 3.400000000000004,
-      "words": 9
-    },
-    {
-      "at": 18.742000000000004,
-      "row": 3,
-      "html": "Two numbers. The card's estimate: I pay $19.01, and I get $500.00 if SOL touches my liquidation price in the next five minutes. <span class='orange'>One tap.</span>",
-      "secs": 8.744,
-      "words": 25
-    },
-    {
-      "at": 27.486000000000004,
-      "row": 3,
-      "html": "Armed. Premium paid: <span class='orange'>$19.03</span>, for $500.42 if touched.",
-      "secs": 2.6389999999999993,
-      "words": 8
-    },
-    {
-      "at": 30.125000000000004,
-      "row": 4,
-      "html": "Here comes the wick. This one is <span class='orange'>simulated</span>, and the screen says so.",
-      "secs": 3.9049999999999976,
+      "key": "02a",
+      "html": "Cover for Phoenix perp traders. Public beta on Solana devnet: <span class='orange'>all test money.</span>",
+      "ends": 15.679000000000004,
+      "secs": 5.6640000000000015,
       "words": 13
     },
     {
-      "at": 34.03,
+      "at": 15.779000000000003,
+      "row": 2,
+      "key": "02b",
+      "html": "This first position is <span class='orange'>simulated</span>: a 25x SOL long.",
+      "ends": 19.681,
+      "secs": 4.251999999999999,
+      "words": 9
+    },
+    {
+      "at": 20.031000000000002,
+      "row": 3,
+      "key": "03a",
+      "html": "Two numbers. I pay about $19. If price touches my liquidation price in the next five minutes, I get $500. <span class='orange'>One tap.</span>",
+      "ends": 29.141000000000002,
+      "secs": 9.61,
+      "words": 22
+    },
+    {
+      "at": 29.641000000000002,
+      "row": 3,
+      "key": "03b",
+      "html": "Armed. <span class='orange fig'>$19.03 paid.</span>",
+      "ends": 32.9,
+      "secs": 3.608999999999998,
+      "words": 3
+    },
+    {
+      "at": 33.25,
       "row": 4,
-      "html": "Price touches my liquidation price. Position gone. <span class='orange'>Liqback triggered:</span> $500.42 locked.",
-      "secs": 8.813000000000002,
+      "key": "04a",
+      "html": "Here comes the wick. <span class='orange'>Simulated,</span> and the screen says so.",
+      "ends": 36.855,
+      "secs": 3.7049999999999983,
+      "words": 10
+    },
+    {
+      "at": 36.955,
+      "row": 4,
+      "key": "04b",
+      "html": "Price hits my liquidation price. Position gone. <span class='orange'>Liqback triggered:</span> <span class='fig'>$500.42 locked.</span>",
+      "ends": 44.392999999999994,
+      "secs": 7.7379999999999995,
       "words": 11
     },
     {
-      "at": 42.843,
+      "at": 44.693,
       "row": 5,
-      "html": "When the window ends, the pool settles on-chain, and <span class='orange'>I claim it.</span>",
-      "secs": 5.535000000000025,
-      "words": 12
+      "key": "05a",
+      "html": "The window ends, the pool settles on-chain, and <span class='orange'>I claim it.</span>",
+      "ends": 48.45499999999998,
+      "secs": 4.261999999999979,
+      "words": 11
     },
     {
-      "at": 48.37800000000003,
+      "at": 48.95499999999998,
       "row": 5,
-      "html": "Claimed: <span class='orange'>$500.42</span> in test mUSDC, for a $19.03 premium.",
-      "secs": 3.6000000000000227,
-      "words": 9
+      "key": "05b",
+      "html": "<span class='fig'>$19.03 in.</span> <span class='orange fig'>$500.42 claimed,</span> in test mUSDC.",
+      "ends": 52.08599999999995,
+      "secs": 3.4809999999999732,
+      "words": 7
     },
     {
-      "at": 51.97800000000005,
+      "at": 52.43599999999995,
       "row": 6,
+      "key": "06a",
       "html": "Now a real Phoenix position, <span class='orange'>read live from mainnet.</span>",
-      "secs": 5.977000000000004,
+      "ends": 56.132999999999946,
+      "secs": 3.796999999999997,
       "words": 9
     },
     {
-      "at": 57.955000000000055,
+      "at": 56.23299999999995,
       "row": 6,
-      "html": "Same card. Five-minute window. <span class='orange'>Activate.</span>",
-      "secs": 10.820999999999998,
+      "key": "06b",
+      "html": "Same card. Five minutes. <span class='orange'>Activate.</span>",
+      "ends": 59.31199999999995,
+      "secs": 3.429000000000002,
       "words": 5
     },
     {
-      "at": 68.77600000000005,
+      "at": 59.66199999999995,
       "row": 7,
+      "key": "07a",
       "html": "The cover is a pool on Solana, priced by Predict's pm-AMM.",
-      "secs": 5.373000000000005,
+      "ends": 64.26199999999996,
+      "secs": 5,
       "words": 11
     },
     {
-      "at": 74.14900000000006,
+      "at": 64.66199999999995,
       "row": 7,
-      "html": "No simulator here: a keeper watches the Phoenix price, and <span class='orange'>only recorded prices can settle it.</span>",
-      "secs": 5,
-      "words": 16
+      "key": "07b",
+      "html": "No simulator here. <span class='orange'>Only recorded Phoenix prices can settle it.</span>",
+      "ends": 68.87199999999996,
+      "secs": 4.510000000000005,
+      "words": 10
     },
     {
-      "at": 79.14900000000006,
+      "at": 69.17199999999995,
       "row": 8,
-      "html": "No wick. It resolved <span class='orange'>NO</span>, and the premium ($5.00) is what the cover cost.",
-      "secs": 6.598000000000013,
-      "words": 14
+      "key": "08a",
+      "html": "No wick this time. It resolved <span class='orange'>NO</span>, and the <span class='fig'>$5.00</span> premium is all it cost.",
+      "ends": 74.267,
+      "secs": 5.195000000000036,
+      "words": 15
     },
     {
-      "at": 85.74700000000007,
+      "at": 74.36699999999999,
       "row": 8,
-      "html": "A small, known cost, for a payout on the day the wick does come.",
-      "secs": 5.100000000000023,
-      "words": 14
+      "key": "08b",
+      "html": "A small, known cost, for the day the wick does come.",
+      "ends": 77.464,
+      "secs": 3.4470000000000027,
+      "words": 11
     },
     {
-      "at": 90.8470000000001,
+      "at": 77.814,
       "row": 9,
-      "html": "Don't take my word for it. The proof page counts every pool the keeper has created and settled,",
-      "secs": 5.989000000000004,
-      "words": 18
+      "key": "09a",
+      "html": "Don't take my word for it. The proof page counts every pool,",
+      "ends": 81.541,
+      "secs": 4.126999999999995,
+      "words": 12
     },
     {
-      "at": 96.8360000000001,
+      "at": 81.94099999999999,
       "row": 9,
+      "key": "09b",
       "html": "and links <span class='orange'>real ones on the explorer.</span>",
-      "secs": 3.700000000000003,
+      "ends": 84.15599999999999,
+      "secs": 2.5649999999999977,
       "words": 7
     },
     {
-      "at": 100.5360000000001,
+      "at": 84.50599999999999,
       "row": 10,
-      "html": "The safety page shows every open pool, and the money backing it, <span class='orange'>in its own vault.</span>",
-      "secs": 6.5,
-      "words": 16
+      "key": "10a",
+      "html": "The safety page shows every open pool, and <span class='orange'>the money backing it.</span>",
+      "ends": 88.25699999999999,
+      "secs": 4.100999999999999,
+      "words": 12
     },
     {
-      "at": 107.0360000000001,
+      "at": 88.60699999999999,
       "row": 11,
+      "key": "11a",
       "html": "Judges: the guide has a <span class='orange'>sixty-second tour.</span>",
-      "secs": 4.599999999999994,
+      "ends": 91.69299999999998,
+      "secs": 3.0859999999999985,
       "words": 7
     }
   ],
+  "lines": [
+    {
+      "key": "01a",
+      "row": 1,
+      "at": 3.65,
+      "lead": 0.25,
+      "secs": 3.899,
+      "file": "line-01a.wav",
+      "spoken": "You were right about the trade. One wick, liquidated you anyway.",
+      "late": []
+    },
+    {
+      "key": "01b",
+      "row": 1,
+      "at": 7.899000000000001,
+      "lead": 0,
+      "secs": 1.616,
+      "file": "line-01b.wav",
+      "spoken": "Lickback pays you when that happens.",
+      "late": []
+    },
+    {
+      "key": "02a",
+      "row": 2,
+      "at": 10.115000000000002,
+      "lead": 0.25,
+      "secs": 5.314,
+      "file": "line-02a.wav",
+      "spoken": "Cover for Phoenix perp traders. Public beta, on Solana dev net. All test money.",
+      "late": []
+    },
+    {
+      "key": "02b",
+      "row": 2,
+      "at": 15.779000000000003,
+      "lead": 0,
+      "secs": 3.652,
+      "file": "line-02b.wav",
+      "spoken": "This first position is simulated: a twenty-five X Soul long.",
+      "late": []
+    },
+    {
+      "key": "03a",
+      "row": 3,
+      "at": 20.031000000000002,
+      "lead": 0.25,
+      "secs": 8.86,
+      "file": "line-03a.wav",
+      "spoken": "Two numbers. I pay about nineteen dollars. If price touches my liquidation price in the next five minutes, I get five hundred. One tap.",
+      "late": []
+    },
+    {
+      "key": "03b",
+      "row": 3,
+      "at": 29.641000000000002,
+      "lead": 0.4,
+      "secs": 3.009,
+      "file": "line-03b.wav",
+      "spoken": "Armed. Nineteen dollars and three cents, paid.",
+      "late": []
+    },
+    {
+      "key": "04a",
+      "row": 4,
+      "at": 33.25,
+      "lead": 0.25,
+      "secs": 3.355,
+      "file": "line-04a.wav",
+      "spoken": "Here comes the wick. Simulated, and the screen says so.",
+      "late": []
+    },
+    {
+      "key": "04b",
+      "row": 4,
+      "at": 36.955,
+      "lead": 0,
+      "secs": 7.188,
+      "file": "line-04b.wav",
+      "spoken": "Price hits my liquidation price. Position gone. Lickback triggered: five hundred dollars and forty-two cents, locked.",
+      "late": []
+    },
+    {
+      "key": "05a",
+      "row": 5,
+      "at": 44.693,
+      "lead": 0.2,
+      "secs": 3.512,
+      "file": "line-05a.wav",
+      "spoken": "The window ends, the pool settles on chain, and I claim it.",
+      "late": []
+    },
+    {
+      "key": "05b",
+      "row": 5,
+      "at": 48.95499999999998,
+      "lead": 0.4,
+      "secs": 2.881,
+      "file": "line-05b.wav",
+      "spoken": "About nineteen dollars in. Five hundred claimed.",
+      "late": []
+    },
+    {
+      "key": "06a",
+      "row": 6,
+      "at": 52.43599999999995,
+      "lead": 0.25,
+      "secs": 3.447,
+      "file": "line-06a.wav",
+      "spoken": "Now, a real Phoenix position, read live from main net.",
+      "late": []
+    },
+    {
+      "key": "06b",
+      "row": 6,
+      "at": 56.23299999999995,
+      "lead": 0,
+      "secs": 2.829,
+      "file": "line-06b.wav",
+      "spoken": "Same card. Five minutes. Activate.",
+      "late": []
+    },
+    {
+      "key": "07a",
+      "row": 7,
+      "at": 59.66199999999995,
+      "lead": 0.25,
+      "secs": 4.062,
+      "file": "line-07a.wav",
+      "spoken": "The cover is a pool on Solana, priced by Predict's P M, A M M.",
+      "late": []
+    },
+    {
+      "key": "07b",
+      "row": 7,
+      "at": 64.66199999999995,
+      "lead": 0.3,
+      "secs": 3.96,
+      "file": "line-07b.wav",
+      "spoken": "No simulator here. Only recorded Phoenix prices can settle it.",
+      "late": []
+    },
+    {
+      "key": "08a",
+      "row": 8,
+      "at": 69.17199999999995,
+      "lead": 0.2,
+      "secs": 4.845,
+      "file": "line-08a.wav",
+      "spoken": "No wick this time. It resolved no, and the five dollar premium is all it cost.",
+      "late": []
+    },
+    {
+      "key": "08b",
+      "row": 8,
+      "at": 74.36699999999999,
+      "lead": 0,
+      "secs": 2.847,
+      "file": "line-08b.wav",
+      "spoken": "A small, known cost, for the day the wick does come.",
+      "late": []
+    },
+    {
+      "key": "09a",
+      "row": 9,
+      "at": 77.814,
+      "lead": 0.25,
+      "secs": 3.477,
+      "file": "line-09a.wav",
+      "spoken": "Don't take my word for it. The proof page counts every pool,",
+      "late": []
+    },
+    {
+      "key": "09b",
+      "row": 9,
+      "at": 81.94099999999999,
+      "lead": 0.3,
+      "secs": 1.965,
+      "file": "line-09b.wav",
+      "spoken": "and links real ones on the explorer.",
+      "late": []
+    },
+    {
+      "key": "10a",
+      "row": 10,
+      "at": 84.50599999999999,
+      "lead": 0.25,
+      "secs": 3.501,
+      "file": "line-10a.wav",
+      "spoken": "The safety page shows every open pool, and the money backing it.",
+      "late": []
+    },
+    {
+      "key": "11a",
+      "row": 11,
+      "at": 88.60699999999999,
+      "lead": 0.25,
+      "secs": 2.736,
+      "file": "line-11a.wav",
+      "spoken": "Judges: the guide has a sixty-second tour.",
+      "late": []
+    },
+    {
+      "key": "11b",
+      "row": 11,
+      "at": 92.59299999999999,
+      "lead": 0.9,
+      "secs": 3.428,
+      "file": "line-11b.wav",
+      "spoken": "Lickback. One tap, and your liquidation pays you.",
+      "late": [],
+      "onEndCard": true
+    }
+  ],
+  "notes": [],
   "zooms": [
     {
-      "at": 15.342,
-      "until": 18.742000000000004,
+      "at": 15.779000000000003,
+      "until": 16.379000000000005,
       "row": 2,
-      "x": 60,
-      "y": 105,
-      "w": 860
+      "x": 40,
+      "y": 80,
+      "w": 880
     },
     {
-      "at": 21.170000000000005,
-      "until": 27.286000000000005,
+      "at": 16.379000000000005,
+      "until": 19.781000000000002,
+      "row": 2,
+      "x": 40,
+      "y": 80,
+      "w": 880
+    },
+    {
+      "at": 19.781000000000002,
+      "until": 27.551958000000003,
       "row": 3,
-      "x": 745,
-      "y": 268,
-      "w": 520
+      "x": 737,
+      "y": 288,
+      "w": 540
     },
     {
-      "at": 27.286000000000005,
-      "until": 30.125000000000004,
+      "at": 27.551958000000006,
+      "until": 29.241000000000003,
+      "row": 3,
+      "x": 737,
+      "y": 288,
+      "w": 540
+    },
+    {
+      "at": 29.341000000000005,
+      "until": 33,
       "row": 3,
       "x": 745,
       "y": 196,
       "w": 520
     },
     {
-      "at": 30.125000000000004,
-      "until": 31.979000000000003,
+      "at": 33,
+      "until": 33.4,
       "row": 4,
       "x": 745,
       "y": 196,
       "w": 520
     },
     {
-      "at": 34.230000000000004,
-      "until": 38.830000000000005,
+      "at": 33.4,
+      "until": 34.342999999999996,
+      "row": 4,
+      "x": 745,
+      "y": 196,
+      "w": 520
+    },
+    {
+      "at": 34.342999999999996,
+      "until": 36.955,
+      "row": 4,
+      "x": 39,
+      "y": 0,
+      "w": 1202
+    },
+    {
+      "at": 36.955,
+      "until": 39.590958,
+      "row": 4,
+      "x": 39,
+      "y": 0,
+      "w": 1202
+    },
+    {
+      "at": 39.590958,
+      "until": 39.990958000000006,
+      "row": 4,
+      "x": 39,
+      "y": 0,
+      "w": 1202
+    },
+    {
+      "at": 39.990958000000006,
+      "until": 41.099583,
       "row": 4,
       "x": 60,
       "y": 60,
       "w": 640
     },
     {
-      "at": 41.043000000000006,
-      "until": 42.843,
+      "at": 41.099583,
+      "until": 44.492999999999995,
       "row": 4,
-      "x": 676,
-      "y": 128,
-      "w": 590
+      "x": 60,
+      "y": 60,
+      "w": 640
     },
     {
-      "at": 44.343,
-      "until": 51.97800000000005,
+      "at": 45.992999999999995,
+      "until": 48.343958000000015,
       "row": 5,
       "x": 745,
       "y": 196,
       "w": 520
     },
     {
-      "at": 55.355000000000054,
-      "until": 57.955000000000055,
-      "row": 6,
-      "x": 60,
-      "y": 105,
-      "w": 860
-    },
-    {
-      "at": 58.455000000000055,
-      "until": 64.38200000000006,
-      "row": 6,
+      "at": 48.55499999999998,
+      "until": 52.18599999999995,
+      "row": 5,
       "x": 745,
-      "y": 226,
+      "y": 196,
       "w": 520
     },
     {
-      "at": 66.97600000000006,
-      "until": 68.77600000000005,
+      "at": 53.63599999999995,
+      "until": 56.23299999999995,
       "row": 6,
-      "x": 745,
-      "y": 60,
-      "w": 520
+      "x": 40,
+      "y": 80,
+      "w": 880
     },
     {
-      "at": 74.24900000000005,
-      "until": 79.14900000000006,
+      "at": 56.23299999999995,
+      "until": 58.02924999999995,
+      "row": 6,
+      "x": 700,
+      "y": 135,
+      "w": 580
+    },
+    {
+      "at": 58.21037499999994,
+      "until": 59.41199999999995,
+      "row": 6,
+      "x": 700,
+      "y": 219,
+      "w": 580
+    },
+    {
+      "at": 64.36199999999995,
+      "until": 68.97199999999995,
       "row": 7,
-      "x": 120,
-      "y": 335,
-      "w": 640
+      "x": 135,
+      "y": 342,
+      "w": 590
     },
     {
-      "at": 81.14900000000006,
-      "until": 90.8470000000001,
+      "at": 70.47199999999995,
+      "until": 74.36699999999999,
       "row": 8,
       "x": 130,
       "y": 183,
       "w": 1020
     },
     {
-      "at": 91.5470000000001,
-      "until": 93.93600000000009,
-      "row": 9,
-      "x": 40,
-      "y": 267,
-      "w": 900
+      "at": 74.36699999999999,
+      "until": 77.564,
+      "row": 8,
+      "x": 130,
+      "y": 183,
+      "w": 1020
     },
     {
-      "at": 96.8360000000001,
-      "until": 100.5360000000001,
+      "at": 78.264,
+      "until": 79.17983299999999,
       "row": 9,
-      "x": 40,
-      "y": 337,
-      "w": 800
+      "x": 33,
+      "y": 76,
+      "w": 894
     },
     {
-      "at": 101.2360000000001,
-      "until": 107.0360000000001,
+      "at": 79.17983299999999,
+      "until": 81.268833,
+      "row": 9,
+      "x": 33,
+      "y": 76,
+      "w": 894
+    },
+    {
+      "at": 81.64099999999999,
+      "until": 84.25599999999999,
+      "row": 9,
+      "x": 40,
+      "y": 56,
+      "w": 1200
+    },
+    {
+      "at": 84.95599999999999,
+      "until": 86.43554199999998,
       "row": 10,
       "x": 40,
-      "y": 95,
-      "w": 940
+      "y": 83,
+      "w": 945
     },
     {
-      "at": 107.7360000000001,
-      "until": 111.6360000000001,
+      "at": 86.43554199999998,
+      "until": 88.35699999999999,
+      "row": 10,
+      "x": 40,
+      "y": 83,
+      "w": 945
+    },
+    {
+      "at": 89.05699999999999,
+      "until": 91.69299999999998,
       "row": 11,
-      "x": 340,
+      "x": 300,
       "y": 105,
-      "w": 800
+      "w": 840
     }
   ],
   "rows": [
@@ -430,140 +963,140 @@
       "n": 1,
       "clip": "A1",
       "title": "The hook",
-      "at": 3.2,
-      "secs": 7.499999999999999,
+      "at": 3.4,
+      "secs": 6.465000000000002,
       "src": "demo",
       "tags": [],
-      "pieces": 1,
+      "pieces": 2,
       "card": null
     },
     {
       "n": 2,
       "clip": "A1",
       "title": "What it is",
-      "at": 10.7,
-      "secs": 8.042000000000005,
+      "at": 9.865000000000002,
+      "secs": 9.916,
       "src": "demo",
       "tags": [
         "Devnet · test money"
       ],
-      "pieces": 1,
+      "pieces": 3,
       "card": null
     },
     {
       "n": 3,
       "clip": "A2",
       "title": "Two numbers, one tap",
-      "at": 18.742000000000004,
-      "secs": 11.383,
+      "at": 19.781000000000002,
+      "secs": 13.218999999999998,
       "src": "product",
       "tags": [
         "Devnet · test money"
       ],
-      "pieces": 1,
+      "pieces": 3,
       "card": null
     },
     {
       "n": 4,
       "clip": "A3",
       "title": "The simulated wick",
-      "at": 30.125000000000004,
-      "secs": 12.718,
+      "at": 33,
+      "secs": 11.492999999999995,
       "src": "product",
       "tags": [
         "Devnet · test money",
         "Simulated wick"
       ],
-      "pieces": 1,
+      "pieces": 5,
       "card": null
     },
     {
       "n": 5,
       "clip": "A4",
       "title": "The claim",
-      "at": 42.843,
-      "secs": 9.135000000000048,
+      "at": 44.492999999999995,
+      "secs": 7.692999999999955,
       "src": "product",
       "tags": [
         "Devnet · test money",
         "5 minutes later"
       ],
-      "pieces": 1,
+      "pieces": 3,
       "card": "5 minutes later"
     },
     {
       "n": 6,
       "clip": "B1",
       "title": "A real Phoenix position",
-      "at": 51.97800000000005,
-      "secs": 16.798000000000002,
+      "at": 52.18599999999995,
+      "secs": 7.225999999999999,
       "src": "demo",
       "tags": [
         "Position: mainnet, read-only",
         "Cover pool: devnet · test money"
       ],
-      "pieces": 2,
+      "pieces": 3,
       "card": null
     },
     {
       "n": 7,
       "clip": "B2",
       "title": "The pool",
-      "at": 68.77600000000005,
-      "secs": 10.373000000000005,
+      "at": 59.41199999999995,
+      "secs": 9.560000000000002,
       "src": "demo",
       "tags": [
         "Real pool · devnet · test money"
       ],
-      "pieces": 1,
+      "pieces": 2,
       "card": null
     },
     {
       "n": 8,
       "clip": "B3",
       "title": "Resolved NO",
-      "at": 79.14900000000006,
-      "secs": 11.698000000000036,
+      "at": 68.97199999999995,
+      "secs": 8.592000000000041,
       "src": "demo",
       "tags": [
         "Real pool · devnet · test money",
-        "7 min 34 s later"
+        "7 min 35 s later"
       ],
-      "pieces": 1,
-      "card": "7 min 34 s later"
+      "pieces": 2,
+      "card": "7 min 35 s later"
     },
     {
       "n": 9,
       "clip": "C1",
       "title": "/proof",
-      "at": 90.8470000000001,
-      "secs": 9.689000000000007,
+      "at": 77.564,
+      "secs": 6.691999999999993,
       "src": "demo",
       "tags": [
         "Local test build · its own keeper's figures"
       ],
-      "pieces": 1,
+      "pieces": 3,
       "card": null
     },
     {
       "n": 10,
       "clip": "C2",
       "title": "/safety",
-      "at": 100.5360000000001,
-      "secs": 6.5,
+      "at": 84.25599999999999,
+      "secs": 4.100999999999999,
       "src": "demo",
       "tags": [
         "Local test build · its own keeper's figures"
       ],
-      "pieces": 1,
+      "pieces": 2,
       "card": null
     },
     {
       "n": 11,
       "clip": "C3",
       "title": "/guide",
-      "at": 107.0360000000001,
-      "secs": 4.599999999999994,
+      "at": 88.35699999999999,
+      "secs": 3.3359999999999985,
       "src": "demo",
       "tags": [],
       "pieces": 1,
@@ -579,13 +1112,24 @@
     "/proof and /safety show <b>this build's test keeper</b>, not the live site's."
   ],
   "factsShort": "Recorded Dec 8, 2026 · local test build",
-  "note": "Real product footage at the speed it happened, in the script's order. No voice. Waits are cut, never sped up: a card or a chip says how long. Close-ups are crops of the same footage.",
+  "note": "Real product footage at the speed it happened, in the script's order. The voice is computer-made. Waits are cut, never sped up: a card or a chip says how long. Close-ups are crops of the same footage.",
+  "kind": "Product demo · voice and captions",
+  "kindLong": "Product demo · real footage · computer voice and captions",
+  "spoken": true,
   "takes": {
-    "product": "2026-12-08T07:58:48.804Z",
+    "product": "2026-12-08T14:46:41.885Z",
     "demo": "2026-12-08T07:50:02.230Z"
   },
+  "scales": {
+    "product": 2,
+    "demo": 1
+  },
+  "capped": [
+    "demo 580 px kept (2.24x): the real position's cover card, framed clear of the hero beside it",
+    "demo 590 px kept (2.20x): the pool's resolution proof, framed clear of the policy card beside it"
+  ],
   "clockZero": {
-    "product": 2.453,
+    "product": 3.236,
     "demo": 3.765
   },
   "amounts": {
@@ -594,7 +1138,9 @@
     "premiumPaid": "$19.03",
     "policyPays": "$500.42",
     "locked": "$500.42",
-    "claimed": "$500.42"
+    "claimed": "$500.42",
+    "realPaid": "$5.00",
+    "resolved": "NO"
   },
   "covers": {
     "product": [],

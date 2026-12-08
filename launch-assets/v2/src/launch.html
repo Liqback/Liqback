@@ -9,114 +9,145 @@
      footage is not shown whole: each shot is one part of the page (a rectangle in the take's pixels, listed in
      the cut), enlarged, so the figure the caption names can be read on a phone. Nothing is drawn inside a shot
      but the tap ring. Type cards (the hook, the Phoenix figure, the end) fill the middle of the frame; the top
-     bar with "Public Beta · Devnet" and "Test money" and the bottom bar stay on every frame. */
+     bar with "Public Beta · Devnet" and "Test money" and the bottom bar stay on every frame.
+
+     HOW IT MOVES. Every element's state is a function of the time alone (the script below), so any frame can
+     be drawn on its own. One easing family (cubic), three lengths (fast 0.2 s, base 0.4 s, slow 0.7 s):
+     - inside a shot the camera drifts in by 2 %; between two parts of the same running footage it travels
+       (slow, eased); where the footage is cut, or the page itself jumps, the two dissolve (base);
+     - between beats the same dissolve, and for the big changes an orange sheet that crosses the middle of the
+       frame from the bottom to the top (the hook's second line rides in on it);
+     - type rises in word by word, a figure lands a beat after its sentence, labels slide in from the side. */
   html, body { width: 100vw; height: 100vh; overflow: hidden; }
   .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
-  .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; z-index: 6; }
+  .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; z-index: 8; }
   .badges { display: flex; gap: 10px; align-items: center; }
   .top .badge { font-size: 15px; padding: 6px 13px; }
-  .bottom { position: absolute; left: 40px; right: 40px; bottom: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 30px; font-family: "JetBrains Mono", monospace; font-size: 17px; color: var(--ink-2); z-index: 6; }
+  .bottom { position: absolute; left: 40px; right: 40px; bottom: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 30px; font-family: "JetBrains Mono", monospace; font-size: 17px; color: var(--ink-2); z-index: 8; }
   .bottom .who b { color: var(--ink); }
   .bottom .note { text-align: right; font-size: 14px; }
 
-  .panel { position: absolute; left: 40px; top: 90px; width: 1180px; height: 900px; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; background: var(--bone); }
+  /* The product frame: one object, the same in every shot. */
+  .shots { position: absolute; inset: 0; z-index: 1; }
+  .panel { position: absolute; left: 46px; top: 100px; width: 1154px; height: 880px; border-radius: 16px; overflow: hidden; background: var(--bone); box-shadow: 0 0 0 1px var(--edge), 0 28px 70px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.35); transform-origin: 50% 50%; }
   .panel img, .band img { position: absolute; display: block; max-width: none; }
-  .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
-  .ring i { position: absolute; left: 50%; top: 50%; border: 5px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+  .ring { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3; }
+  .ring i { position: absolute; left: 50%; top: 50%; border: 3px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+  .ring b { position: absolute; left: 50%; top: 50%; background: var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
 
-  .side { position: absolute; left: 1260px; right: 40px; top: 90px; height: 900px; display: flex; flex-direction: column; }
+  .side { position: absolute; left: 1250px; right: 40px; top: 100px; height: 880px; display: flex; flex-direction: column; }
   .what { display: flex; align-items: center; gap: 10px; min-height: 34px; flex-wrap: wrap; }
   .what .badge { font-size: 14px; }
-  .chip { font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1.5px dashed var(--ink-2); border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
-  .chip[hidden] { display: none; }
-  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 92px; line-height: 1; letter-spacing: -0.035em; color: var(--ink); margin-top: 34px; text-wrap: balance; }
+  .chip { font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1.5px dashed var(--ink-2); border-radius: 999px; padding: 5px 11px; white-space: nowrap; display: inline-block; }
+  .stack { position: relative; }
+  .stack > * { position: absolute; left: 0; right: 0; top: 0; }
+  .tagrows { height: 76px; margin-top: 16px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tags .badge { font-size: 14.5px; padding: 6px 12px; }
+  .capwrap { flex: 1; margin-top: 18px; }
+  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 92px; line-height: 1; letter-spacing: -0.035em; color: var(--ink); text-wrap: balance; }
+  .w { display: inline-block; }
   .cap .orange, .big .orange { color: var(--orange); }
   .subcap { margin-top: 26px; font-size: 27px; font-weight: 500; line-height: 1.32; color: var(--ink-2); text-wrap: pretty; }
-  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
-  .tags .badge { font-size: 14.5px; padding: 6px 12px; }
-  .facts { margin-top: auto; border-top: 1px solid var(--line); padding-top: 16px; font-family: "JetBrains Mono", monospace; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+  .facts { border-top: 1px solid var(--line); padding-top: 16px; font-family: "JetBrains Mono", monospace; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
   .facts b { color: var(--ink); font-weight: 700; }
 
   /* Type cards and the end card: the middle of the frame. */
-  .full { position: absolute; left: 0; right: 0; top: 90px; bottom: 90px; z-index: 5; background: var(--bone); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; text-align: center; padding: 0 110px; }
-  .full[hidden] { display: none; }
-  .full.orange-bg { background: var(--orange); }
-  .full.orange-bg .big { color: var(--on-orange); }
+  .full { position: absolute; left: 0; right: 0; top: 90px; bottom: 90px; background: var(--bone); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; text-align: center; padding: 0 110px; }
+  .clip { position: absolute; left: 0; right: 0; top: 90px; bottom: 90px; overflow: hidden; pointer-events: none; }
+  .clip > div { position: absolute; inset: 0; background: var(--orange); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 110px; }
+  .clip .big { color: var(--on-orange); }
+  #stakes { z-index: 2; }
+  #hook1 { z-index: 3; }
+  #hook2 { z-index: 4; }
+  #end { z-index: 5; }
+  #wipe { z-index: 7; }
   .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 150px; line-height: 0.95; letter-spacing: -0.04em; color: var(--ink); text-wrap: balance; max-width: 11.5em; }
   .big.fact { font-size: 132px; }
   .mid { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 58px; line-height: 1.05; letter-spacing: -0.025em; color: var(--ink); text-wrap: balance; }
   .full .eyebrow { font-size: 22px; color: var(--orange); }
   .bands { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 8px; }
-  .band { position: relative; overflow: hidden; border: 1px solid var(--edge); border-radius: 8px; background: var(--bone); }
+  .band { position: relative; overflow: hidden; border-radius: 10px; background: var(--bone); box-shadow: 0 0 0 1px var(--edge), 0 12px 30px rgba(0, 0, 0, 0.4); }
   .source { font-family: "JetBrains Mono", monospace; font-size: 19px; line-height: 1.45; color: var(--ink-2); max-width: 60em; text-wrap: balance; }
   .source b { color: var(--ink); }
+  #end .lockup svg, #end .lockup .word { display: block; }
   #end .h1 { font-size: 118px; max-width: 12.5em; text-wrap: balance; }
-  #end .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 46px; color: var(--ink); }
+  #end .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 44px; color: var(--ink); border: 1.5px solid var(--ink); border-radius: 999px; padding: 12px 34px; }
   #end .try { font-size: 36px; font-weight: 600; color: var(--ink); }
   #end .try .orange { color: var(--orange); }
 
-  /* The square cut: the shot across the top, the caption under it. */
+  /* The square cut: the shot across the top, the labels and the caption under it. */
   @media (max-aspect-ratio: 5/4) {
     .top { left: 30px; right: 30px; height: 84px; }
     .top .badge { font-size: 13.5px; padding: 5px 10px; }
     .bottom { left: 30px; right: 30px; height: 70px; font-size: 16px; }
     .bottom .note { font-size: 12.5px; }
-    .panel { left: 30px; top: 84px; width: 1020px; height: 660px; }
-    .side { left: 30px; right: 30px; top: 758px; height: 252px; }
+    .panel { left: 36px; top: 92px; width: 1008px; height: 652px; }
+    .side { left: 36px; right: 36px; top: 758px; height: 250px; }
     .what { display: none; }
+    .tagrows { height: 28px; margin-top: 0; }
     .tags .chip { font-size: 13px; padding: 5px 10px; }
-    .cap { font-size: 78px; margin-top: 0; }
-    .subcap { margin-top: 12px; font-size: 23px; }
-    .tags { margin-top: 12px; }
     .tags .badge { font-size: 13px; padding: 5px 10px; }
+    .capwrap { margin-top: 14px; }
+    .cap { font-size: 78px; }
+    .subcap { margin-top: 12px; font-size: 23px; }
     .facts { display: none; }
-    .full { top: 84px; bottom: 70px; padding: 0 44px; gap: 26px; }
+    .full, .clip { top: 84px; bottom: 70px; }
+    .full, .clip > div { padding: 0 44px; }
+    .full { gap: 26px; }
     .big { font-size: 112px; }
     .big.fact { font-size: 96px; }
     .mid { font-size: 44px; }
     .full .eyebrow { font-size: 19px; }
     .source { font-size: 16px; }
     #end .h1 { font-size: 92px; }
-    #end .url { font-size: 40px; }
+    #end .url { font-size: 38px; padding: 10px 28px; }
     #end .try { font-size: 30px; }
   }
 </style>
 </head>
 <body>
 <div class="frame">
-  <div class="top">
+  <div class="top" id="top">
     <div id="lock"></div>
     <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
   </div>
-  <div class="panel" id="panel">
-    <img id="shot" alt="">
-    <div class="ring" id="ring"><i></i></div>
-  </div>
-  <div class="side">
-    <div class="what"><span class="badge badge-orange">Real product footage</span><span class="chip" id="chip" hidden></span></div>
-    <div class="cap" id="cap"></div>
-    <div class="subcap" id="subcap"></div>
-    <div class="tags" id="tags"></div>
-    <div class="facts" id="facts"></div>
-  </div>
-  <div class="bottom">
-    <div class="who" id="who"></div>
-    <div class="note" id="note"></div>
+
+  <div class="shots" id="shots">
+    <div class="panel" id="panel">
+      <img id="shotA" alt="">
+      <img id="shotB" alt="">
+      <div class="ring" id="ring"><i></i><b></b></div>
+    </div>
+    <div class="side" id="side">
+      <div class="what"><span class="badge badge-orange">Real product footage</span><span id="chips"></span></div>
+      <div class="tagrows stack" id="tagrows"></div>
+      <div class="capwrap stack" id="capwrap"></div>
+      <div class="facts" id="facts"></div>
+    </div>
   </div>
 
-  <div class="full" id="type" hidden>
-    <div class="eyebrow" id="type-eyebrow"></div>
-    <div class="big" id="type-big"></div>
-    <div class="mid" id="type-mid"></div>
-    <div class="bands" id="type-bands"></div>
-    <div class="source" id="type-source"></div>
+  <div class="full" id="stakes">
+    <div class="eyebrow" id="st-eyebrow"></div>
+    <div class="big fact" id="st-big"></div>
+    <div class="mid" id="st-mid"></div>
+    <div class="bands" id="st-bands"></div>
+    <div class="source" id="st-source"></div>
   </div>
-  <div class="full" id="end" hidden>
+  <div class="full" id="hook1"><div class="big" id="h1-big"></div></div>
+  <div class="clip" id="hook2"><div id="h2-sheet"><div class="big" id="h2-big"></div></div></div>
+  <div class="full" id="end">
     <div id="end-lock"></div>
     <div class="h1" id="end-line"></div>
     <div class="url" id="end-url"></div>
     <div class="try" id="end-try"></div>
-    <div class="badges"><span class="badge badge-strong" style="font-size:18px;padding:8px 16px">Public Beta · Devnet</span><span class="badge badge-muted" style="font-size:18px;padding:8px 16px">Test money</span></div>
+    <div class="badges" id="end-badges"><span class="badge badge-strong" style="font-size:18px;padding:8px 16px">Public Beta · Devnet</span><span class="badge badge-muted" style="font-size:18px;padding:8px 16px">Test money</span></div>
+  </div>
+  <div class="clip" id="wipe"><div id="wipe-sheet"></div></div>
+
+  <div class="bottom">
+    <div class="who" id="who"></div>
+    <div class="note" id="note"></div>
   </div>
 </div>
 <script src="data/data.js"></script>
@@ -133,16 +164,170 @@
   const plan = CUT.plan;
   const square = window.innerWidth / window.innerHeight < 1.25;
   const fmt = square ? "S" : "L";
-  const PANEL = square ? { w: 1020, h: 660 } : { w: 1180, h: 900 };
+  const PANEL = square ? { w: 1008, h: 652 } : { w: 1154, h: 880 };
   const VW = CUT.viewport.width, VH = CUT.viewport.height;
+
+  // ---- the one motion system: three lengths, one easing family ----
+  const FAST = 0.2, BASE = 0.4, SLOW = 0.7;
+  const STAGGER = 0.07; // between the words of a line
+  const BEAT = 0.3; // how long after its sentence a figure lands
+  const DRIFT = 0.02; // how far the camera closes in over a hold
+  // (A layer is switched off with `visibility` on the layer alone: nothing inside one ever sets its own, or it
+  // would show through a hidden layer.)
+  const clamp = (x) => Math.min(1, Math.max(0, x));
+  const io = (x) => ((x = clamp(x)) < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const out = (x) => 1 - Math.pow(1 - clamp(x), 3);
+  const put = (el, opacity, transform) => {
+    el.style.opacity = opacity.toFixed(3);
+    el.style.transform = transform || "none";
+  };
+  /** A line or a word rises into place. */
+  const rise = (el, t, start, alpha = 1, dy = 20) => {
+    const p = out((t - start) / BASE);
+    put(el, p * alpha, `translateY(${(dy * (1 - p)).toFixed(2)}px)`);
+  };
+  /** A figure lands a little large and settles. */
+  const land = (el, t, start, alpha = 1) => {
+    const p = out((t - start) / BASE);
+    put(el, out((t - start) / FAST) * alpha, `scale(${(1 + 0.04 * (1 - p)).toFixed(4)})`);
+  };
+  /** A label comes in from the side. */
+  const slide = (el, t, start, alpha = 1) => {
+    const p = out((t - start) / FAST);
+    put(el, p * alpha, `translateX(${(-18 * (1 - p)).toFixed(2)}px)`);
+  };
+
+  // ---- type, word by word. A line's words rise one after another; a span marked `fig` is a figure and lands
+  // as one, a beat after the words before it. ----
+  function words(el, html) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    const list = [];
+    let group = 0;
+    const add = (text, cls, fig) => {
+      for (const part of text.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          el.append(" ");
+          continue;
+        }
+        const s = document.createElement("span");
+        s.className = `w ${cls}`.trim();
+        s.textContent = part;
+        el.append(s);
+        list.push({ el: s, text: part, fig: fig ? group : -1 });
+      }
+      if (fig) group++;
+    };
+    for (const node of tmp.childNodes) {
+      if (node.nodeType === 3) add(node.textContent, "", false);
+      else add(node.textContent, node.className.replace(/\bfig\b/, "").trim(), /\bfig\b/.test(node.className));
+    }
+    // When each word starts, from the line's own start.
+    let next = 0, lastWord = -BEAT, figAt = -Infinity, seen = -1;
+    for (const w of list) {
+      if (w.fig < 0) {
+        w.start = lastWord = next;
+        next += STAGGER;
+      } else {
+        if (w.fig !== seen) {
+          seen = w.fig;
+          figAt = Math.max(lastWord + BEAT, figAt + BEAT);
+          next = Math.max(next, figAt + 2 * STAGGER);
+        }
+        w.start = figAt;
+      }
+    }
+    list.done = Math.max(0, ...list.map((w) => w.start)) + BASE;
+    return list;
+  }
+  const drawWords = (list, t, start, alpha = 1) => {
+    // A word the next caption keeps does not leave with this one; a word kept from the one before stands still.
+    for (const w of list) {
+      if (w.kept) put(w.el, w.keepOut ? 1 : alpha);
+      else if (w.fig >= 0) land(w.el, t, start + w.start, alpha);
+      else rise(w.el, t, start + w.start, w.keepOut ? 1 : alpha);
+    }
+  };
+
+  // ---- the frame's fixed words ----
   $("lock").innerHTML = AB.lockup(square ? 38 : 44);
-  $("end-lock").innerHTML = AB.lockup(square ? 64 : 80);
+  $("end-lock").innerHTML = AB.lockup(square ? 84 : 104);
   $("who").innerHTML = `<b>${AB.D.config.handle}</b> &nbsp;·&nbsp; ${AB.D.config.siteUrl}`;
   $("note").textContent = square ? plan.noteShort : plan.note;
   $("facts").innerHTML = plan.facts.map((f) => `<div>${f}</div>`).join("");
   $("end-line").textContent = AB.D.repo.brand.tagline;
   $("end-url").textContent = AB.D.config.siteUrl;
   $("end-try").innerHTML = plan.endLine;
+
+  // ---- the beats ----
+  const beats = plan.beats;
+  const [hook1, hook2, stakes] = beats.filter((b) => b.kind === "type");
+  const shotBeats = beats.filter((b) => b.kind === "shot");
+  const endBeat = beats.find((b) => b.kind === "end");
+  const T1 = hook2.at, T2 = stakes.at, T3 = shotBeats[0].at, TE = endBeat.at;
+  const wipes = [...shotBeats.filter((b) => b.join === "wipe").map((b) => b.at), TE];
+
+  const h1Words = words($("h1-big"), hook1.big);
+  $("h2-big").innerHTML = hook2.big;
+  $("st-eyebrow").textContent = stakes.eyebrow;
+  const stWords = words($("st-big"), stakes.big);
+  $("st-mid").innerHTML = stakes.mid;
+  $("st-source").innerHTML = stakes.source;
+  $("st-bands").innerHTML = stakes.bands.map((_, i) => `<div class="band" data-i="${i}"><img alt=""></div>`).join("");
+
+  // The shots, one after another, each knowing how it joins the one before it: "move" (the same footage runs
+  // on and the camera travels), "fade" (a dissolve), "wipe" (the orange sheet).
+  const shots = shotBeats.flatMap((b) => b.pieces.map((p, i) => ({ ...p, beat: b, join: i === 0 ? b.join ?? "fade" : p.join ?? "fade" })));
+
+  // The labels of each beat, and its captions, built once and stacked in place.
+  const CAP_SIZE = square ? 78 : 92;
+  const problems = [];
+  for (const b of shotBeats) {
+    const row = document.createElement("div");
+    row.className = "tags";
+    row.innerHTML = (square && b.chip ? `<span class="chip">${b.chip}</span>` : "") + b.tags.map((x) => `<span class="badge badge-strong">${x}</span>`).join("");
+    $("tagrows").append(row);
+    b.tagEls = [...row.children];
+    if (!square && b.chip) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = b.chip;
+      chip.style.position = "absolute";
+      $("chips").append(chip);
+      b.chipEl = chip;
+    }
+    const next = shotBeats[shotBeats.indexOf(b) + 1];
+    b.until = b.at + b.secs;
+    // The labels and the last caption leave before a dissolve; a wipe covers them where they stand.
+    b.leaves = next ? next.join !== "wipe" : false;
+    // When the picture starts to change at the next beat: a dissolve begins half its length early, a camera move
+    // half of its. The labels and the last caption have left by then, and the next captions start there.
+    b.change = b.until - (next?.join === "move" ? SLOW / 2 : BASE / 2);
+    b.captions.forEach((c, i) => {
+      const block = document.createElement("div");
+      const cap = document.createElement("div");
+      cap.className = "cap";
+      c.words = words(cap, c.html);
+      const sub = document.createElement("div");
+      sub.className = "subcap";
+      sub.textContent = c.sub ?? "";
+      block.append(cap, sub);
+      $("capwrap").append(block);
+      Object.assign(c, { block, cap, subEl: sub, until: b.captions[i + 1]?.at ?? b.until, last: i === b.captions.length - 1 });
+      // A caption that begins with the one before it keeps those words where they stand.
+      const before = b.captions[i - 1];
+      if (before) {
+        let n = 0;
+        while (n < before.words.length && n < c.words.length && before.words[n].text === c.words[n].text && before.words[n].fig < 0 && c.words[n].fig < 0) n++;
+        if (n === before.words.length) {
+          for (let k = 0; k < n; k++) c.words[k].kept = before.words[k].keepOut = true;
+          for (const w of before.words) w.kept ??= false;
+          before.keeps = true;
+        }
+      }
+    });
+  }
 
   const times = { product: CUT.frames.product.map((f) => f[1]), demo: CUT.frames.demo.map((f) => f[1]) };
   const frameAt = (src, ts) => {
@@ -165,7 +350,7 @@
       await img.decode();
       loaded.set(img, key);
     }
-    let w = Math.min(rect.w, VW, (VH * boxW) / boxH);
+    const w = Math.min(rect.w, VW, (VH * boxW) / boxH);
     const h = (w * boxH) / boxW;
     const x = Math.max(0, Math.min(VW - w, rect.x + (rect.w - w) / 2));
     const y = Math.max(0, Math.min(VH - h, rect.y + ((rect.w * boxH) / boxW - h) / 2));
@@ -177,91 +362,207 @@
     return { x, y, k };
   }
 
-  const img = $("shot");
-  const cap = $("cap");
-  let shownCap = null;
-  let shownBeat = null;
-  const CAP_SIZE = square ? 78 : 92;
-  // The tallest a caption may stand; a longer one is set smaller until it does.
-  const CAP_MAX = square ? 168 : 480;
-
-  async function draw(t) {
-    const beat = plan.beats.find((b) => t < b.at + b.secs) ?? plan.beats[plan.beats.length - 1];
-    $("type").hidden = beat.kind !== "type";
-    $("end").hidden = beat.kind !== "end";
-    if (beat.kind === "end") return;
-
-    if (beat.kind === "type") {
-      if (beat !== shownBeat) {
-        shownBeat = beat;
-        $("type").classList.toggle("orange-bg", beat.bg === "orange");
-        $("type-eyebrow").textContent = beat.eyebrow ?? "";
-        $("type-eyebrow").style.display = beat.eyebrow ? "" : "none";
-        const big = $("type-big");
-        big.innerHTML = beat.big;
-        big.classList.toggle("fact", Boolean(beat.fact));
-        $("type-mid").innerHTML = beat.mid ?? "";
-        $("type-mid").style.display = beat.mid ? "" : "none";
-        $("type-source").innerHTML = beat.source ?? "";
-        $("type-source").style.display = beat.source ? "" : "none";
-        $("type-bands").innerHTML = (beat.bands ?? []).map((_, i) => `<div class="band" data-i="${i}"><img alt=""></div>`).join("");
-        $("type-bands").style.display = beat.bands?.length ? "" : "none";
-      }
-      // A band is a strip of the take's page, running at recorded speed, under the figure it is the source of.
-      for (const el of $("type-bands").children) {
-        const band = beat.bands[Number(el.dataset.i)];
-        const boxW = band.out[fmt];
-        const boxH = Math.round((boxW * band.rect.h) / band.rect.w);
-        el.style.width = `${boxW}px`;
-        el.style.height = `${boxH}px`;
-        await place(el.firstElementChild, band.src, band.from + (t - beat.at), band.rect, boxW, boxH);
-      }
-      return;
-    }
-
-    const piece = beat.pieces.find((p) => t < p.at + p.secs) ?? beat.pieces[beat.pieces.length - 1];
-    const ts = piece.from + Math.min(piece.secs, Math.max(0, t - piece.at));
-    // The punch-in: a shot starts a little wider than its rectangle and closes on it in a quarter of a second.
-    const into = Math.min(1, Math.max(0, (t - piece.at) / 0.25));
-    const wide = 1 + 0.09 * (1 - into) * (1 - into);
-    const r = piece.rect[fmt];
-    const w = r.w * wide;
+  // ---- the camera ----
+  const tsOf = (p, t) => p.from + Math.min(p.secs, Math.max(0, t - p.at));
+  /** What a shot shows at t: its rectangle, closing in a little over the hold. `s` scales it for a dissolve. */
+  const viewOf = (p, t, s = 1) => {
+    const r = p.rect[fmt];
+    const z = (1 + DRIFT * io((t - p.at) / p.secs)) * s;
+    const w = r.w / z;
     const h0 = (r.w * PANEL.h) / PANEL.w;
-    const shown = await place(img, piece.src, ts, { x: r.x - (w - r.w) / 2, y: r.y - (h0 * wide - h0) / 2, w }, PANEL.w, PANEL.h);
+    return { x: r.x + (r.w - w) / 2, y: r.y + (h0 - h0 / z) / 2, w };
+  };
+  const mix = (a, b, e) => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, w: a.w + (b.w - a.w) * e });
+  /** The footage in the product frame at t: one layer, or two while a dissolve runs. */
+  function layersAt(t) {
+    let i = shots.findIndex((p) => t < p.at + p.secs);
+    if (i < 0) i = shots.length - 1;
+    const cur = shots[i], prev = shots[i - 1], next = shots[i + 1];
+    const dissolve = (a, b) => {
+      const e = io((t - (b.at - BASE / 2)) / BASE);
+      return [
+        { p: a, ts: tsOf(a, t), view: viewOf(a, t, 1 + 0.02 * e), o: 1 },
+        { p: b, ts: tsOf(b, t), view: viewOf(b, t, 0.98 + 0.02 * e), o: e },
+      ];
+    };
+    const travel = (a, b, p) => [{ p, ts: tsOf(p, t), view: mix(viewOf(a, t), viewOf(b, t), io((t - (b.at - SLOW / 2)) / SLOW)), o: 1 }];
+    if (prev && cur.join === "fade" && t < cur.at + BASE / 2) return dissolve(prev, cur);
+    if (next && next.join === "fade" && t >= next.at - BASE / 2) return dissolve(cur, next);
+    if (prev && cur.join === "move" && t < cur.at + SLOW / 2) return travel(prev, cur, cur);
+    if (next && next.join === "move" && t >= next.at - SLOW / 2) return travel(cur, next, cur);
+    return [{ p: cur, ts: tsOf(cur, t), view: viewOf(cur, t), o: 1 }];
+  }
 
-    const tap = CUT.taps[piece.src].filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
-    const ring = $("ring");
+  const imgA = $("shotA"), imgB = $("shotB"), ring = $("ring");
+  async function drawShots(t) {
+    const on = t >= T3 - BASE / 2 - 0.02 && t < TE + 0.02;
+    $("shots").style.visibility = on ? "visible" : "hidden";
+    if (!on) return;
+    // The product frame arrives a little small and settles as the type card over it dissolves.
+    $("panel").style.transform = `scale(${(0.98 + 0.02 * io((t - (T3 - BASE / 2)) / BASE)).toFixed(4)})`;
+
+    const layers = layersAt(t);
+    const shownA = await place(imgA, layers[0].p.src, layers[0].ts, layers[0].view, PANEL.w, PANEL.h);
+    let shown = shownA;
+    if (layers[1]) {
+      shown = await place(imgB, layers[1].p.src, layers[1].ts, layers[1].view, PANEL.w, PANEL.h);
+      imgB.style.opacity = layers[1].o.toFixed(3);
+      imgB.style.visibility = "visible";
+    } else imgB.style.visibility = "hidden";
+    const top = layers[layers.length - 1];
+
+    // The tap: a dot where it landed and one ring that opens out from it.
+    const tap = CUT.taps[top.p.src].filter((x) => top.ts >= x.t && top.ts < x.t + SLOW).pop();
     ring.style.display = tap ? "block" : "none";
     if (tap) {
-      const k = (ts - tap.t) / 0.75;
+      const k = (top.ts - tap.t) / SLOW;
       ring.style.left = `${(tap.x - shown.x) * shown.k}px`;
       ring.style.top = `${(tap.y - shown.y) * shown.k}px`;
-      const d = (18 + 46 * k) * shown.k;
-      ring.firstElementChild.style.width = ring.firstElementChild.style.height = `${d}px`;
-      ring.firstElementChild.style.opacity = String(1 - k * k);
+      const d = (14 + 44 * out(k)) * shown.k;
+      const [circle, dot] = ring.children;
+      circle.style.width = circle.style.height = `${d}px`;
+      // Light: a thin ring at three quarters, and a small dot, so the label under it stays legible.
+      circle.style.opacity = (0.75 * (1 - io(k))).toFixed(3);
+      dot.style.width = dot.style.height = `${5 * shown.k}px`;
+      dot.style.opacity = (0.8 * (1 - io(k * 2))).toFixed(3);
     }
 
-    if (beat !== shownBeat) {
-      shownBeat = beat;
-      // In the square cut the chip that names a cut wait stands first among the labels under the caption.
-      $("tags").innerHTML = (square && beat.chip ? `<span class="chip">${beat.chip}</span>` : "") + beat.tags.map((x) => `<span class="badge badge-strong">${x}</span>`).join("");
-      const chip = $("chip");
-      chip.hidden = !beat.chip;
-      if (beat.chip) chip.textContent = beat.chip;
-    }
-    const caption = beat.captions.filter((c) => c.at <= t).pop() ?? beat.captions[0];
-    if (caption !== shownCap) {
-      shownCap = caption;
-      cap.innerHTML = caption.html;
-      $("subcap").textContent = caption.sub ?? "";
-      // A long line is set smaller until it fits its box; never cut off.
-      let size = CAP_SIZE;
-      cap.style.fontSize = `${size}px`;
-      while (cap.offsetHeight > CAP_MAX && size > 40) cap.style.fontSize = `${(size -= 2)}px`;
+    for (const b of shotBeats) {
+      const live = t >= b.at - 0.001 && t < b.until;
+      // Leaving: a quick fade that ends as the picture starts to change.
+      const leave = b.leaves ? 1 - io((t - (b.change - FAST)) / FAST) : 1;
+      const alpha = live ? leave : 0;
+      b.tagEls.forEach((el, i) => slide(el, t, b.at + 0.2 + 0.08 * i, alpha));
+      if (b.chipEl) slide(b.chipEl, t, b.at + 0.12, alpha);
+      for (const c of b.captions) {
+        const up = t >= c.at - 0.001 && t < c.until;
+        if (!up) {
+          c.block.style.visibility = "hidden";
+          continue;
+        }
+        c.block.style.visibility = "visible";
+        const gone = c.last ? leave : 1 - io((t - (c.until - FAST)) / FAST);
+        drawWords(c.words, t, c.at, gone);
+        rise(c.subEl, t, c.at + Math.min(0.45, c.words.done - 0.15), gone, 14);
+      }
     }
   }
 
-  window.__cut = { total: plan.total, capMax: CAP_MAX, draw, ready: document.fonts.ready.then(() => draw(0)) };
+  async function drawType(t) {
+    // The hook, line one: word by word.
+    const one = t < T1 + BASE + 0.02;
+    $("hook1").style.visibility = one ? "visible" : "hidden";
+    if (one) {
+      // The first word is already arriving on frame 0, so a paused or auto-picked first frame is never blank.
+      drawWords(h1Words, t, -0.15);
+      $("h1-big").style.transform = `scale(${(1 + DRIFT * io(t / T1)).toFixed(4)})`;
+    }
+    // Line two rides in on the orange sheet from the bottom, and leaves with it at the top.
+    const y = t < T2 ? 100 * (1 - io((t - T1) / BASE)) : -100 * io((t - T2) / BASE);
+    const two = t >= T1 - 0.001 && t < T2 + BASE;
+    $("hook2").style.visibility = two ? "visible" : "hidden";
+    if (two) {
+      $("h2-sheet").style.transform = `translateY(${y.toFixed(3)}%)`;
+      $("h2-big").style.transform = `scale(${(1 + DRIFT * io((t - T1) / (T2 - T1))).toFixed(4)})`;
+    }
+    // The figure, with the strips of the page it is read from.
+    const three = t >= T2 - 0.02 && t < T3 + BASE / 2;
+    const el = $("stakes");
+    el.style.visibility = three ? "visible" : "hidden";
+    if (three) {
+      const e = io((t - (T3 - BASE / 2)) / BASE);
+      put(el, 1 - e, `scale(${(1 + 0.02 * e).toFixed(4)})`);
+      const s = T2 + 0.22;
+      rise($("st-eyebrow"), t, s, 1, 12);
+      drawWords(stWords, t, s + 0.12);
+      rise($("st-mid"), t, s + 0.12 + stWords.done - 0.1);
+      const after = s + 0.12 + stWords.done + 0.15;
+      let i = 0;
+      for (const band of $("st-bands").children) {
+        const b = stakes.bands[Number(band.dataset.i)];
+        const boxW = b.out[fmt];
+        const boxH = Math.round((boxW * b.rect.h) / b.rect.w);
+        band.style.width = `${boxW}px`;
+        band.style.height = `${boxH}px`;
+        // A band is a strip of the take's page, running at recorded speed, under the figure it is the source of.
+        await place(band.firstElementChild, b.src, b.from + Math.max(0, t - stakes.at), b.rect, boxW, boxH);
+        rise(band, t, after + 0.12 * i++, 1, 16);
+      }
+      rise($("st-source"), t, after + 0.12 * i + 0.1, 1, 10);
+    }
+  }
+
+  function drawWipe(t) {
+    // The orange sheet: up from the bottom until it covers the middle of the frame, then on out at the top.
+    const at = wipes.find((w) => t >= w - SLOW / 2 && t < w + SLOW / 2);
+    $("wipe").style.visibility = at === undefined ? "hidden" : "visible";
+    if (at === undefined) return;
+    const y = t < at ? 100 * (1 - io((t - (at - SLOW / 2)) / (SLOW / 2))) : -100 * io((t - at) / (SLOW / 2));
+    $("wipe-sheet").style.transform = `translateY(${y.toFixed(3)}%)`;
+  }
+
+  const endMark = $("end-lock").querySelector("svg") ?? $("end-lock").firstElementChild;
+  const endWord = $("end-lock").querySelector(".word");
+  function drawEnd(t) {
+    const on = t >= TE - 0.001;
+    $("end").style.visibility = on ? "visible" : "hidden";
+    if (!on) return;
+    // The mark first, then the wordmark, the line, the address, the invitation, the labels. Then it stands still.
+    const s = TE + SLOW / 2 - 0.1;
+    const p = out((t - s) / SLOW);
+    put(endMark, out((t - s) / FAST), `scale(${(0.6 + 0.4 * p).toFixed(4)})`);
+    if (endWord) slide(endWord, t, s + 0.12);
+    rise($("end-line"), t, s + 0.24);
+    rise($("end-url"), t, s + 0.36, 1, 16);
+    rise($("end-try"), t, s + 0.48, 1, 16);
+    rise($("end-badges"), t, s + 0.6, 1, 12);
+  }
+  /** The header (small lockup, labels) leaves once the end card's own lockup and labels stand: the labels are on every frame. */
+  function drawTop(t) {
+    const s = TE + SLOW / 2 - 0.1 + 0.6 + FAST;
+    $("top").style.opacity = (1 - io((t - s) / BASE)).toFixed(3);
+  }
+
+  async function draw(t) {
+    await drawType(t);
+    await drawShots(t);
+    drawWipe(t);
+    drawEnd(t);
+    drawTop(t);
+  }
+
+  // Once the fonts are in: set a long caption smaller until it stands in its box, and note anything that does not fit.
+  async function setUp() {
+    await document.fonts.ready;
+    const room = $("capwrap").clientHeight;
+    for (const b of shotBeats) {
+      for (const c of b.captions) {
+        let size = CAP_SIZE;
+        c.cap.style.fontSize = `${size}px`;
+        while (c.block.offsetHeight > room && size > 40) c.cap.style.fontSize = `${(size -= 2)}px`;
+        if (c.block.offsetHeight > room) problems.push(`the caption "${c.cap.textContent}" does not fit under its shot`);
+        if (c.cap.scrollWidth > c.cap.clientWidth + 2) problems.push(`the caption "${c.cap.textContent}" is wider than its column`);
+      }
+      // The captions of a beat share one top (so a word one keeps from the one before stands still), set so the
+      // tallest stands on the middle of the product frame; the labels stay at the top.
+      if (!square) {
+        const tallest = Math.max(...b.captions.map((c) => c.block.offsetHeight));
+        const wrapTop = $("capwrap").getBoundingClientRect().top;
+        const panel = $("panel").getBoundingClientRect();
+        const top = Math.round(Math.max(0, Math.min(room - tallest, panel.top + panel.height / 2 - wrapTop - tallest / 2)));
+        for (const c of b.captions) c.block.style.top = `${top}px`;
+      }
+      const row = b.tagEls[0]?.parentElement;
+      if (row && row.scrollHeight > $("tagrows").clientHeight + 4) problems.push(`the labels of "${b.name}" do not fit on one line`);
+    }
+    for (const full of [$("hook1"), $("stakes"), $("end"), $("h2-sheet")]) {
+      const box = full.getBoundingClientRect();
+      if (full.scrollHeight > full.clientHeight + 12 || [...full.children].some((el) => el.getBoundingClientRect().width > box.width)) problems.push(`the type of #${full.id} does not fit the frame`);
+    }
+    await draw(0);
+  }
+
+  window.__cut = { total: plan.total, problems, draw, ready: setUp() };
 </script>
 </body>
 </html>

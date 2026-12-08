@@ -6,11 +6,24 @@
  *   ... --plan              only print the cut list; no browser, no file
  *   ... --stills=<folder>   PNGs of every beat, shot and caption, in both sizes, to look at; no video
  *   ... --size=1080x1080    only that size (default: 1920x1080, then 1080x1080)
+ *   ... --voice=<folder>    also a voiced copy of each size (liqback-launch-voiced-WxH.mp4), from a narration
+ *                           folder (durations.json and its WAVs): each line placed on what it names (see VOICE
+ *                           below); the silent files stay the default, for muted feeds
  *
  * WHAT IT SHOWS. Seven beats: the hook (type), one figure of Phoenix liquidations (type, over the strips of the
  * take's page that show it), one tap, the wick, the claim, a real Phoenix position, the end card. launch.html
  * draws any moment of it; this script steps it one frame at a time and pipes the screenshots to a full ffmpeg
- * as H.264 with the settings of demo-cut.mjs (yuv420p, constant 30 fps, faststart, no audio, BT.709, two threads).
+ * as H.264 (yuv420p, constant 60 fps, faststart, no audio, BT.709, two threads). The footage was recorded at
+ * about 30 frames a second and plays at that speed; the 60 are for the camera, the type and the transitions.
+ *
+ * HOW IT MOVES (launch.html holds the motion itself; this list says which join is which).
+ * - Between two shots: a dissolve (0.4 s), unless the shot says `join: "move"`: then the footage runs on
+ *   without a cut and the camera travels from the one part of the page to the other (0.7 s). Only shots that
+ *   are the same footage at the same scroll position can be joined that way.
+ * - Between two beats: the same dissolve, or the same camera move when the footage runs on, unless the beat
+ *   says `join: "wipe"`: an orange sheet crosses the middle of the frame and the next beat is there when it has
+ *   passed. The end card always arrives that way.
+ * - A figure in a caption is marked with fig(): it lands a beat after its sentence. It is never counted up.
  *
  * WHAT IS TRUE OF EVERY FRAME.
  * - The footage is the take's own frames at the speed they were recorded. It is cut for length (the bottom bar
@@ -33,7 +46,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BANNED, later } from "./demo-plan.mjs";
-import { buildData, config, EARLIER_NAME, FILE_PREFIX, launchChromium, OUT, SRC } from "./lib.mjs";
+import { addVoice, buildData, config, EARLIER_NAME, FILE_PREFIX, launchChromium, OUT, readVoice, SRC } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -43,10 +56,13 @@ const ffmpeg = arg("ffmpeg") ?? process.env.FFMPEG ?? "ffmpeg";
 const stillsDir = arg("stills");
 const only = arg("size");
 const planOnly = args.includes("--plan");
+const voiceDir = arg("voice");
 if (!productDir || !demoDir) throw new Error("usage: launch-cut.mjs --product=<product take folder> --demo=<demo take folder> [--ffmpeg=<ffmpeg.exe>] [--plan] [--stills=<folder>] [--size=WxH]");
-const FPS = 30;
+const FPS = 60;
 const SIZES = [{ w: 1920, h: 1080 }, { w: 1080, h: 1080 }].filter((s) => !only || only === `${s.w}x${s.h}`);
 const fileOf = (s) => `${FILE_PREFIX}-launch-${s.w}x${s.h}.mp4`;
+const voicedOf = (s) => `${FILE_PREFIX}-launch-voiced-${s.w}x${s.h}.mp4`;
+const posterOf = (s) => `${FILE_PREFIX}-launch-poster-${s.w}x${s.h}.png`;
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 
 const P = read(join(productDir, "manifest.json"));
@@ -92,16 +108,56 @@ const poolOpen = at(D, "pool-open");
 
 // ---- the parts of the page a shot shows: x, y and width in the take's pixels (1280 x 900); the height follows
 // from the panel (L: 1180 x 900 in the wide cut, S: 1020 x 660 in the square one) ----
-const CARD = { L: { x: 748, y: 252, w: 500 }, S: { x: 745, y: 280, w: 535 } }; // the cover card: you get, you pay, the key
-const REALCARD = { L: { x: 748, y: 205, w: 500 }, S: { x: 745, y: 215, w: 535 } }; // the same card on the real position (it stands higher)
+const CARD = { L: { x: 736, y: 262, w: 540 }, S: { x: 745, y: 280, w: 535 } }; // the cover card: you get, you pay, the key and the line under it
+// The two real-position cards stand beside another column of the page (the home hero, the pool's resolution proof):
+// any crop wide enough for the 1x cap takes in half-words of it, so these two are framed on the card alone and
+// enlarged further (about 2x in the wide cut, 1.8x in the square); `exact` keeps them as drawn and says why.
+const REALCARD = { L: { x: 700, y: 105, w: 580 }, S: { x: 700, y: 95, w: 580 }, exact: "the real position's cover card, framed clear of the hero beside it" }; // the same card on the real position (it stands higher)
 const POLICY = { L: { x: 762, y: 176, w: 500 }, S: { x: 690, y: 176, w: 580 } }; // the armed / claimable policy on that card
 const WIDE = { L: { x: 70, y: 92, w: 1060 }, S: { x: 60, y: 215, w: 1080 } }; // the page as it scrolls to the chart
 const WICK = { L: { x: 590, y: 196, w: 630 }, S: { x: 560, y: 196, w: 660 } }; // the wick itself, down to the liquidation line, with the position's liq price over it
 const BANNER = { L: { x: 74, y: 66, w: 500 }, S: { x: 70, y: 70, w: 560 } }; // "Simulated wick", the triggered banner, the locked payout
 const POSITION = { L: { x: 60, y: 118, w: 700 }, S: { x: 60, y: 118, w: 860 } }; // the position card: its source badge, title and prices
-const POOLPOLICY = { L: { x: 675, y: 305, w: 520 }, S: { x: 640, y: 310, w: 600 } }; // the policy on the real pool's own page
+const POOLPOLICY = { L: { x: 718, y: 283, w: 562 }, S: { x: 718, y: 315, w: 562 }, exact: "the real pool's armed policy, framed clear of the resolution proof beside it" }; // the policy on the real pool's own page
+
+// ---- how far a take's pixels are enlarged: a take recorded at 1x (no "scale" in its record) is never shown
+// more than MAX_UP times its own pixels, drift included, so a close-up of it widens until it holds. Takes at 2x
+// keep every close-up as drawn. The panel is 1154 x 880 px on screen in the wide cut, 1008 x 652 in the square.
+const MAX_UP = 1.6;
+const PANEL_OUT = { L: { w: 1154, h: 880 }, S: { w: 1008, h: 652 } };
+const scaleOf = (src) => (src === "demo" ? D : P).scale ?? 1;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const capped = [];
+const capRect = (src, given) => {
+  const { exact, ...rect } = given;
+  const s = scaleOf(src);
+  if (s >= 2) return rect;
+  if (exact) {
+    for (const [fmt, r] of Object.entries(rect)) capped.push(`${src} ${fmt} ${r.w} px wide kept (${(PANEL_OUT[fmt].w / (r.w * s)).toFixed(2)}x): ${exact}`);
+    return rect;
+  }
+  const out = {};
+  for (const [fmt, r] of Object.entries(rect)) {
+    const { w: pw, h: ph } = PANEL_OUT[fmt];
+    const w = Math.round(Math.min(1280, (900 * pw) / ph, Math.max(r.w, (pw * 1.02) / (MAX_UP * s))));
+    const h0 = (r.w * ph) / pw;
+    const h = (w * ph) / pw;
+    out[fmt] = { x: Math.round(clamp(r.x + (r.w - w) / 2, 0, 1280 - w)), y: Math.round(clamp(r.y + (h0 - h) / 2, 0, 900 - h)), w };
+    if (w > r.w) capped.push(`${src} ${fmt} ${r.w} -> ${Math.round(w)} px wide`);
+  }
+  return out;
+};
+const capBand = (band) => {
+  const s = scaleOf(band.src);
+  if (s >= 2) return band;
+  const out = Object.fromEntries(Object.entries(band.out).map(([fmt, o]) => [fmt, Math.min(o, Math.round(band.rect.w * s * MAX_UP))]));
+  for (const fmt of Object.keys(out)) if (out[fmt] < band.out[fmt]) capped.push(`${band.src} strip ${fmt} ${band.out[fmt]} -> ${out[fmt]} px on screen`);
+  return { ...band, out };
+};
 
 const orange = (words) => `<span class='orange'>${words}</span>`;
+/** A figure: it lands as one, a beat after the words before it. */
+const fig = (words, colour = "orange") => `<span class='${colour} fig'>${words}</span>`;
 const recorded = new Date(P.startedAt).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
 const wait = later(resumed - paused);
 
@@ -115,47 +171,68 @@ const push = (beat) => {
       clock += p.secs;
     }
     beat.secs = clock - beat.at;
-    for (const c of beat.captions) c.at = c.piece === undefined ? beat.at : beat.pieces[c.piece].at + (c.after ?? 0);
+    // A caption keyed to a shot starts as the picture starts to change to it (a dissolve half its length early,
+    // a camera move half of its, a wipe once the sheet covers the frame), so the words and the picture arrive
+    // together; the caption before has left by then. One with `after` waits that long into its shot.
+    const lead = (i) => {
+      const join = i === 0 ? beat.join ?? "fade" : beat.pieces[i].join ?? "fade";
+      return join === "move" ? 0.35 : join === "wipe" ? 0 : 0.2;
+    };
+    for (const c of beat.captions) c.at = c.piece === undefined ? beat.at : c.after === undefined ? beat.pieces[c.piece].at - lead(c.piece) : beat.pieces[c.piece].at + c.after;
   } else clock += beat.secs;
   beats.push(beat);
 };
-const piece = (src, from, to, rect) => ({ src, from, secs: to - from, rect });
+const piece = (src, from, to, rect, join) => ({ src, from, secs: to - from, rect: capRect(src, rect), ...(join ? { join } : {}) });
 
-push({ kind: "type", name: "The hook", secs: 1.5, bg: "dark", big: "You were right about the trade." });
-push({ kind: "type", name: "The hook", secs: 1.9, bg: "orange", big: "One wick liquidated you anyway." });
+push({ kind: "type", name: "The hook", secs: 1.8, bg: "dark", big: "You were right about the trade." });
+// Long enough for its spoken line (2.25 s, with a pause after "One wick"), which starts 0.15 s in.
+push({ kind: "type", name: "The hook", secs: 2.45, bg: "orange", big: "One wick liquidated you anyway." });
 push({
   kind: "type",
   name: "The stakes",
-  secs: 3.6,
+  // Held for its spoken line (5.0 s), which starts 0.25 s in.
+  secs: 5.8,
   bg: "dark",
   fact: true,
-  eyebrow: "Phoenix perps · mainnet · last 24 hours",
-  big: `${orange(String(STRIP.fills))} liquidation fills.`,
-  mid: `${STRIP.dollars} liquidated in 24 hours.`,
+  eyebrow: "Phoenix perps · mainnet",
+  big: `${fig(String(STRIP.fills))} liquidation fills`,
+  mid: "on Phoenix in the last 24 hours.",
   bands: [
     { src: "demo", from: home + 0.6, rect: { x: 496, y: 1, w: 350, h: 22 }, out: { L: 1080, S: 900 } },
     { src: "demo", from: home + 0.6, rect: { x: 40, y: 684, w: 800, h: 40 }, out: { L: 1500, S: 1000 } },
-  ],
+  ].map(capBand),
   source: `Phoenix mainnet data, as the ${config.name} page shows it in this recording. <b>Read ${STRIP.read}.</b>`,
 });
 push({
   kind: "shot",
   name: "One tap",
   tags: ["Sandbox position", "Test money"],
-  pieces: [piece("product", tapActivate - 0.95, tapActivate + 0.85, CARD), piece("product", armed - 0.5, armed + 2.1, POLICY)],
+  // The second shot runs on, without a cut, into the wick beat's first: the armed policy until the next tap.
+  // The tap, the page opening the pool, then the armed policy from the moment it shows: as long as the
+  // spoken line (4.0 s) needs.
+  pieces: [piece("product", tapActivate - 0.95, tapActivate + 1.2, CARD), piece("product", armed + 0.1, tapWick - 0.4, POLICY)],
   captions: [
     { piece: 0, html: "One tap.", sub: "A 25x SOL long on the sandbox. Cover for the next 5 minutes." },
-    { piece: 1, after: 0.5, html: `One tap. ${orange(`${premiumPaid}.`)}`, sub: "Premium paid. Cover is armed at the liquidation price." },
+    { piece: 1, html: `One tap. ${fig(premiumPaid)} covers your position.`, sub: "Premium paid. Cover is armed at the liquidation price." },
   ],
 });
 push({
   kind: "shot",
   name: "The wick",
+  join: "move",
   tags: ["Simulated wick", "Sandbox position"],
-  pieces: [piece("product", tapWick - 0.4, wickSent + 0.1, POLICY), piece("product", wickSent + 0.1, wickSent + 1.0, WIDE), piece("product", wickSent + 1.0, lockedAt - 0.3, WICK), piece("product", lockedAt - 0.3, lockedAt + 3.7, BANNER)],
+  // The page scrolls by itself twice in these four seconds (to the chart as the wick is sent, to the banner as
+  // the payout locks): those two joins are dissolves. Between them it stands still, and the camera closes in.
+  pieces: [
+    piece("product", tapWick - 0.4, wickSent + 0.1, POLICY),
+    piece("product", wickSent + 0.1, wickSent + 0.95, WIDE),
+    piece("product", wickSent + 0.95, lockedAt - 0.3, WICK, "move"),
+    piece("product", lockedAt - 0.1, lockedAt + 3.7, BANNER),
+  ],
   captions: [
     { piece: 0, html: "Then the wick hits.", sub: "This one is simulated, and the page says so." },
-    { piece: 3, after: 0.3, html: `Liquidated. ${orange(`${locked} locked.`)}`, sub: "The payout locks at the touch. You claim it when the window ends." },
+    { piece: 1, html: "Liquidated.", sub: "This one is simulated, and the page says so." },
+    { piece: 3, html: `Liquidated. But your ${config.name} locks ${fig(`${locked}.`)}`, sub: "The payout locks at the touch. You claim it when the window ends." },
   ],
 });
 push({
@@ -163,27 +240,61 @@ push({
   name: "The claim",
   chip: wait,
   tags: ["Simulated wick", "Test mUSDC · devnet"],
-  pieces: [piece("product", tapClaim - 0.8, claimedAt + 2.1, POLICY)],
+  // Held 1.3 s on the claimed line, so the next line of the voice follows closely.
+  pieces: [piece("product", tapClaim - 0.6, claimedAt + 1.3, POLICY)],
   captions: [
     { piece: 0, html: "The window ends. Claim.", sub: `${wait[0].toUpperCase()}${wait.slice(1)}: the wait is cut, not sped up.` },
-    { piece: 0, after: claimedAt - (tapClaim - 0.8), html: `${orange(`${premiumPaid} in.`)} ${claimed} claimed.`, sub: "Test mUSDC on Solana devnet. The wick was simulated." },
+    { piece: 0, after: claimedAt - (tapClaim - 0.6), html: `${fig(`${premiumPaid} in.`)} ${fig(`${claimed} claimed.`, "")}`, sub: "Test mUSDC on Solana devnet. The wick was simulated." },
   ],
 });
 push({
   kind: "shot",
   name: "A real Phoenix position",
+  join: "wipe",
   tags: ["Position: Phoenix mainnet, read-only", "Cover pool: devnet · test money"],
   pieces: [
-    piece("demo", realLoaded + 0.1, realLoaded + 2.1, POSITION),
+    piece("demo", realLoaded + 0.1, realLoaded + 1.6, POSITION),
     piece("demo", realQuoted + 0.1, Math.min(realQuoted + 1.7, tapRealActivate - 0.2), REALCARD),
-    piece("demo", poolOpen + 0.1, poolOpen + 1.7, POOLPOLICY),
+    piece("demo", poolOpen + 0.1, poolOpen + 2.5, POOLPOLICY),
   ],
   captions: [
     { piece: 0, html: "Works on real Phoenix positions.", sub: `A public trader's ${realTitle}, read live from mainnet.` },
-    { piece: 2, html: orange(`Cover armed for ${realPaid}.`), sub: "A real pool on devnet, paid in test mUSDC. No simulator on this one." },
+    // On the cover card, whose price is the premium the take then paid (the pool's policy after it shows it paid).
+    { piece: 1, html: `${orange("Cover your position for just")} ${fig(`${realPaid}.`)}`, sub: "A real pool on devnet, paid in test mUSDC. No simulator on this one." },
   ],
 });
-push({ kind: "end", name: "The end card", secs: 4.2 });
+// Long enough for the last spoken line (3.9 s), which starts once the mark and the wordmark have landed.
+push({ kind: "end", name: "The end card", secs: 5.4 });
+
+// ---- VOICE: where each narrated line starts, on what it names. "One tap" on the tap; the payout's amount as
+// its figure lands; "you claim it" on the claim; the last line once the end card's mark has landed. ----
+const voice = voiceDir ? readVoice(ffmpeg, voiceDir) : null;
+let voiceLines = null;
+if (voice) {
+  const [hookA, hookB, stakesBeat, tapBeat, wickBeat, claimBeat, realBeat, endBeat] = beats;
+  const tapVideo = tapBeat.pieces[0].at + (tapActivate - tapBeat.pieces[0].from);
+  const at = [
+    ["1a", hookA.at + 0.12],
+    ["1b", hookB.at + 0.15],
+    ["2", stakesBeat.at + 0.25],
+    ["3", tapVideo - 0.45], // "One tap." on the tap
+    ["4a", wickBeat.captions[0].at - 0.05],
+    ["4b", wickBeat.pieces[1].at - 0.1], // "Your position?" as the wick falls, "Liquidated." on the liquidated chart; "locks $500.42" on the banner
+    ["5", claimBeat.pieces[0].at - 0.25],
+    ["6", realBeat.at - 0.75], // just ahead of the orange wipe, so it follows the claim line closely
+    ["6b", realBeat.captions[1].at + 0.15], // on the cover card and its $5.00
+    ["7", endBeat.at + 0.9],
+  ];
+  voiceLines = at.map(([key, t]) => {
+    if (!voice[key]) throw new Error(`the voice folder has no line ${key}`);
+    return { key, at: Number(t.toFixed(3)), secs: voice[key].secs, file: voice[key].file, caption: voice[key].caption };
+  });
+  voiceLines.forEach((l, i) => {
+    const next = voiceLines[i + 1];
+    if (next && l.at + l.secs > next.at - 0.1) throw new Error(`voice line ${l.key} (${l.secs.toFixed(2)} s from ${l.at.toFixed(2)} s) runs into line ${next.key} at ${next.at.toFixed(2)} s`);
+  });
+  if (voiceLines.at(-1).at + voiceLines.at(-1).secs > clock - 0.5) throw new Error("the last voice line runs past the end of the cut");
+}
 
 const plan = {
   total: clock,
@@ -194,6 +305,9 @@ const plan = {
   endLine: `Try it with ${orange("free test money.")} No wallet needed.`,
   takes: { product: P.startedAt, demo: D.startedAt },
   amounts: { premiumPaid, locked, claimed, realPaid, strip: STRIP },
+  scales: { product: scaleOf("product"), demo: scaleOf("demo") },
+  capped,
+  voice: voiceLines ? voiceLines.map((l) => ({ ...l, file: l.file.replace(/^.*[\\/]/, "") })) : null,
 };
 
 // ---- checks on every word the cut prints ----
@@ -205,12 +319,22 @@ for (const line of said) {
   if (BANNED.test(line)) throw new Error(`a line of the cut uses a word the kit never uses: "${line}"`);
 }
 if (plan.total < 28 || plan.total > 40) throw new Error(`the cut is ${plan.total.toFixed(1)} s; it should be 30 to 40 s`);
-for (const b of beats) for (const p of b.pieces ?? []) if (p.secs < 0.7) throw new Error(`a shot of "${b.name}" is ${p.secs.toFixed(2)} s: too short to read`);
+let before = null;
+for (const b of beats) {
+  for (const [i, p] of (b.pieces ?? []).entries()) {
+    if (p.secs < 0.7) throw new Error(`a shot of "${b.name}" is ${p.secs.toFixed(2)} s: too short to read`);
+    const join = i === 0 ? b.join : p.join;
+    if (join === "move" && (!before || before.src !== p.src || Math.abs(before.from + before.secs - p.from) > 0.001)) throw new Error(`a shot of "${b.name}" is joined by a camera move, but it is not the footage running on from the shot before it`);
+    before = p;
+  }
+}
 
 console.log(`the launch cut: ${plan.total.toFixed(1)} s, ${beats.length} beats`);
+if (capped.length) console.log(`  close-ups of a 1x take held to ${MAX_UP}x its pixels: ${capped.join("; ")}`);
+for (const l of voiceLines ?? []) console.log(`  voice ${l.key.padEnd(3)} ${l.at.toFixed(2).padStart(6)} s  ${l.secs.toFixed(2)} s  ${l.caption}`);
 for (const b of beats) {
-  console.log(`  ${b.at.toFixed(1).padStart(5)} s  ${b.secs.toFixed(1).padStart(4)} s  ${b.kind.padEnd(4)}  ${b.name}${b.big ? `: ${plain(b.big)}` : ""}${b.chip ? `  [${b.chip}]` : ""}`);
-  for (const p of b.pieces ?? []) console.log(`           shot ${p.src} ${p.from.toFixed(2)} to ${(p.from + p.secs).toFixed(2)} (${p.secs.toFixed(2)} s)`);
+  console.log(`  ${b.at.toFixed(1).padStart(5)} s  ${b.secs.toFixed(1).padStart(4)} s  ${b.kind.padEnd(4)}  ${b.name}${b.big ? `: ${plain(b.big)}` : ""}${b.chip ? `  [${b.chip}]` : ""}${b.join ? `  (arrives by ${b.join})` : ""}`);
+  for (const p of b.pieces ?? []) console.log(`           shot ${p.src} ${p.from.toFixed(2)} to ${(p.from + p.secs).toFixed(2)} (${p.secs.toFixed(2)} s)${p.join ? `, joined by a camera ${p.join}` : ""}`);
   for (const c of b.captions ?? []) console.log(`           ${c.at.toFixed(1).padStart(5)} s  ${plain(c.html)}  /  ${c.sub}`);
 }
 if (planOnly) process.exit(0);
@@ -245,35 +369,34 @@ try {
     await page.goto(`${pathToFileURL(join(SRC, "launch.html")).href}?frames`);
     const total = await page.evaluate(() => window.__cut.ready.then(() => window.__cut.total));
     const seek = (t) => page.evaluate((x) => window.__cut.draw(x), t);
-    // What the frame prints, in every beat: never the earlier name or a local address, and no caption cut off.
-    for (const b of beats) {
-      for (const t of [b.at + 0.1, b.at + b.secs - 0.1, ...(b.captions ?? []).map((c) => c.at + 0.1)]) {
-        await seek(t);
-        const words = await page.evaluate(() => document.body.innerText);
-        if (earlier.test(words)) throw new Error(`the frame at ${t.toFixed(1)} s prints the earlier name`);
-        if (/localhost|127\.0\.0\.1/i.test(words)) throw new Error(`the frame at ${t.toFixed(1)} s prints a local address`);
-        const clipped = await page.evaluate(() => {
-          const full = [...document.querySelectorAll(".full")].find((el) => !el.hidden);
-          if (full) return [...full.children].some((el) => el.getBoundingClientRect().left < 0 || el.getBoundingClientRect().right > window.innerWidth) || full.scrollHeight > full.clientHeight + 12;
-          const cap = document.getElementById("cap");
-          const side = cap.parentElement.getBoundingClientRect();
-          const last = document.getElementById("tags").getBoundingClientRect();
-          return cap.offsetHeight > window.__cut.capMax || cap.scrollWidth > cap.clientWidth + 2 || last.bottom > side.bottom + 1;
-        });
-        if (clipped) throw new Error(`${size.w}x${size.h}: the type at ${t.toFixed(1)} s does not fit its box`);
-      }
-    }
+    // What the frame holds, shown or waiting its turn: never the earlier name or a local address. And what the
+    // page itself found when it set the type: a caption or a card that does not fit its box.
+    const words = await page.evaluate(() => document.querySelector(".frame").textContent);
+    if (earlier.test(words)) throw new Error("the frame holds the earlier name");
+    if (/localhost|127\.0\.0\.1/i.test(words)) throw new Error("the frame holds a local address");
+    const problems = await page.evaluate(() => window.__cut.problems);
+    if (problems.length) throw new Error(`${size.w}x${size.h}: ${problems.join("; ")}`);
 
     if (stillsDir) {
       mkdirSync(stillsDir, { recursive: true });
+      // Every beat, shot and caption once it stands, and every join half way through.
       const moments = new Set([total - 0.5]);
+      const add = (t) => moments.add(Number(t.toFixed(2)));
       for (const b of beats) {
-        moments.add(Number((b.at + Math.min(0.9, b.secs / 2)).toFixed(2)));
+        add(b.at + Math.min(0.9, b.secs / 2));
+        add(b.at);
+        add(b.at + 0.2);
+        add(b.at + b.secs - 0.25);
         for (const p of b.pieces ?? []) {
-          moments.add(Number((p.at + 0.06).toFixed(2)));
-          moments.add(Number((p.at + p.secs - 0.15).toFixed(2)));
+          add(p.at);
+          add(p.at + 0.3);
+          add(p.at + p.secs - 0.3);
         }
-        for (const c of b.captions ?? []) moments.add(Number((c.at + 0.6).toFixed(2)));
+        for (const c of b.captions ?? []) {
+          add(c.at + 0.25);
+          add(c.at + 0.5);
+          add(c.at + 1.1);
+        }
       }
       const list = [...moments].filter((t) => t < total).sort((a, b) => a - b);
       for (const t of list) {
@@ -282,6 +405,10 @@ try {
       }
       console.log(`${list.length} stills at ${size.w}x${size.h} in ${stillsDir} (the cut is ${total.toFixed(1)} s)`);
     } else {
+      // The poster for upload thumbnails: the orange card, once its line stands.
+      const hook2 = beats.find((b) => b.kind === "type" && b.bg === "orange");
+      await seek(hook2.at + Math.min(1.2, hook2.secs - 0.3));
+      await page.screenshot({ path: join(OUT, posterOf(size)) });
       const file = fileOf(size);
       const out = join(OUT, file);
       const enc = spawn(
@@ -289,7 +416,7 @@ try {
         [
           "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "pipe:0", "-y", "-an",
           "-vf", "scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
-          "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-level:v", "4.2",
+          "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-profile:v", "high", "-level:v", "4.2",
           "-r", String(FPS), "-fps_mode", "cfr", "-movflags", "+faststart", "-threads", "2", out,
         ],
         { stdio: ["pipe", "inherit", "inherit"] },
@@ -315,11 +442,16 @@ try {
           `${Number(p.duration).toFixed(2)} s, ${statSync(out).size.toLocaleString("en-US")} bytes, ${audio ? "HAS AUDIO" : "no audio track"}`,
       );
       if (audio || p.avg_frame_rate !== `${FPS}/1` || p.r_frame_rate !== `${FPS}/1`) throw new Error(`${file} is not a silent, constant ${FPS} fps file`);
+      if (voiceLines) {
+        const voiced = join(OUT, voicedOf(size));
+        const heard = addVoice({ ffmpeg, video: out, lines: voiceLines, total, out: voiced });
+        console.log([`${voicedOf(size)}: ${voiceLines.length} lines, measured ${heard.measured} LUFS, brought to -16, ${statSync(voiced).size.toLocaleString("en-US")} bytes`, ...heard.volume, ...heard.silence].join("\n"));
+      }
     }
     await context.close();
     if (errors.length) throw new Error(errors.join("\n"));
   }
-  if (!stillsDir) writeFileSync(join(SRC, "data", "launch-cut.json"), `${JSON.stringify({ files: SIZES.map(fileOf), ...plan }, null, 2)}\n`);
+  if (!stillsDir) writeFileSync(join(SRC, "data", "launch-cut.json"), `${JSON.stringify({ files: SIZES.map(fileOf), posters: SIZES.map(posterOf), ...plan }, null, 2)}\n`);
 } finally {
   await browser.close();
 }

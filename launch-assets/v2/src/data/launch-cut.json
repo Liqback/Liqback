@@ -3,12 +3,16 @@
     "liqback-launch-1920x1080.mp4",
     "liqback-launch-1080x1080.mp4"
   ],
-  "total": 32.340000000000074,
+  "posters": [
+    "liqback-launch-poster-1920x1080.png",
+    "liqback-launch-poster-1080x1080.png"
+  ],
+  "total": 37.37600000000003,
   "beats": [
     {
       "kind": "type",
       "name": "The hook",
-      "secs": 1.5,
+      "secs": 1.8,
       "bg": "dark",
       "big": "You were right about the trade.",
       "at": 0
@@ -16,20 +20,20 @@
     {
       "kind": "type",
       "name": "The hook",
-      "secs": 1.9,
+      "secs": 2.45,
       "bg": "orange",
       "big": "One wick liquidated you anyway.",
-      "at": 1.5
+      "at": 1.8
     },
     {
       "kind": "type",
       "name": "The stakes",
-      "secs": 3.6,
+      "secs": 5.8,
       "bg": "dark",
       "fact": true,
-      "eyebrow": "Phoenix perps · mainnet · last 24 hours",
-      "big": "<span class='orange'>116</span> liquidation fills.",
-      "mid": "$156.6K liquidated in 24 hours.",
+      "eyebrow": "Phoenix perps · mainnet",
+      "big": "<span class='orange fig'>116</span> liquidation fills",
+      "mid": "on Phoenix in the last 24 hours.",
       "bands": [
         {
           "src": "demo",
@@ -41,8 +45,8 @@
             "h": 22
           },
           "out": {
-            "L": 1080,
-            "S": 900
+            "L": 560,
+            "S": 560
           }
         },
         {
@@ -55,13 +59,13 @@
             "h": 40
           },
           "out": {
-            "L": 1500,
+            "L": 1280,
             "S": 1000
           }
         }
       ],
       "source": "Phoenix mainnet data, as the Liqback page shows it in this recording. <b>Read 1:43 AM CST, Dec 8, 2026.</b>",
-      "at": 3.4
+      "at": 4.25
     },
     {
       "kind": "shot",
@@ -73,13 +77,13 @@
       "pieces": [
         {
           "src": "product",
-          "from": 10.191,
-          "secs": 1.799999999999999,
+          "from": 11.106,
+          "secs": 2.1499999999999986,
           "rect": {
             "L": {
-              "x": 748,
-              "y": 252,
-              "w": 500
+              "x": 736,
+              "y": 262,
+              "w": 540
             },
             "S": {
               "x": 745,
@@ -87,12 +91,12 @@
               "w": 535
             }
           },
-          "at": 7
+          "at": 10.05
         },
         {
           "src": "product",
-          "from": 13.552,
-          "secs": 2.6000000000000014,
+          "from": 15.118,
+          "secs": 3.458,
           "rect": {
             "L": {
               "x": 762,
@@ -105,7 +109,7 @@
               "w": 580
             }
           },
-          "at": 8.799999999999999
+          "at": 12.2
         }
       ],
       "captions": [
@@ -113,22 +117,22 @@
           "piece": 0,
           "html": "One tap.",
           "sub": "A 25x SOL long on the sandbox. Cover for the next 5 minutes.",
-          "at": 7
+          "at": 9.850000000000001
         },
         {
           "piece": 1,
-          "after": 0.5,
-          "html": "One tap. <span class='orange'>$19.03.</span>",
+          "html": "One tap. <span class='orange fig'>$19.03</span> covers your position.",
           "sub": "Premium paid. Cover is armed at the liquidation price.",
-          "at": 9.299999999999999
+          "at": 12
         }
       ],
-      "at": 7,
-      "secs": 4.4
+      "at": 10.05,
+      "secs": 5.607999999999999
     },
     {
       "kind": "shot",
       "name": "The wick",
+      "join": "move",
       "tags": [
         "Simulated wick",
         "Sandbox position"
@@ -136,8 +140,8 @@
       "pieces": [
         {
           "src": "product",
-          "from": 17.491,
-          "secs": 1.0040000000000013,
+          "from": 18.576,
+          "secs": 1.0429999999999993,
           "rect": {
             "L": {
               "x": 762,
@@ -150,12 +154,12 @@
               "w": 580
             }
           },
-          "at": 11.4
+          "at": 15.658
         },
         {
           "src": "product",
-          "from": 18.495,
-          "secs": 0.8999999999999986,
+          "from": 19.619,
+          "secs": 0.8499999999999979,
           "rect": {
             "L": {
               "x": 70,
@@ -168,12 +172,12 @@
               "w": 1080
             }
           },
-          "at": 12.404000000000002
+          "at": 16.701
         },
         {
           "src": "product",
-          "from": 19.395,
-          "secs": 0.9009999999999998,
+          "from": 20.468999999999998,
+          "secs": 1.2730000000000032,
           "rect": {
             "L": {
               "x": 590,
@@ -186,12 +190,13 @@
               "w": 660
             }
           },
-          "at": 13.304
+          "join": "move",
+          "at": 17.551
         },
         {
           "src": "product",
-          "from": 20.296,
-          "secs": 4,
+          "from": 21.942,
+          "secs": 3.8000000000000007,
           "rect": {
             "L": {
               "x": 74,
@@ -204,7 +209,7 @@
               "w": 560
             }
           },
-          "at": 14.205
+          "at": 18.824
         }
       ],
       "captions": [
@@ -212,18 +217,23 @@
           "piece": 0,
           "html": "Then the wick hits.",
           "sub": "This one is simulated, and the page says so.",
-          "at": 11.4
+          "at": 15.308
+        },
+        {
+          "piece": 1,
+          "html": "Liquidated.",
+          "sub": "This one is simulated, and the page says so.",
+          "at": 16.501
         },
         {
           "piece": 3,
-          "after": 0.3,
-          "html": "Liquidated. <span class='orange'>$500.42 locked.</span>",
+          "html": "Liquidated. But your Liqback locks <span class='orange fig'>$500.42.</span>",
           "sub": "The payout locks at the touch. You claim it when the window ends.",
-          "at": 14.505
+          "at": 18.624000000000002
         }
       ],
-      "at": 11.4,
-      "secs": 6.804999999999998
+      "at": 15.658,
+      "secs": 6.966000000000003
     },
     {
       "kind": "shot",
@@ -236,8 +246,8 @@
       "pieces": [
         {
           "src": "product",
-          "from": 344.67699999999996,
-          "secs": 4.7350000000000705,
+          "from": 346.147,
+          "secs": 3.8520000000000323,
           "rect": {
             "L": {
               "x": 762,
@@ -250,7 +260,7 @@
               "w": 580
             }
           },
-          "at": 18.205
+          "at": 22.624000000000002
         }
       ],
       "captions": [
@@ -258,22 +268,23 @@
           "piece": 0,
           "html": "The window ends. Claim.",
           "sub": "5 minutes later: the wait is cut, not sped up.",
-          "at": 18.205
+          "at": 22.424000000000003
         },
         {
           "piece": 0,
-          "after": 2.6350000000000477,
-          "html": "<span class='orange'>$19.03 in.</span> $500.42 claimed.",
+          "after": 2.552000000000021,
+          "html": "<span class='orange fig'>$19.03 in.</span> <span class=' fig'>$500.42 claimed.</span>",
           "sub": "Test mUSDC on Solana devnet. The wick was simulated.",
-          "at": 20.840000000000046
+          "at": 25.176000000000023
         }
       ],
-      "at": 18.205,
-      "secs": 4.7350000000000705
+      "at": 22.624000000000002,
+      "secs": 3.8520000000000323
     },
     {
       "kind": "shot",
       "name": "A real Phoenix position",
+      "join": "wipe",
       "tags": [
         "Position: Phoenix mainnet, read-only",
         "Cover pool: devnet · test money"
@@ -282,12 +293,12 @@
         {
           "src": "demo",
           "from": 25.345000000000002,
-          "secs": 2,
+          "secs": 1.5,
           "rect": {
             "L": {
-              "x": 60,
-              "y": 118,
-              "w": 700
+              "x": 42,
+              "y": 104,
+              "w": 736
             },
             "S": {
               "x": 60,
@@ -295,7 +306,7 @@
               "w": 860
             }
           },
-          "at": 22.94000000000007
+          "at": 26.476000000000035
         },
         {
           "src": "demo",
@@ -303,35 +314,35 @@
           "secs": 1.6000000000000014,
           "rect": {
             "L": {
-              "x": 748,
-              "y": 205,
-              "w": 500
+              "x": 700,
+              "y": 105,
+              "w": 580
             },
             "S": {
-              "x": 745,
-              "y": 215,
-              "w": 535
+              "x": 700,
+              "y": 95,
+              "w": 580
             }
           },
-          "at": 24.94000000000007
+          "at": 27.976000000000035
         },
         {
           "src": "demo",
           "from": 46.940000000000005,
-          "secs": 1.6000000000000014,
+          "secs": 2.3999999999999986,
           "rect": {
             "L": {
-              "x": 675,
-              "y": 305,
-              "w": 520
+              "x": 718,
+              "y": 283,
+              "w": 562
             },
             "S": {
-              "x": 640,
-              "y": 310,
-              "w": 600
+              "x": 718,
+              "y": 315,
+              "w": 562
             }
           },
-          "at": 26.54000000000007
+          "at": 29.576000000000036
         }
       ],
       "captions": [
@@ -339,23 +350,23 @@
           "piece": 0,
           "html": "Works on real Phoenix positions.",
           "sub": "A public trader's 24x Long BTC, read live from mainnet.",
-          "at": 22.94000000000007
+          "at": 26.476000000000035
         },
         {
-          "piece": 2,
-          "html": "<span class='orange'>Cover armed for $5.00.</span>",
+          "piece": 1,
+          "html": "<span class='orange'>Cover your position for just</span> <span class='orange fig'>$5.00.</span>",
           "sub": "A real pool on devnet, paid in test mUSDC. No simulator on this one.",
-          "at": 26.54000000000007
+          "at": 27.776000000000035
         }
       ],
-      "at": 22.94000000000007,
-      "secs": 5.200000000000003
+      "at": 26.476000000000035,
+      "secs": 5.5
     },
     {
       "kind": "end",
       "name": "The end card",
-      "secs": 4.2,
-      "at": 28.14000000000007
+      "secs": 5.4,
+      "at": 31.976000000000035
     }
   ],
   "note": "Real product footage at the speed it happened, cut for length. Recorded Dec 8, 2026 on a local test build of the site.",
@@ -366,7 +377,7 @@
   ],
   "endLine": "Try it with <span class='orange'>free test money.</span> No wallet needed.",
   "takes": {
-    "product": "2026-12-08T07:58:48.804Z",
+    "product": "2026-12-08T14:46:41.885Z",
     "demo": "2026-12-08T07:50:02.230Z"
   },
   "amounts": {
@@ -380,5 +391,91 @@
       "dollars": "$156.6K",
       "read": "1:43 AM CST, Dec 8, 2026"
     }
-  }
+  },
+  "scales": {
+    "product": 2,
+    "demo": 1
+  },
+  "capped": [
+    "demo strip L 1080 -> 560 px on screen",
+    "demo strip S 900 -> 560 px on screen",
+    "demo strip L 1500 -> 1280 px on screen",
+    "demo L 700 -> 736 px wide",
+    "demo L 580 px wide kept (1.99x): the real position's cover card, framed clear of the hero beside it",
+    "demo S 580 px wide kept (1.74x): the real position's cover card, framed clear of the hero beside it",
+    "demo L 562 px wide kept (2.05x): the real pool's armed policy, framed clear of the resolution proof beside it",
+    "demo S 562 px wide kept (1.79x): the real pool's armed policy, framed clear of the resolution proof beside it"
+  ],
+  "voice": [
+    {
+      "key": "1a",
+      "at": 0.12,
+      "secs": 1.367,
+      "file": "line-1a.wav",
+      "caption": "You were right about the trade."
+    },
+    {
+      "key": "1b",
+      "at": 1.95,
+      "secs": 2.245,
+      "file": "line-1b.wav",
+      "caption": "One wick liquidated you anyway."
+    },
+    {
+      "key": "2",
+      "at": 4.5,
+      "secs": 5.029,
+      "file": "line-2.wav",
+      "caption": "116 liquidation fills on Phoenix in the last 24 hours."
+    },
+    {
+      "key": "3",
+      "at": 10.55,
+      "secs": 3.963,
+      "file": "line-3.wav",
+      "caption": "One tap. $19.03 covers your position."
+    },
+    {
+      "key": "4a",
+      "at": 15.258,
+      "secs": 1.156,
+      "file": "line-4a.wav",
+      "caption": "Then the wick hits."
+    },
+    {
+      "key": "4b",
+      "at": 16.601,
+      "secs": 5.358,
+      "file": "line-4b.wav",
+      "caption": "Liquidated. But your Liqback locks $500.42."
+    },
+    {
+      "key": "5",
+      "at": 22.374,
+      "secs": 1.967,
+      "file": "line-5.wav",
+      "caption": "$19.03 in. $500.42 claimed."
+    },
+    {
+      "key": "6",
+      "at": 25.726,
+      "secs": 2.053,
+      "file": "line-6.wav",
+      "caption": "Works on real Phoenix positions."
+    },
+    {
+      "key": "6b",
+      "at": 27.926,
+      "secs": 3.346,
+      "file": "line-6b.wav",
+      "caption": "Cover your position for just $5.00."
+    },
+    {
+      "key": "7",
+      "at": 32.876,
+      "secs": 3.908,
+      "file": "line-7.wav",
+      "caption": "One tap and your liquidation pays you."
+    }
+  ]
 }

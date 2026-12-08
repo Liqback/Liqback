@@ -2,7 +2,7 @@
  * Turns the recorded WebM clips into H.264 MP4 for X, with a full ffmpeg (the one Playwright ships cannot
  * write MP4). One encode at a time, two threads. Nothing is downloaded.
  *
- *   node launch-assets/v2/src/mp4.mjs "E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
+ *   node launch-assets/v2/src/mp4.mjs <path to ffmpeg.exe>
  *   node launch-assets/v2/src/mp4.mjs            ffmpeg from the FFMPEG variable, or from PATH
  *
  * COLOUR. record.mjs feeds JPEG screenshots to Playwright's ffmpeg, so the WebM holds BT.601 colour and says

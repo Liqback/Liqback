@@ -1,0 +1,22 @@
+[
+  {"key": "1a", "caption": "You were right about the trade.", "speed": 0.94,
+   "phrases": [["You were right about the trade.", 0]]},
+  {"key": "1b", "caption": "One wick liquidated you anyway.", "speed": 0.96,
+   "phrases": [["One wick,", 160], ["liquidated you anyway.", 0]]},
+  {"key": "2", "caption": "116 liquidation fills on Phoenix in the last 24 hours.", "speed": 1.0,
+   "phrases": [["One hundred and sixteen liquidation fills on Phoenix,", 180], ["in the last twenty-four hours.", 0]]},
+  {"key": "3", "caption": "One tap. $19.03 covers your position.", "speed": 1.0,
+   "phrases": [["One tap.", 260], ["Nineteen dollars and three cents covers your position.", 0]]},
+  {"key": "4a", "caption": "Then the wick hits.", "speed": 0.92,
+   "phrases": [["Then, the wick hits.", 0]]},
+  {"key": "4b", "caption": "Liquidated. But your Liqback locks $500.42.", "speed": 1.0,
+   "phrases": [["Your position? Liquidated.", 320], ["But your Lickback locks five hundred dollars and forty-two cents.", 0]]},
+  {"key": "5", "caption": "$19.03 in. $500.42 claimed.", "speed": 1.0,
+   "phrases": [["The window ends,", 140], ["and you claim it.", 0]]},
+  {"key": "6", "caption": "Works on real Phoenix positions.", "speed": 1.02,
+   "phrases": [["And it works on real Phoenix positions.", 0]]},
+  {"key": "6b", "caption": "Cover your position for just $5.00.", "speed": 1.0,
+   "phrases": [["Lickback lets you cover your position,", 150], ["for just five dollars.", 0]]},
+  {"key": "7", "caption": "One tap and your liquidation pays you.", "speed": 0.96,
+   "phrases": [["Come try Lickback!", 380], ["One tap,", 170], ["and your liquidation pays you.", 0]]}
+]

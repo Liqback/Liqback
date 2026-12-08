@@ -2,42 +2,53 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Liqback launch kit: the captioned demo, no voice</title>
+<title>Liqback launch kit: the captioned demo</title>
 <link rel="stylesheet" href="base.css">
 <style>
   /* The same frame as product.html, for the demo that follows docs/DEMO_VIDEO_SCRIPT.md row by row. The
-     footage is the page as the browser drew it, 1:1 (1280x900), and while a row talks about one thing the
-     frame closes in on that part of it (the plan's `zooms`: a crop of the same frames, nothing added). Nothing
-     is drawn inside it but the tap ring and the plain boxes listed as `covers`. The captions, the labels and
-     the cut chip stand beside it; a card that says how long a wait was stands in its place for a moment,
-     never over a frame of it. */
+     footage is the page as the browser drew it (1280x900), and while a row talks about one thing the frame
+     closes in on that part of it (the plan's `zooms`: a crop of the same frames, nothing added). Nothing is
+     drawn inside it but the tap ring and the plain boxes listed as `covers`. The captions, the labels and the
+     cut chip stand beside it; a card that says how long a wait was stands in its place for a moment, never
+     over a frame of it.
+
+     HOW IT MOVES. The same system as launch.html: every element's state is a function of the time alone, one
+     easing family (cubic), three lengths (fast 0.2 s, base 0.4 s, slow 0.7 s).
+     - The camera travels to a close-up and back (slow, eased) and closes in by 1.5 % while it holds.
+     - Where the footage is cut (between two kept pieces, and to and from a wait card) the two dissolve (base).
+     - The title card leaves, and the end card arrives, under an orange sheet that crosses the frame.
+     - A caption rises in line by line, a figure lands a beat after its line, labels slide in from the side. */
   html, body { width: 100vw; height: 100vh; overflow: hidden; }
   .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
   .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; }
   .badges { display: flex; gap: 10px; align-items: center; }
-  .screen { position: absolute; left: 40px; top: 90px; width: 1280px; height: 900px; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--bone); }
-  .stage { position: absolute; left: 0; top: 0; width: 1280px; height: 900px; transform-origin: 0 0; will-change: transform; }
-  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* The product frame: one object, the same through the whole video. */
+  .screen { position: absolute; left: 40px; top: 90px; width: 1280px; height: 900px; border-radius: 16px; overflow: hidden; background: var(--bone); box-shadow: 0 0 0 1px var(--edge), 0 28px 70px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.35); }
+  .stage { position: absolute; left: 0; top: 0; width: 1280px; height: 900px; transform-origin: 0 0; will-change: transform, opacity; }
+  .stage img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
   .ring i { position: absolute; left: 50%; top: 50%; border: 3px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+  .ring b { position: absolute; left: 50%; top: 50%; background: var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
   .cover { position: absolute; background: var(--bone); pointer-events: none; }
   .cutcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bone); text-align: center; }
-  .cutcard[hidden] { display: none; }
   .cutcard .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
   .cutcard .small { font-size: 24px; font-weight: 500; color: var(--ink-2); max-width: 22em; line-height: 1.35; }
   .side { position: absolute; left: 1360px; right: 40px; top: 90px; height: 900px; display: flex; flex-direction: column; }
-  .what { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 30px; }
+  .what { display: flex; align-items: center; min-height: 30px; }
+  .chips { display: flex; align-items: center; justify-content: space-between; height: 28px; margin-top: 10px; }
   .chip { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1px dashed var(--ink-2); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
-  .chip[hidden] { display: none; }
-  .rowline { margin-top: 26px; display: flex; align-items: center; gap: 12px; }
+  .closeup { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); border: 1px solid var(--orange); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
+  .rowline { margin-top: 16px; display: flex; align-items: center; gap: 12px; }
   .rowline .bar { flex: 1; height: 3px; background: var(--line); position: relative; }
   .rowline .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--orange); }
-  .capbox { margin-top: 16px; height: 590px; overflow: hidden; }
+  .stack { position: relative; }
+  .stack > * { position: absolute; left: 0; right: 0; top: 0; }
+  .capbox { margin-top: 16px; height: 560px; }
   .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 50px; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); text-wrap: pretty; }
   .cap .orange { color: var(--orange); }
-  .tags { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 70px; margin-top: 6px; }
-  .closeup { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); border: 1px solid var(--orange); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
-  .closeup[hidden] { display: none; }
+  .w { display: inline-block; }
+  .tagrows { height: 70px; margin-top: 6px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; }
   .takeline { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); font-variant-numeric: tabular-nums; }
   .facts { margin-top: 8px; font-family: "JetBrains Mono", monospace; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
   .facts b { color: var(--ink); font-weight: 700; }
@@ -48,13 +59,14 @@
 
   /* The title card and the end card: the whole frame, in the cards' own type. */
   .full { position: absolute; inset: 0; z-index: 5; background: var(--bone); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; text-align: center; padding: 0 160px; }
-  .full[hidden] { display: none; }
   .full .h1 { font-size: 112px; max-width: 12.5em; text-wrap: balance; }
   .full .h1.title { font-size: 84px; }
   .full .h1.close { font-size: 92px; }
-  .full .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 40px; color: var(--ink); }
+  .full .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 40px; color: var(--ink); border: 1.5px solid var(--ink); border-radius: 999px; padding: 12px 34px; }
   .full .badges .badge { font-size: 18px; padding: 8px 16px; }
   .full .eyebrow { font-size: 20px; }
+  .clip { position: absolute; left: 0; right: 0; top: 90px; bottom: 90px; z-index: 7; overflow: hidden; pointer-events: none; }
+  .clip > div { position: absolute; inset: 0; background: var(--orange); }
 </style>
 </head>
 <body>
@@ -64,18 +76,17 @@
     <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
   </div>
   <div class="screen" id="screen">
-    <div class="stage" id="stage">
-      <img id="shot" alt="">
-      <div id="covers"></div>
-      <div class="ring" id="ring"><i></i></div>
-    </div>
-    <div class="cutcard" id="cutcard" hidden><div class="big" id="cut-big"></div><div class="small" id="cut-small"></div></div>
+    <div class="stage" id="stageA"><img alt=""><div></div></div>
+    <div class="stage" id="stageB"><img alt=""><div></div></div>
+    <div class="ring" id="ring"><i></i><b></b></div>
+    <div class="cutcard" id="cutcard"><div class="big" id="cut-big"></div><div class="small" id="cut-small"></div></div>
   </div>
   <div class="side">
-    <div class="what"><span class="badge badge-orange">Product demo · captions, no voice</span><span class="closeup" id="closeup" hidden>Close-up</span><span class="chip" id="chip" hidden></span></div>
+    <div class="what"><span class="badge badge-orange" id="kind"></span></div>
+    <div class="chips"><span class="closeup" id="closeup">Close-up</span><span class="chip" id="chip"></span></div>
     <div class="rowline"><span class="label" id="rowname"></span><span class="bar"><i id="bar"></i></span></div>
-    <div class="capbox"><div class="cap" id="cap"></div></div>
-    <div class="tags" id="tags"></div>
+    <div class="capbox stack" id="capbox"></div>
+    <div class="tagrows stack" id="tagrows"></div>
     <div class="takeline" id="takeline"></div>
     <div class="facts" id="facts"></div>
   </div>
@@ -84,20 +95,21 @@
     <div class="note" id="note"></div>
   </div>
 
-  <div class="full" id="title" hidden>
+  <div class="full" id="title">
     <div data-lockup="92"></div>
     <div class="h1 title" id="title-line"></div>
     <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
-    <div class="eyebrow">Product demo · real footage · captions, no voice</div>
+    <div class="eyebrow" id="title-kind"></div>
     <div class="facts" id="title-facts"></div>
   </div>
-  <div class="full" id="end" hidden>
-    <div data-lockup="72"></div>
+  <div class="full" id="end">
+    <div data-lockup="94"></div>
     <div class="h1 close" id="end-line"></div>
     <div class="url" id="end-url"></div>
-    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span></div>
+    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
     <div class="facts" id="end-facts"></div>
   </div>
+  <div class="clip" id="wipe"><div id="wipe-sheet"></div></div>
 </div>
 <script src="data/data.js"></script>
 <script src="common.js"></script>
@@ -116,12 +128,42 @@
   // No X handle here: the script's end card shows the address and the release label only.
   $("who").innerHTML = `<b>${AB.D.config.siteUrl}</b>`;
   $("note").textContent = plan.note;
+  $("kind").textContent = plan.kind;
+  $("title-kind").textContent = plan.kindLong;
   // Beside the footage, one short line; the whole list stands on the title card and the end card.
   $("facts").textContent = plan.factsShort;
   $("title-facts").innerHTML = $("end-facts").innerHTML = plan.facts.map((f) => `<div>${f}</div>`).join("");
   $("title-line").textContent = AB.D.config.tagline;
   $("end-line").textContent = AB.D.repo.brand.tagline;
   $("end-url").textContent = AB.D.config.siteUrl;
+
+  // ---- the one motion system: three lengths, one easing family (the same as launch.html) ----
+  const FAST = 0.2, BASE = 0.4, SLOW = 0.7;
+  const STAGGER = 0.07; // between the lines of a caption
+  const BEAT = 0.3; // how long after its line a figure lands
+  const DRIFT = 0.015; // how far the camera closes in over a hold
+  // (A layer is switched off with `visibility` on the layer alone: nothing inside one ever sets its own.)
+  const clamp = (x) => Math.min(1, Math.max(0, x));
+  const io = (x) => ((x = clamp(x)) < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const out = (x) => 1 - Math.pow(1 - clamp(x), 3);
+  const put = (el, opacity, transform) => {
+    el.style.opacity = opacity.toFixed(3);
+    el.style.transform = transform || "none";
+  };
+  const rise = (el, t, start, alpha = 1, dy = 20) => {
+    const p = out((t - start) / BASE);
+    put(el, p * alpha, `translateY(${(dy * (1 - p)).toFixed(2)}px)`);
+  };
+  const land = (el, t, start, alpha = 1) => {
+    const p = out((t - start) / BASE);
+    put(el, out((t - start) / FAST) * alpha, `scale(${(1 + 0.04 * (1 - p)).toFixed(4)})`);
+  };
+  const slide = (el, t, start, alpha = 1) => {
+    const p = out((t - start) / FAST);
+    put(el, p * alpha, `translateX(${(-18 * (1 - p)).toFixed(2)}px)`);
+  };
+  /** Up for a span of time: 1 inside it, a quick fade at its end. */
+  const until = (t, end) => 1 - io((t - (end - FAST)) / FAST);
 
   const times = { product: CUT.frames.product.map((f) => f[1]), demo: CUT.frames.demo.map((f) => f[1]) };
   const frameAt = (src, ts) => {
@@ -135,102 +177,302 @@
   };
   const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const TAKE = { product: "Take 1 · sandbox run", demo: "Take 2 · pages and real pool" };
-  const img = $("shot");
-  const cap = $("cap");
+  const W = CUT.viewport.width, H = CUT.viewport.height;
+  const FULL = { x: 0, y: 0, w: W };
+
+  // ---- the timeline ----
+  const segs = plan.segments;
+  const titleSeg = segs[0], endSeg = segs[segs.length - 1];
+  const T0 = titleSeg.secs, TE = endSeg.at;
   const rowOf = (n) => plan.rows.find((r) => r.n === n);
-  const stage = $("stage");
-  const SCREEN_W = 1280;
-  const FULL = { x: 0, y: 0, w: SCREEN_W };
-  const EASE_SECS = 0.35;
-  const lookAt = (t) => plan.zooms.find((z) => t >= z.at && t < z.until) ?? FULL;
-  /** The part of the footage the frame shows at t. A change of look inside a piece moves over a third of a
-      second; at the start of a piece it is simply there, like the cut it comes with. */
-  function viewAt(t, seg) {
-    const cur = lookAt(t);
-    const since = cur === FULL ? Math.max(-1, ...plan.zooms.filter((z) => z.until <= t).map((z) => z.until)) : cur.at;
-    if (since <= seg.at + 0.01 || t - since >= EASE_SECS) return cur;
-    const was = lookAt(since - 0.001);
-    const k = 1 - Math.pow(1 - (t - since) / EASE_SECS, 3);
-    return { x: was.x + (cur.x - was.x) * k, y: was.y + (cur.y - was.y) * k, w: was.w + (cur.w - was.w) * k };
-  }
-  let shown = "";
-  let shownBoxes = "";
-  let shownCap = null;
-  let shownRow = null;
 
-  async function draw(t) {
-    const seg = plan.segments.find((s) => t < s.at + s.secs) ?? plan.segments[plan.segments.length - 1];
-    $("title").hidden = seg.kind !== "title";
-    $("end").hidden = seg.kind !== "end";
-    if (seg.kind === "title" || seg.kind === "end") return;
-
-    const card = seg.kind === "card";
-    $("cutcard").hidden = !card;
-    // Where the take's clock stands: in a piece it runs with the footage; on a card it shows where the next piece starts.
-    const ts = card ? seg.resumeAt : Math.min(seg.to, seg.from + (t - seg.at));
-    let boxes = "";
-    if (card) {
-      $("cut-big").textContent = seg.big;
-      $("cut-small").textContent = seg.small;
-    } else {
-      const [name, frameT] = frameAt(seg.src, ts);
-      const key = `${seg.src}/${name}`;
-      if (key !== shown) {
-        img.src = `${CUT.dirs[seg.src]}/${name}`;
-        await img.decode();
-        shown = key;
-      }
-      // A cover is a plain box over one part of the page, for the frames the list names (by the frame's own
-      // time on its take's clock). Sizes are in the take's pixels, rounded outward.
-      boxes = (CUT.covers[seg.src] ?? [])
-        .filter((c) => frameT >= c.from && frameT < c.to)
-        .map((c) => `<i class="cover" style="left:${Math.floor(c.x)}px;top:${Math.floor(c.y)}px;width:${Math.ceil(c.x + c.w) - Math.floor(c.x)}px;height:${Math.ceil(c.y + c.h) - Math.floor(c.y)}px"></i>`)
-        .join("");
+  // ---- the camera: in each piece of footage, a list of holds (the whole page, or a close-up), in order ----
+  for (const seg of segs.filter((s) => s.kind === "footage")) {
+    const end = seg.at + seg.secs;
+    const holds = [];
+    let cursor = seg.at;
+    for (const z of plan.zooms.filter((z) => z.at < end - 0.001 && z.until > seg.at + 0.001)) {
+      if (z.at - cursor > 0.05) holds.push({ at: cursor, until: z.at, look: FULL });
+      holds.push({ at: Math.max(z.at, cursor), until: Math.min(z.until, end), look: z });
+      cursor = Math.min(z.until, end);
     }
-    if (boxes !== shownBoxes) $("covers").innerHTML = shownBoxes = boxes;
-    const view = card ? FULL : viewAt(t, seg);
-    const scale = SCREEN_W / view.w;
-    stage.style.transform = `scale(${scale.toFixed(5)}) translate(${(-view.x).toFixed(2)}px, ${(-view.y).toFixed(2)}px)`;
-    $("closeup").hidden = card || lookAt(t) === FULL;
+    if (end - cursor > 0.05) holds.push({ at: cursor, until: end, look: FULL });
+    seg.holds = holds;
+  }
+  // Two pieces that are the same footage running on (a row handing over to the next) are not a cut: the
+  // picture runs through and the camera carries on from where it stood.
+  segs.forEach((seg, i) => {
+    const before = segs[i - 1];
+    const same = before && before.kind === "footage" && seg.kind === "footage" && before.src === seg.src;
+    // Running on, a hold included: the page stood still there, so the camera carries on without a cut.
+    seg.runsOn = same && Math.abs(before.to - seg.from) < 0.05 ? before : null;
+    // And two pieces of the same scene a moment apart (a row trimmed or held to its spoken line, then the next
+    // row on the same footage) dissolve with the camera standing where it stood, so nothing doubles.
+    seg.follows = same && !seg.runsOn && Math.abs(before.to - seg.from) < 3 ? before : null;
+  });
+  const mix = (a, b, e) => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, w: a.w + (b.w - a.w) * e });
+  /** What the frame shows of a piece at t: it travels from each hold to the next, and closes in a little while
+      it holds. `s` enlarges it or sets it back, for a dissolve. */
+  function cam(seg, t, s = 1) {
+    const before = seg.runsOn ?? seg.follows;
+    let v = before ? cam(before, t) : null;
+    for (const h of seg.holds) {
+      if (v && t < h.at && h !== seg.holds[0]) break;
+      const z = 1 + DRIFT * io((t - h.at) / (h.until - h.at));
+      const w = h.look.w / z;
+      const own = { x: h.look.x + (h.look.w - w) / 2, y: h.look.y + ((h.look.w - w) * H) / W / 2, w };
+      v = v ? mix(v, own, io((t - h.at) / SLOW)) : own;
+    }
+    const w = Math.min(W, v.w / s);
+    const x = Math.max(0, Math.min(W - w, v.x + (v.w - w) / 2));
+    const y = Math.max(0, Math.min(H - (w * H) / W, v.y + ((v.w - w) * H) / W / 2));
+    return { x, y, w };
+  }
+  const tsOf = (seg, t) => Math.min(seg.to, seg.from + Math.max(0, t - seg.at));
 
-    const tap = card ? null : CUT.taps[seg.src].filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
-    const ring = $("ring");
+  const stages = [$("stageA"), $("stageB")].map((el) => ({ el, img: el.children[0], covers: el.children[1], shown: "", boxes: "" }));
+  async function show(stage, seg, t, scale, opacity) {
+    const ts = tsOf(seg, t);
+    const [name, frameT] = frameAt(seg.src, ts);
+    const key = `${seg.src}/${name}`;
+    if (key !== stage.shown) {
+      stage.img.src = `${CUT.dirs[seg.src]}/${name}`;
+      await stage.img.decode();
+      stage.shown = key;
+    }
+    // A cover is a plain box over one part of the page, for the frames the list names (by the frame's own
+    // time on its take's clock). Sizes are in the take's pixels, rounded outward.
+    const boxes = (CUT.covers[seg.src] ?? [])
+      .filter((c) => frameT >= c.from && frameT < c.to)
+      .map((c) => `<i class="cover" style="left:${Math.floor(c.x)}px;top:${Math.floor(c.y)}px;width:${Math.ceil(c.x + c.w) - Math.floor(c.x)}px;height:${Math.ceil(c.y + c.h) - Math.floor(c.y)}px"></i>`)
+      .join("");
+    if (boxes !== stage.boxes) stage.covers.innerHTML = stage.boxes = boxes;
+    const view = cam(seg, t, scale);
+    const k = W / view.w;
+    stage.el.style.visibility = "visible";
+    stage.el.style.opacity = opacity.toFixed(3);
+    stage.el.style.transform = `scale(${k.toFixed(5)}) translate(${(-view.x).toFixed(2)}px, ${(-view.y).toFixed(2)}px)`;
+    return { seg, ts, view, k };
+  }
+
+  // ---- type: a caption's words, grouped into the lines they stand on once the fonts are in ----
+  function words(el, html) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    const list = [];
+    // The last word, while nothing but it stands at the end of the line: a comma or a bracket that follows it
+    // without a space is kept on its line.
+    let open = null;
+    const add = (text, cls, fig) => {
+      for (const part of text.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          el.append(" ");
+          open = null;
+          continue;
+        }
+        const s = document.createElement("span");
+        s.className = `w ${cls}`.trim();
+        s.textContent = part;
+        if (open) {
+          let pair = open.parentElement;
+          if (pair === el) {
+            pair = document.createElement("span");
+            pair.style.whiteSpace = "nowrap";
+            open.replaceWith(pair);
+            pair.append(open);
+          }
+          pair.append(s);
+        } else el.append(s);
+        open = s;
+        list.push({ el: s, fig });
+      }
+    };
+    for (const node of tmp.childNodes) {
+      if (node.nodeType === 3) add(node.textContent, "", false);
+      else add(node.textContent, node.className.replace(/\bfig\b/, "").trim(), /\bfig\b/.test(node.className));
+    }
+    return list;
+  }
+
+  const problems = [];
+  const captions = plan.captions.map((c, i) => {
+    const block = document.createElement("div");
+    block.className = "cap";
+    $("capbox").append(block);
+    return { ...c, block, words: words(block, c.html), until: c.ends ?? plan.captions[i + 1]?.at ?? TE };
+  });
+  const rows = plan.rows.map((r, i) => {
+    const el = document.createElement("div");
+    el.className = "tags";
+    el.innerHTML = r.tags.map((x) => `<span class="badge badge-strong">${x}</span>`).join("");
+    $("tagrows").append(el);
+    const before = plan.rows[i - 1], after = plan.rows[i + 1];
+    // A label that the row before also carried, in the same place, stays where it stands.
+    const tags = [...el.children].map((tagEl, k) => ({ el: tagEl, kept: before?.tags[k] === r.tags[k], stays: after?.tags[k] === r.tags[k] }));
+    return { ...r, el, tags, until: r.at + r.secs, name: `Script row ${String(r.n).padStart(2, "0")} of 11 · ${r.title}` };
+  });
+
+  const ring = $("ring"), card = $("cutcard"), chip = $("chip"), closeup = $("closeup");
+  async function drawRows(t) {
+    let i = segs.findIndex((s) => t < s.at + s.secs);
+    if (i < 0) i = segs.length - 1;
+    // Under the title card and the end card the first and the last piece simply stand.
+    if (segs[i].kind === "title") i = 1;
+    if (segs[i].kind === "end") i -= 1;
+    const cur = segs[i], prev = segs[i - 1], next = segs[i + 1];
+    // A join is in progress for BASE around the moment two pieces, or a piece and a card, meet.
+    let a = cur, b = null, e = 0;
+    if (prev && prev.kind !== "title" && !cur.runsOn && t < cur.at + BASE / 2) [a, b, e] = [prev, cur, io((t - (cur.at - BASE / 2)) / BASE)];
+    else if (next && next.kind !== "end" && !next.runsOn && t >= next.at - BASE / 2) [a, b, e] = [cur, next, io((t - (next.at - BASE / 2)) / BASE)];
+
+    let top = null;
+    const [A, B] = stages;
+    B.el.style.visibility = "hidden";
+    let cardAlpha = 0, cardScale = 1, cardSeg = null;
+    if (!b) {
+      if (a.kind === "card") [cardAlpha, cardSeg] = [1, a];
+      else top = await show(A, a, t, 1, 1);
+    } else if (a.kind === "footage" && b.kind === "footage") {
+      await show(A, a, t, b.follows ? 1 : 1 + 0.02 * e, 1);
+      top = await show(B, b, t, b.follows ? 1 : 0.98 + 0.02 * e, e);
+    } else if (a.kind === "footage") {
+      top = await show(A, a, t, 1 + 0.02 * e, 1);
+      [cardAlpha, cardScale, cardSeg] = [e, 0.98 + 0.02 * e, b];
+    } else {
+      top = await show(A, b, t, 0.98 + 0.02 * e, 1);
+      [cardAlpha, cardScale, cardSeg] = [1 - e, 1 + 0.02 * e, a];
+    }
+    card.style.visibility = cardAlpha > 0.002 ? "visible" : "hidden";
+    if (cardSeg) {
+      put(card, cardAlpha, `scale(${cardScale.toFixed(4)})`);
+      if ($("cut-big").textContent !== cardSeg.big) {
+        $("cut-big").textContent = cardSeg.big;
+        $("cut-small").textContent = cardSeg.small;
+      }
+      rise($("cut-big"), t, cardSeg.at - 0.05);
+      rise($("cut-small"), t, cardSeg.at + 0.1, 1, 14);
+    }
+
+    // The tap: a dot where it landed and one ring that opens out from it.
+    const tap = top && cardAlpha < 0.5 ? CUT.taps[top.seg.src].filter((x) => top.ts >= x.t && top.ts < x.t + SLOW).pop() : null;
     ring.style.display = tap ? "block" : "none";
     if (tap) {
-      const k = (ts - tap.t) / 0.75;
-      ring.style.left = `${tap.x}px`;
-      ring.style.top = `${tap.y}px`;
-      const d = 18 + 46 * k;
-      ring.firstElementChild.style.width = ring.firstElementChild.style.height = `${d}px`;
-      ring.firstElementChild.style.opacity = String(1 - k * k);
+      const k = (top.ts - tap.t) / SLOW;
+      ring.style.left = `${(tap.x - top.view.x) * top.k}px`;
+      ring.style.top = `${(tap.y - top.view.y) * top.k}px`;
+      const d = (14 + 44 * out(k)) * top.k;
+      const [circle, dot] = ring.children;
+      circle.style.width = circle.style.height = `${d}px`;
+      // Light: a thin ring at three quarters, and a small dot, so the label under it stays legible.
+      circle.style.opacity = (0.75 * (1 - io(k))).toFixed(3);
+      dot.style.width = dot.style.height = `${5 * top.k}px`;
+      dot.style.opacity = (0.8 * (1 - io(k * 2))).toFixed(3);
     }
 
-    // The chip stands for the first moments of a piece that follows a trimmed wait.
-    const chip = $("chip");
-    const chipOn = !card && Boolean(seg.chip) && t - seg.at < 1.6;
-    chip.hidden = !chipOn;
-    if (chipOn) chip.textContent = seg.chip;
+    // "Close-up" stands while the frame is closed in; the cut chip for the first moments of a piece that
+    // follows a trimmed wait. Both slide in from the side.
+    let close = 0, closeFrom = 0;
+    for (const z of plan.zooms) {
+      if (t >= z.at && t < z.until) {
+        const first = !plan.zooms.some((y) => Math.abs(y.until - z.at) < 0.01);
+        const lastOne = !plan.zooms.some((y) => Math.abs(y.at - z.until) < 0.01);
+        close = lastOne ? until(t, z.until) : 1;
+        closeFrom = first ? z.at : -1;
+      }
+    }
+    slide(closeup, t, closeFrom, close);
+    const chipSeg = segs.find((s) => s.kind === "footage" && s.chip && t >= s.at && t < s.at + 1.6);
+    if (chipSeg) {
+      if (chip.textContent !== chipSeg.chip) chip.textContent = chipSeg.chip;
+      slide(chip, t, chipSeg.at + 0.05, until(t, chipSeg.at + 1.6));
+    } else put(chip, 0);
 
-    const row = rowOf(seg.row);
-    if (row !== shownRow) {
-      shownRow = row;
-      $("rowname").textContent = `Script row ${String(row.n).padStart(2, "0")} of 11 · ${row.title}`;
-      $("tags").innerHTML = row.tags.map((x) => `<span class="badge badge-strong">${x}</span>`).join("");
+    // The row: its name and its bar, its labels, its caption.
+    const row = rows.find((r) => t < r.until) ?? rows[rows.length - 1];
+    if ($("rowname").textContent !== row.name) $("rowname").textContent = row.name;
+    const first = row === rows[0], lastRow = row === rows[rows.length - 1];
+    rise($("rowname"), t, first ? row.at - 1 : row.at, lastRow ? 1 : until(t, row.until), 8);
+    $("bar").style.width = `${(100 * clamp((t - row.at) / row.secs)).toFixed(2)}%`;
+    for (const r of rows) {
+      const live = r === row;
+      r.el.style.visibility = live ? "visible" : "hidden";
+      if (!live) continue;
+      r.tags.forEach((tag, k) => {
+        const alpha = tag.stays || r === rows[rows.length - 1] ? 1 : until(t, r.until);
+        if (tag.kept) put(tag.el, alpha);
+        else slide(tag.el, t, r.at + 0.15 + 0.08 * k, alpha);
+      });
     }
-    $("bar").style.width = `${(100 * Math.min(1, (t - row.at) / row.secs)).toFixed(2)}%`;
-    const caption = plan.captions.filter((c) => c.at <= t).pop() ?? null;
-    if (caption !== shownCap) {
-      shownCap = caption;
-      cap.innerHTML = caption ? caption.html : "";
-      // A long line is set smaller until it fits its box; never cut off.
-      let size = 50;
-      cap.style.fontSize = `${size}px`;
-      while (cap.offsetHeight > cap.parentElement.clientHeight && size > 30) cap.style.fontSize = `${(size -= 2)}px`;
+    for (const c of captions) {
+      const up = t >= c.at - 0.001 && t < c.until;
+      c.block.style.visibility = up ? "visible" : "hidden";
+      if (!up) continue;
+      const alpha = c.until >= TE - 0.001 ? 1 : until(t, c.until);
+      for (const w of c.words) {
+        if (w.fig) land(w.el, t, c.at + 0.08 + w.start, alpha);
+        else rise(w.el, t, c.at + 0.08 + w.start, alpha, 18);
+      }
     }
-    $("takeline").textContent = `${TAKE[seg.src]} · clock ${mmss(Math.max(0, ts - plan.clockZero[seg.src]))}`;
+    const clock = top ?? { seg: cardSeg, ts: cardSeg.resumeAt };
+    $("takeline").textContent = `${TAKE[clock.seg.src]} · clock ${mmss(Math.max(0, clock.ts - plan.clockZero[clock.seg.src]))}`;
   }
 
-  window.__cut = { total: plan.total, draw, ready: document.fonts.ready.then(() => draw(0)) };
+  // The title card and the end card: the mark first, then the wordmark, then each line, 0.12 s apart.
+  const parts = (id) => {
+    const el = $(id);
+    const lock = el.children[0];
+    // The labels stand from the card's first frame: "Public Beta · Devnet" and "Test money" are on every frame.
+    return { mark: lock.querySelector("svg") ?? lock.firstElementChild, word: lock.querySelector(".word"), rest: [...el.children].slice(1).filter((x) => !x.classList.contains("badges")) };
+  };
+  const titleParts = parts("title"), endParts = parts("end");
+  function drawCard(p, t, s) {
+    put(p.mark, out((t - s) / FAST), `scale(${(0.6 + 0.4 * out((t - s) / SLOW)).toFixed(4)})`);
+    if (p.word) slide(p.word, t, s + 0.12);
+    p.rest.forEach((el, k) => rise(el, t, s + 0.24 + 0.12 * k, 1, 18));
+  }
+  function drawCards(t) {
+    $("title").style.visibility = t < T0 ? "visible" : "hidden";
+    // The title is already arriving on frame 0, so a paused or auto-picked first frame is never blank.
+    if (t < T0) drawCard(titleParts, t, -0.15);
+    $("end").style.visibility = t >= TE ? "visible" : "hidden";
+    if (t >= TE) drawCard(endParts, t, TE + SLOW / 2 - 0.1);
+    // The orange sheet: up from the bottom until it covers the frame, then on out at the top.
+    const at = [T0, TE].find((w) => t >= w - SLOW / 2 && t < w + SLOW / 2);
+    $("wipe").style.visibility = at === undefined ? "hidden" : "visible";
+    if (at !== undefined) {
+      const y = t < at ? 100 * (1 - io((t - (at - SLOW / 2)) / (SLOW / 2))) : -100 * io((t - at) / (SLOW / 2));
+      $("wipe-sheet").style.transform = `translateY(${y.toFixed(3)}%)`;
+    }
+  }
+
+  async function draw(t) {
+    await drawRows(t);
+    drawCards(t);
+  }
+
+  // Once the fonts are in: set a long caption smaller until it stands in its box, find the lines its words
+  // stand on, and note anything that does not fit.
+  async function setUp() {
+    await document.fonts.ready;
+    const room = $("capbox").clientHeight;
+    for (const c of captions) {
+      let size = 50;
+      c.block.style.fontSize = `${size}px`;
+      while (c.block.offsetHeight > room && size > 30) c.block.style.fontSize = `${(size -= 2)}px`;
+      if (c.block.offsetHeight > room) problems.push(`the caption "${c.block.textContent}" does not fit its box`);
+      const tops = [...new Set(c.words.map((w) => w.el.offsetTop))].sort((x, y) => x - y);
+      for (const w of c.words) {
+        const line = tops.indexOf(w.el.offsetTop);
+        w.start = line * STAGGER + (w.fig ? BEAT : 0);
+      }
+    }
+    for (const r of rows) if (r.el.scrollHeight > $("tagrows").clientHeight + 4) problems.push(`the labels of row ${r.n} do not fit`);
+    for (const id of ["title", "end"]) if ($(id).scrollHeight > $(id).clientHeight + 4) problems.push(`the ${id} card does not fit the frame`);
+    await draw(0);
+  }
+
+  window.__cut = { total: plan.total, problems, draw, ready: setUp() };
 </script>
 </body>
 </html>

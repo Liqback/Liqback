@@ -1,0 +1,353 @@
+[
+ {
+  "key": "01a",
+  "caption": "You were right about the trade. One wick liquidated you anyway.",
+  "speed": 0.95,
+  "phrases": [
+   [
+    "You were right about the trade.",
+    300
+   ],
+   [
+    "One wick,",
+    150
+   ],
+   [
+    "liquidated you anyway.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "01b",
+  "caption": "Liqback pays you when that happens.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Lickback pays you when that happens.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "02a",
+  "caption": "Cover for Phoenix perp traders. Public beta on Solana devnet: all test money.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Cover for Phoenix perp traders.",
+    250
+   ],
+   [
+    "Public beta, on Solana dev net.",
+    200
+   ],
+   [
+    "All test money.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "02b",
+  "caption": "This first position is simulated: a 25x SOL long.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "This first position is simulated:",
+    180
+   ],
+   [
+    "a twenty-five X Soul long.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "03a",
+  "caption": "Two numbers. I pay about $19. If price touches my liquidation price in the next five minutes, I get $500. One tap.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Two numbers.",
+    300
+   ],
+   [
+    "I pay about nineteen dollars.",
+    220
+   ],
+   [
+    "If price touches my liquidation price in the next five minutes,",
+    150
+   ],
+   [
+    "I get five hundred.",
+    300
+   ],
+   [
+    "One tap.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "03b",
+  "caption": "Armed. $19.03 paid.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Armed.",
+    220
+   ],
+   [
+    "Nineteen dollars and three cents, paid.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "04a",
+  "caption": "Here comes the wick. Simulated, and the screen says so.",
+  "speed": 0.95,
+  "phrases": [
+   [
+    "Here comes the wick.",
+    250
+   ],
+   [
+    "Simulated, and the screen says so.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "04b",
+  "caption": "Price hits my liquidation price. Position gone. Liqback triggered: $500.42 locked.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Price hits my liquidation price.",
+    220
+   ],
+   [
+    "Position gone.",
+    300
+   ],
+   [
+    "Lickback triggered:",
+    150
+   ],
+   [
+    "five hundred dollars and forty-two cents, locked.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "05a",
+  "caption": "The window ends, the pool settles on-chain, and I claim it.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "The window ends,",
+    120
+   ],
+   [
+    "the pool settles on chain,",
+    120
+   ],
+   [
+    "and I claim it.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "05b",
+  "caption": "$19.03 in. $500.42 claimed, in test mUSDC.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "About nineteen dollars in.",
+    250
+   ],
+   [
+    "Five hundred claimed.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "06a",
+  "caption": "Now a real Phoenix position, read live from mainnet.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Now, a real Phoenix position,",
+    150
+   ],
+   [
+    "read live from main net.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "06b",
+  "caption": "Same card. Five minutes. Activate.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Same card.",
+    220
+   ],
+   [
+    "Five minutes.",
+    220
+   ],
+   [
+    "Activate.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "07a",
+  "caption": "The cover is a pool on Solana, priced by Predict's pm-AMM.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "The cover is a pool on Solana,",
+    150
+   ],
+   [
+    "priced by Predict's P M, A M M.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "07b",
+  "caption": "No simulator here. Only recorded Phoenix prices can settle it.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "No simulator here.",
+    250
+   ],
+   [
+    "Only recorded Phoenix prices can settle it.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "08a",
+  "caption": "No wick this time. It resolved NO, and the $5.00 premium is all it cost.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "No wick this time.",
+    250
+   ],
+   [
+    "It resolved no,",
+    150
+   ],
+   [
+    "and the five dollar premium is all it cost.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "08b",
+  "caption": "A small, known cost, for the day the wick does come.",
+  "speed": 0.96,
+  "phrases": [
+   [
+    "A small, known cost,",
+    180
+   ],
+   [
+    "for the day the wick does come.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "09a",
+  "caption": "Don't take my word for it. The proof page counts every pool,",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Don't take my word for it.",
+    280
+   ],
+   [
+    "The proof page counts every pool,",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "09b",
+  "caption": "and links real ones on the explorer.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "and links real ones on the explorer.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "10a",
+  "caption": "The safety page shows every open pool, and the money backing it.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "The safety page shows every open pool,",
+    150
+   ],
+   [
+    "and the money backing it.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "11a",
+  "caption": "Judges: the guide has a sixty-second tour.",
+  "speed": 1.0,
+  "phrases": [
+   [
+    "Judges:",
+    180
+   ],
+   [
+    "the guide has a sixty-second tour.",
+    0
+   ]
+  ]
+ },
+ {
+  "key": "11b",
+  "caption": "Liqback. One tap and your liquidation pays you.",
+  "speed": 0.96,
+  "phrases": [
+   [
+    "Lickback.",
+    300
+   ],
+   [
+    "One tap,",
+    170
+   ],
+   [
+    "and your liquidation pays you.",
+    0
+   ]
+  ]
+ }
+]

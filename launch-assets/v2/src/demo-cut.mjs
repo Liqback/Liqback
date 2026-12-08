@@ -1,16 +1,25 @@
 /**
- * Makes the captioned demo video, with no voice, from two takes of the product: the product take
- * (product-take.mjs) and the demo take (demo-take.mjs). It follows the full cut of docs/DEMO_VIDEO_SCRIPT.md
+ * Makes the captioned demo video from two takes of the product: the product take (product-take.mjs) and the
+ * demo take (demo-take.mjs). It follows the full cut of docs/DEMO_VIDEO_SCRIPT.md
  * row by row; the captions carry the script's spoken lines, shortened to read in the time on screen.
  *
  *   node launch-assets/v2/src/demo-cut.mjs --product=<product take folder> --demo=<demo take folder> --ffmpeg=<path to ffmpeg.exe>
  *   ... --plan              only print the cut list (rows, seconds, captions, what is left out); no browser, no file
- *   ... --stills=<folder>   PNGs of every caption, card and cut, to look at; no video
+ *   ... --stills=<folder>   PNGs of every caption, card, cut and move, to look at; no video
+ *   ... --voice=<folder>    the narration: durations.json (key, caption, spoken, file, seconds per line) and the
+ *                           line-NN.wav files. Required: the picture is cut to it (demo-plan.mjs says how)
+ *   ... --captions-only     the same cut with no audio track, labelled "captions, no voice"
+ *
+ * THE VOICE. Each line's recording is placed at its caption's start, the lines mixed into one track (nothing
+ * else on it: no music), brought to about -16 LUFS (ffmpeg loudnorm, two passes, linear), AAC 192 kbit/s, and
+ * muxed with the video stream as it was encoded. Where each line's phrases begin is read from its own pauses
+ * (silencedetect), so a line recorded again with other figures is placed by its new phrases.
  *
  * The cut list and the caption track are made by demo-plan.mjs from the two takes' marks (read its header for
  * what is cut and how a cut shows). demo.html draws any moment of the cut; this script steps it one frame at a
- * time and pipes the screenshots to a full ffmpeg as H.264, with the settings of product-cut.mjs and mp4.mjs
- * (yuv420p, constant 30 fps, faststart, no audio, BT.709, two threads). One size: 1920x1080.
+ * time and pipes the screenshots to a full ffmpeg as H.264 (yuv420p, constant 60 fps, faststart, no audio,
+ * BT.709, two threads). One size: 1920x1080. The footage was recorded at about 30 frames a second and plays at
+ * that speed; the 60 are for the camera, the type and the transitions (demo.html says how each moves).
  *
  * COVERS. A plain box over one part of the page, where something must not be legible (the Dec 7 product take's
  * receipt printed the local build's address). The product take's covers are read from data/product-edit.json
@@ -26,7 +35,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildPlan, describePlan } from "./demo-plan.mjs";
-import { buildData, config, EARLIER_NAME, FILE_PREFIX, launchChromium, OUT, SRC } from "./lib.mjs";
+import { addVoice, buildData, config, EARLIER_NAME, FILE_PREFIX, launchChromium, OUT, readVoice, SRC } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -35,15 +44,19 @@ const demoDir = arg("demo");
 const ffmpeg = arg("ffmpeg") ?? process.env.FFMPEG ?? "ffmpeg";
 const stillsDir = arg("stills");
 const planOnly = args.includes("--plan");
-if (!productDir || !demoDir) throw new Error("usage: demo-cut.mjs --product=<product take folder> --demo=<demo take folder> [--ffmpeg=<ffmpeg.exe>] [--plan] [--stills=<folder>]");
-const FPS = 30;
+const voiceDir = arg("voice");
+const captionsOnly = args.includes("--captions-only");
+if (!productDir || !demoDir || !voiceDir) throw new Error("usage: demo-cut.mjs --product=<product take folder> --demo=<demo take folder> --voice=<voice folder> [--ffmpeg=<ffmpeg.exe>] [--plan] [--stills=<folder>] [--captions-only]");
+const FPS = 60;
 const SIZE = { w: 1920, h: 1080 };
-const FILE = `${FILE_PREFIX}-demo-captioned-${SIZE.w}x${SIZE.h}.mp4`;
+const FILE = `${FILE_PREFIX}-demo-${captionsOnly ? "captioned" : "voiced"}-${SIZE.w}x${SIZE.h}.mp4`;
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 
 const P = read(join(productDir, "manifest.json"));
 const D = read(join(demoDir, "manifest.json"));
-const plan = buildPlan(P, D, { name: config.name });
+// The narration, line by line, with where each of its phrases begins (from the recording's own pauses).
+const voice = readVoice(ffmpeg, voiceDir);
+const plan = buildPlan(P, D, { name: config.name, voice, spoken: !captionsOnly });
 console.log(describePlan(plan));
 const earlier = new RegExp(EARLIER_NAME, "i");
 const stale = plan.said.find((s) => earlier.test(s));
@@ -72,11 +85,13 @@ if (existsSync(demoCovers)) {
   covers.demo = file.covers ?? [];
 }
 
-const record = (m) => ({ kind: m.kind, base: m.base, viewport: m.viewport, keeper: m.keeper, startedAt: m.startedAt, frames: m.frames.length, marks: m.marks, scenes: m.scenes, shown: m.shown, links: m.links });
-writeFileSync(join(SRC, "data", "demo-take.json"), `${JSON.stringify(record(D), null, 2)}\n`);
+const takeRecord = (m) => ({ kind: m.kind, base: m.base, viewport: m.viewport, keeper: m.keeper, startedAt: m.startedAt, frames: m.frames.length, marks: m.marks, scenes: m.scenes, shown: m.shown, links: m.links });
+writeFileSync(join(SRC, "data", "demo-take.json"), `${JSON.stringify(takeRecord(D), null, 2)}\n`);
 // The plan without its list of every line said (that list is only for the checks above).
 const kept = Object.fromEntries(Object.entries(plan).filter(([key]) => key !== "said"));
-writeFileSync(join(SRC, "data", "demo-cut.json"), `${JSON.stringify({ file: FILE, ...kept, covers }, null, 2)}\n`);
+const shortPath = (f) => f.replace(/^.*[\\/]/, "");
+const record = { file: FILE, ...kept, lines: kept.lines.map((l) => ({ ...l, file: shortPath(l.file) })), covers };
+if (!stillsDir) writeFileSync(join(SRC, "data", captionsOnly ? "demo-cut-captions.json" : "demo-cut.json"), `${JSON.stringify(record, null, 2)}\n`);
 
 const CUT = {
   dirs: { product: pathToFileURL(productDir).href.replace(/\/$/, ""), demo: pathToFileURL(demoDir).href.replace(/\/$/, "") },
@@ -102,25 +117,30 @@ try {
   await page.goto(`${pathToFileURL(join(SRC, "demo.html")).href}?frames`);
   const total = await page.evaluate(() => window.__cut.ready.then(() => window.__cut.total));
   const seek = (t) => page.evaluate((x) => window.__cut.draw(x), t);
-  // What the frame prints, at the title, in every row and at the end: never the earlier name.
-  const looks = [0.2, ...plan.rows.map((r) => r.at + r.secs - 0.3), total - 0.2];
-  for (const t of looks) {
-    await seek(t);
-    const words = await page.evaluate(() => document.body.innerText);
-    if (earlier.test(words)) throw new Error(`the frame at ${t.toFixed(1)} s prints the earlier name`);
-    if (/localhost|127\.0\.0\.1/i.test(words)) throw new Error(`the frame at ${t.toFixed(1)} s prints a local address`);
-  }
+  // What the frame holds, shown or waiting its turn: never the earlier name or a local address. And what the
+  // page itself found when it set the type: a caption or a card that does not fit its box.
+  const words = await page.evaluate(() => document.querySelector(".frame").textContent);
+  if (earlier.test(words)) throw new Error("the frame holds the earlier name");
+  if (/localhost|127\.0\.0\.1/i.test(words)) throw new Error("the frame holds a local address");
+  const problems = await page.evaluate(() => window.__cut.problems);
+  if (problems.length) throw new Error(problems.join("; "));
 
   if (stillsDir) {
     mkdirSync(stillsDir, { recursive: true });
-    // The title, each card, the start of every piece (where a cut lands), a moment into every caption, the end of
-    // each row, and the end card.
-    const moments = new Set([0.5, total - 0.5]);
-    for (const s of plan.segments) if (s.kind === "card" || s.kind === "footage") moments.add(Number((s.at + Math.min(0.6, s.secs / 2)).toFixed(2)));
-    for (const c of plan.captions) moments.add(Number((c.at + Math.min(1.5, c.secs / 2)).toFixed(2)));
-    for (const r of plan.rows) moments.add(Number((r.at + r.secs - 0.2).toFixed(2)));
-    // Each close-up: a moment in, and its last moment (what the crop holds when the page under it has moved).
-    for (const z of plan.zooms) for (const at of [z.at + Math.min(1.2, (z.until - z.at) / 2), z.until - 0.15]) moments.add(Number(at.toFixed(2)));
+    // The title, each card, every piece (a moment in, and the middle of the join it starts with), every caption
+    // as it comes in and once it stands, the end of each row, each close-up (the middle of the move to it, a
+    // moment in, its last moment), and the end card as it arrives and once it stands.
+    const moments = new Set();
+    const add = (t) => moments.add(Number(Math.min(total - 0.02, Math.max(0, t)).toFixed(2)));
+    for (const t of [0.3, 0.6, 2.0, total - 0.5]) add(t);
+    for (const s of plan.segments) {
+      add(s.at);
+      if (s.kind === "card" || s.kind === "footage") add(s.at + Math.min(0.6, s.secs / 2));
+      if (s.kind === "end") for (const dt of [-0.17, 0.17, 0.6]) add(s.at + dt);
+    }
+    for (const c of plan.captions) for (const dt of [0.3, Math.min(1.5, c.secs / 2)]) add(c.at + dt);
+    for (const r of plan.rows) add(r.at + r.secs - 0.25);
+    for (const z of plan.zooms) for (const at of [z.at + 0.35, z.at + Math.min(1.2, (z.until - z.at) / 2), z.until - 0.15]) add(at);
     const list = [...moments].sort((a, b) => a - b);
     for (const t of list) {
       await seek(t);
@@ -134,7 +154,7 @@ try {
       [
         "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "pipe:0", "-y", "-an",
         "-vf", "scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
-        "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-level:v", "4.2",
+        "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-profile:v", "high", "-level:v", "4.2",
         "-r", String(FPS), "-fps_mode", "cfr", "-movflags", "+faststart", "-threads", "2", out,
       ],
       { stdio: ["pipe", "inherit", "inherit"] },
@@ -160,9 +180,14 @@ try {
         `${Number(p.duration).toFixed(2)} s, ${statSync(out).size.toLocaleString("en-US")} bytes, ${audio ? "HAS AUDIO" : "no audio track"}`,
     );
     if (audio || p.avg_frame_rate !== `${FPS}/1` || p.r_frame_rate !== `${FPS}/1`) throw new Error(`${FILE} is not a silent, constant ${FPS} fps file`);
+    if (!captionsOnly) {
+      const heard = addVoice({ ffmpeg, video: out, lines: plan.lines, total });
+      console.log([`voice: ${plan.lines.length} lines, measured ${heard.measured} LUFS, brought to -16`, ...heard.volume, ...heard.silence].join("\n"));
+    }
   }
   await context.close();
   if (errors.length) throw new Error(errors.join("\n"));
 } finally {
   await browser.close();
 }
+

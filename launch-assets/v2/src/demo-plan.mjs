@@ -22,6 +22,16 @@
  * the frame closes in on that part of the same footage, so it reads at a glance: a row's `looks` name the part
  * (in the take's own pixels) and the seconds of the take it stands for. Nothing is drawn or added: it is a crop.
  *
+ * CUT TO THE VOICE. The demo is narrated, one recorded line per caption (the voice folder's durations.json:
+ * key, caption, seconds), and the picture is cut to the voice, line by line: each line has its own footage and,
+ * where it names something, a sync, the moment of the take that must be on screen as a given phrase of the line
+ * begins (the phrases are found in the recording by its pauses: demo-cut.mjs). Where the footage comes too
+ * soon, the frame holds on a moment of the take where the page stands still (the camera keeps its slow drift);
+ * where it comes too late, the start of the piece is trimmed (a wait, never the thing itself). A line ends with
+ * a little air, and two lines on nearly the same moment of one take run on into each other instead of cutting.
+ * Nothing is sped up or slowed down. The caption is the line's own caption, shown while it is spoken; every
+ * figure in it is checked against what the take recorded, and a caption that disagrees stops the cut.
+ *
  * This file only reads the two takes' records and returns the plan, so it can be checked without a browser:
  *   node launch-assets/v2/src/demo-cut.mjs --product=<folder> --demo=<folder> --plan
  */
@@ -31,30 +41,46 @@ export const CAP_SECS = 120;
 /** Words the kit never uses (the launch brief's list). A caption that has one stops the cut. */
 export const BANNED = /\b(token|airdrop|reward|instant|guarantee|risk[- ]free|insurance)\w*|money is safe/i;
 
-const TITLE_SECS = 3.2;
+const TITLE_SECS = 3.4;
 const END_SECS = 4.6;
 const CARD_SECS = 1.5;
-/** Two kept pieces of one take closer than this play as one, so a short wait is shown rather than cut. */
-const JOIN_SECS = 2.5;
+/** A row's first line starts this long after the row (its join), a line after a card this long into the card. */
+const ROW_LEAD = 0.25;
+const CARD_LEAD = 0.2;
+/** The air after each line, before the next begins. */
+const AIR = 0.35;
+/** The end card's line starts once its mark and wordmark have landed. */
+const END_LINE_AT = 0.9;
+/** A trimmed piece keeps at least this much before its sync; a sync later than this is reported. */
+const MIN_LEAD = 0.3;
+const SLACK = 0.25;
+/** Two lines on one take this close (seconds of the take between them) run on instead of cutting. */
+const RUN_ON = 1.2;
 
 /** The parts of the page the frame closes in on, in the take's pixels (x, y, width; the height follows the screen's shape). */
 const LOOK = {
-  position: { x: 60, y: 105, w: 860 }, // the position card with its chart
-  quote: { x: 745, y: 268, w: 520 }, // the cover card before the tap, sandbox position: the two numbers and the key
+  // Each look stands clear of the text around it, the camera's slow close-in (DRIFT in demo.html) included:
+  // no line is sliced at an edge and no column shows in part.
+  position: { x: 40, y: 80, w: 880 }, // the position card with its chart: the mark, entry and liquidation price, above the three buttons
+  quote: { x: 737, y: 288, w: 540 }, // the cover card before the tap, sandbox position: the two numbers, the key and the line under it
   policy: { x: 745, y: 196, w: 520 }, // the same card once armed: the policy, the wick key, the claim
   policyTop: { x: 676, y: 128, w: 590 }, // the policy with the page back at its top: triggered, the counter, the claim's countdown
-  realQuote: { x: 745, y: 226, w: 520 }, // the cover card on the real position, with its settings open
+  realQuote: { x: 700, y: 135, w: 580, exact: "the real position's cover card, framed clear of the hero beside it" }, // the cover card on the real position, with its settings open: the two numbers and 5m Fast
+  realGo: { x: 700, y: 219, w: 580, exact: "the real position's cover card, framed clear of the hero beside it" }, // the same card once the page has scrolled to Activate Liqback
   realPolicy: { x: 745, y: 60, w: 520 }, // the real position's cover once armed: its value now, and what resolves it
   banner: { x: 60, y: 60, w: 640 }, // the triggered banner and the payout counter, on the chart
-  poolProof: { x: 120, y: 335, w: 640 }, // the pool page: how this pool is resolved
+  chart: { x: 39, y: 0, w: 1202 }, // the whole position card under the page's bar: the wick down at the liquidation line, "Position liquidated" and the axis labels, down to the Guardian row (a tighter frame would cut the labels beside the chart)
+  poolProof: { x: 135, y: 342, w: 590, exact: "the pool's resolution proof, framed clear of the policy card beside it" }, // the pool page: how this pool is resolved
   poolResult: { x: 130, y: 183, w: 1020 }, // the pool page: the outcome
-  proofCounts: { x: 40, y: 267, w: 900 }, // /proof: the counts
-  proofLinks: { x: 40, y: 337, w: 800 }, // /proof: the list of pools with their explorer links
-  safety: { x: 40, y: 95, w: 940 }, // /safety: the badge and the ledger
-  guide: { x: 340, y: 105, w: 800 }, // /guide: the judges' tour
+  proofCounts: { x: 33, y: 76, w: 894 }, // /proof: the heading, what the two kinds of numbers are, and the first counts
+  proofLinks: { x: 40, y: 56, w: 1200 }, // /proof: the keeper, solvency and the explorer links, whole: their notes run the full width
+  safety: { x: 40, y: 83, w: 945 }, // /safety: the badge and the ledger, up to the premiums column
+  guide: { x: 300, y: 105, w: 840 }, // /guide: the judges' tour, its first four stops, clear of the page's contents list
 };
 
-const orange = (s) => `<span class='orange'>${s}</span>`;
+/** How far a 1x take's pixels are enlarged at most (a close-up of it is widened until it holds). */
+const MAX_UP = 1.6;
+
 const plain = (html) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
 /** How long a cut skipped, in the words the card shows. Never rounder than the truth by more than 20 s. */
@@ -92,36 +118,16 @@ function reader(manifest, what) {
   };
 }
 
-/** Kept pieces of one take, in order: overlapping and near ranges joined, and never across a rest of the capture. */
-function spans(src, rests, ranges) {
-  const list = ranges
-    .filter(Boolean)
-    .filter(([a, b]) => b - a > 0.05)
-    .sort((x, y) => x[0] - y[0]);
-  const joined = [];
-  for (const [a, b] of list) {
-    const last = joined.at(-1);
-    if (last && a - last[1] < JOIN_SECS) last[1] = Math.max(last[1], b);
-    else joined.push([a, b]);
-  }
-  const out = [];
-  for (let [a, b] of joined) {
-    for (const [off, on] of rests) {
-      if (off >= b || on <= a) continue;
-      if (off - a > 0.3) out.push({ src, from: a, to: off });
-      a = Math.max(a, on);
-    }
-    if (b - a > 0.3) out.push({ src, from: a, to: b });
-  }
-  return out;
-}
-
 /**
  * @param P the product take's manifest (or its record in data/product-take.json)
  * @param D the demo take's manifest
  * @param name the product's name, from config.json
+ * @param voice the narration, line by line: { [key]: { secs, phrases, caption, file } }, where `phrases` are
+ *   the seconds into the recording at which each of its phrases begins (the first is 0)
+ * @param spoken false for the export with captions and no audio track: the same cut, labelled so
  */
-export function buildPlan(P, D, { name }) {
+export function buildPlan(P, D, { name, voice, spoken = true }) {
+  if (!voice) throw new Error("the demo is cut to its voice: give the voice folder (--voice)");
   if (P.error) throw new Error(`the product take ended in an error: ${String(P.error).split("\n")[0]}`);
   if (D.kind !== "demo") throw new Error("--demo is not a take made by demo-take.mjs (its record has no kind: demo)");
   if (P.kind === "demo") throw new Error("--product is a demo take: give the folder of the take made by product-take.mjs");
@@ -129,11 +135,14 @@ export function buildPlan(P, D, { name }) {
   if (JSON.stringify(P.viewport) !== JSON.stringify(D.viewport)) throw new Error("the two takes were recorded at different screen sizes");
   const p = reader(P, "product take");
   const d = reader(D, "demo take");
+  const rests = { product: p.rests, demo: d.rests };
   const ok = (scene) => D.scenes?.[scene]?.ok === true;
   const why = (scene) => D.scenes?.[scene]?.why ?? (D.error ? `the demo take stopped first: ${String(D.error).split("\n")[0]}` : "the demo take did not record it");
-  const demo = (ranges) => spans("demo", d.rests, ranges);
-  const product = (ranges) => spans("product", p.rests, ranges);
   const amount = (s) => String(s ?? "").match(/\$[\d,]+(?:\.\d+)?/)?.[0] ?? null;
+  // A piece of footage: from and to on its take's clock (null: run on from the line before / as long as the line
+  // needs), and its syncs: { t: the take's moment, phrase: which phrase of the line, plus: seconds after the
+  // phrase begins, hold: where to stand if the moment comes too soon (default 0.4 s before it) }.
+  const piece = (src, from, to, syncs = []) => ({ src, from, to, syncs });
 
   const rows = [];
   const leftOut = [];
@@ -143,24 +152,22 @@ export function buildPlan(P, D, { name }) {
   if (ok("home")) {
     const a = d.at("home");
     rows.push({
-      n: 1, clip: "A1", title: "The hook",
-      pieces: demo([[a + 1.0, Math.min(d.at("home-end"), a + 8.5)]]),
-      beats: [{ html: "You were right about the trade. One wick liquidated you anyway." }, { dt: 4.2, html: `${orange(`${name} pays you`)} when that happens.` }],
-      tags: [],
+      n: 1, clip: "A1", title: "The hook", tags: [], room: d.at("sandbox-end"),
+      lines: [{ key: "01a", pieces: [piece("demo", a + 1.0, null)] }, { key: "01b", pieces: [piece("demo", null, null)] }],
     });
   } else leftOut.push({ n: 1, clip: "A1", title: "The hook", why: why("home") });
 
-  // ---- row 2 [A1]: what it is, on the simulated position and the cover card ----
+  // ---- row 2 [A1]: what it is; the page scrolls down from the headline to the simulated position ----
   if (ok("sandbox")) {
     const s = d.at("sandbox");
-    // With row 1 before it, the page's own scroll down from the headline is the join.
-    const from = ok("home") ? Math.max(d.at("home-end"), s - 3) : s - 0.3;
     rows.push({
-      n: 2, clip: "A1", title: "What it is",
-      pieces: demo([[from, Math.min(s + 6.4, d.at("sandbox-end"))]]),
-      beats: [{ html: `Cover for Phoenix perp traders. A public beta on Solana devnet: ${orange("all test money.")}` }, { t: s + 3.0, html: `This first position is a ${orange("simulated")} 25x SOL long.` }],
+      n: 2, clip: "A1", title: "What it is", tags: [DEVNET], room: d.at("sandbox-end"),
+      lines: [
+        { key: "02a", pieces: [piece("demo", ok("home") ? null : s - 0.3, null)] },
+        // "simulated" while the close-up shows the position's Simulated badge and its title.
+        { key: "02b", pieces: [piece("demo", null, null, [{ t: s + 3.7, phrase: 0, plus: 1.0 }])] },
+      ],
       looks: [{ from: s + 3.0, to: Infinity, ...LOOK.position }],
-      tags: [DEVNET],
     });
   } else leftOut.push({ n: 2, clip: "A1", title: "What it is", why: why("sandbox") });
 
@@ -168,14 +175,14 @@ export function buildPlan(P, D, { name }) {
   const quoted = p.at("quoted");
   const armed = p.at("armed");
   const locked = p.at("locked");
-  const tapTry = p.tap(/^Try it now/);
+  const wickSent = p.at("wick-sent");
   const tapAct = p.tap(/^Activate /) ?? quoted + 3;
   const accept = p.tapMark(/^Accept /);
-  const tapWick = p.tap(/Scam Wick/) ?? p.at("wick-sent");
+  const tapWick = p.tap(/Scam Wick/) ?? wickSent;
   const claimOpen = p.at("claim-open");
   const tapClaim = p.tap(/^Claim /) ?? claimOpen + 2;
   const claimed = p.at("claimed");
-  // [PREMIUM] and [PAYOUT]. Before the tap: the card's estimate (shown.youPay, shown.youGet). After it: what was
+  // What the page showed. Before the tap: the card's estimate (shown.youPay, shown.youGet). After it: what was
   // paid and what the policy pays (shown.premiumPaid, shown.policyLine), the figures every later frame shows.
   const premium = amount(P.shown?.youPay);
   const payout = amount(P.shown?.youGet);
@@ -184,124 +191,112 @@ export function buildPlan(P, D, { name }) {
   const claimAmount = amount(P.shown?.claimKey);
   const premiumPaid = amount(P.shown?.premiumPaid);
   if (!premium || !payout) throw new Error("the product take did not record the card's two numbers (shown.youPay, shown.youGet)");
-  // Row 3 hands over to row 4 a little before the wick is tapped, so the wick's caption is up before the wick,
-  // and not before the armed card's two figures have had their moment.
-  const handOver = Math.min(tapWick - 0.5, Math.max(armed + 2.4, tapWick - 1.2));
   rows.push({
-    n: 3, clip: "A2", title: "Two numbers, one tap",
-    pieces: product([[Math.max(p.at("loaded"), (tapTry ?? quoted) - 0.4), tapAct + 1.4], accept ? [accept.t - 0.8, accept.t + 1.0] : null, [armed - 0.8, handOver]]),
-    beats: [
-      { html: `Two numbers. The card's estimate: I pay ${premium}, and I get ${payout} if SOL touches my liquidation price in the next five minutes. ${orange("One tap.")}` },
-      ...(premiumPaid ? [{ t: armed, html: `Armed. Premium paid: ${orange(premiumPaid)}${policyPays ? `, for ${policyPays} if touched` : ""}.` }] : []),
+    n: 3, clip: "A2", title: "Two numbers, one tap", tags: [DEVNET], room: p.at("capture-paused"),
+    lines: [
+      // "One tap" on the tap; the card's two numbers in close-up until then.
+      { key: "03a", pieces: [piece("product", quoted + 0.1, tapAct + 1.0, [{ t: tapAct, phrase: -1, plus: 0.05, hold: tapAct - 0.7 }]), ...(accept ? [piece("product", accept.t - 0.8, accept.t + 1.0)] : [])] },
+      // "Armed" as LIQBACK ARMED appears; the premium paid is in the close-up.
+      { key: "03b", pieces: [piece("product", armed - 0.3, null, [{ t: armed, phrase: 0, plus: -0.1 }])] },
     ],
     looks: [
-      { from: quoted + 0.4, to: armed - 0.2, ...LOOK.quote },
+      { from: quoted, to: armed - 0.2, ...LOOK.quote },
       { from: armed - 0.2, to: Infinity, ...LOOK.policy },
     ],
-    tags: [DEVNET],
   });
-  const row4End = Math.min(p.at("countdown") + 1.0, locked + 9.5, p.at("capture-paused"));
   rows.push({
-    n: 4, clip: "A3", title: "The simulated wick",
-    pieces: product([[handOver, tapWick + 1.6], [locked - 0.6, row4End]]),
-    beats: [
-      { html: `Here comes the wick. This one is ${orange("simulated")}, and the screen says so.` },
-      { t: locked, html: `Price touches my liquidation price. Position gone. ${orange(`${name} triggered:`)} ${lockedAmount ?? "the payout is"} locked.` },
+    n: 4, clip: "A3", title: "The simulated wick", tags: [DEVNET, "Simulated wick"], room: p.at("capture-paused"),
+    lines: [
+      // The tap on the wick key on "wick"; "Simulated" once the chart with its Simulated wick badge is in.
+      // From there the page stands still until the banner: that is where the frame holds.
+      { key: "04a", pieces: [piece("product", tapWick - 0.6, wickSent + 0.5, [{ t: tapWick, phrase: 0, plus: 0.55 }, { t: wickSent + 0.3, phrase: 1, plus: -0.1 }])] },
+      {
+        key: "04b",
+        pieces: [
+          piece("product", wickSent + 0.55, null, [
+            { t: locked, phrase: 2, plus: -0.1, hold: locked - 0.6 }, // "triggered" with the banner
+            { t: locked + 0.7, phrase: 3, plus: 0, hold: locked + 0.35 }, // the locked payout in close-up
+          ]),
+        ],
+      },
     ],
-    // The key that sends the wick, then the whole chart for the wick itself, then the banner and the counter.
     looks: [
-      { from: 0, to: p.at("wick-sent") + 0.15, ...LOOK.policy },
-      { from: locked + 0.2, to: locked + 4.8, ...LOOK.banner },
-      { from: p.at("countdown") - 0.8, to: Infinity, ...LOOK.policyTop },
+      // The whole card from the moment the wick is sent: the page glides down to the chart then, and the
+      // policy's close-up would show the card beside it cut in half.
+      { from: -Infinity, to: wickSent, ...LOOK.policy },
+      // The banner look takes over just before the lock: there the page adds the policy's row below the
+      // card and everything under the chart moves, which the whole-card frame would show cut at its foot.
+      { from: wickSent, to: locked - 0.2, ...LOOK.chart },
+      { from: locked - 0.2, to: Infinity, ...LOOK.banner },
     ],
-    tags: [DEVNET, "Simulated wick"],
   });
   const row5From = Math.max(claimOpen - 0.3, tapClaim - 2.2);
-  const sandboxWait = later(row5From - row4End);
   rows.push({
-    n: 5, clip: "A4", title: "The claim",
-    card: { big: sandboxWait, small: "The cover window runs out. The keeper resolves the pool on-chain." },
-    pieces: product([[row5From, tapClaim + 1.2], [claimed - 0.5, Math.min(claimed + 3.6, p.at("end"))]]),
-    beats: [
-      { html: `When the window ends, the pool settles on-chain, and ${orange("I claim it.")}` },
-      { t: claimed, html: claimAmount ? `Claimed: ${orange(claimAmount)} in test mUSDC${premiumPaid ? `, for a ${premiumPaid} premium` : ""}.` : `Claimed, in ${orange("test mUSDC.")}` },
+    n: 5, clip: "A4", title: "The claim", tags: [DEVNET], wait: true, room: p.at("end"),
+    lines: [
+      // "The window ends" on the card that says how long was cut; "I claim it" on the tap.
+      { key: "05a", card: "The cover window runs out. The keeper resolves the pool on-chain.", pieces: [piece("product", row5From, null, [{ t: tapClaim, phrase: -1, plus: 1.4 }])] },
+      { key: "05b", pieces: [piece("product", claimed - 0.4, null, [{ t: claimed, phrase: 0, plus: -0.1 }])] },
     ],
-    looks: [{ from: 0, to: Infinity, ...LOOK.policy }],
-    tags: [DEVNET, sandboxWait],
+    looks: [{ from: -Infinity, to: Infinity, ...LOOK.policy }],
   });
 
   // ---- row 6 [B1]: a real Phoenix position, the 5-minute window, one tap ----
   const REAL_POOL = "Real pool · devnet · test money";
+  const realPaid = amount(D.shown?.realPremiumPaid) ?? amount(D.shown?.realPay);
   if (ok("real")) {
     const tapReal = d.tap(/^Try a real trader/);
     const loaded = d.at("real-loaded");
     const adjust = d.at("adjust-open");
     const tapFast = d.tap(/^5m Fast/) ?? adjust;
-    const tapHalf = d.tap(/^50%$/);
     const tapGo = d.tap(/^Activate /) ?? d.at("real-quoted") + 1;
-    const again = d.tap(/^Accept /);
-    const arm = d.at("real-armed");
     rows.push({
       n: 6, clip: "B1", title: "A real Phoenix position",
-      pieces: demo([
-        tapReal === null ? null : [tapReal - 0.6, tapReal + 1.0],
-        [loaded - 0.3, loaded + 2.9],
-        [adjust - 0.3, tapFast + 1.6],
-        tapHalf === null ? null : [tapHalf - 0.6, tapHalf + 1.2],
-        [tapGo - 1.4, tapGo + 1.3],
-        again === null ? null : [again - 0.8, again + 1.0],
-        [arm - 0.5, arm + 2.3],
-      ]),
-      beats: [{ html: `Now a real Phoenix position, ${orange("read live from mainnet.")}` }, { t: adjust - 0.3, html: `Same card. Five-minute window. ${orange("Activate.")}` }],
+      room: Math.min(d.at("real-end"), (d.tap(/^Policy page/) ?? Infinity) - 0.5),
+      tags: ["Position: mainnet, read-only", "Cover pool: devnet · test money", ...(D.shown?.realCoverSize ? [`Cover size ${D.shown.realCoverSize}`] : [])],
+      lines: [
+        { key: "06a", pieces: [piece("demo", (tapReal ?? loaded - 0.4) - 0.6, null, [{ t: loaded, phrase: 0, plus: 0.9 }])] },
+        // "Five minutes" as 5m Fast is selected, "Activate" on the tap.
+        { key: "06b", pieces: [piece("demo", tapFast - 0.9, tapFast + 1.2, [{ t: tapFast + 0.5, phrase: 1, plus: 0 }]), piece("demo", tapGo - 0.6, null, [{ t: tapGo, phrase: 2, plus: 0.05 }])] },
+      ],
       looks: [
         { from: loaded + 0.3, to: loaded + 2.9, ...LOOK.position },
-        { from: adjust + 0.2, to: tapGo + 1.3, ...LOOK.realQuote },
-        { from: arm + 0.5, to: Infinity, ...LOOK.realPolicy },
+        { from: adjust + 0.2, to: tapGo - 0.2, ...LOOK.realQuote },
+        // The tap scrolls the page to the button: the frame follows it.
+        { from: tapGo - 0.2, to: Infinity, ...LOOK.realGo },
       ],
-      tags: ["Position: mainnet, read-only", "Cover pool: devnet · test money", ...(D.shown?.realCoverSize ? [`Cover size ${D.shown.realCoverSize}`] : [])],
     });
   } else leftOut.push({ n: 6, clip: "B1", title: "A real Phoenix position", why: why("real") });
 
   // ---- row 7 [B2]: the pool's own page, open ----
-  let poolShownUntil = null;
   if (ok("real") && ok("pool")) {
     const tapPage = d.tap(/^Policy page/);
     const open = d.at("pool-open");
-    const pieces = demo([tapPage === null ? null : [tapPage - 0.5, tapPage + 0.9], [open - 0.2, Math.min(open + 8.8, d.at("pool-end"))]]);
-    poolShownUntil = pieces.at(-1)?.to ?? open;
     rows.push({
-      n: 7, clip: "B2", title: "The pool",
-      pieces,
-      beats: [
-        { html: "The cover is a pool on Solana, priced by Predict's pm-AMM." },
-        { t: open + 3.8, html: `No simulator here: a keeper watches the Phoenix price, and ${orange("only recorded prices can settle it.")}` },
+      n: 7, clip: "B2", title: "The pool", tags: [REAL_POOL], room: Math.min(open + 8.8, d.at("pool-end")),
+      lines: [
+        { key: "07a", pieces: [piece("demo", tapPage === null ? open - 0.2 : tapPage - 0.5, null, [{ t: open, phrase: 0, plus: 1.1 }])] },
+        // "No simulator here" on the page's resolution proof: "Open — watching the price".
+        { key: "07b", pieces: [piece("demo", open + 3.5, null, [{ t: open + 3.9, phrase: 0, plus: 0 }])] },
       ],
-      looks: [{ from: open + 3.9, to: Infinity, ...LOOK.poolProof }],
-      tags: [REAL_POOL],
+      looks: [{ from: open + 3.2, to: Infinity, ...LOOK.poolProof }],
     });
   } else leftOut.push({ n: 7, clip: "B2", title: "The pool", why: ok("real") ? why("pool") : "row 6 is left out, and this pool is the one it buys cover on" });
 
   // ---- row 8 [B3]: the pool resolved ----
-  if (poolShownUntil !== null && ok("resolved")) {
+  if (rows.some((r) => r.n === 7) && ok("resolved")) {
     const resolved = d.at("pool-resolved");
-    const link = d.has("resolve-link") ? d.at("resolve-link") : null;
-    const realWait = later(resolved - 0.3 - poolShownUntil);
     const yes = D.shown?.resolved === "YES";
-    const paid = amount(D.shown?.realPremiumPaid) ?? amount(D.shown?.realPay);
     rows.push({
-      n: 8, clip: "B3", title: yes ? "Resolved YES" : "Resolved NO",
-      card: { big: realWait, small: "The cover window runs out. The keeper resolves the pool from recorded prices." },
-      pieces: demo([[resolved - 0.3, resolved + 3.6], link === null ? [resolved + 3.6, resolved + 4.4] : [link - 1.2, Math.min(link + 4.2, d.at("resolved-end"))]]),
-      beats: yes
-        ? [{ html: `The price did touch. It resolved ${orange("YES")}: the payout is locked and the claim is open.` }]
-        : [
-            { html: `No wick. It resolved ${orange("NO")}, and the premium${paid ? ` (${paid})` : ""} is what the cover cost.` },
-            { t: (link ?? resolved + 4.5) - 0.9, html: "A small, known cost, for a payout on the day the wick does come." },
-          ],
+      n: 8, clip: "B3", title: yes ? "Resolved YES" : "Resolved NO", tags: [REAL_POOL], wait: true, room: d.at("resolved-end"),
+      lines: [
+        // "No wick this time" on the card; "resolved NO" on the page's own "Resolved NO — not touched".
+        { key: "08a", card: "The cover window runs out. The keeper resolves the pool from recorded prices.", pieces: [piece("demo", resolved - 0.3, null, [{ t: resolved + 0.9, phrase: 1, plus: 0 }])] },
+        { key: "08b", pieces: [piece("demo", null, null)] },
+      ],
       looks: [{ from: resolved + 0.2, to: Infinity, ...LOOK.poolResult }],
-      tags: [REAL_POOL, realWait],
     });
-  } else leftOut.push({ n: 8, clip: "B3", title: "The pool resolved", why: poolShownUntil === null ? "row 7 is left out, and this is the same pool later" : why("resolved") });
+  } else leftOut.push({ n: 8, clip: "B3", title: "The pool resolved", why: rows.some((r) => r.n === 7) ? why("resolved") : "row 7 is left out, and this is the same pool later" });
 
   // ---- rows 9 to 11 [C1 to C3]: the three pages, as this build's test keeper answers them ----
   const THIS_BUILD = "Local test build · its own keeper's figures";
@@ -309,99 +304,263 @@ export function buildPlan(P, D, { name }) {
     const a = d.at("proof");
     const events = d.at("proof-events");
     rows.push({
-      n: 9, clip: "C1", title: "/proof",
-      pieces: demo([[a + 0.5, Math.min(events + 4.0, d.at("proof-end"))]]),
-      beats: [{ html: "Don't take my word for it. The proof page counts every pool the keeper has created and settled," }, { t: events + 0.3, html: `and links ${orange("real ones on the explorer.")}` }],
+      n: 9, clip: "C1", title: "/proof", tags: [THIS_BUILD], room: d.at("proof-end"),
+      lines: [
+        { key: "09a", pieces: [piece("demo", a + 0.5, null, [{ t: a + 1.9, phrase: 1, plus: 0 }])] },
+        { key: "09b", pieces: [piece("demo", events + 0.3, null, [{ t: events + 1.0, phrase: 0, plus: 0 }])] },
+      ],
       looks: [
         { from: a + 1.2, to: events - 2.6, ...LOOK.proofCounts },
         { from: events + 0.3, to: Infinity, ...LOOK.proofLinks },
       ],
-      tags: [THIS_BUILD],
     });
   } else leftOut.push({ n: 9, clip: "C1", title: "/proof", why: why("proof") });
   if (ok("safety")) {
     const a = d.at("safety");
-    const full = (D.shown?.safetyBadge ?? "").trim().toUpperCase() === "FULLY BACKED";
     rows.push({
-      n: 10, clip: "C2", title: "/safety",
-      pieces: demo([[a + 0.3, Math.min(a + 6.8, d.at("safety-end"))]]),
-      beats: [{ html: full ? `The safety page shows every open pool, and the money backing it, ${orange("in its own vault.")}` : `The safety page shows every pool and ${orange("the money backing it.")}` }],
+      n: 10, clip: "C2", title: "/safety", tags: [THIS_BUILD], room: d.at("safety-end"),
+      // "the money backing it" with the ledger's backing figure in close-up.
+      lines: [{ key: "10a", pieces: [piece("demo", a + 0.3, null, [{ t: a + 1.7, phrase: 1, plus: 0 }])] }],
       looks: [{ from: a + 1.0, to: Infinity, ...LOOK.safety }],
-      tags: [THIS_BUILD],
     });
   } else leftOut.push({ n: 10, clip: "C2", title: "/safety", why: why("safety") });
   if (ok("guide")) {
     const a = d.at("guide");
     rows.push({
-      n: 11, clip: "C3", title: "/guide",
-      pieces: demo([[a + 0.2, Math.min(a + 4.8, d.at("guide-end"))]]),
-      beats: [{ html: `Judges: the guide has a ${orange("sixty-second tour.")}` }],
+      n: 11, clip: "C3", title: "/guide", tags: [], room: d.at("guide-end"),
+      lines: [{ key: "11a", pieces: [piece("demo", a + 0.2, null)] }],
       looks: [{ from: a + 0.9, to: Infinity, ...LOOK.guide }],
-      tags: [],
     });
   } else leftOut.push({ n: 11, clip: "C3", title: "/guide", why: why("guide") });
 
   rows.sort((x, y) => x.n - y.n);
-  if (!rows.some((r) => r.pieces.some((x) => x.src === "demo"))) throw new Error("the demo take recorded none of its scenes: there is nothing to add to the product video");
+  if (!rows.some((r) => r.lines.some((l) => l.pieces.some((x) => x.src === "demo")))) throw new Error("the demo take recorded none of its scenes: there is nothing to add to the product video");
 
-  // ---- the timeline: a title card, the rows, the end card ----
+  // ---- the captions: the voice folder's own, styled, and checked against the takes ----
+  const known = [premium, payout, premiumPaid, policyPays, lockedAmount, claimAmount, realPaid, amount(D.shown?.realPolicyLine), amount(D.shown?.realGet)].filter(Boolean).map((x) => Number(x.slice(1).replace(/,/g, "")));
+  const HIGHLIGHT = {
+    "01b": [[`${name} pays you`, "orange"]],
+    "02a": [["all test money.", "orange"]],
+    "02b": [["simulated", "orange"]],
+    "03a": [["One tap.", "orange"]],
+    "03b": [[/\$[\d,.]+ paid\./, "orange fig"]],
+    "04a": [["Simulated,", "orange"]],
+    "04b": [[`${name} triggered:`, "orange"], [/\$[\d,.]+ locked\./, "fig"]],
+    "05a": [["I claim it.", "orange"]],
+    "05b": [[/\$[\d,.]+ in\./, "fig"], [/\$[\d,.]+ claimed,/, "orange fig"]],
+    "06a": [["read live from mainnet.", "orange"]],
+    "06b": [["Activate.", "orange"]],
+    "07b": [["Only recorded Phoenix prices can settle it.", "orange"]],
+    "08a": [[/\bNO\b/, "orange"], [/\$[\d,.]+/, "fig"]],
+    "09b": [["real ones on the explorer.", "orange"]],
+    "10a": [["the money backing it.", "orange"]],
+    "11a": [["sixty-second tour.", "orange"]],
+  };
+  const notes = [];
+  const caption = (key) => {
+    const v = voice[key];
+    if (!v) throw new Error(`the voice folder has no line ${key}`);
+    const text = v.caption;
+    for (const m of text.matchAll(/(about )?\$([\d,]+(?:\.\d+)?)/g)) {
+      const value = Number(m[2].replace(/,/g, ""));
+      const fits = known.some((k) => (m[1] ? Math.round(k) === value : Math.abs(k - value) < 0.005));
+      if (!fits) throw new Error(`line ${key} says "${m[0]}", and no figure the takes recorded is that (${known.map((k) => `$${k}`).join(", ")}): "${text}"`);
+    }
+    const said = text.match(/resolved (YES|NO)\b/)?.[1];
+    if (said && said !== D.shown?.resolved) throw new Error(`line ${key} says it resolved ${said}, and the take recorded ${D.shown?.resolved}`);
+    let html = text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    for (const [what, cls] of HIGHLIGHT[key] ?? []) {
+      const found = typeof what === "string" ? (html.includes(what) ? what : null) : html.match(what)?.[0];
+      if (!found) notes.push(`line ${key}: "${what}" is not in its caption, so it is not highlighted`);
+      else html = html.replace(found, `<span class='${cls}'>${found}</span>`);
+    }
+    return html;
+  };
+
+  // ---- each line, fitted to its voice: footage, holds and trims on the line's own clock ----
+  const lineList = rows.flatMap((r) => r.lines.map((l, i) => ({ ...l, row: r, first: i === 0 })));
+  const fitted = [];
+  let prevEnd = null; // the take and moment the line before ended on
+  for (const [li, line] of lineList.entries()) {
+    const v = voice[line.key];
+    if (!v) throw new Error(`the voice folder has no line ${line.key}`);
+    const r = line.row;
+    const phraseAt = (i) => {
+      const k = i < 0 ? v.phrases.length + i : i;
+      if (k < 0 || k >= v.phrases.length) throw new Error(`line ${line.key} has ${v.phrases.length} phrase(s) in its recording; its sync names phrase ${i}`);
+      return v.phrases[k];
+    };
+    // The voice starts this long into the line's picture: after a row's join or into a card, and, for a line
+    // whose first words name what its first piece shows, long enough for that piece to show it first.
+    const firstSync = line.card ? null : [...line.pieces[0].syncs].sort((x, y) => x.t - y.t)[0];
+    const lead = Math.max(line.card ? CARD_LEAD : line.first ? ROW_LEAD : 0, firstSync && line.pieces[0].from !== null ? MIN_LEAD - phraseAt(firstSync.phrase) - (firstSync.plus ?? 0) : 0);
+    const segs = [];
+    const late = [];
+    let vid = line.card ? CARD_SECS : 0;
+    // How far on a piece may run: its row's room, the take's next rest, and the next line's own start.
+    const nextFrom = lineList.slice(li + 1).find((x) => x.pieces[0].from !== null)?.pieces[0];
+    for (const pc of line.pieces) {
+      let tk = pc.from ?? (prevEnd && prevEnd.src === pc.src ? prevEnd.to : null);
+      if (tk === null) throw new Error(`line ${line.key} runs on from the line before, and there is none on the same take`);
+      const limit = Math.min(r.room ?? Infinity, ...rests[pc.src].map(([off]) => off).filter((off) => off > tk + 0.01), nextFrom && nextFrom.src === pc.src && nextFrom.from > tk ? nextFrom.from : Infinity);
+      let firstSync = true;
+      let lastSync = tk;
+      for (const sy of [...pc.syncs].sort((x, y) => x.t - y.t)) {
+        const target = lead + phraseAt(sy.phrase) + (sy.plus ?? 0);
+        let arrival = vid + (sy.t - tk);
+        if (arrival > target + 0.001 && firstSync) {
+          // Too late: the piece starts later in the take (a wait cut), keeping a little before the moment...
+          const cut = Math.min(arrival - target, sy.t - MIN_LEAD - tk);
+          if (cut > 0) {
+            tk += cut;
+            arrival -= cut;
+          }
+          // ...and the piece before it in this line gives up its hold, then its tail.
+          const prev = segs.at(-1);
+          if (arrival > target + 0.001 && prev) {
+            let need = arrival - target;
+            const h = Math.min(need, prev.hold);
+            prev.hold -= h;
+            need -= h;
+            const t2 = Math.max(0, Math.min(need, prev.to - prev.keepTo));
+            prev.to -= t2;
+            need -= t2;
+            vid -= arrival - target - need;
+            arrival = target + need;
+          }
+        }
+        if (arrival < target - 0.001) {
+          // Too soon: stand on a still moment before it.
+          const at = Math.min(sy.t, Math.max(tk, sy.hold ?? sy.t - 0.4));
+          segs.push({ src: pc.src, from: tk, to: at, hold: target - arrival, keepTo: at });
+          vid += at - tk + (target - arrival);
+          tk = at;
+        } else if (arrival > target + SLACK) late.push(`${(arrival - target).toFixed(2)} s late at phrase ${sy.phrase}`);
+        firstSync = false;
+        lastSync = sy.t;
+      }
+      const to = pc.to ?? tk; // an open piece is given its length below
+      segs.push({ src: pc.src, from: tk, to: Math.min(to, limit), hold: 0, keepTo: Math.max(tk + 0.5, lastSync + 0.8), open: pc.to === null, limit });
+      vid += Math.min(to, limit) - tk;
+    }
+    // The line's length: its voice and the air after it. An open piece runs on as far as it may, then holds; a
+    // closed one that is too long loses its tail, never the moment after its last sync.
+    const need = lead + v.secs + AIR;
+    const last = segs.at(-1);
+    if (vid < need) {
+      const more = Math.min(need - vid, Math.max(0, last.limit - last.to));
+      last.to += more;
+      last.hold += need - vid - more;
+    } else if (vid > need) {
+      const less = Math.min(vid - need, Math.max(0, last.to - last.keepTo));
+      last.to -= less;
+    }
+    for (const sg of segs) if (sg.to < sg.from) sg.to = sg.from;
+    const kept = segs.filter((sg) => sg.to - sg.from > 0.001 || sg.hold > 0.001);
+    fitted.push({ line, lead, segs: kept, late, v });
+    prevEnd = { src: last.src, to: last.to };
+  }
+  // Two lines on nearly the same moment of one take run on: the earlier keeps the footage up to the later one.
+  for (let i = 0; i + 1 < fitted.length; i++) {
+    const a = fitted[i].segs.at(-1);
+    const b = fitted[i + 1].segs[0];
+    if (fitted[i + 1].line.card || a.src !== b.src) continue;
+    const gap = b.from - a.to;
+    if (gap > 0.001 && gap < RUN_ON) {
+      if (a.hold > 0.001) fitted[i].segs.push({ src: a.src, from: a.to, to: b.from, hold: 0 });
+      else a.to = b.from;
+    }
+  }
+
+  // ---- the timeline: a title card, the rows, line by line, the end card ----
   const segments = [{ kind: "title", at: 0, secs: TITLE_SECS }];
   const captions = [];
   const zooms = [];
+  // A take recorded at 1x (no "scale" in its record) is never shown more than MAX_UP times its own pixels,
+  // drift included: a close-up of it widens around its middle until it holds. Takes at 2x keep every look.
+  const capped = new Set();
+  const capLook = (src, look) => {
+    const s = (src === "demo" ? D : P).scale ?? 1;
+    if (s >= 2) return { x: look.x, y: look.y, w: look.w };
+    // A look marked exact is kept as it is: widening it would bring in part of the column beside it.
+    if (look.exact) {
+      capped.add(`${src} ${look.w} px kept (${((1280 * 1.015) / (look.w * s)).toFixed(2)}x): ${look.exact}`);
+      return { x: look.x, y: look.y, w: look.w };
+    }
+    const w = Math.round(Math.min(1280, Math.max(look.w, (1280 * (1 + 0.015)) / (MAX_UP * s))));
+    if (w === look.w) return { x: look.x, y: look.y, w };
+    capped.add(`${src} ${look.w} -> ${Math.round(w)} px wide`);
+    const h0 = (look.w * 900) / 1280;
+    const h = (w * 900) / 1280;
+    return { x: Math.round(Math.max(0, Math.min(1280 - w, look.x + (look.w - w) / 2))), y: Math.round(Math.max(0, Math.min(900 - h, look.y + (h0 - h) / 2))), w };
+  };
   const summary = [];
+  const lines = [];
   let t = TITLE_SECS;
   let last = null;
   for (const r of rows) {
-    if (!r.pieces.length) throw new Error(`row ${r.n} has no footage left after the capture's rests were taken out`);
     const rowAt = t;
-    if (r.card) {
-      segments.push({ kind: "card", at: t, secs: CARD_SECS, row: r.n, big: r.card.big, small: r.card.small, src: r.pieces[0].src, resumeAt: r.pieces[0].from });
-      t += CARD_SECS;
-    }
     const placed = [];
-    r.pieces.forEach((piece, i) => {
-      const secs = piece.to - piece.from;
-      // What stands beside the caption when this piece starts: inside a row, the seconds a trimmed wait cut;
-      // at a row's first piece, that it was recorded earlier in the take than the row before it (the three
-      // pages are recorded while the real pool's window runs out). A new row on a new page needs neither.
-      let chip = null;
-      if (last && last.src === piece.src) {
-        const gap = piece.from - last.to;
-        if (i > 0 && gap >= 1.5) chip = `cut · ${Math.round(gap)} s`;
-        else if (i === 0 && gap < -1) chip = "recorded during the wait";
+    const mine = fitted.filter((f) => f.line.row === r);
+    let wait = null;
+    for (const f of mine) {
+      const lineAt = t;
+      if (f.line.card) {
+        // The card says how long the take ran on between the last footage of this take and this row's.
+        const before = [...segments].reverse().find((s) => s.kind === "footage" && s.src === f.segs[0].src);
+        wait = later(f.segs[0].from - (before ? before.to : f.segs[0].from));
+        segments.push({ kind: "card", at: t, secs: CARD_SECS, row: r.n, big: wait, small: f.line.card, src: f.segs[0].src, resumeAt: f.segs[0].from });
+        t += CARD_SECS;
       }
-      const seg = { kind: "footage", at: t, secs, row: r.n, src: piece.src, from: piece.from, to: piece.to, chip };
-      segments.push(seg);
-      placed.push(seg);
-      last = piece;
-      t += secs;
-    });
-    // Where the frame looks, on the video's clock: each look, for the part of each kept piece it covers.
+      for (const sg of f.segs) {
+        const secs = sg.to - sg.from;
+        // What stands beside the caption when this piece starts: inside a row, the seconds a trimmed wait cut;
+        // at a row's first piece, that it was recorded earlier in the take than the row before it (the three
+        // pages are recorded while the real pool's window runs out). A new row on a new page needs neither.
+        let chip = null;
+        if (last && last.src === sg.src) {
+          const gap = sg.from - last.to;
+          if (placed.length && gap >= 1.5) chip = `cut · ${Math.round(gap)} s`;
+          else if (!placed.length && gap < -1) chip = "recorded during the wait";
+        }
+        const seg = { kind: "footage", at: t, secs: secs + sg.hold, row: r.n, src: sg.src, from: sg.from, to: sg.to, hold: sg.hold, chip };
+        segments.push(seg);
+        placed.push(seg);
+        last = sg;
+        t += secs + sg.hold;
+      }
+      const at = lineAt + f.lead;
+      lines.push({ key: f.line.key, row: r.n, at, lead: f.lead, secs: f.v.secs, file: f.v.file, spoken: f.v.spoken ?? null, late: f.late });
+      captions.push({ at, row: r.n, key: f.line.key, html: caption(f.line.key) });
+    }
+    // Where the frame looks, on the video's clock: each look, for the part of each kept piece it covers (a hold
+    // at a piece's end belongs to the look that covers that end).
     for (const look of r.looks ?? []) {
       for (const seg of placed) {
         const a = Math.max(seg.from, look.from);
         const b = Math.min(seg.to, look.to);
-        if (b - a < 0.4) continue;
-        zooms.push({ at: seg.at + (a - seg.from), until: seg.at + (b - seg.from), row: r.n, x: look.x, y: look.y, w: look.w });
+        const held = look.to >= seg.to && look.from <= seg.to ? seg.hold : 0;
+        if (b < a || b - a + held < 0.4) continue;
+        zooms.push({ at: seg.at + (a - seg.from), until: seg.at + (b - seg.from) + held, row: r.n, ...capLook(seg.src, look) });
       }
     }
-    // A beat stands from its moment of the take; if that moment was cut, from the next kept piece.
-    r.beats.forEach((b, i) => {
-      let at = rowAt;
-      if (i > 0 && b.dt !== undefined) at = rowAt + b.dt;
-      else if (i > 0) {
-        const seg = placed.find((s) => b.t < s.to) ?? placed.at(-1);
-        at = seg.at + Math.max(0, b.t - seg.from);
-      }
-      captions.push({ at: Math.min(at, t - 0.5), row: r.n, html: b.html });
-    });
-    summary.push({ n: r.n, clip: r.clip, title: r.title, at: rowAt, secs: t - rowAt, src: r.pieces[0].src, tags: r.tags, pieces: r.pieces.length, card: r.card?.big ?? null });
+    const tags = r.wait && wait ? [...r.tags, wait] : r.tags;
+    summary.push({ n: r.n, clip: r.clip, title: r.title, at: rowAt, secs: t - rowAt, src: placed[0].src, tags, pieces: placed.length, card: wait });
   }
-  segments.push({ kind: "end", at: t, secs: END_SECS });
-  const total = t + END_SECS;
+  // The end card, and its line once the mark and the wordmark have landed.
+  const endVoice = voice["11b"];
+  if (!endVoice) throw new Error("the voice folder has no line 11b (the end card's)");
+  const endSecs = Math.max(END_SECS, END_LINE_AT + endVoice.secs + 1.2);
+  segments.push({ kind: "end", at: t, secs: endSecs });
+  lines.push({ key: "11b", row: 11, at: t + END_LINE_AT, lead: END_LINE_AT, secs: endVoice.secs, file: endVoice.file, spoken: endVoice.spoken ?? null, late: [], onEndCard: true });
+  const total = t + endSecs;
   captions.sort((x, y) => x.at - y.at);
+  // A caption has left just before the picture of the next line starts to change.
+  const starts = lines.map((l) => l.at - l.lead);
   captions.forEach((c, i) => {
-    c.secs = (captions[i + 1]?.at ?? t) - c.at;
+    const next = captions[i + 1];
+    c.ends = next ? Math.max(c.at + 0.5, Math.min(next.at, starts[lines.findIndex((l) => l.key === next.key)] - 0.1)) : t;
+    c.secs = (next?.at ?? t) - c.at;
     c.words = plain(c.html).split(" ").length;
   });
 
@@ -416,9 +575,11 @@ export function buildPlan(P, D, { name }) {
   ];
   // Beside the footage: one short line. The whole list above stands on the title card and the end card.
   const factsShort = `Recorded ${days} · local test build`;
-  const note = "Real product footage at the speed it happened, in the script's order. No voice. Waits are cut, never sped up: a card or a chip says how long. Close-ups are crops of the same footage.";
+  const note = `Real product footage at the speed it happened, in the script's order. ${spoken ? "The voice is computer-made." : "No voice."} Waits are cut, never sped up: a card or a chip says how long. Close-ups are crops of the same footage.`;
+  const kind = spoken ? "Product demo · voice and captions" : "Product demo · captions, no voice";
+  const kindLong = spoken ? "Product demo · real footage · computer voice and captions" : "Product demo · real footage · captions, no voice";
 
-  const said = [...captions.map((c) => c.html), ...facts, factsShort, note, ...segments.filter((s) => s.kind === "card").flatMap((s) => [s.big, s.small]), ...rows.flatMap((r) => r.tags)].map(plain);
+  const said = [...captions.map((c) => c.html), ...facts, factsShort, note, kind, kindLong, ...segments.filter((s) => s.kind === "card").flatMap((s) => [s.big, s.small]), ...summary.flatMap((r) => r.tags)].map(plain);
   const bad = said.find((s) => BANNED.test(s));
   if (bad) throw new Error(`a line of the cut uses a word the kit never uses: "${bad}"`);
   if (total > CAP_SECS) throw new Error(`the cut is ${total.toFixed(1)} s, over the script's ${CAP_SECS} s cap: ${summary.map((r) => `row ${r.n} ${r.secs.toFixed(1)}`).join(", ")}`);
@@ -427,16 +588,23 @@ export function buildPlan(P, D, { name }) {
     total,
     segments,
     captions,
+    lines,
+    notes,
     zooms: zooms.sort((x, y) => x.at - y.at),
     rows: summary,
     leftOut: leftOut.sort((x, y) => x.n - y.n),
     facts,
     factsShort,
     note,
+    kind,
+    kindLong,
+    spoken,
     said,
     takes: { product: P.startedAt, demo: D.startedAt },
+    scales: { product: P.scale ?? 1, demo: D.scale ?? 1 },
+    capped: [...capped],
     clockZero: { product: p.at("loaded"), demo: D.marks.find((m) => m.name === "capture-on")?.t ?? 0 },
-    amounts: { estimatePay: premium, estimateGet: payout, premiumPaid, policyPays, locked: lockedAmount, claimed: claimAmount },
+    amounts: { estimatePay: premium, estimateGet: payout, premiumPaid, policyPays, locked: lockedAmount, claimed: claimAmount, realPaid, resolved: D.shown?.resolved ?? null },
   };
 }
 
@@ -444,15 +612,20 @@ export function buildPlan(P, D, { name }) {
 export function describePlan(plan) {
   const mmss = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
   const lines = [`the cut: ${plan.total.toFixed(1)} s (${mmss(plan.total)}), ${plan.rows.length} of the script's 11 rows, cap ${CAP_SECS} s`];
+  if (plan.capped.length) lines.push(`  close-ups of a 1x take held to ${MAX_UP}x its pixels: ${plan.capped.join("; ")}`);
   for (const r of plan.rows) {
     lines.push(`  row ${String(r.n).padStart(2)} [${r.clip}] ${mmss(r.at).padStart(6)}  ${r.secs.toFixed(1).padStart(5)} s  ${r.src.padEnd(7)} ${r.pieces} piece(s)${r.card ? `, card "${r.card}"` : ""}  ${r.title}`);
-    for (const c of plan.captions.filter((x) => x.row === r.n)) {
-      const rate = c.words / c.secs;
-      lines.push(`         ${mmss(c.at).padStart(6)}  ${c.secs.toFixed(1).padStart(5)} s  ${String(c.words).padStart(2)} words${rate > 3.6 ? "  FAST TO READ" : ""}  ${plain(c.html)}`);
+    for (const s of plan.segments.filter((x) => x.kind === "footage" && x.row === r.n)) lines.push(`         ${mmss(s.at).padStart(6)}  take ${s.from.toFixed(2)} to ${s.to.toFixed(2)}${s.hold > 0.01 ? `, then HOLDS ${s.hold.toFixed(1)} s` : ""}`);
+    for (const l of plan.lines.filter((x) => x.row === r.n && !x.onEndCard)) {
+      const c = plan.captions.find((x) => x.key === l.key);
+      lines.push(`     ${l.key} ${mmss(l.at).padStart(6)}  ${l.secs.toFixed(1).padStart(5)} s${l.late.length ? `  LATE: ${l.late.join("; ")}` : ""}  ${plain(c.html)}`);
     }
   }
+  const end = plan.lines.find((l) => l.onEndCard);
+  if (end) lines.push(`     ${end.key} ${mmss(end.at).padStart(6)}  ${end.secs.toFixed(1).padStart(5)} s  (on the end card)`);
   for (const z of plan.zooms) lines.push(`  close-up ${mmss(z.at).padStart(6)} to ${mmss(z.until)} (row ${z.row}): ${z.w} px wide at ${z.x}, ${z.y}`);
   for (const s of plan.segments.filter((x) => x.chip)) lines.push(`  chip at ${mmss(s.at)} (row ${s.row}): ${s.chip}`);
+  for (const n of plan.notes) lines.push(`  NOTE ${n}`);
   for (const r of plan.leftOut) lines.push(`  LEFT OUT row ${r.n} [${r.clip}] ${r.title}: ${r.why}`);
   return lines.join("\n");
 }
