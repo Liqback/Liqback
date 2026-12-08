@@ -6,8 +6,8 @@ window.__DATA__ = {
   "tagline": "Liqback, liquidation cover for Phoenix perps.",
   "displayName": "Liqback for Phoenix",
   "handle": "@LiqbackTrade",
-  "siteUrl": "liqback.vercel.app",
-  "liveBase": "https://liqback.vercel.app"
+  "siteUrl": "liqback.fun",
+  "liveBase": "https://liqback.fun"
  },
  "brand": {
   "mark": "<svg width=\"128\" height=\"128\" viewBox=\"0 0 128 128\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"128\" height=\"128\" rx=\"22\" fill=\"#FF4D00\"/><path d=\"M88 24L104 24L104 88L56 88L56 106L24 80L56 54L56 72L88 72Z\" fill=\"#FFFFFF\"/></svg>",
@@ -396,11 +396,11 @@ window.__DATA__ = {
   },
   "sim": {
    "headline": "0 underfunded pools, 0 losses beyond seed in 840 runs per rule set",
-   "scope": "Not a test of the rules live today. The grid covers 2 rule sets, named in the table, and the keeper's current one (base volatility SOL 0.85 · BTC 0.75 · ETH 0.80, since Dec 6 2026) is not among them.",
+   "scope": "Not a test of the rules live today. The grid covers 2 rule sets, named in the table, and neither is the keeper's current rule set (base volatility SOL 0.85 · BTC 0.75 · ETH 0.80, since Dec 6 2026): “Planned rules (not shipped)” has the same base volatility, but other rules differ.",
    "sets": [
     {
      "id": "current",
-     "label": "Earlier rules (build e2ac717)",
+     "label": "Earlier rules (morning of Dec 6 2026)",
      "runs": 840,
      "underfunded": 0,
      "lossBeyondSeed": 0,
@@ -408,7 +408,7 @@ window.__DATA__ = {
     },
     {
      "id": "P3e",
-     "label": "Planned rules (P3e)",
+     "label": "Planned rules (not shipped)",
      "runs": 840,
      "underfunded": 0,
      "lossBeyondSeed": 0,
@@ -446,7 +446,7 @@ window.__DATA__ = {
  "live": {
   "readAt": 1796712004,
   "stats": {
-   "source": "https://liqback.vercel.app/api/stats",
+   "source": "https://liqback.fun/api/stats",
    "now": 1796711989,
    "scope": "all-time",
    "pools": {
@@ -466,7 +466,7 @@ window.__DATA__ = {
    "allSwaps": 599
   },
   "health": {
-   "source": "https://liqback.vercel.app/api/health",
+   "source": "https://liqback.fun/api/health",
    "httpStatus": 200,
    "now": 1796712004,
    "status": "green",

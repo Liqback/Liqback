@@ -1,7 +1,7 @@
 {
   "readAt": 1796712004,
   "stats": {
-    "source": "https://liqback.vercel.app/api/stats",
+    "source": "https://liqback.fun/api/stats",
     "now": 1796711989,
     "scope": "all-time",
     "pools": {
@@ -21,7 +21,7 @@
     "allSwaps": 599
   },
   "health": {
-    "source": "https://liqback.vercel.app/api/health",
+    "source": "https://liqback.fun/api/health",
     "httpStatus": 200,
     "now": 1796712004,
     "status": "green",
