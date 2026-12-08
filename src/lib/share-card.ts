@@ -31,7 +31,6 @@ export interface ShareCardData {
 
 const C = {
   bone: "#F4F1EA",
-  grid: "#E5E0D5",
   card: "#FAF8F3",
   ink: "#111111",
   ink2: "#525252",
@@ -270,29 +269,15 @@ export const CARD_R = CARD_W - 88;
 export { C as CARD_COLORS, money as cardMoney, pill as cardPill };
 
 /**
- * What every Liqback card shares: bone paper with a faint grid, the inset ink frame with corner
+ * What every Liqback card shares: flat bone paper (no grid, as on the site), the inset ink frame with corner
  * crosshairs, the logo lockup top left, and the footer (host · tagline, protocol line).
  */
 export function drawCardFrame(ctx: CanvasRenderingContext2D, d: Pick<ShareCardData, "fonts" | "host">): void {
   const { display, sans, mono } = d.fonts;
 
-  // paper + faint grid
+  // flat paper
   ctx.fillStyle = C.bone;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
-  ctx.strokeStyle = C.grid;
-  ctx.lineWidth = 1;
-  for (let gx = 24; gx < CARD_W; gx += 24) {
-    ctx.beginPath();
-    ctx.moveTo(gx + 0.5, 0);
-    ctx.lineTo(gx + 0.5, CARD_H);
-    ctx.stroke();
-  }
-  for (let gy = 24; gy < CARD_H; gy += 24) {
-    ctx.beginPath();
-    ctx.moveTo(0, gy + 0.5);
-    ctx.lineTo(CARD_W, gy + 0.5);
-    ctx.stroke();
-  }
 
   // ink frame, inset 24px, with corner crosshairs
   const F = 24;
