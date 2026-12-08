@@ -26,8 +26,9 @@ liquidations are real and frequent. In the 24 hours to 8:03 AM CST on Dec 6, Pho
 `/api/keeper/state`, snapshot).
 
 **What Liqback does.** You keep your perp open and buy a fixed payout that pays if the price *touches* a trigger set
-just before your liquidation price, any time inside the cover window. Each cover is a YES token in its own pm-AMM
-market. One YES token pays $1, so the payout is fixed and already sitting in the pool's vault when you buy.
+just before your liquidation price, any time inside the cover window. Buying cover is buying YES shares in a pm-AMM
+market for that trigger and window. One YES share pays $1, so the payout is fixed and already sitting in the pool's
+vault when you buy.
 
 **Three headline numbers.**
 
@@ -35,7 +36,7 @@ market. One YES token pays $1, so the payout is fixed and already sitting in the
 |---|---|
 | **$19.76 buys a $500 payout** | A 10x SOL long with $500 margin, 24-hour cover, calm-market inputs. That's a 25.3x multiple, priced by the repo's own code (§2). |
 | **0 underfunded pools in 840 simulated runs per rule set** | 12 months plus 4 shorter periods of real Binance prices (two of them crashes), 3 assets, 7 buyer flows (including arbitrage and informed bots), 2 book sizes and 4 seeds. No pool owed more than its vault held, and no pool lost more than its seed. Two rule sets were run, 840 runs each: the keeper's rules as of the morning of Dec 6, and the flagged SURGE design (§4, §6). Simulated. |
-| **342 pm-AMM markets created, 327 settled on-chain** | Opened and settled by the keeper on devnet since its first market (`/api/stats` `since`: Dec 3 2026, 03:47 UTC), with an average of 19.5 s from expiry to settlement. Snapshot. Honest caveat: 295 of the 342 are sandbox demo pools, and `/stats` showed **0 outside wallets** at the snapshot (§7). |
+| **Every pm-AMM market opened and settled on-chain** | Opened and settled by the keeper on devnet since its first market (`/api/stats` `since`: Dec 3 2026, 03:47 UTC). Live counts on `/stats`: markets created and settled, the average time from expiry to settlement, and how many were sandbox demo pools (most of them). Honest caveat: on Dec 8 `/stats` counted **0 outside wallets** (§7). |
 
 ---
 
@@ -82,7 +83,7 @@ other rows. All three rows were re-run on the current code on Dec 6 and match th
 
 ## 3. How pricing works
 
-**pm-AMM in plain words.** Each cover window is a binary market: *will the price touch K before T?* A YES token pays
+**pm-AMM in plain words.** Each cover window is a binary market: *will the price touch K before T?* A YES share pays
 $1 if it does and $0 if it doesn't. The pool quotes YES with Paradigm's pm-AMM curve (Moallemi & Robinson, 2024).
 For reserves x (YES) and y (NO) and liquidity L, the YES price is Φ((y − x)/L). Liquidity shrinks as
 **L_eff = L₀·√(T − t)** as expiry approaches. In the paper's model, this "dynamic pm-AMM" loses value to
@@ -93,7 +94,7 @@ arbitrage by expiry, which is why Liqback adds a markup, a minimum price and the
 
 **Why not the alternatives?**
 - **CPMM (Uniswap-style) and LMSR.** The Paradigm paper shows both suffer large LVR (loss-versus-rebalancing, as a
-  share of pool value) when an outcome token's price is near 0 or 1. Cover tokens live there, at a few cents. The
+  share of pool value) when an outcome share's price is near 0 or 1. Cover shares trade there, at a few cents. The
   pm-AMM is built to keep that loss a uniform share of pool value at every price.
 - **Parimutuel.** A parimutuel pays a share of the final pot, so the payout isn't known when you buy. Liquidation
   cover needs a fixed payout that matches the margin at risk.
@@ -129,7 +130,7 @@ does.
 ## 4. Why LPs stay solvent
 
 **The hard bound: a pool can lose at most its seed.** A pm-AMM pool's vault holds one mUSDC for every complete
-YES+NO pair, so it can pay every winning token whichever way the market settles. `/safety` checks this live, pool
+YES+NO pair, so it can pay every winning share whichever way the market settles. `/safety` checks this live, pool
 by pool. In the snapshot the badge read **FULLY BACKED**: "All 15 open pools hold at least the mUSDC their token
 holders would be paid, whichever way they settle."
 
@@ -281,12 +282,10 @@ More time on sale means more income for LPs, but a worse worst honest week. Fewe
 | Status | What |
 |---|---|
 | **In the code and running on devnet** | pm-AMM pricing (σ_eff, 1.3x markup, 3% minimum, busy-side surcharge); exact fee-aware quotes; buy-page model floor; Phoenix-mark touch rule; pull on touch; 1% halt zone; crisis pull; stale-data rules; caps; kill switch; calibrated BTC and ETH volatility bases (since Dec 6); `/safety` per-pool backing check; Wick Tape of Phoenix liquidations; a read-only **house book** that splits the keeper's devnet capital ⅔ Safe / ⅓ Boost and runs the real waterfall (snapshot, `/api/yield/state`: Safe $43,237.52, Boost $21,618.76, no epoch closed yet) |
-| **Live state at the snapshot, honestly** | 342 pm-AMM markets created and 327 settled. 295 of the 342 were sandbox demo pools. 568 swaps ($5,279.06 volume) were recorded on Liqback's pools and none counted as traction: 565 came from the keeper's own or test wallets and 3 were on sandbox pools. `/stats` counted **0 outside wallets, 0 policies and $0 premiums**. `/api/health` read **red** (HTTP 503 by the health rule): no standing pool was open, and BTC and ETH were in CRISIS. Since then a crisis reads amber "safety-pause" instead of red (`keeper/health.ts`). |
+| **Live state, honestly** | Live counts on `/stats`: pm-AMM markets created and settled, how many were sandbox demo pools, and every swap on Liqback's pools with the reason it is or is not counted as traction. On Dec 8 it counted **0 outside wallets, 0 policies and $0 premiums**: every swap came from the keeper's own or test wallets, or was on a sandbox pool. Health on `/api/health`; a crisis reads amber "safety-pause", not red (`keeper/health.ts`). |
 | **In the code, switched off** | Pyth as a touch feed (`pythEnabled: false`). The SURGE tier and the rest of the risk modes (`RISK_MODES_V2` off). |
-| **Not in use at the snapshot** | A sponsor RPC: at the snapshot the site thanked Helius and OrbitFlare as "RPC sponsors, not used on this beta". Changed on Dec 7 2026: the keeper reads through Helius's devnet RPC, and the site says "Helius (keeper RPC · live)". The site and visitors' browsers use the public devnet RPC, and OrbitFlare is not in use. |
 | **Not open on the live site** | User deposits into Safe/Boost (`safeDepositsOpen: false`) |
 | **Planned (spec only)** | An on-chain vault program with share tokens; a multisig resolver key (today the keeper key is the sole resolver); an audit; mainnet. pm-AMM itself is unaudited and has a single-key upgrade authority (`docs/MAINNET_READINESS.md`). |
-| **Token boost** | Not live. |
 | **What's next** | Multi-venue: Drift, Jupiter Perps, Hyperliquid. |
 
 ---
@@ -312,8 +311,8 @@ need Binance 1-minute price files and a replay engine that are not committed (fi
 | 2 | Headline premium / payout / multiple | $19.755839 / $500 / 25.31x | `quote.ts` `quoteCover` on `syntheticMarket(seed 5000, 313 bps, 86400 s)` | `npx tsx docs/why-liqback-verify/example.ts` → `example-24h.json` |
 | 3 | Underfunded pools / loss beyond seed | 0 / 0 in 840 runs, for each of `current` and `P3e` | `lp-grid-rerun.json` (output of `docs/pause-study/lpgrid.cjs`, `SETS=current,P3e`) | `node docs/why-liqback-verify/summarize.cjs` → `lp-grid-summary.txt` |
 | 4 | Runs per rule set | 840 = 5 × 3 × 2 × 7 × 4 | `lpgrid.cjs` job loop × 4 seeds | count `lp-grid-rerun.json` rows per rule set (210) × 4 |
-| 5 | Markets created / settled / sandbox | 342 / 327 / 295 | snapshot `live/stats.json` `.pools.created/.settled/.demo` | read the file |
-| 6 | Avg expiry-to-settlement | 19.5 s over 327 settlements | `live/stats.json` `.pools.avgSettleLagSecs`, `.lagSamples` | same |
+| 5 | Markets created / settled / sandbox (Dec 6 snapshot; live counts on `/stats`) | 342 / 327 / 295 | snapshot `live/stats.json` `.pools.created/.settled/.demo` | read the file |
+| 6 | Avg expiry-to-settlement (Dec 6 snapshot; live on `/stats`) | 19.5 s over 327 settlements | `live/stats.json` `.pools.avgSettleLagSecs`, `.lagSamples` | same |
 | 7 | Outside wallets / policies / premiums | 0 / 0 / $0 | `live/stats.json` `.traction` | same |
 | 8 | Swaps / volume / who | 568 / $5,279.06; 565 keeper or test wallets, 3 sandbox | `live/stats.json` `.pmAmm.allSwaps/.allVolumeUsd`, `.excluded.byReason` | same |
 | 9 | Stats start | Dec 3 2026, 03:47:38 UTC | `live/stats.json` `.since` = 1796269658 (the earliest market's creation time, `keeper/stats.ts`) | same |
