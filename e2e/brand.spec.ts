@@ -35,7 +35,7 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     await page.goto("/");
     await expect(page).toHaveTitle(TITLE);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-    expect(await meta(page, "meta[name='description']")).toMatch(/^Liqback for Phoenix: one-click liquidation cover/);
+    expect(await meta(page, "meta[name='description']")).toMatch(/^Liqback for Phoenix: one-tap liquidation cover/);
     expect(await meta(page, "meta[name='application-name']")).toBe(BRAND);
     expect(await meta(page, "meta[property='og:title']")).toBe(TITLE);
     expect(await meta(page, "meta[property='og:site_name']")).toBe(BRAND);
@@ -79,7 +79,7 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     // The footer names it too, and frames "no custom program" as a strength.
     const brandLine = page.getByRole("contentinfo").locator("[data-part='brand']");
     await brandLine.scrollIntoViewIfNeeded();
-    await expect(brandLine).toHaveText("Liqback for Phoenix · Built on Predict's pm-AMM — no new on-chain trust.");
+    await expect(brandLine).toHaveText("Liqback for Phoenix · Built on Predict's pm-AMM — no new on-chain program.");
     await expect(page.getByText(/no custom program/i)).toHaveCount(0);
   });
 
@@ -234,5 +234,47 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, `brand-${device}-light.png`), animations: "disabled" });
+  });
+
+  test("the footer links the X account: black-and-white logo and @LiqbackTrade, a new tab, a 44px tap target on a phone", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    const device = info.project.name === "mobile" ? "phone" : "desktop";
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    await page.goto("/guide");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const footer = page.getByRole("contentinfo");
+    const x = footer.locator("[data-part='x-link']");
+    await x.scrollIntoViewIfNeeded();
+    await expect(x).toBeVisible();
+    await expect(x).toHaveAttribute("href", "https://x.com/LiqbackTrade");
+    await expect(x).toHaveAttribute("target", "_blank");
+    await expect(x).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(x).toHaveAttribute("aria-label", `Liqback on X (${X_HANDLE})`);
+    await expect(footer.getByRole("link", { name: `Liqback on X (${X_HANDLE})` })).toHaveCount(1);
+    await expect(x).toHaveText(X_HANDLE);
+    const logo = x.locator("[data-part='x-logo']");
+    const box = (await logo.boundingBox())!;
+    expect(Math.round(box.width)).toBe(16);
+    expect(Math.round(box.height)).toBe(16);
+    // A full tap target on a phone.
+    if (device === "phone") expect((await x.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expectNoHorizontalOverflow(page);
+
+    // The logo is ink in both themes, never the accent, and the strip is captured for a look in each.
+    const strip = footer.locator("> div").last();
+    for (const theme of ["dark", "light"] as const) {
+      if (theme === "light") {
+        await themeToggle(page).click();
+        await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+        await x.scrollIntoViewIfNeeded();
+      }
+      const logoColor = await logo.evaluate((el) => getComputedStyle(el).color);
+      const inkColor = await footer.locator("[data-part='brand'] b").evaluate((el) => getComputedStyle(el).color);
+      expect(logoColor, theme).not.toBe(ORANGE);
+      expect(logoColor, theme).toBe(inkColor);
+      await page.waitForTimeout(200);
+      await strip.screenshot({ path: path.join(SCREENSHOT_DIR, `brand-footer-x-${device}-${theme}.png`), animations: "disabled" });
+    }
+    expect(errors).toEqual([]);
   });
 });

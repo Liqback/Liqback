@@ -34,6 +34,8 @@ export const SITE_HOSTS: readonly string[] = [SITE_HOST, ...OTHER_SITE_HOSTS];
 
 /** The X account (twitter:site). */
 export const X_HANDLE = "@LiqbackTrade";
+/** The X account's page, linked from every page's footer. */
+export const X_URL = `https://x.com/${X_HANDLE.slice(1)}`;
 /** The GitHub repository, owner/name. */
 export const REPO = "Liqback/Liqback";
 

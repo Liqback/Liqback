@@ -24,6 +24,7 @@ import {
   SITE_URL,
   WORDMARK,
   X_HANDLE,
+  X_URL,
 } from "@/lib/brand";
 import { BRAND, GET_COVERED_SUBTITLE, PARAMETRIC_LINE } from "@/lib/config";
 import { STATUS_LABEL } from "@/lib/engine/policy";
@@ -47,6 +48,7 @@ describe("the name, in one module (src/lib/brand.ts)", () => {
     expect(OTHER_SITE_HOSTS).toEqual(["www.liqback.fun", "liqback.vercel.app", "airbag-seven.vercel.app"]);
     expect(SITE_HOSTS).toEqual(["liqback.fun", "www.liqback.fun", "liqback.vercel.app", "airbag-seven.vercel.app"]);
     expect(X_HANDLE).toBe("@LiqbackTrade");
+    expect(X_URL).toBe("https://x.com/LiqbackTrade");
     expect(REPO).toBe("Liqback/Liqback");
   });
 

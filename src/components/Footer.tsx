@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { BRAND, CLUSTER_LABEL, config, DECLUTTER_N2, FUNDS_DISCLOSURE } from "@/lib/config";
+import { BRAND_NAME, X_HANDLE, X_URL } from "@/lib/brand";
 import { TRUST_NOTE, TRUST_ROW_LABEL } from "@/lib/folds";
 import { SponsorStrip } from "./SponsorStrip";
 
@@ -17,7 +18,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
     <footer className="mt-16 border-t-[1.5px] border-ink bg-bone">
       <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
         <p className="text-[15px] leading-snug text-ink-2" data-part="brand">
-          <b className="font-display font-bold text-ink">{BRAND}</b> · Built on Predict&apos;s pm-AMM — no new on-chain trust.
+          <b className="font-display font-bold text-ink">{BRAND}</b> · Built on Predict&apos;s pm-AMM — no new on-chain program.
         </p>
         {sponsors && <SponsorStrip className="mt-2" />}
         <p className="mt-3 text-[13px] font-semibold text-ink" data-part="funds-disclosure">
@@ -109,6 +110,20 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
                 {new URL(source).hostname === "github.com" ? "SOURCE ON GITHUB ↗" : "SOURCE ↗"}
               </a>
             )}
+            {/* The X account: its logo in black and white (currentColor, never the accent), a 44px tap target on a phone. */}
+            <a
+              href={X_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${BRAND_NAME} on X (${X_HANDLE})`}
+              data-part="x-link"
+              className="mono inline-flex min-h-[44px] items-center gap-1.5 text-[10.5px] tracking-[0.08em] text-ink-2 hover:text-orange lg:min-h-0"
+            >
+              <svg viewBox="0 0 24 24" width={16} height={16} fill="currentColor" aria-hidden className="shrink-0 text-ink" data-part="x-logo">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+              <span className="underline decoration-ink/30 underline-offset-2">{X_HANDLE}</span>
+            </a>
             <span className="mono text-[10.5px] tracking-[0.08em] text-ink-3">NO TOKEN · 100% TYPESCRIPT</span>
           </span>
         </div>

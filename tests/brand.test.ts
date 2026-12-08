@@ -89,13 +89,31 @@ describe("Liqback for Phoenix branding (P0-7)", () => {
     expect(read("README.md").split("\n")[0]).toBe("# Liqback for Phoenix");
   });
 
-  it('"NO CUSTOM PROGRAM" reads as a strength: built on Predict\'s pm-AMM, no new on-chain trust', () => {
+  it('"NO CUSTOM PROGRAM" reads as a strength: built on Predict\'s pm-AMM, no new on-chain program', () => {
     const footer = renderToStaticMarkup(createElement(Footer));
-    expect(footer).toContain("Built on Predict&#x27;s pm-AMM — no new on-chain trust.");
+    expect(footer).toContain("Built on Predict&#x27;s pm-AMM — no new on-chain program.");
     expect(footer).toContain("NO TOKEN · 100% TYPESCRIPT");
     for (const f of [...walk("src"), "README.md", "docs/TECHNICAL.md"].filter((p) => /\.(tsx?|md)$/.test(p))) {
       expect(read(f), f).not.toMatch(/no custom program/i);
     }
+  });
+
+  it("the footer links the X account: the black-and-white X logo and @LiqbackTrade, in a new tab, a 44px tap target on a phone", () => {
+    const footer = renderToStaticMarkup(createElement(Footer));
+    const link = footer.match(/<a [^>]*data-part="x-link"[^>]*>[^]*?<\/a>/)?.[0] ?? "";
+    expect(link).toContain(
+      '<a href="https://x.com/LiqbackTrade" target="_blank" rel="noopener noreferrer" aria-label="Liqback on X (@LiqbackTrade)" data-part="x-link"',
+    );
+    expect(link).toMatch(/class="mono inline-flex min-h-\[44px\] items-center [^"]*text-\[10\.5px\] tracking-\[0\.08em\] text-ink-2 hover:text-orange lg:min-h-0"/);
+    // The logo: 24-unit box, drawn in currentColor at 16px, the ink colour and never the accent.
+    expect(link).toContain(
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" class="shrink-0 text-ink" data-part="x-logo"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path></svg>',
+    );
+    expect(link.match(/<svg[^>]*>/)?.[0]).not.toMatch(/orange|#[0-9a-f]{3,6}/i);
+    expect(link).toContain(">@LiqbackTrade</span></a>");
+    // It sits in the strip of footer links, after the source link and before the closing line.
+    expect(footer.indexOf('data-part="x-link"')).toBeGreaterThan(footer.indexOf('data-part="judges-footer-link"'));
+    expect(footer.indexOf('data-part="x-link"')).toBeLessThan(footer.indexOf("NO TOKEN · 100% TYPESCRIPT"));
   });
 });
 
