@@ -11,7 +11,7 @@ Legend: ✅ verified by me on-chain or in primary docs today · 🟡 derived fro
 2. **It is a trust-based, unaudited proof of concept.** The pm-AMM team says so itself. Any real money we put in sits behind (a) our own keeper key, which is the sole resolver, and (b) the pm-AMM team's single-key upgrade authority.
 3. **Pool rent is a bigger cost than liquidity at tiny scale.** Each pool costs about 0.040 SOL (~$2.2 at $55/SOL), and none of it is reclaimable. A $10–25 cover earns about $0.3–0.8 in premium. Per-cover pools only work if they are shared and few.
 4. **Minimum credible beta is about $1,000 USDC + ~3 SOL.** $250 is a pipe-cleaner only. A mainnet beta with the devnet caps ($500 payout, $5,000 seed per pool) needs about $20k.
-5. **Recommended path:** submit the devnet build as the judged build. After the freeze, run a capped, allowlisted mainnet beta on a separate deployment with a kill switch and a "beta, unaudited" label. Do not put outside LP money in. Wait for a prize or grant before audit-dependent steps.
+5. **Recommended path:** submit the devnet build as the judged build. After the freeze, run a capped, allowlisted mainnet beta on a separate deployment with a kill switch and a "beta, unaudited" label. Do not put outside LP money in.
 
 ## 1. Is pm-AMM on mainnet?
 

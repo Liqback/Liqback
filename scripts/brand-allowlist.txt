@@ -97,10 +97,8 @@
 ^docs/RECORDING_KIT\.md$ :: /workspace/airbag-videos/(drafts/airbag-(main|x30|teaser15)-draft\.mp4)?
 # The pause study's replay engine, left byte-identical to the run behind the cited results: one comment line.
 ^docs/pause-study/sim_pause\.cjs$ :: // Airbag regime backtest engine
-# WIDE. Internal specs, reviews and handoffs, kept as written under a one-line rename note at the top of each.
-^docs/(BUILD_REVIEW_02671a5|CLAUDE_CONTINUOUS_PROMPT|CLAUDE_SPEC|COMPETITOR_SCAN|DEV_POLISH_ROUND|DIFFERENTIATORS|FINAL_SWEEP_e2ac717|GUIDE_AND_TOUR_SPEC|MAINNET_READINESS|MASTER_DEV_HANDOFF|MOCK_JUDGING_REVIEW|PAUSE_REDUCTION_SPEC|READINESS_2026-12-06_0820|REAL_MONEY_TEST_PLAN|REGIME_BACKTEST|SHARE_CARD_SPEC|SOCIAL_SPEC|SOLVENCY_ANTIGAMING_SPEC|YIELD_SPEC)\.md$ :: .*
-# WIDE. An internal status paste and the launch-asset handoff note, kept as written under the same rename note.
-^docs/(DEV_PASTE_MISSING\.txt|launch-assets/README\.md)$ :: .*
+# WIDE. Internal specs and the mainnet readiness note, kept as written under a one-line rename note at the top of each.
+^docs/(GUIDE_AND_TOUR_SPEC|MAINNET_READINESS|PAUSE_REDUCTION_SPEC|REGIME_BACKTEST|SHARE_CARD_SPEC|SOCIAL_SPEC|SOLVENCY_ANTIGAMING_SPEC|YIELD_SPEC)\.md$ :: .*
 # Recorded output of the Dec 4 smoke run: npm's banner, a status it printed, the keeper host. The next npm run smoke rewrites it.
 ^artifacts/smoke-latest\.log$ :: > airbag@0\.1\.0 smoke|AIRBAG ARMED|airbag-keeper\.fly\.dev
 # A folder path on the build PC, in a recorded stack trace.
