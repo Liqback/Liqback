@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Liqback launch kit: the captioned demo, no voice</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  /* The same frame as product.html, for the demo that follows docs/DEMO_VIDEO_SCRIPT.md row by row. The
+     footage is the page as the browser drew it, 1:1 (1280x900). Nothing is drawn inside it but the tap ring
+     and the plain boxes listed as `covers`. The captions, the labels and the cut chip stand beside it; a card
+     that says how long a wait was stands in its place for a moment, never over a frame of it. */
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  .frame { width: 100vw; height: 100vh; padding: 0; display: block; position: relative; }
+  .top { position: absolute; left: 40px; right: 40px; top: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; }
+  .badges { display: flex; gap: 10px; align-items: center; }
+  .screen { position: absolute; left: 40px; top: 90px; width: 1280px; height: 900px; border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--bone); }
+  .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .ring { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .ring i { position: absolute; left: 50%; top: 50%; border: 3px solid var(--orange); border-radius: 999px; transform: translate(-50%, -50%); }
+  .cover { position: absolute; background: var(--bone); pointer-events: none; }
+  .cutcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bone); text-align: center; }
+  .cutcard[hidden] { display: none; }
+  .cutcard .big { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
+  .cutcard .small { font-size: 24px; font-weight: 500; color: var(--ink-2); max-width: 22em; line-height: 1.35; }
+  .side { position: absolute; left: 1360px; right: 40px; top: 90px; height: 900px; display: flex; flex-direction: column; }
+  .what { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+  .chip { font-family: "JetBrains Mono", monospace; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); border: 1px dashed var(--ink-2); border-radius: 999px; padding: 5px 10px; white-space: nowrap; }
+  .chip[hidden] { display: none; }
+  .rowline { margin-top: 26px; display: flex; align-items: center; gap: 12px; }
+  .rowline .bar { flex: 1; height: 3px; background: var(--line); position: relative; }
+  .rowline .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--orange); }
+  .cap { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 42px; line-height: 1.08; letter-spacing: -0.025em; color: var(--ink); margin-top: 16px; height: 420px; overflow: hidden; text-wrap: pretty; }
+  .cap .orange { color: var(--orange); }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 70px; margin-top: 6px; }
+  .takeline { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; font-family: "JetBrains Mono", monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .facts { margin-top: 12px; font-family: "JetBrains Mono", monospace; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+  .facts b { color: var(--ink); font-weight: 700; }
+  .bottom { position: absolute; left: 40px; right: 40px; bottom: 0; height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 30px; font-family: "JetBrains Mono", monospace; font-size: 15px; color: var(--ink-2); }
+  .bottom .who b { color: var(--ink); }
+  .bottom .note { text-align: right; font-size: 13.5px; max-width: 1180px; }
+
+  /* The title card and the end card: the whole frame, in the cards' own type. */
+  .full { position: absolute; inset: 0; z-index: 5; background: var(--bone); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; text-align: center; padding: 0 160px; }
+  .full[hidden] { display: none; }
+  .full .h1 { font-size: 112px; max-width: 12.5em; text-wrap: balance; }
+  .full .h1.title { font-size: 84px; }
+  .full .url { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 40px; color: var(--ink); }
+  .full .badges .badge { font-size: 18px; padding: 8px 16px; }
+  .full .eyebrow { font-size: 20px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="top">
+    <div data-lockup="44"></div>
+    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
+  </div>
+  <div class="screen" id="screen">
+    <img id="shot" alt="">
+    <div id="covers"></div>
+    <div class="ring" id="ring"><i></i></div>
+    <div class="cutcard" id="cutcard" hidden><div class="big" id="cut-big"></div><div class="small" id="cut-small"></div></div>
+  </div>
+  <div class="side">
+    <div class="what"><span class="badge badge-orange">Product demo · captions, no voice</span><span class="chip" id="chip" hidden></span></div>
+    <div class="rowline"><span class="label" id="rowname"></span><span class="bar"><i id="bar"></i></span></div>
+    <div class="cap" id="cap"></div>
+    <div class="tags" id="tags"></div>
+    <div class="takeline" id="takeline"></div>
+    <div class="facts" id="facts"></div>
+  </div>
+  <div class="bottom">
+    <div class="who" id="who"></div>
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="full" id="title" hidden>
+    <div data-lockup="92"></div>
+    <div class="h1 title" id="title-line"></div>
+    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span><span class="badge badge-muted">Test money</span></div>
+    <div class="eyebrow">Product demo · real footage · captions, no voice</div>
+  </div>
+  <div class="full" id="end" hidden>
+    <div data-lockup="72"></div>
+    <div class="h1" id="end-line"></div>
+    <div class="url" id="end-url"></div>
+    <div class="badges"><span class="badge badge-strong">Public Beta · Devnet</span></div>
+  </div>
+</div>
+<script src="data/data.js"></script>
+<script src="common.js"></script>
+<script>
+  // window.__CUT__ is written by demo-cut.mjs before this script runs:
+  // { dirs, frames, taps, covers (each keyed "product" and "demo"), viewport, plan (demo-plan.mjs) }.
+  const CUT = window.__CUT__;
+  const $ = (id) => document.getElementById(id);
+  // Opened by hand there are no takes to show: the page only works through demo-cut.mjs.
+  if (!CUT) {
+    document.body.textContent = "This page is driven by demo-cut.mjs, which gives it two takes and a cut list to show.";
+    throw new Error("no takes: run demo-cut.mjs");
+  }
+  const plan = CUT.plan;
+  document.querySelectorAll("[data-lockup]").forEach((el) => (el.innerHTML = AB.lockup(Number(el.dataset.lockup))));
+  // No X handle here: the script's end card shows the address and the release label only.
+  $("who").innerHTML = `<b>${AB.D.config.siteUrl}</b>`;
+  $("note").textContent = plan.note;
+  $("facts").innerHTML = plan.facts.map((f) => `<div>${f}</div>`).join("");
+  $("title-line").textContent = AB.D.config.tagline;
+  $("end-line").textContent = AB.D.repo.brand.tagline;
+  $("end-url").textContent = AB.D.config.siteUrl;
+
+  const times = { product: CUT.frames.product.map((f) => f[1]), demo: CUT.frames.demo.map((f) => f[1]) };
+  const frameAt = (src, ts) => {
+    const list = times[src];
+    let lo = 0, hi = list.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (list[mid] <= ts) lo = mid; else hi = mid - 1;
+    }
+    return CUT.frames[src][lo];
+  };
+  const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const TAKE = { product: "Take 1 · sandbox run", demo: "Take 2 · pages and real pool" };
+  const img = $("shot");
+  const cap = $("cap");
+  const rowOf = (n) => plan.rows.find((r) => r.n === n);
+  let shown = "";
+  let shownBoxes = "";
+  let shownCap = null;
+  let shownRow = null;
+
+  async function draw(t) {
+    const seg = plan.segments.find((s) => t < s.at + s.secs) ?? plan.segments[plan.segments.length - 1];
+    $("title").hidden = seg.kind !== "title";
+    $("end").hidden = seg.kind !== "end";
+    if (seg.kind === "title" || seg.kind === "end") return;
+
+    const card = seg.kind === "card";
+    $("cutcard").hidden = !card;
+    // Where the take's clock stands: in a piece it runs with the footage; on a card it shows where the next piece starts.
+    const ts = card ? seg.resumeAt : Math.min(seg.to, seg.from + (t - seg.at));
+    let boxes = "";
+    if (card) {
+      $("cut-big").textContent = seg.big;
+      $("cut-small").textContent = seg.small;
+    } else {
+      const [name, frameT] = frameAt(seg.src, ts);
+      const key = `${seg.src}/${name}`;
+      if (key !== shown) {
+        img.src = `${CUT.dirs[seg.src]}/${name}`;
+        await img.decode();
+        shown = key;
+      }
+      // A cover is a plain box over one part of the page, for the frames the list names (by the frame's own
+      // time on its take's clock). Sizes are in the take's pixels, rounded outward.
+      boxes = (CUT.covers[seg.src] ?? [])
+        .filter((c) => frameT >= c.from && frameT < c.to)
+        .map((c) => `<i class="cover" style="left:${Math.floor(c.x)}px;top:${Math.floor(c.y)}px;width:${Math.ceil(c.x + c.w) - Math.floor(c.x)}px;height:${Math.ceil(c.y + c.h) - Math.floor(c.y)}px"></i>`)
+        .join("");
+    }
+    if (boxes !== shownBoxes) $("covers").innerHTML = shownBoxes = boxes;
+
+    const tap = card ? null : CUT.taps[seg.src].filter((x) => ts >= x.t && ts < x.t + 0.75).pop();
+    const ring = $("ring");
+    ring.style.display = tap ? "block" : "none";
+    if (tap) {
+      const k = (ts - tap.t) / 0.75;
+      ring.style.left = `${tap.x}px`;
+      ring.style.top = `${tap.y}px`;
+      const d = 18 + 46 * k;
+      ring.firstElementChild.style.width = ring.firstElementChild.style.height = `${d}px`;
+      ring.firstElementChild.style.opacity = String(1 - k * k);
+    }
+
+    // The chip stands for the first moments of a piece that follows a trimmed wait.
+    const chip = $("chip");
+    const chipOn = !card && Boolean(seg.chip) && t - seg.at < 1.6;
+    chip.hidden = !chipOn;
+    if (chipOn) chip.textContent = seg.chip;
+
+    const row = rowOf(seg.row);
+    if (row !== shownRow) {
+      shownRow = row;
+      $("rowname").textContent = `Script row ${String(row.n).padStart(2, "0")} of 11 · ${row.title}`;
+      $("tags").innerHTML = row.tags.map((x) => `<span class="badge badge-strong">${x}</span>`).join("");
+    }
+    $("bar").style.width = `${(100 * Math.min(1, (t - row.at) / row.secs)).toFixed(2)}%`;
+    const caption = plan.captions.filter((c) => c.at <= t).pop() ?? null;
+    if (caption !== shownCap) {
+      shownCap = caption;
+      cap.innerHTML = caption ? caption.html : "";
+      // A long line is set smaller until it fits its box; never cut off.
+      let size = 42;
+      cap.style.fontSize = `${size}px`;
+      while (cap.scrollHeight > cap.clientHeight && size > 28) cap.style.fontSize = `${(size -= 2)}px`;
+    }
+    $("takeline").textContent = `${TAKE[seg.src]} · clock ${mmss(Math.max(0, ts - plan.clockZero[seg.src]))}`;
+  }
+
+  window.__cut = { total: plan.total, draw, ready: document.fonts.ready.then(() => draw(0)) };
+</script>
+</body>
+</html>

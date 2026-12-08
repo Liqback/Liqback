@@ -124,6 +124,36 @@ node launch-assets/v2/src/product-cut.mjs --take=E:/Claude/scratch/liqback-produ
 
 It writes `liqback-product-1920x1080.mp4` and `liqback-product-1080x1080.mp4` (H.264, the same settings and colour handling as `mp4.mjs`): the footage inside the kit's frame with "Real product footage", "Public Beta · Devnet" and "Test money", captions, a ring on each tap and the take's clock. Every piece plays at the speed it was recorded; the wait for the window is cut, and the cut is a card that says how long was skipped. The page's own "SANDBOX", "Simulated" and "Simulated wick" labels stay in frame because the browser window is shown whole, never cropped. The only thing the cut can draw over the footage, besides the tap ring, is a plain box listed under `covers` in the edit (the take's clock from and to, a rectangle in the take's pixels, and why); a new edit has none. The edit is written to `src/data/product-edit.json` and the take's marks, figures and transaction links to `src/data/product-take.json`; after a new take, commit both with the MP4s and update their rows in the table above. An edit belongs to one take (its `take` is the take's start time): delete `src/data/product-edit.json` before cutting a new take, or the cut stops and says whose edit it is.
 
+## The captioned demo, no voice
+
+`liqback-demo-captioned-1920x1080.mp4` is a stand-in for the narrated demo video: the full cut of `docs/DEMO_VIDEO_SCRIPT.md`, row by row and in the script's order, with the script's spoken lines as captions beside the footage (shortened to read in the time on screen) and no sound. **It has not been made yet: the sources below were written on Dec 8, 2026 and checked without a browser; nothing here has been recorded or rendered.**
+
+It is cut from two takes of the same local e2e build (test keeper, the suite's funded burner), one after the other:
+
+- rows 3 to 5 (activate, the simulated wick, the claim) come from the product take above;
+- every other row comes from a second take, `demo-take.mjs`: the home page, the simulated position, "Try a real trader" with the 5-minute window and one tap of Activate Liqback (a real devnet purchase with test mUSDC on a real pool), the pool's page open and then resolved, `/proof` as far as "Real events on the explorer" (the block badged "Simulated" stays off screen, or the scene is left out), `/safety`, and `/guide#judges`. The three pages are recorded while the real pool's 5-minute window runs out.
+
+```powershell
+node launch-assets/v2/src/demo-take.mjs --state=.data/e2e/burner.json --keeper=<test keeper address> --out=E:/Claude/scratch/liqback-demo-take
+```
+
+```powershell
+node launch-assets/v2/src/demo-cut.mjs --product=E:/Claude/scratch/liqback-product-take --demo=E:/Claude/scratch/liqback-demo-take --ffmpeg="E:/Claude/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
+```
+
+Run the demo take after the product take has ended (same build, same burner), and cut the product video first, so that a cover added to its edit is used here too. `--plan` in place of `--ffmpeg` prints the cut list and stops; `--stills=<folder>` writes a PNG of every caption, card and cut to look at before the encode.
+
+What the cut does and does not do:
+
+- Every piece plays at the speed it was recorded. A wait is cut, never sped up. The two long waits (the cover window running out, rows 5 and 8) are a card that says how long was skipped, measured from the take ("5 minutes later" only if that is what it was). A wait trimmed inside a row (finding a trader, the activate stages) shows a chip beside the caption with the seconds cut. Rows 9 to 11 were recorded during row 8's wait, and a chip says so.
+- The script's [PREMIUM] and [PAYOUT] are the amounts the page showed in the take. Row 8's caption follows what the pool did (resolved NO, or YES), and row 10's follows the badge `/safety` showed.
+- A row whose scene could not be recorded is left out and the cut prints why: no public Phoenix trader held a position, cover was not on sale for it, its premium was more than the take may spend (150 test mUSDC, then half the cover is tried), or the pool had not resolved 14 minutes later. Nothing stands in for a missing row.
+- The frame carries "Public Beta · Devnet" and "Test money" throughout, the script row, the take and its clock, and the labels the script asks to burn in ("Devnet · test money", "Simulated wick", the time skipped). The end card is the site's headline, `liqback.vercel.app` and "Public Beta · Devnet"; no X handle appears anywhere in this video, as the script asks.
+- Nothing is drawn on the footage but the tap ring and the plain boxes listed as covers (the product take's from `src/data/product-edit.json`, the demo take's from an optional `src/data/demo-covers.json`).
+- It stops rather than write a video longer than the script's 2:00 cap, one that prints the earlier name or a local address in the frame, or a caption with a word the kit never uses.
+
+What a viewer should know, and the frame says: this is a local build with its own test keeper, so `/proof` and `/safety` show that keeper's pools, not the live site's, and on this build the liquidation tape on the home page reads "unavailable" (the test keeper keeps no tape). The real position is read from mainnet; its cover pool is on devnet.
+
 ## What the kit does not claim
 
 - No users, volume or traction: the live site counts 0 outside wallets and 0 policies, and card 05 prints both zeros. The 373 markets are the system's own activity (sandbox pools and our tests), and the card says so.
@@ -143,6 +173,7 @@ launch-assets/v2/
   liqback-clip-1920x1080.mp4, liqback-clip-1080x1080.mp4     the clip for X (H.264)
   liqback-clip-1920x1080.webm, liqback-clip-1080x1080.webm   the recordings (VP9)
   liqback-product-1920x1080.mp4, liqback-product-1080x1080.mp4   real product footage (H.264)
+  liqback-demo-captioned-1920x1080.mp4                           the captioned demo, no voice (not made yet)
   src/
     config.json                  the name, wordmark, tagline, X handle, site address
     brand/mark.svg               the mark: logo C, "Return" (a lockup.svg here would replace mark and wordmark)
@@ -151,6 +182,9 @@ launch-assets/v2/
     mp4.mjs                      WebM to H.264 MP4, with a full ffmpeg
     product-take.mjs             one take of the real product on the local e2e build (first run Dec 7, 2026)
     product-cut.mjs, product.html  the take framed, captioned and encoded as H.264 MP4
+    demo-take.mjs                a second take for the captioned demo: home, a real trader and its pool, the three pages (not run yet)
+    demo-plan.mjs                the demo's cut list and caption track, from the two takes' marks
+    demo-cut.mjs, demo.html      the two takes as the script's full cut, captioned, H.264 MP4 (not run yet)
     lib.mjs                      builds data/data.js: config + site colours + repo data + live read
     repo-data.ts                 words, logo, candles, simulated result and the worked example, from the repo's code
     base.css, common.js          the shared look and the chart
@@ -159,4 +193,5 @@ launch-assets/v2/
     data/data.js                 everything the pages read; written by lib.mjs
     data/product-take.json       the take's marks, the figures the page showed and its Solscan links
     data/product-edit.json       the cut of that take: pieces, captions, the card for the wait and the one cover
+    data/demo-take.json, data/demo-cut.json   written by demo-cut.mjs: the demo take's record and the cut list of the video it made
 ```
