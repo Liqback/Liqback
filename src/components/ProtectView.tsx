@@ -438,9 +438,9 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     [setCurrent],
   );
 
-  // ---- Portfolio: the pasted wallet, else the connected Solflare wallet ----
+  // ---- Portfolio: the pasted wallet, else the connected wallet (Wallet Standard: Phantom, Solflare, …) ----
   // "Try a real trader" is someone else's wallet: it gets no portfolio of its own.
-  const solflareAddress = useMemo(() => (walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null), [walletKind, burner.publicKey]);
+  const solflareAddress = useMemo(() => (walletKind === "connected" ? (burner.publicKey?.toBase58() ?? null) : null), [walletKind, burner.publicKey]);
   const portfolioWallet = mode === "live" && isSolanaAddress(authority) ? authority : solflareAddress;
   // The card's own read when the card is on that wallet (no second read of Phoenix); else the panel reads it.
   const portfolioPositions = portfolioWallet != null && mode !== "demo" && portfolioWallet === authority ? livePositions : undefined;

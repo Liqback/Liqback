@@ -72,9 +72,9 @@ describe("Portfolio panel", () => {
 });
 
 describe("ProtectView mounts it without a second read of the pasted wallet", () => {
-  it("shows the pasted wallet, else the connected Solflare wallet, and not a real trader's", () => {
+  it("shows the pasted wallet, else the connected wallet, and not a real trader's", () => {
     expect(view).toMatch(/portfolioWallet\s*=\s*mode === "live" && isSolanaAddress\(authority\) \? authority : solflareAddress/);
-    expect(view).toMatch(/walletKind === "solflare"/);
+    expect(view).toMatch(/walletKind === "connected"/);
   });
 
   it("hands the card's own positions over when the card is on that wallet", () => {
