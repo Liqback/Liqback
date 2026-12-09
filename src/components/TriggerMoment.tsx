@@ -159,7 +159,7 @@ export function Moment({ trigger: t, now, muted, onClose }: { trigger: OwnTrigge
           <Lock size={26} strokeWidth={2.4} />
         </span>
         <p className="mono mt-4 text-[11px] uppercase tracking-wider text-ink-2" data-part="trigger-kind">
-          {coverName(t.symbol, t.side)} · {touchKindLine(t.touch)}
+          <Phrases parts={[coverName(t.symbol, t.side), ...touchKindLine(t.touch).split(" · ")]} />
         </p>
         <h2 id="trigger-moment-title" className="font-display mt-1 text-[30px] font-bold leading-tight tracking-tight text-ink">
           Payout locked
@@ -169,7 +169,7 @@ export function Moment({ trigger: t, now, muted, onClose }: { trigger: OwnTrigge
         </p>
         <p className="mono mt-1 text-[11px] uppercase tracking-wider text-ink-3">mUSDC · devnet test funds</p>
         <p className="mt-4 text-[14px] text-ink" data-part="trigger-claim">
-          {t.claimable ? "Claim open now" : `${claimLine(t, now)} · window ends ${fmtCstClock(t.endTs)}`}
+          {t.claimable ? "Claim open now" : <Phrases parts={[claimLine(t, now), `window ends ${fmtCstClock(t.endTs)}`]} />}
         </p>
         <p className="mt-2 text-[13px]">
           <ProofLink sig={t.touch.memoSig} />
@@ -180,6 +180,20 @@ export function Moment({ trigger: t, now, muted, onClose }: { trigger: OwnTrigge
         </div>
       </div>
     </div>
+  );
+}
+
+/** Short phrases joined by " · ", each kept on one line: a narrow card wraps at the dots, never inside a phrase. */
+function Phrases({ parts }: { parts: string[] }) {
+  return (
+    <>
+      {parts.map((x, i) => (
+        <span key={i}>
+          {i > 0 && " · "}
+          <span className="whitespace-nowrap">{x}</span>
+        </span>
+      ))}
+    </>
   );
 }
 

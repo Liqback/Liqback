@@ -108,7 +108,7 @@ export function claimLine(t: Pick<OwnTrigger, "claimable" | "endTs">, now: numbe
 
 /** The kind of touch, said in a word or two beside the amount. */
 export const touchKindLine = (touch: Pick<TouchProof, "simulated">): string =>
-  touch.simulated ? "Simulated wick · sandbox pool" : "Phoenix price touch · live rule";
+  touch.simulated ? "Simulated wick · sandbox pool" : "Phoenix touch · live rule";
 
 // ---- other covers --------------------------------------------------------------
 

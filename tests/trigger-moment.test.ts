@@ -137,8 +137,12 @@ describe("your own cover", () => {
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain(">Payout locked</h2>");
     expect(html).toContain(">+$40.00</p>");
-    expect(html).toContain("SOL long cover · Simulated wick · sandbox pool");
-    expect(html).toContain("Claim opens in 04:12 · window ends");
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain("SOL long cover · Simulated wick · sandbox pool");
+    expect(text).toContain("Claim opens in 04:12 · window ends");
+    // Each phrase is kept on one line, so a narrow card wraps at the dots.
+    expect(html).toContain('<span class="whitespace-nowrap">Simulated wick</span>');
+    expect(html).toMatch(/<span class="whitespace-nowrap">window ends \d{1,2}:\d{2} [AP]M C[SD]T<\/span>/);
     expect(html).toContain(`href="https://solscan.io/tx/${t.touch.memoSig}?cluster=devnet"`);
     expect(html).toContain("On-chain proof memo ↗");
     expect(html).toContain('aria-label="Trigger sound" title="Mute the trigger sound"');

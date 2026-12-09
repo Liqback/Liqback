@@ -190,7 +190,14 @@ test.describe("trigger moment", () => {
     // Where the moment starts in this test's recording (TRIGGER_VIDEO=1), for cutting the hand-back GIF.
     if (process.env.TRIGGER_VIDEO) console.log(`TRIGGER_AT_MS ${info.project.name} ${Date.now() - startedAt}`);
     await expect(moment.locator("[data-part='trigger-amount']")).toHaveText("+$40.00");
-    await expect(moment.locator("[data-part='trigger-kind']")).toHaveText("SOL long cover · Phoenix price touch · live rule");
+    await expect(moment.locator("[data-part='trigger-kind']")).toHaveText("SOL long cover · Phoenix touch · live rule");
+    // A narrow card wraps at the dots, never inside a phrase ("RULE" or "CST" alone on a line).
+    const split = await moment.evaluate((card) =>
+      [...card.querySelectorAll("[data-part='trigger-kind'] .whitespace-nowrap, [data-part='trigger-claim'] .whitespace-nowrap")]
+        .filter((el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size > 1)
+        .map((el) => el.textContent),
+    );
+    expect(split, "phrases broken across lines").toEqual([]);
     await expect(moment.locator("[data-part='trigger-claim']")).toHaveText(/^Claim opens in 0[34]:\d{2} · window ends \d{1,2}:\d{2} [AP]M C[SD]T$/);
     await expect(moment.getByRole("link", { name: "On-chain proof memo ↗" })).toHaveAttribute("href", `https://solscan.io/tx/${MEMO}?cluster=devnet`);
     await expect(moment.getByText("mUSDC · devnet test funds")).toBeVisible();
