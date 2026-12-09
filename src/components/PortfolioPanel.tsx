@@ -78,7 +78,7 @@ export function PortfolioPanel({
 
   const portfolio = useMemo(
     () => (wallet && positions ? buildPortfolio({ authority: wallet, positions, markets: keeper?.markets ?? null, receipts: policies, now, sigma: sigmaOf(keeper?.risk) }) : null),
-    [wallet, positions, keeper?.markets, policies, now],
+    [wallet, positions, keeper?.markets, keeper?.risk, policies, now],
   );
 
   const [open, setOpen] = useState(false);
