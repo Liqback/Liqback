@@ -6,7 +6,9 @@
  *
  * Phoenix allows only a few requests a second, so reads are cached: a fresh
  * answer for 5 seconds, a last good one for 2 minutes when an upstream read
- * fails.
+ * fails. Past 2 minutes a read is dropped from memory, whether or not that
+ * address is asked for again (the extension's privacy policy says so:
+ * src/lib/extension-privacy.ts).
  */
 import { getTicksTogether } from "../adapters/price";
 import {
@@ -26,7 +28,35 @@ const STALE_OK_MS = 120_000;
 const RETRY_WAIT_MAX_SECS = 2;
 
 let metaCache: { at: number; data: PhoenixMarketMeta[] } | null = null;
-const stateCache = new Map<string, { at: number; positions: PerpPosition[] }>();
+
+type CachedRead = { at: number; positions: PerpPosition[] };
+/** In the order written (a write deletes first), so the oldest read is always at the front. At most 200. */
+const stateCache = new Map<string, CachedRead>();
+
+/** Drop every read older than STALE_OK_MS. */
+function sweepStateCache(now: number): void {
+  for (const [authority, entry] of stateCache) {
+    if (now - entry.at < STALE_OK_MS) break;
+    stateCache.delete(authority);
+  }
+}
+
+function keepRead(authority: string, positions: PerpPosition[]): void {
+  const entry: CachedRead = { at: Date.now(), positions };
+  stateCache.delete(authority);
+  stateCache.set(authority, entry);
+  if (stateCache.size > 200) stateCache.delete(stateCache.keys().next().value as string);
+  // The read goes when its two minutes are up even if no one reads again (the sweep only runs on a read).
+  const timer = setTimeout(() => {
+    if (stateCache.get(authority) === entry) stateCache.delete(authority);
+  }, STALE_OK_MS);
+  (timer as { unref?: () => void }).unref?.();
+}
+
+/** How many addresses have a read in memory. For tests. */
+export function cachedReadCount(): number {
+  return stateCache.size;
+}
 
 async function marketsMeta(): Promise<PhoenixMarketMeta[]> {
   const hit = metaCache;
@@ -70,9 +100,10 @@ export type PositionsRead =
 
 /** Read `authority`'s positions (an already-validated address). Never throws. */
 export async function readTraderPositions(authority: string): Promise<PositionsRead> {
+  sweepStateCache(Date.now());
   const hit = stateCache.get(authority);
   if (hit && Date.now() - hit.at < FRESH_MS) return { ok: true, positions: hit.positions, cached: true };
-  const usable = hit && Date.now() - hit.at < STALE_OK_MS ? hit : null;
+  const usable = hit ?? null;
 
   try {
     const [state, meta, ticks] = await Promise.all([
@@ -82,8 +113,7 @@ export async function readTraderPositions(authority: string): Promise<PositionsR
       getTicksTogether(SYMBOLS),
     ]);
     const positions = parseTraderState(authority, state, meta, ticks);
-    stateCache.set(authority, { at: Date.now(), positions });
-    if (stateCache.size > 200) stateCache.delete(stateCache.keys().next().value as string);
+    keepRead(authority, positions);
     return { ok: true, positions };
   } catch (e) {
     // A transient upstream failure must not blank a list the trader is looking at:

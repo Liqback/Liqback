@@ -22,7 +22,8 @@ Solana devnet. Not affiliated with Phoenix.
     rows add `&window=1h`). That is Liqback on the wallet's position, read-only, with the quote on screen.
     Nothing is bought by the link; you still tap the key on Liqback.
 - **Badge.** The number of your positions that read Not covered, in the one accent (#FF4D00). It is read
-  again every 2 minutes in the background, and at once when you paste or forget an address.
+  again every 2 minutes in the background, and at once when you paste a new address. **Forget** clears it at
+  once without a read: with no address, nothing is sent.
 - **On Phoenix's trading app** (`https://www.phoenix.trade`), two things:
   - **The pill.** A small "Liqback" pill in the bottom-left corner opens the same panel in place. It shows the
     Not covered count, and its `×` hides it until the page is reloaded.

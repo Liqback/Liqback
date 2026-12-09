@@ -101,8 +101,25 @@ describe("what the policy says matches the extension", () => {
     expect(REFRESH.minGapMs).toBe(15_000);
     expect(REFRESH.visibleMs).toBe(20_000);
     expect(read("extension", "content/pill.js")).toContain("setInterval(ask, 20_000)");
-    expect(text).toContain("every 2 minutes in the background, about every 20 seconds while a phoenix.trade tab is in view");
-    expect(text).toContain("never more often than every 15 seconds");
+    expect(text).toContain("every 2 minutes in the background, about every 20 seconds while a phoenix.trade tab is in view, and when you open the popup, at most every 15 seconds");
+    expect(text).not.toContain("never more often");
+  });
+
+  it("reads: the only reads that skip the 15 s gap are a new address, browser start and install or update", () => {
+    const bg = read("extension", "background.js").replace(/\r\n/g, "\n");
+    // Every forced read, and what triggers it.
+    expect([...bg.matchAll(/refresh\(true\)/g)]).toHaveLength(3);
+    expect(bg).toMatch(/onInstalled\.addListener\(\(\) => \{\s+ensureAlarm\(\);\s+refresh\(true\);/);
+    expect(bg).toMatch(/onStartup\.addListener\(\(\) => \{\s+ensureAlarm\(\);\s+refresh\(true\);/);
+    expect(bg).toMatch(/if \(before !== after\) refresh\(true\);/);
+    // The popup, the card on Phoenix and the alarm all go through the gap.
+    expect(bg).toMatch(/if \(a\.name === ALARM\) refresh\(\);/);
+    expect(bg).toContain("refresh(false).then(reply");
+    expect(bg).toMatch(/if \(!force && previous && previous\.wallet === wallet && now - previous\.at < REFRESH\.minGapMs\) return previous;/);
+    // With no address (after Forget) nothing is fetched.
+    expect(bg).toMatch(/if \(!wallet\) \{\s+watch = buildWatch\(\{ wallet: "", at: now \}\);/);
+    expect(text).toContain("plus once, at once, when you paste a new address, and once when the browser starts or the extension is installed or updated");
+    expect(text).toContain("Forget sends nothing: with no address saved, nothing is read.");
   });
 
   it("the card and the links carry the address to liqback.fun only", () => {
@@ -125,11 +142,18 @@ describe("what the policy says matches the extension", () => {
     const reader = read("src/lib/server/phoenix-positions.ts");
     expect(reader).toContain('"https://perp-api.phoenix.trade"');
     expect(reader).toContain("const STALE_OK_MS = 120_000;");
+    // The two-minute limit is enforced, not only a fallback window (tests/phoenix-positions-cache.test.ts runs it).
+    expect(reader).toContain("sweepStateCache(Date.now());");
+    expect(reader).toMatch(/setTimeout\(\(\) => \{\s+if \(stateCache\.get\(authority\) === entry\) stateCache\.delete\(authority\);\s+\}, STALE_OK_MS\);/);
     expect(reader).not.toMatch(/writeFile|appendFile|kv\.|redis|sql/i);
     expect(read("src/app/api/portfolio/route.ts")).toContain("s-maxage=5");
     expect(read("src/lib/server/request.ts")).toContain("ipKey: hashIp(ip)");
     expect(text).toContain("perp-api.phoenix.trade");
-    expect(text).toContain("for up to two minutes");
+    expect(text).toContain("for at most two minutes, then drops it");
+    // Everyone the policy says sees the address is named where it lists who sees it.
+    expect(text).toContain("Vercel, keeps standard request logs");
+    expect(text).toContain("Besides Liqback, two parties see the address: Phoenix, as the source of the position data, and the site's host, Vercel, in its request logs");
+    expect(text).not.toMatch(/only party/i);
     expect(text).toContain("keeps an answer for 5 seconds");
     expect(text).toContain("under a hash of the IP address");
   });

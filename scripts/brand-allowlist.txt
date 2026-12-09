@@ -102,7 +102,7 @@
 
 # File names of the extension's logic module and its test. Rule 0: no file renames.
 ^extension/ :: (lib|\.)/airbag(\.test)?\.js
-# The name of the constant that holds the site's origin. Its value is https://liqback.vercel.app.
+# The name of the constant that holds the site's origin. Its value is https://liqback.fun.
 ^extension/lib/airbag(\.test)?\.js$ :: AIRBAG_ORIGIN
 # The chrome.storage.local key. Renaming it drops the address a tester saved.
 ^extension/lib/airbag(\.test)?\.js$ :: STORAGE_KEY(\)\.toBe\(| = )"airbag"
@@ -110,6 +110,10 @@
 ^extension/content/pill\.js$ :: HOST_ID = "airbag-for-phoenix"
 # An element id and a data-card value that the popup's CSS, its script and a test key on.
 ^extension/(popup\.(html|css|js)|lib/airbag\.test\.js)$ :: (note-)?on-airbag
+# The extension's privacy policy and its test name the logic module's file (kept above) and read its storage key, to check the policy against the code.
+^(src/lib/extension-privacy\.ts|tests/extension-privacy\.test\.ts)$ :: lib/airbag\.js
+# The storage key "airbag" (kept above), as the privacy test reads it from the extension.
+^tests/extension-privacy\.test\.ts$ :: \["airbag", "liqbackWatch", "liqbackDismissed"\]
 
 ## ---------------------------------------------------------------------------------------------------------------
 ## 5. launch-assets/                                   (complete, Dec 7 2026; reasons from launch-visuals' hand-over)
