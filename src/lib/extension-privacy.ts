@@ -65,7 +65,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = Object.freeze([
     body: [
       `Everything goes to the Liqback site, ${code("https://liqback.fun")}, over HTTPS:`,
       li([
-        `<b>The position read.</b> The address, in the URL of ${code("GET /api/portfolio?wallet=…")}: every 2 minutes in the background, about every 20 seconds while a phoenix.trade tab is in view, and at once when you paste or forget an address; never more often than every 15 seconds. Where the site does not answer that route, the extension reads ${code("GET /api/phoenix/position?authority=…")} and the public list of cover pools, ${code("GET /api/keeper/state")}, instead. These reads carry no cookies.`,
+        `<b>The position read.</b> The address, in the URL of ${code("GET /api/portfolio?wallet=…")}: every 2 minutes in the background, about every 20 seconds while a phoenix.trade tab is in view, and when you open the popup, at most every 15 seconds; plus once, at once, when you paste a new address, and once when the browser starts or the extension is installed or updated. <b>Forget</b> sends nothing: with no address saved, nothing is read. Where the site does not answer that route, the extension reads ${code("GET /api/phoenix/position?authority=…")} and the public list of cover pools, ${code("GET /api/keeper/state")}, instead. These reads carry no cookies.`,
         `<b>The cover card.</b> While the popup is open, it shows Liqback's cover card, loaded from ${code("liqback.fun/embed")} with the address and market in its URL.`,
         "<b>Links you click.</b> <b>Cover</b>, <b>Cover this position</b> and <b>Open in Liqback</b> open the Liqback site in a new tab with the address, the market and the cover window in the URL. Nothing is bought by a link.",
       ]),
@@ -78,7 +78,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = Object.freeze([
     body: [
       li([
         `It asks Phoenix's public API (${code("perp-api.phoenix.trade")}) for that address's open positions, which is public data anyone can read, and answers with each position's cover status. That request is how Phoenix receives the address.`,
-        "It keeps the last read of an address in the server's memory for up to two minutes, so repeated reads do not ask Phoenix again, and the content network keeps an answer for 5 seconds. It writes no record of the address to a database or a file.",
+        "It keeps the last read of an address in the server's memory for at most two minutes, then drops it, so repeated reads do not ask Phoenix again, and the content network keeps an answer for 5 seconds. It writes no record of the address to a database or a file.",
         "To limit how often one visitor can read, it counts requests per visitor for one minute, in memory, under a hash of the IP address, never the address itself.",
         "The site's host, Vercel, keeps standard request logs for a short time, as any web host does; they include the URL (and so the address) and your IP address. Liqback uses them only to run and fix the site.",
       ]),
@@ -108,7 +108,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = Object.freeze([
     id: "sharing",
     title: "Sale and sharing",
     body: [
-      "Nothing the extension handles is sold, rented or shared with anyone, used for advertising, or used to decide credit or lending. It is used for one thing: showing your Phoenix positions and whether a Liqback cover pool sits at their liquidation line. The only party besides Liqback that sees the address is Phoenix, as the source of the position data (above).",
+      "Nothing the extension handles is sold, rented or shared with anyone, used for advertising, or used to decide credit or lending. It is used for one thing: showing your Phoenix positions and whether a Liqback cover pool sits at their liquidation line. Besides Liqback, two parties see the address: Phoenix, as the source of the position data, and the site's host, Vercel, in its request logs (above).",
       "The use of information received through the extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.",
     ],
   },
