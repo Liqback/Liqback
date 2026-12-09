@@ -25,8 +25,7 @@
  */
 import type { MarketAccount } from "@pm-amm/sdk";
 import { distanceToStrikePct, haltCheck, inCrisis, openDistancePct, sigmaEffective } from "../../keeper/halt";
-import { seedPriceBps } from "../../src/lib/engine/barrier";
-import { modelFloorRefusal, spotTowardStrike } from "../../src/lib/engine/model-floor";
+import { modelFloorRefusal, openingPriceBps, spotTowardStrike } from "../../src/lib/engine/model-floor";
 import { solvePremium, syntheticMarket } from "../../src/lib/engine/quote";
 import { chooseStrike, DURATION_SECS, strikeInBand } from "../../src/lib/engine/strikes";
 import { marketState } from "../../src/lib/pmamm-kit/pm-amm-helpers";
@@ -35,6 +34,7 @@ import { dayExposureAllows, daySeedOpen } from "../../src/lib/risk/exposure";
 import { busySide, floorMult, seedMult, soldPayoutBySide } from "../../src/lib/risk/pricing";
 import { modeHaltPct, modePriceMult, modeSizeFrac, SURGE_MOVE_OPTIONS, surgeSaleBlocker } from "../../src/lib/risk/modes";
 import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal } from "../../src/lib/risk/regime";
+import { seedFloorNow, type SeedFloorRule } from "../../src/lib/risk/seed-floor";
 import type { Dir, DurationPreset, PolicyEvent, Regime, RiskMode, Side, Sym } from "../../src/lib/types";
 import { ModeTracker, type RuleSet } from "./mode-replay";
 
@@ -160,6 +160,14 @@ export interface ReplayInput {
   prefill?: { t: number; h: number; l: number }[];
   /** Unix seconds of each price, for a path with gaps; t0 + i × stepSecs when absent. */
   times?: number[];
+  /**
+   * The seed floor new pools open with (src/lib/risk/seed-floor.ts): "fixed", today's 3% (the default), or
+   * "tail" (MODEL_SEED_FLOOR on), through the keeper's own `openingPriceBps`, and only while the regime is
+   * NORMAL (`seedFloorNow`), as the keeper applies it.
+   */
+  seedFloor?: SeedFloorRule;
+  /** Study knob: apply "tail" in every regime (the ungated rule the gate was compared with). */
+  seedFloorAnyRegime?: boolean;
 }
 
 /**
@@ -339,7 +347,9 @@ export function replayRegime(input: ReplayInput) {
           continue;
         }
         const secs = DURATION_SECS[slot.duration];
-        const bps = seedPriceBps(px, choice.strike, sigma, secs, seedMult(false, busy(slot.side).mult, modePriceMult(mode)));
+        // keeper/core.ts `createPool`'s price (mark and oracle are the same price here, so this is
+        // `seedPriceBps` at px), with the seed floor the replay runs under.
+        const bps = openingPriceBps({ dir: slot.side === "long" ? "DN" : "UP", tick, strike: choice.strike, sigma, secs, mult: seedMult(false, busy(slot.side).mult, modePriceMult(mode)), floor: input.seedFloorAnyRegime ? input.seedFloor : seedFloorNow(input.seedFloor, view.regime) });
         pools.push({
           pda: `pool-${++n}`,
           slot: key,
