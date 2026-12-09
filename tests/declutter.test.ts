@@ -134,7 +134,10 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
 
   it("Get Covered gives the banner the asset on screen; the other pages do not", () => {
     expect(read("src/app/page.tsx")).toContain('<CircuitBreakerBanner className="mb-4 mt-0!" asset={asset} />');
-    expect(read("src/components/ProtectView.tsx")).toContain('const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : null);');
+    // Any position mode (docs/ANY_POSITION.md): before a typed-in position is on the card, the asset picked in its form.
+    expect(read("src/components/ProtectView.tsx")).toContain(
+      'const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : mode === "any" ? (anyApplied?.symbol ?? null) : null);',
+    );
     expect(read("src/components/TopBar.tsx")).toContain("<CircuitBreakerBanner />");
     const card = read("src/components/CoverCard.tsx");
     expect(card).toContain('<RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset"');

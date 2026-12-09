@@ -18,8 +18,9 @@ export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
 
 export interface PerpPosition {
   id: string;
-  source: "phoenix-live" | "simulated";
-  /** Mainnet pubkey, or "demo" for the simulated preset. */
+  /** "declared": typed in by the trader in Any position mode (src/config/any-position.ts); nothing about it was read. */
+  source: "phoenix-live" | "simulated" | "declared";
+  /** Mainnet pubkey, "demo" for the simulated preset, or "declared" for a typed-in position. */
   authority: string;
   symbol: Sym;
   side: Side;
@@ -431,7 +432,7 @@ export type SignedQuoteResponse =
       capUsdc: number;
       /** The verified margin it was checked against; null for the simulated preset. */
       collateralUsd: number | null;
-      exempt: "demo" | null;
+      exempt: "demo" | "declared" | null;
       exp: number;
     }
   | { ok: false; code: "refused" | "busy" | "unconfigured" | "rate-limited" | "error"; error: string; retryAfter?: number };
@@ -473,7 +474,8 @@ export interface PolicyReceipt {
   strike: number;
   endTs: number;
   demo: boolean;
-  positionSource: "phoenix-live" | "simulated";
+  /** "declared": a position typed in by the trader (Any position mode); nothing about it was read or checked. */
+  positionSource: "phoenix-live" | "simulated" | "declared";
   /**
    * For a Phoenix position: the mainnet wallet it was read from, its id in that wallet, and its size.
    * Public addresses only; kept in this browser so the policy can be shown beside its own position

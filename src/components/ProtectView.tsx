@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
+import { checkAnyPosition, declaredFromReceipt, declaredPosition, type AnyPositionDraft } from "@/lib/any-position";
 import { useApp } from "@/lib/app-context";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { anchorIsStale, demoPosition, policyPosition, withTick, type DemoAnchor } from "@/lib/engine/liq";
@@ -15,6 +16,7 @@ import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
+import { BasisBox } from "./AnyPosition";
 import { CoverCard } from "./CoverCard";
 import { GuardianPanel } from "./GuardianPanel";
 import { MyPolicies } from "./MyPolicies";
@@ -36,8 +38,11 @@ interface RenewPlan {
   maxPremiumUsdc: number | null;
 }
 
-/** Where the position on the card comes from: the simulated perp, a public Phoenix trader, or a pasted wallet. */
-export type PositionMode = "demo" | "real" | "live";
+/**
+ * Where the position on the card comes from: the simulated perp, a public Phoenix trader, a pasted wallet, or
+ * (Any position mode, src/config/any-position.ts, offered only with it on) a position the trader typed in.
+ */
+export type PositionMode = "demo" | "real" | "live" | "any";
 
 /** "Try a real trader" found nothing to open: said calmly, and the simulated position stays. */
 export interface RealTraderNote {
@@ -77,6 +82,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   /** Where the real trader on the card came from (the route's `source`), so the card says the true thing. */
   const [realSource, setRealSource] = useState<RealTraderSource>("list");
   const [authority, setAuthority] = useState("");
+  /** Any position mode: the position last typed in and put on the card. Kept in this tab only. */
+  const [anyApplied, setAnyApplied] = useState<AnyPositionDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [duration, setDuration] = useState<DurationPreset>("5m");
   const [coverPct, setCoverPct] = useState<CoverPct>(100);
@@ -141,7 +148,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     mutate: readLiveAgain,
   } = useSWR<LiveRead>(
     // A malformed address never leaves the browser.
-    mode !== "demo" && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
+    (mode === "live" || mode === "real") && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
     (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveRead>),
     { refreshInterval: READ_EVERY_MS, keepPreviousData: true },
   );
@@ -171,7 +178,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     return () => clearInterval(t);
   }, [retryMs, readLiveAgain]);
   useEffect(() => {
-    if (mode === "demo" || !livePositions || policy) return;
+    if (mode === "demo" || mode === "any" || !livePositions || policy) return;
     if (!livePositions.some((x) => x.id === selectedId)) {
       setSelectedId(livePositions[0]?.id ?? null);
     }
@@ -188,6 +195,19 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       setDemoSide(policy.side);
       return;
     }
+    if (policy.positionSource === "declared") {
+      // A typed-in position: back in its form as it was typed (the receipt keeps the figures, not the text).
+      setMode("any");
+      setAnyApplied({
+        symbol: policy.symbol,
+        side: policy.side,
+        liq: policy.liqPrice != null ? String(policy.liqPrice) : "",
+        margin: String(policy.collateralUsd),
+        entry: policy.entryPrice != null && policy.entryPrice > 0 ? String(policy.entryPrice) : "",
+        leverage: policy.leverage > 0 ? String(policy.leverage) : "",
+      });
+      return;
+    }
     setMode("live");
     if (policy.positionAuthority) {
       setAuthority(policy.positionAuthority);
@@ -195,7 +215,16 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     }
   }, [policyId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Any position mode: the typed figures checked against the live Phoenix mark (the keeper's own strike rules).
+  // The window picked, not SURGE's: in SURGE the cover card says so itself.
+  const anyTick = anyApplied ? prices[anyApplied.symbol] : undefined;
+  const anyCheck = useMemo(
+    () => (mode === "any" && anyApplied && !policy ? checkAnyPosition(anyApplied, anyTick?.mark ?? null, duration) : null),
+    [mode, anyApplied, anyTick?.mark, duration, policy],
+  );
+
   const position = useMemo<PerpPosition | null>(() => {
+    if (policy?.positionSource === "declared") return declaredFromReceipt(policy, prices[policy.symbol]);
     if (policy) {
       return policyPosition({
         policy,
@@ -206,9 +235,12 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       });
     }
     if (mode === "demo") return sol && anchor ? demoPosition(anchor, sol.mark, sol.oracle, demoSide) : null;
+    if (mode === "any") {
+      return anyApplied && anyCheck?.ok && anyTick ? declaredPosition({ symbol: anyApplied.symbol, side: anyApplied.side, ...anyCheck }, anyTick) : null;
+    }
     const lp = livePositions?.find((x) => x.id === selectedId) ?? null;
     return lp ? withTick(lp, prices[lp.symbol]) : null;
-  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority, demoSide]);
+  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority, demoSide, anyApplied, anyCheck, anyTick]);
 
   useEffect(() => {
     if (position) setHistorySymbol(position.symbol);
@@ -225,7 +257,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE && modeLiqOk(liqDist, liveMode);
   const moveChoices = useMemo(
     () =>
-      position
+      // A typed-in position is covered on its own liquidation line only: that line is the whole of what was typed.
+      position && position.source !== "declared"
         ? modeMoveChoices(moveOptions(position.side, position.markPrice, position.liqPrice, liveTriggers ? { duration: saleDuration } : undefined), liveMode)
         : [],
     [position?.side, position?.markPrice, position?.liqPrice, liveTriggers, saleDuration, liveMode], // eslint-disable-line react-hooks/exhaustive-deps
@@ -410,6 +443,14 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     },
     [leavePolicy, mode, authority],
   );
+  const onAnyApply = useCallback(
+    (d: AnyPositionDraft) => {
+      if (!leavePolicy()) return;
+      requestFunds(); // a tap to trade, as "Try a real trader" is: the wallet gets its test funds now
+      setAnyApplied(d);
+    },
+    [leavePolicy, requestFunds],
+  );
   const onDemoSide = useCallback(
     (s: Side) => {
       if (s !== demoSide && leavePolicy()) setDemoSide(s);
@@ -521,7 +562,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   }, [policy, policyView.touch, policyView.status, wickStart, lockAt, clock, now, position?.markPrice]);
 
   const strike = policy ? policy.strike : cover.strike;
-  const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : null);
+  const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : mode === "any" ? (anyApplied?.symbol ?? null) : null);
   const tickerRow = typeof ticker === "function" ? ticker(assetOnScreen) : ticker;
   const showShare = Boolean(policy && wick && wick.phase === 3 && (!animating || (lockAt != null && clock - lockAt > 1700)));
 
@@ -563,6 +604,9 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
             liveNote={liveWaiting && !livePositions ? (live?.error ?? "Phoenix is busy. Reading again in a few seconds.") : null}
             liveLoading={liveLoading}
             onSelect={onSelect}
+            anyApplied={anyApplied}
+            anyCheck={anyCheck}
+            onAnyApply={onAnyApply}
           />
         </div>
         <div className="flex min-w-0 lg:col-start-2 lg:row-start-1">
@@ -591,6 +635,11 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
               onSandbox={() => onMode("demo")}
               demoSide={mode === "demo" && !sourceLocked ? demoSide : null}
               onDemoSide={onDemoSide}
+              basisNote={
+                position?.source === "declared" && !policy ? (
+                  <BasisBox symbol={position.symbol} side={position.side} strike={cover.strike} liqPrice={position.liqPrice} />
+                ) : null
+              }
             />
           </div>
         </div>
@@ -635,7 +684,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       )}
 
       {/* "Try a real trader" is read like a pasted wallet, so Guardian treats it as live (still only with its toggle on). */}
-      <GuardianPanel mode={mode === "demo" ? "demo" : "live"} authority={mode !== "demo" && isSolanaAddress(authority) ? authority : null} />
+      <GuardianPanel mode={mode === "demo" ? "demo" : "live"} authority={(mode === "live" || mode === "real") && isSolanaAddress(authority) ? authority : null} />
       <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />
     </div>
   );

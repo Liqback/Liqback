@@ -900,6 +900,11 @@ export interface CoverMarketRequest {
   findOnly?: boolean;
   /** The Phoenix trader account of a live position (required to open a pool for one). */
   authority?: string;
+  /**
+   * A position the trader typed in (Any position mode, src/config/any-position.ts): there is no account to
+   * read, so a sale on a quote signed for it uses `liqPrice` as typed. Refused while the mode is off.
+   */
+  declared?: boolean;
   /** A sale: the wallet about to buy (checked against the per-wallet sale caps, ./sales), and the signed quote for it (./quote-check). */
   buyer?: string;
   quote?: string;
@@ -1249,7 +1254,11 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
   // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
   let liqPrice = req.liqPrice ?? null;
-  if (!req.findOnly && !demo) {
+  // Any position mode: a typed-in position has no account to read. Its sale stands on the quote the site signed
+  // for it (checkSaleQuote above took it only with the mode on and the quote marked "declared"), and the payout
+  // is held to that mode's cap. The strike rules below still decide whether the typed line can be covered.
+  const declaredSale = !req.findOnly && !demo && req.declared === true && sale.claims?.exempt === "declared";
+  if (!req.findOnly && !demo && !declaredSale) {
     const v = await verifiedLiq(req);
     if (!v.ok) return { ...v.res, spot } as CoverMarketResponse;
     liqPrice = v.liqPrice;

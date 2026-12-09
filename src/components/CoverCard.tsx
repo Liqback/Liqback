@@ -112,6 +112,11 @@ interface Props {
   /** The demo position's side, while the demo position is on screen and may be changed; null otherwise (§1.1 row 5). */
   demoSide?: Side | null;
   onDemoSide?: (s: Side) => void;
+  /**
+   * Any position mode (src/config/any-position.ts): the basis-risk box, said right above Activate in either
+   * layout. With it, the phone's quick bar is not offered: the key is reached past the box, not around it.
+   */
+  basisNote?: ReactNode;
 }
 
 /** FINAL_SWEEP J3: the sandbox's badge while it runs during a circuit breaker. */
@@ -272,7 +277,8 @@ function QuotePanel(p: Props & AdjustState) {
   const mathLine = q && (
     <>
       pool price {fmtPct(q.poolPrice * 100, 1)} · avg fill {fmtPct(q.avgPrice * 100, 1)}
-      {cover.coverBaseKind === "margin" ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
+      {/* A typed-in position with no leverage typed has no notional to work it from. */}
+      {cover.coverBaseKind === "margin" && !(position?.source === "declared" && !(position.leverage > 0)) ? ` · eff. leverage ${q.effectiveLeverage.toFixed(1)}x` : ""}
       {busySurchargeText(cover.busyMult) ? ` · ${busySurchargeText(cover.busyMult)}` : ""}
       {surge ? ` · fast-market premium ×${RISK_MODES.SURGE_PRICE_MULT}` : ""}
       {cover.indicative ? (cover.pool ? " · indicative: pool just opened, reading it" : " · indicative: pool opens when you activate") : ""}
@@ -584,6 +590,8 @@ function QuotePanel(p: Props & AdjustState) {
             </div>
           </div>
 
+          {/* Any position mode: the basis box right above the key's block, nothing between them. */}
+          {p.basisNote && <div className="px-3 pt-3">{p.basisNote}</div>}
           <div className="px-3 pt-3" data-part="key-block">
             {activateKey}
             {keyNotices}
@@ -678,6 +686,7 @@ function QuotePanel(p: Props & AdjustState) {
                 </span>
               )}
             </p>
+            {p.basisNote}
             {activateKey}
             {keyNotices}
             <p className="mt-4 text-[12px] leading-snug text-ink-3">{stopLossLine}</p>
@@ -686,7 +695,7 @@ function QuotePanel(p: Props & AdjustState) {
       )}
 
       {/* Phone: the key above sits a screen and a half below the chart. Keep the one tap within thumb reach. */}
-      {quickBar && position && q && !cover.blocker && (
+      {quickBar && position && q && !cover.blocker && !p.basisNote && (
         <div role="region" aria-label="Quick activate" className="fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-ink bg-bone px-4 py-3 lg:hidden">
           <div className="mx-auto flex max-w-[640px] items-center gap-3">
             <div className="min-w-0 flex-1">

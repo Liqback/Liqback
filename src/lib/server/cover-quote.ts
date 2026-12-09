@@ -13,6 +13,7 @@
  * 429 with `retryAfter`, a missing secret a 503.
  */
 import type { z } from "zod";
+import { ANY_POSITION } from "@/config/any-position";
 import { verifyDemoPayout, verifyMargin } from "../risk/margin";
 import type { PositionsRead } from "./phoenix-positions";
 import { quoteClaims, signQuote } from "./quote-token";
@@ -36,11 +37,11 @@ export async function issueQuote(input: CoverQuoteInput, deps: IssueDeps): Promi
     return { status: 503, body: { ok: false, code: "unconfigured", error: "Signed quotes are not configured on this deployment, so cover cannot be sold here." } };
   }
   const refuse = (error: string) => ({ status: 200, body: { ok: false as const, code: "refused" as const, error } });
-  const sign = (c: { payoutUsdc: number; capUsdc: number; collateralUsd: number | null; exempt: "demo" | null }) => {
+  const sign = (c: { payoutUsdc: number; capUsdc: number; collateralUsd: number | null; exempt: "demo" | "declared" | null }) => {
     const claims = quoteClaims(
       {
         buyer: input.buyer,
-        authority: input.demo ? null : (input.authority ?? null),
+        authority: input.demo || input.declared ? null : (input.authority ?? null),
         symbol: input.symbol,
         side: input.side,
         duration: input.duration,
@@ -72,6 +73,18 @@ export async function issueQuote(input: CoverQuoteInput, deps: IssueDeps): Promi
     const d = verifyDemoPayout(input.payoutUsdc, deps.maxPayoutUsdc);
     if (!d.ok) return refuse(d.error);
     return sign({ payoutUsdc: d.payoutUsdc, capUsdc: d.capUsdc, collateralUsd: null, exempt: "demo" });
+  }
+
+  // Any position mode (src/config/any-position.ts): a position typed in, with no account to read. No margin
+  // stands behind it, so the payout is held to the mode's own cap, below the per-cover one. The schema already
+  // refuses `declared` while the mode is off; this is the second lock.
+  if (input.declared) {
+    if (!ANY_POSITION.ENABLED || input.authority != null || input.movePct != null) {
+      return refuse("Cover for a typed-in position is not sold here.");
+    }
+    const d = verifyDemoPayout(input.payoutUsdc, Math.min(ANY_POSITION.MAX_PAYOUT_USDC, deps.maxPayoutUsdc ?? Infinity));
+    if (!d.ok) return refuse(d.error);
+    return sign({ payoutUsdc: d.payoutUsdc, capUsdc: d.capUsdc, collateralUsd: null, exempt: "declared" });
   }
 
   const read = await deps.readPositions(input.authority!);
