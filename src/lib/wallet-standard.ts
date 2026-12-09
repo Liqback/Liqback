@@ -15,7 +15,7 @@
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount as StandardAccount } from "@wallet-standard/base";
 import type { StandardConnectFeature, StandardDisconnectFeature, StandardEventsFeature } from "@wallet-standard/features";
-import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
+import type { SolanaSignMessageFeature, SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import { VersionedTransaction, type PublicKey } from "@solana/web3.js";
 import { SOLFLARE_ICON } from "./solflare-icon";
 import { asAddress, DEVNET_CHAIN, type AnyTx, type WalletAccount, type WalletHandle } from "./wallet-core";
@@ -28,11 +28,13 @@ const CONNECT = "standard:connect";
 const DISCONNECT = "standard:disconnect";
 const EVENTS = "standard:events";
 const SIGN = "solana:signTransaction";
+const SIGN_MESSAGE = "solana:signMessage";
 
-type Features = Partial<StandardConnectFeature & StandardDisconnectFeature & StandardEventsFeature & SolanaSignTransactionFeature>;
+type Features = Partial<StandardConnectFeature & StandardDisconnectFeature & StandardEventsFeature & SolanaSignTransactionFeature & SolanaSignMessageFeature>;
 const featuresOf = (w: Wallet) => w.features as Features;
 
 const isSolanaChain = (c: string) => c.startsWith("solana:");
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
 /** A standard wallet Liqback can use: it connects, signs Solana transactions, and offers a Solana chain. */
@@ -88,6 +90,17 @@ export function standardHandle(w: Wallet): WalletHandle {
       const out = await feature.signTransaction(...txs.map((tx) => ({ account, transaction: wireBytes(tx), chain: DEVNET_CHAIN })));
       return Array.isArray(out) ? out.map((o) => o?.signedTransaction) : (out as unknown[]);
     },
+    async signMessage(message: Uint8Array, owner: PublicKey) {
+      const feature = featuresOf(w)[SIGN_MESSAGE];
+      if (!feature) throw new Error("it cannot sign messages");
+      const account = accountFor(owner.toBase58());
+      if (!account) throw new Error(`the account ${short(owner.toBase58())} is no longer connected. Reconnect it`);
+      const out = await feature.signMessage({ account, message });
+      const first = (Array.isArray(out) ? out[0] : out) as { signedMessage?: Uint8Array; signature?: Uint8Array } | undefined;
+      // A wallet may sign a message it changed (a prefix, say): only the message Liqback built is accepted.
+      if (first?.signedMessage && !sameBytes(first.signedMessage, message)) throw new Error("it changed the message before signing it");
+      return first?.signature;
+    },
     onChange(cb) {
       const events = featuresOf(w)[EVENTS];
       if (!events) return () => undefined;
@@ -108,6 +121,8 @@ export interface InjectedProvider {
   publicKey?: { toString(): string } | null;
   /** Solflare resolves `true` on approval and `false` when the user declines. Closing its window may never settle. */
   connect(): Promise<unknown>;
+  /** Both providers answer `{ signature }` (or the bytes). */
+  signMessage?(message: Uint8Array, display?: "utf8" | "hex"): Promise<unknown>;
   disconnect(): Promise<void>;
   signTransaction(tx: AnyTx): Promise<unknown>;
   signAllTransactions(txs: AnyTx[]): Promise<unknown>;
@@ -151,6 +166,10 @@ export function injectedHandle(name: string, icon: string | null, p: InjectedPro
       if (txs.length === 1) return [await p.signTransaction(txs[0])];
       const signed = await p.signAllTransactions(txs);
       return Array.isArray(signed) ? signed : [];
+    },
+    async signMessage(message: Uint8Array) {
+      if (!p.signMessage) throw new Error("it cannot sign messages");
+      return p.signMessage(message, "utf8");
     },
     onChange(cb) {
       if (!p.on) return () => undefined;

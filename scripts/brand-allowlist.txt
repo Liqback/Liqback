@@ -14,6 +14,8 @@
 ^(src/lib/app-context\.tsx|tests/liqback-brand\.test\.ts)$ :: storageKey: "airbag"
 # e2e reads the burner wallet's secret from that same localStorage key.
 ^e2e/ :: e\.name === "airbag"
+# e2e/accent-profile.spec.ts puts a known test burner under that same key, so it can sign a profile name.
+^e2e/accent-profile\.spec\.ts$ :: localStorage\.setItem\("airbag",
 # localStorage keys (tour, policies, auto-renew, Guardian, demo anchor, current policy, alerts): saved state survives the rename.
 ^(src|e2e|tests)/ :: airbag\.(tour|renew|policies|guardian\.lease|guardian|demo\.anchor|current-policy|alerts)\.v1
 # localStorage key: the last wallet connected in this browser (any wallet now; the Solflare-era name is kept so it is still found).

@@ -1,16 +1,18 @@
 // /profile/[wallet]: a wallet's covers from the keeper's index (src/lib/stats/activity.ts `walletHistory`), and the
 // opt-in name and colour a wallet signs for (src/lib/profile, keeper/profiles.ts).
-import { generateKeyPairSync, sign as nodeSign } from "node:crypto";
+import { createPrivateKey, generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import bs58 from "bs58";
 import { Keypair } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
+import type { Wallet } from "@wallet-standard/base";
 import { markExcluded } from "../keeper/stats";
-import { cleanName, CLAIM_MAX_AGE_SECS, NAME_MAX, nameRefusal, normalizeClaim, profileMessage } from "../src/lib/profile/name";
-import { signatureBytes, signWithSecretKey } from "../src/lib/profile/sign";
+import { cleanName, CLAIM_MAX_AGE_SECS, NAME_MAX, nameKey, nameRefusal, normalizeClaim, profileMessage, RESERVED } from "../src/lib/profile/name";
+import { signatureBytes, signWithSecretKey, signWithWallet } from "../src/lib/profile/sign";
 import { checkClaim, verifyWalletSignature } from "../src/lib/profile/verify";
 import { slimMarket, walletHistory, type Activity } from "../src/lib/stats/activity";
+import { standardHandle } from "../src/lib/wallet-standard";
 import type { KeeperMarket, PolicyEvent } from "../src/lib/types";
 
 const KEEPER = "DQH1cskExLMDzM3gRcg9fULSB6z45oLwrGsoYqr9xDYn";
@@ -56,7 +58,7 @@ function activity(events: PolicyEvent[], exclude = [KEEPER, TEST_WALLET]): Activ
   return {
     ok: true,
     now: T0 + 6000,
-    scope: "all-time",
+    scope: "window",
     keeper: KEEPER,
     markets: Object.fromEntries(Object.values(markets).map((m) => [m.pda, slimMarket(m)])),
     events: markExcluded(events, { exclude, markets, maxPayoutUsdc: 500 }),
@@ -176,17 +178,35 @@ describe("names: cleaned, limited and filtered", () => {
 
   it("refuses profanity, including look-alike spellings, without catching ordinary words", () => {
     for (const bad of ["fuck", "Sh1t trader", "b1tch", "a$$hole", "dick", "big dicks", "n1gger"]) expect(nameRefusal(bad), bad).toBe("Pick another name.");
-    for (const ok of ["Dickens fan", "Scrapbook", "Class act", "Cocktail", "Grape"]) expect(nameRefusal(ok), ok).toBeNull();
+    for (const ok of ["Dickens fan", "Scrapbook", "Class act", "Cocktail", "Grape", "Nigeria fan", "Night Owl", "TheLiquidationHunter", "Quick Hands"]) expect(nameRefusal(ok), ok).toBeNull();
   });
 
-  it("refuses names that pass for the site, its operator or partners, an address or a link", () => {
-    for (const bad of ["Liqback team", "L1QBACK", "admin", "Official", "Phoenix support"]) expect(nameRefusal(bad), bad).toBe("That name is reserved.");
-    expect(nameRefusal("Badminton")).toBeNull();
+  it("refuses leet and phonetic spellings of the same words", () => {
+    const variants = ["fvck", "phuck", "fuq off", "fuk", "f u c k", "fcuk", "phuk", "shyt", "azzhole", "cvnt", "kunt", "biatch", "b1atch", "btch", "slvt", "wh0re", "p0rn", "nigga", "n1gg@", "phag0t"];
+    for (const bad of variants) expect(nameRefusal(bad), bad).toBe("Pick another name.");
+  });
+
+  it("refuses names that pass for the site, its operator, partners or wallets: as substrings, after folding look-alikes", () => {
+    for (const bad of ["Liqback team", "L1QBACK", "Iiqback", "lIqback", "LIQ BACK", "admin", "Admin1", "Keeper1", "Official", "Phoenix support", "PhantomUser", "Backpack Bob", "Solflare fan", "the m0d", "Real_Admin", "0fficial"]) {
+      expect(nameRefusal(bad), bad).toBe("That name is reserved.");
+    }
+    expect(RESERVED).toEqual(expect.arrayContaining(["liqback", "admin", "keeper", "phoenix", "solflare", "phantom", "backpack", "support", "official", "mod"]));
+    // Substring matching is deliberately broad: a word that only contains a reserved one is refused too.
+    expect(nameRefusal("Badminton")).toBe("That name is reserved.");
     expect(nameRefusal("9xQeWvG816bUx9EPjHmaT2")).toMatch(/wallet address/);
     expect(nameRefusal("9xQe...VFin")).toMatch(/wallet address/);
     // A long word is not an address.
     expect(nameRefusal("TheLiquidationHunter")).toBeNull();
     expect(nameRefusal("visit my.xyz")).toMatch(/link/);
+  });
+});
+
+describe("name keys: one name per wallet", () => {
+  it("folds case, I/l/1/i together, O/0 together, and drops spaces and punctuation", () => {
+    const key = nameKey("Night Owl");
+    for (const same of ["night owl", "NIGHT OWL", "Nlght 0wl", "N1ght_Owl", "NIght-Owl", "night.owl"]) expect(nameKey(same), same).toBe(key);
+    expect(nameKey("Iiqback")).toBe(nameKey("liqback"));
+    expect(nameKey("Day Owl")).not.toBe(key);
   });
 });
 
@@ -257,12 +277,66 @@ describe("signature verification for names", () => {
     expect(checkClaim({ ...(await signed({ issuedAt: NOW })), colour: "blue" }, NOW)).toMatchObject({ ok: false, error: "Enter a colour as #RRGGBB." });
   });
 
-  it("reads Solflare's answer whether it is the bytes or an object holding them", () => {
+  it("reads a wallet's answer whether it is the bytes or an object holding them", () => {
     const bytes = new Uint8Array(64).fill(7);
     expect(signatureBytes(bytes)).toBe(bytes);
     expect(signatureBytes({ signature: bytes })).toBe(bytes);
     expect(signatureBytes({ signature: Array.from(bytes) })).toEqual(bytes);
     expect(signatureBytes({ signature: { type: "Buffer", data: Array.from(bytes) } })).toEqual(bytes);
     expect(signatureBytes("nope")).toBeNull();
+  });
+});
+
+describe("a connected wallet signs the name through Wallet Standard solana:signMessage", () => {
+  const NOW = 1_800_000_000;
+
+  /** A mock Wallet Standard wallet with only what message signing needs. */
+  function mockStandard(opts: { change?: boolean; noFeature?: boolean } = {}) {
+    const key = Keypair.generate();
+    const b64url = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+    const privateKey = createPrivateKey({ key: { kty: "OKP", crv: "Ed25519", d: b64url(key.secretKey.slice(0, 32)), x: b64url(key.publicKey.toBytes()) }, format: "jwk" });
+    const account = { address: key.publicKey.toBase58(), publicKey: key.publicKey.toBytes(), chains: ["solana:devnet"], features: ["solana:signTransaction", "solana:signMessage"] };
+    const calls: Uint8Array[] = [];
+    const features: Record<string, unknown> = {
+      "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [account] }) },
+    };
+    if (!opts.noFeature) {
+      features["solana:signMessage"] = {
+        version: "1.0.0",
+        signMessage: async (...inputs: { account: typeof account; message: Uint8Array }[]) =>
+          inputs.map((i) => {
+            calls.push(i.message);
+            const signedMessage = opts.change ? new Uint8Array([...new TextEncoder().encode("prefix "), ...i.message]) : i.message;
+            return { signedMessage, signature: new Uint8Array(nodeSign(null, Buffer.from(signedMessage), privateKey)) };
+          }),
+      };
+    }
+    const wallet = { version: "1.0.0", name: "Mock Wallet", icon: "data:image/svg+xml;base64,PHN2Zy8+", chains: ["solana:devnet"], accounts: [account], features };
+    return { wallet: wallet as unknown as Wallet, key, calls };
+  }
+
+  it("the active handle signs the exact profile message; the keeper's check accepts it", async () => {
+    const m = mockStandard();
+    const handle = standardHandle(m.wallet);
+    const claim = normalizeClaim({ wallet: m.key.publicKey.toBase58(), name: "Night Owl", colour: null, issuedAt: NOW });
+    const message = profileMessage(claim);
+    const signature = await signWithWallet((bytes) => handle.signMessage(bytes, m.key.publicKey), message, handle.name);
+    expect(new TextDecoder().decode(m.calls[0])).toBe(message);
+    expect(checkClaim({ ...claim, signature }, NOW)).toEqual({ ok: true, claim });
+  });
+
+  it("refuses a wallet that changed the message, or cannot sign messages", async () => {
+    const changed = mockStandard({ change: true });
+    await expect(standardHandle(changed.wallet).signMessage(new TextEncoder().encode("x"), changed.key.publicKey)).rejects.toThrow(/changed the message/);
+    const none = mockStandard({ noFeature: true });
+    await expect(standardHandle(none.wallet).signMessage(new TextEncoder().encode("x"), none.key.publicKey)).rejects.toThrow(/cannot sign messages/);
+    await expect(signWithWallet(async () => new Uint8Array(10), "x", "Mock Wallet")).rejects.toThrow("Mock Wallet did not return a signature.");
+  });
+
+  it("the editor signs with the burner on the test wallet and through the wallet otherwise; no Solflare-only path is left", () => {
+    const editor = readFileSync(join(__dirname, "..", "src/components/ProfileEditor.tsx"), "utf8").replace(/\s+/g, " ");
+    expect(editor).toContain('if (walletKind === "connected") signature = await signWithWallet(external.signMessage, message, external.name ?? "The wallet");');
+    expect(editor).toContain("signature = await signWithSecretKey(secret, message);");
+    expect(editor).not.toMatch(/solflare/i);
   });
 });

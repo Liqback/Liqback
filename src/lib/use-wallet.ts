@@ -335,6 +335,29 @@ export function useWallet(rpc: string) {
     if (publicKey) await read(publicKey);
   }, [publicKey, read]);
 
+  /**
+   * Sign a plain message with the connected wallet (`solana:signMessage`): no transaction, nothing sent. Used
+   * for a profile name (src/components/ProfileEditor.tsx). Throws a sentence when no wallet is connected, the
+   * wallet is on another network, or it cannot sign messages.
+   */
+  const signMessage = useCallback(
+    async (message: Uint8Array): Promise<unknown> => {
+      const a = activeRef.current;
+      if (!a || !publicKey || a.account.address !== publicKey.toBase58()) {
+        throw new Error("The connected wallet is no longer available. Reconnect it, or switch back to the test wallet.");
+      }
+      const wrong = networkProblem(a.handle.name, a.account.chains);
+      if (wrong) throw new Error(wrong);
+      try {
+        return await a.handle.signMessage(message, publicKey);
+      } catch (e) {
+        const { walletError } = await import("./wallet-sign");
+        throw walletError(e, a.handle.name);
+      }
+    },
+    [publicKey],
+  );
+
   /** Re-run the faucet check for the connected wallet. */
   const refund = useCallback(() => {
     setPublicKey((cur) => (cur ? new PublicKey(cur.toBase58()) : cur));
@@ -360,6 +383,7 @@ export function useWallet(rpc: string) {
     connect,
     disconnect,
     refund,
+    signMessage,
     /** Same shape as `useBurnerWallet()`. */
     wallet: {
       publicKey,

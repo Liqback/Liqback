@@ -150,7 +150,7 @@ const empty = (): StoreData => ({
   rate: {},
 });
 
-const MAX_EVENTS = 2000;
+export const MAX_EVENTS = 2000;
 /** Pools the store keeps before it moves settled ones to the archive (see `archiveOverflow`). */
 export const MAX_MARKETS = 400;
 

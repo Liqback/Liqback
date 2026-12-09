@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ACCENT_KEY, DEFAULT_ACCENT, deriveAccent } from "../src/lib/accent";
 import { LEADERBOARD_EMPTY, TEST_MONEY_LABEL } from "../src/components/WalletProfileView";
 import { shortAddr } from "../src/lib/format";
+import { installStandardWallet } from "./wallet-standard-mock";
 
 /**
  * A visitor's own accent (src/lib/accent.ts), wallet profiles and the leaderboard, in a browser.
@@ -9,12 +10,17 @@ import { shortAddr } from "../src/lib/format";
  * Runs in the full suite, and on its own against a local `next start` on port 3400 with
  * playwright.accent.config.ts. Either way nothing is funded: the faucet, Liqback's test funds and the keeper's
  * fee grant are blocked, so a page visit creates a burner in this browser and nothing more.
- * ACCENT_SHOTS_DIR, when set, also saves the review screenshots there.
+ * ACCENT_SHOTS_DIR, when set, also saves the review screenshots there. ACCENT_TRADER_SECRET (a test burner's key
+ * whose wallet has a trade in the local keeper store) lets the burner save and remove a name; without it the
+ * keeper refuses the name for a wallet that never traded, which is checked instead.
  */
 
 const SHOTS = process.env.ACCENT_SHOTS_DIR;
 /** A wallet nobody has used: its profile reads zero. */
 const UNUSED = "BW21wBsjrcF1a5QUZT2NaGQVEbzXWdaN3rZEhDvtnmKb";
+const TRADER_SECRET = process.env.ACCENT_TRADER_SECRET;
+const NEVER_TRADED = "A profile name is for wallets that have bought or sold cover here.";
+const NOT_ON_YET = "not switched on yet";
 
 async function blockFunding(page: Page) {
   const refuse = { status: 503, json: { ok: false, error: "Blocked in this check: nothing is funded." } };
@@ -138,6 +144,7 @@ test("a custom colour: typed as hex it applies; one that passes for the payout g
 });
 
 test("a wallet's profile: devnet test money, zero shows zero, and the wallet menu links to your own", async ({ page }) => {
+  if (TRADER_SECRET) await page.addInitScript((secret) => localStorage.setItem("airbag", secret), TRADER_SECRET);
   await page.goto(`/profile/${UNUSED}`);
   await expect(page.locator("[data-part='profile-label']")).toHaveText(`Wallet profile · ${TEST_MONEY_LABEL}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(shortAddr(UNUSED));
@@ -164,14 +171,46 @@ test("a wallet's profile: devnet test money, zero shows zero, and the wallet men
   const note = page.locator("[data-part='profile-note']");
   await expect(note).toBeVisible();
   // Against a keeper worker deployed before /profile existed, the site says so plainly instead.
-  if ((await note.textContent())?.includes("not switched on yet")) return;
+  if ((await note.textContent())?.includes(NOT_ON_YET)) return;
+  if (!TRADER_SECRET) {
+    // A fresh burner never traded: its signature checked out, and the keeper keeps nothing for it.
+    await expect(note).toHaveText(NEVER_TRADED);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(shortAddr(own));
+    return;
+  }
   await expect(note).toHaveText("Saved. Signed by this wallet.");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accent check", { timeout: 15_000 });
+  // The name, and always beside it the shortened address: a name never stands alone.
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1.locator("[data-part='wallet-name']")).toHaveText("Accent check", { timeout: 15_000 });
+  await expect(h1.locator("[data-part='wallet-name-address']")).toHaveText(shortAddr(own));
+  if (SHOTS) await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "profile-own");
   // And taken off again, so the check leaves nothing behind.
   await page.locator("[data-part='profile-clear']").click();
   await expect(page.locator("[data-part='profile-note']")).toHaveText("Name and colour removed.");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(shortAddr(own), { timeout: 15_000 });
+});
+
+test("a connected wallet signs the name through Wallet Standard (solana:signMessage), not the test wallet's key", async ({ page }) => {
+  const wallet = await installStandardWallet(page, { trusted: true });
+  // Remembered here, so the page reconnects it silently on load (no window).
+  await page.addInitScript(([address, name]) => {
+    localStorage.setItem("airbag.solflare.last", address);
+    localStorage.setItem("liqback.wallet.name", name);
+  }, [wallet.address, wallet.name] as const);
+  await page.goto(`/profile/${wallet.address}`);
+  await expect(page.locator("[data-part='profile-form']")).toBeVisible({ timeout: 30_000 });
+  await page.locator("[data-part='profile-name']").fill("Mock Signer");
+  await page.locator("[data-part='profile-save']").click();
+  const note = page.locator("[data-part='profile-note']");
+  await expect(note).toBeVisible();
+  const calls = await wallet.calls();
+  expect(calls.messages).toBe(1);
+  expect(calls.sign).toBe(0);
+  // The site checked the wallet's signature (a bad one reads "The signature does not match this wallet.");
+  // the keeper keeps no name for a wallet that never traded.
+  const text = (await note.textContent()) ?? "";
+  if (!text.includes(NOT_ON_YET)) await expect(note).toHaveText(NEVER_TRADED);
 });
 
 test("the leaderboard: devnet test money, an honest empty state or a ranking, the not-counted activity apart, linked from the footer", async ({ page }) => {

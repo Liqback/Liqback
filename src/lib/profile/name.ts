@@ -29,16 +29,23 @@ export function cleanName(raw: string | null | undefined): string {
 
 /**
  * Words a name may not carry, matched after folding look-alike digits and symbols (0→o, 1→i, 3→e, 4→a, 5→s,
- * 7→t, @→a, $→s) and dropping spaces and punctuation. Short words that sit inside ordinary words are matched as
- * whole words only (WHOLE). The list is deliberately short; the operator can hide any profile (keeper/profiles.ts).
+ * 7→t, @→a, $→s), dropping spaces and punctuation, and then by sound (`sound`: ph→f, c/q→k, v→u, y→i, z→s),
+ * so "fvck", "phuck", "shyt" and "azzhole" are the words they spell. A few spellings sound alone does not reach are listed as they are (VARIANTS). Short words that sit inside ordinary
+ * words are matched as whole words only (WHOLE). No list is complete: the operator can hide any profile
+ * (keeper/profiles.ts).
  */
 const BLOCKED = [
   "fuck", "shit", "cunt", "bitch", "bastard", "dick", "cock", "pussy", "asshole", "wank", "twat", "slut", "whore",
   "nigger", "nigga", "faggot", "retard", "kike", "spic", "chink", "tranny", "nazi", "hitler", "rape", "porn",
 ];
-const WHOLE = new Set(["dick", "cock", "spic", "chink", "rape", "porn", "twat", "nazi"]);
-/** Names that would pass for the site, its operator or a partner. */
-const RESERVED = ["admin", "keeper", "official", "support", "moderator", "phoenix", "solflare", "predict", "pmamm"];
+const VARIANTS = ["fck", "fuk", "fcuk", "fukc", "phuk", "biatch", "btch", "beotch", "sht", "cnt", "niga", "fagot", "hoe", "whor", "slvt", "pron", "prn", "azz", "dik", "cok"];
+const WHOLE = new Set(["dick", "cock", "spic", "chink", "rape", "porn", "twat", "nazi", "hoe", "azz", "dik", "cok", "cnt", "sht", "prn", "pron", "fck"]);
+
+/**
+ * Names that would pass for the site, its operator, a partner or a wallet. Matched anywhere in the name
+ * (substrings) after `identity` folding, so "Iiqback", "Admin1", "Keeper1" and "the_0fficial" are refused.
+ */
+export const RESERVED = ["liqback", "admin", "keeper", "official", "support", "mod", "phoenix", "solflare", "phantom", "backpack", "predict", "pmamm"];
 
 function fold(s: string): string {
   return s
@@ -53,6 +60,35 @@ function fold(s: string): string {
     .replace(/\$/g, "s");
 }
 
+/** By sound, after `fold` and with letters only: ph→f, c/q→k, v→u, y→i, z→s. */
+function sound(lettersOnly: string): string {
+  return lettersOnly
+    .replace(/ph/g, "f")
+    .replace(/[cq]/g, "k")
+    .replace(/v/g, "u")
+    .replace(/y/g, "i")
+    .replace(/z/g, "s");
+}
+
+/**
+ * A name as it identifies someone: lower case, letters and digits only, and the look-alikes one reader cannot
+ * tell apart folded together (I, l, 1, | and i read as one; O and 0 as one; 3, 4, 5, 7, @, $ as the letters
+ * they stand for). Two names with the same key are the same name: the keeper keeps each key for one wallet.
+ */
+export function nameKey(raw: string | null | undefined): string {
+  return cleanName(raw)
+    .toLowerCase()
+    .replace(/[1|!i]/g, "l")
+    .replace(/0/g, "o")
+    .replace(/3/g, "e")
+    .replace(/4|@/g, "a")
+    .replace(/5|\$/g, "s")
+    .replace(/7/g, "t")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+const RESERVED_KEYS = RESERVED.map((w) => nameKey(w));
+
 /** Why this name cannot be used, or null when it can (an empty name is allowed: it means no name). */
 export function nameRefusal(raw: string | null | undefined): string | null {
   const name = cleanName(raw);
@@ -63,10 +99,17 @@ export function nameRefusal(raw: string | null | undefined): string | null {
   const folded = fold(name);
   const squashed = folded.replace(/[^a-z]/g, "");
   const words = folded.split(/[^a-z]+/).filter(Boolean);
-  for (const w of BLOCKED) {
-    if (WHOLE.has(w) ? words.includes(w) || words.includes(`${w}s`) : squashed.includes(w)) return "Pick another name.";
+  const heard = sound(squashed);
+  const heardWords = words.map(sound);
+  for (const w of [...BLOCKED, ...VARIANTS]) {
+    const h = sound(w);
+    const hit = WHOLE.has(w)
+      ? words.includes(w) || words.includes(`${w}s`) || heardWords.includes(h) || heardWords.includes(`${h}s`)
+      : squashed.includes(w) || heard.includes(h);
+    if (hit) return "Pick another name.";
   }
-  if (squashed.includes("liqback") || RESERVED.some((w) => words.includes(w))) return "That name is reserved.";
+  const key = nameKey(name);
+  if (RESERVED_KEYS.some((w) => key.includes(w))) return "That name is reserved.";
   if (!/^[A-Za-z0-9 ._'-]+$/.test(name)) return "Use letters, digits, spaces and . _ ' - only.";
   if (!/[A-Za-z0-9]/.test(name)) return "A name needs a letter or a digit.";
   // Another wallet's address, or its shortened form ("9xQe...VFin"): a long run of base58 with digits and both

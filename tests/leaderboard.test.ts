@@ -54,7 +54,7 @@ const rules = (ms = markets, maxPayoutUsdc = 500): TractionRules => ({ exclude: 
 /** The activity the keeper would answer (keeper/core.ts getActivity) for these events. */
 function activityOf(events: PolicyEvent[], ms = markets, maxPayoutUsdc = 500): Activity {
   const slim = Object.fromEntries(Object.values(ms).map((m) => [m.pda, slimMarket(m)]));
-  return { ok: true, now: T0 + 4000, scope: "all-time", keeper: KEEPER, markets: slim, events: markExcluded(events, rules(ms, maxPayoutUsdc)), profiles: {} };
+  return { ok: true, now: T0 + 4000, scope: "window", keeper: KEEPER, markets: slim, events: markExcluded(events, rules(ms, maxPayoutUsdc)), profiles: {} };
 }
 
 function statsOf(events: PolicyEvent[], ms = markets, maxPayoutUsdc = 500) {
@@ -185,4 +185,23 @@ describe("the page", () => {
     expect(readFileSync(join(__dirname, "..", "src/components/Footer.tsx"), "utf8")).toContain('href="/leaderboard"');
     expect(readFileSync(join(__dirname, "..", "src/components/TopBar.tsx"), "utf8")).not.toContain("/leaderboard");
   });
+
+  it("a name never stands alone: the shortened address is always beside it, here and on the profile", () => {
+    const profile = readFileSync(join(__dirname, "..", "src/app/profile/[wallet]/page.tsx"), "utf8").replace(/\s+/g, " ");
+    expect(page).toContain("<WalletName wallet={r.wallet} profile={r.profile} />");
+    expect(profile).toContain("<WalletName wallet={wallet} profile={profile}");
+    expect(view).toContain('<span data-part="wallet-name">{profile.name}</span>{" "} <span className={`mono font-normal text-ink-3 ${addressClass}`} data-part="wallet-name-address"> {shortAddr(wallet)} </span>');
+    // No other way to print a name on these pages.
+    for (const text of [page, profile]) expect(text).not.toMatch(/profile\??\.name\b/);
+  });
+
+  it("says it ranks recent activity only: the keeper's 2,000-event window, not all time", async () => {
+    const { EVENT_WINDOW, WINDOW_WORDS } = await import("../src/lib/stats/activity");
+    const { MAX_EVENTS } = await import("../keeper/store");
+    expect(EVENT_WINDOW).toBe(MAX_EVENTS);
+    expect(WINDOW_WORDS).toBe("last 2,000 events across all wallets");
+    expect(page).toContain("Ranked from recent activity only ({WINDOW_WORDS})");
+    expect(view).toContain("Recent covers only (${WINDOW_WORDS})");
+    for (const text of [page, view]) expect(text).not.toMatch(/all-time|all time|every cover/i);
+  }, 60_000);
 });

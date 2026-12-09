@@ -1,6 +1,7 @@
 /**
  * Wallet profiles and the leaderboard, from what the keeper indexed from chain: its pools (with their touch
- * memos and resolutions) and every trade and claim on them. Pure: the server loads an `Activity`
+ * memos and resolutions) and the trades and claims on them it keeps: its newest EVENT_WINDOW events across all
+ * wallets (keeper/store.ts MAX_EVENTS), so an older wallet's first covers can drop out. Pure: the server loads an `Activity`
  * (src/lib/server/activity.ts), these functions shape it.
  *
  * Which wallets count is decided by the keeper, with the same rule /stats uses for traction
@@ -8,9 +9,14 @@
  * wallet is not a user (the keeper, the test family derived from its key, TRACTION_EXCLUDE_WALLETS in
  * fly.toml) and `excluded` for a sandbox (":D") pool, a pool the keeper does not know, or an over-insured
  * wallet. The leaderboard reads counted events only, so it ranks exactly the wallets /stats counts.
- * A profile shows every cover of its wallet, each one labelled when it is sandbox or not counted.
+ * A profile shows its wallet's covers in that window, each one labelled when it is sandbox or not counted.
  */
 import type { Dir, KeeperMarket, KeeperState, PolicyEvent, Sym } from "../types";
+
+/** The events the keeper keeps, newest first, across all wallets (keeper/store.ts MAX_EVENTS). */
+export const EVENT_WINDOW = 2000;
+/** How the pages name that window. */
+export const WINDOW_WORDS = `last ${EVENT_WINDOW.toLocaleString("en-US")} events across all wallets`;
 
 /** One pool, as much of it as a profile row needs. */
 export interface ActivityMarket {
@@ -38,8 +44,8 @@ export interface PublicProfile {
 export interface Activity {
   ok: true;
   now: number;
-  /** "all-time": every pool and event the keeper indexed. "recent": an older keeper's /state window only. */
-  scope: "all-time" | "recent";
+  /** "window": the keeper's kept events (EVENT_WINDOW). "recent": an older keeper's smaller /state window only. */
+  scope: "window" | "recent";
   keeper: string | null;
   markets: Record<string, ActivityMarket>;
   /** Oldest first, each flagged by the keeper's traction rule (see above). */
@@ -69,7 +75,7 @@ export function isActivity(body: unknown): body is Activity {
   const b = body as Partial<Activity>;
   return (
     b.ok === true &&
-    (b.scope === "all-time" || b.scope === "recent") &&
+    (b.scope === "window" || b.scope === "recent") &&
     typeof b.now === "number" &&
     typeof b.markets === "object" &&
     b.markets !== null &&
@@ -157,7 +163,7 @@ const NOT_COUNTED_WORDS: Record<NonNullable<PolicyEvent["excluded"]> | "test", s
   "over-insured": "over the cover cap, not counted",
 };
 
-/** Every cover this wallet bought, newest first, with its totals. Zero covers: zero totals. */
+/** This wallet's covers in the window, newest first, with their totals. Zero covers: zero totals. */
 export function walletHistory(a: Pick<Activity, "markets" | "events" | "now">, wallet: string): { rows: CoverRow[]; totals: WalletTotals } {
   const mine = a.events.filter((e) => e.wallet === wallet).slice().sort((x, y) => x.ts - y.ts);
   const byMarket = new Map<string, PolicyEvent[]>();

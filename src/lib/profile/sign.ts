@@ -1,7 +1,7 @@
 /**
- * Browser side of the opt-in profile (./name.ts): the active wallet signs the profile message. The burner
- * signs here with WebCrypto's Ed25519 (its key never leaves the page); Solflare signs in its own window
- * (`signMessage`). Nothing is sent on-chain.
+ * Browser side of the opt-in profile (./name.ts): the active wallet signs the profile message. The test wallet
+ * (burner) signs here with WebCrypto's Ed25519 (its key never leaves the page); a connected wallet signs in its
+ * own window through Wallet Standard `solana:signMessage` (src/lib/wallet-standard.ts). Nothing is sent on-chain.
  */
 import bs58 from "bs58";
 
@@ -32,7 +32,7 @@ export async function signWithSecretKey(secretBase58: string, message: string): 
   return bs58.encode(sig);
 }
 
-/** What Solflare's `signMessage` may answer: the bytes, or an object holding them. */
+/** What a wallet's `signMessage` may answer: the bytes, or an object holding them. */
 export function signatureBytes(answer: unknown): Uint8Array | null {
   if (answer instanceof Uint8Array) return answer;
   if (answer && typeof answer === "object") {
@@ -44,11 +44,12 @@ export function signatureBytes(answer: unknown): Uint8Array | null {
   return null;
 }
 
-/** Signs with the injected Solflare provider. Returns the signature, base58. */
-export async function signWithSolflare(provider: unknown, message: string): Promise<string> {
-  const p = provider as { signMessage?: (m: Uint8Array, display?: string) => Promise<unknown> } | null;
-  if (!p?.signMessage) throw new Error("This Solflare does not offer message signing.");
-  const bytes = signatureBytes(await p.signMessage(new TextEncoder().encode(message), "utf8"));
-  if (!bytes || bytes.length !== 64) throw new Error("Solflare did not return a signature.");
+/**
+ * Signs with the connected wallet: `sign` is the app's `external.signMessage` (the active Wallet Standard
+ * handle's `solana:signMessage`). Returns the signature, base58.
+ */
+export async function signWithWallet(sign: (message: Uint8Array) => Promise<unknown>, message: string, walletName = "The wallet"): Promise<string> {
+  const bytes = signatureBytes(await sign(new TextEncoder().encode(message)));
+  if (!bytes || bytes.length !== 64) throw new Error(`${walletName} did not return a signature.`);
   return bs58.encode(bytes);
 }

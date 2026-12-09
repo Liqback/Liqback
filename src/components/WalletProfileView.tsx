@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { solscanAccount, solscanTx } from "@/lib/config";
 import { fmtCstDateTime, fmtNum, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
-import type { Activity, CoverRow, PublicProfile, WalletTotals } from "@/lib/stats/activity";
+import { WINDOW_WORDS, type Activity, type CoverRow, type PublicProfile, type WalletTotals } from "@/lib/stats/activity";
 
 /** Said on every profile and on the leaderboard: what the money here is. */
 export const TEST_MONEY_LABEL = "Solana devnet · test money";
@@ -29,6 +29,22 @@ const STATE_WORDS: Record<CoverRow["state"], string> = {
 
 /** The display name, or the shortened address when the wallet set none (the default). */
 export const displayName = (wallet: string, profile: PublicProfile | null | undefined): string => profile?.name ?? shortAddr(wallet);
+
+/**
+ * How a wallet is named wherever it is shown: its name and, always beside it, its shortened address, so a name
+ * can never pass for another wallet. No name: the shortened address alone.
+ */
+export function WalletName({ wallet, profile, addressClass = "" }: { wallet: string; profile: PublicProfile | null | undefined; addressClass?: string }) {
+  if (!profile?.name) return <span data-part="wallet-name-address">{shortAddr(wallet)}</span>;
+  return (
+    <>
+      <span data-part="wallet-name">{profile.name}</span>{" "}
+      <span className={`mono font-normal text-ink-3 ${addressClass}`} data-part="wallet-name-address">
+        {shortAddr(wallet)}
+      </span>
+    </>
+  );
+}
 
 /** A wallet's colour as a small tile with an ink edge (decoration only: the name beside it is ink). */
 export function ProfileTile({ colour, size = 14 }: { colour: string | null | undefined; size?: number }) {
@@ -134,7 +150,7 @@ function CoverItem({ row }: { row: CoverRow }) {
   );
 }
 
-/** The wallet's totals and every cover it bought. Zero covers: every total reads zero. */
+/** The wallet's totals and its covers in the keeper's window. Zero covers: every total reads zero. */
 export function WalletCovers({ rows, totals, scope }: { rows: CoverRow[]; totals: WalletTotals; scope: Activity["scope"] }) {
   return (
     <>
@@ -156,15 +172,15 @@ export function WalletCovers({ rows, totals, scope }: { rows: CoverRow[]; totals
             totals above and left out of the leaderboard and /stats.
           </p>
         )}
-        {scope === "recent" && (
-          <p className="mono mt-3 text-[11.5px] font-medium text-ink" data-part="profile-scope">
-            This keeper build only shares its newest trades: older covers are not listed here yet.
-          </p>
-        )}
+        <p className="mono mt-3 text-[11.5px] text-ink-3" data-part="profile-scope">
+          {scope === "recent"
+            ? "This keeper build only shares its newest trades: older covers are not listed here yet."
+            : `Recent covers only (${WINDOW_WORDS}): older ones drop out of this list and these totals.`}
+        </p>
       </section>
       <section className="card mt-5 px-4 py-5 sm:px-7" aria-labelledby="profile-covers" data-part="profile-covers">
         <h2 id="profile-covers" className="font-display text-[22px] font-semibold tracking-[-0.01em] text-ink">
-          Covers
+          Recent covers
         </h2>
         {rows.length === 0 ? (
           <p className="mt-2 text-[14px] text-ink-2" data-part="profile-empty">

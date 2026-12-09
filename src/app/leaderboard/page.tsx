@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { TopBar } from "@/components/TopBar";
-import { displayName, LEADERBOARD_EMPTY, ProfileTile, TEST_MONEY_LABEL } from "@/components/WalletProfileView";
+import { LEADERBOARD_EMPTY, ProfileTile, TEST_MONEY_LABEL, WalletName } from "@/components/WalletProfileView";
 import { fmtCstDateTime, fmtNum, fmtUsd } from "@/lib/format";
 import { loadActivity } from "@/lib/server/activity";
-import { leaderboard, notCountedSummary } from "@/lib/stats/activity";
+import { leaderboard, notCountedSummary, WINDOW_WORDS } from "@/lib/stats/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -41,13 +41,13 @@ export default async function LeaderboardPage() {
             <Link href="/stats" className="font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange">
               /stats
             </Link>{" "}
-            decides who counts: never the keeper&apos;s own wallets, Liqback&apos;s test wallets or sandbox pools. Everything here is free test
-            mUSDC.
+            decides who counts: never the keeper&apos;s own wallets, Liqback&apos;s test wallets or sandbox pools. Ranked from recent activity
+            only ({WINDOW_WORDS}). Everything here is free test mUSDC.
           </p>
           {activity && (
             <p className="mono mt-2 text-[11.5px] text-ink-3" data-part="leaderboard-freshness">
               Read from the keeper at {fmtCstDateTime(activity.now)}
-              {activity.scope === "recent" && <> · this keeper build shares only its newest trades</>}
+              {activity.scope === "recent" && <> · this keeper build shares fewer of its newest trades</>}
             </p>
           )}
         </section>
@@ -87,7 +87,9 @@ export default async function LeaderboardPage() {
                       <td className={td}>
                         <Link href={`/profile/${r.wallet}`} className="inline-flex items-center gap-2 underline decoration-ink/30 underline-offset-2 hover:text-ink">
                           <ProfileTile colour={r.profile?.colour} />
-                          {displayName(r.wallet, r.profile)}
+                          <span>
+                            <WalletName wallet={r.wallet} profile={r.profile} />
+                          </span>
                         </Link>
                       </td>
                       <td className={`${td} text-right`}>{fmtNum(r.covers, 0)}</td>

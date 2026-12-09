@@ -78,6 +78,8 @@ interface AppCtx {
     disconnect: () => Promise<void>;
     /** Re-run the faucet check for the connected wallet. */
     refund: () => void;
+    /** Sign a plain message with the connected wallet (no transaction); throws a sentence on the test wallet. */
+    signMessage: (message: Uint8Array) => Promise<unknown>;
     /** The wallet picker ("Connect wallet"): one for the whole page. */
     pickerOpen: boolean;
     openPicker: () => void;
@@ -292,6 +294,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       connect: ext.connect,
       disconnect: ext.disconnect,
       refund: ext.refund,
+      signMessage: ext.signMessage,
       pickerOpen,
       openPicker,
       closePicker,

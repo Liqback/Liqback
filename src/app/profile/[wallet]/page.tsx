@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { ProfileEditor } from "@/components/ProfileEditor";
 import { TopBar } from "@/components/TopBar";
-import { displayName, ProfileTile, TEST_MONEY_LABEL, WalletCovers } from "@/components/WalletProfileView";
+import { ProfileTile, TEST_MONEY_LABEL, WalletCovers, WalletName } from "@/components/WalletProfileView";
 import { solscanAccount } from "@/lib/config";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { fmtCstDateTime, shortAddr } from "@/lib/format";
 import { loadActivity } from "@/lib/server/activity";
-import { isCounted, walletHistory } from "@/lib/stats/activity";
+import { isCounted, walletHistory, WINDOW_WORDS } from "@/lib/stats/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * A wallet's public profile: every cover it bought, from the keeper's index of chain (src/lib/stats/activity.ts),
+ * A wallet's public profile: its covers in the keeper's event window, from the keeper's index of chain (src/lib/stats/activity.ts),
  * with its totals. Sandbox covers are labelled; nothing is counted that /stats would not count. A name and
  * colour show only when the wallet signed for them (src/lib/profile).
  */
@@ -49,7 +49,9 @@ export default async function ProfilePage({ params }: Props) {
           </span>
           <h1 className="font-display mt-3 flex min-w-0 items-center gap-3 text-[36px] font-bold leading-[1.02] tracking-[-0.03em] text-ink sm:text-[52px]" data-part="profile-name-heading">
             <ProfileTile colour={profile?.colour} size={28} />
-            <span className="min-w-0 break-words">{displayName(wallet, profile)}</span>
+            <span className="min-w-0 break-words">
+              <WalletName wallet={wallet} profile={profile} addressClass="text-[16px] tracking-normal sm:text-[18px]" />
+            </span>
           </h1>
           <p className="mono mt-3 break-all text-[12px] text-ink-2" data-part="profile-address">
             <a href={solscanAccount(wallet)} target="_blank" rel="noopener noreferrer" className="underline decoration-ink/30 underline-offset-2 hover:text-ink">
@@ -57,8 +59,8 @@ export default async function ProfilePage({ params }: Props) {
             </a>
           </p>
           <p className="mt-3 max-w-[72ch] text-[14px] leading-relaxed text-ink-2">
-            Every cover this wallet bought from Liqback&apos;s pools, read by the keeper from Solana devnet. Bought with free test mUSDC:
-            nothing here is real money.{" "}
+            Recent covers this wallet bought from Liqback&apos;s pools ({WINDOW_WORDS}), read by the keeper from Solana devnet. Bought
+            with free test mUSDC: nothing here is real money.{" "}
             {test ? (
               <b className="font-semibold text-ink" data-part="profile-test-wallet">
                 This is one of Liqback&apos;s own test wallets: it is never counted on the leaderboard or in /stats.

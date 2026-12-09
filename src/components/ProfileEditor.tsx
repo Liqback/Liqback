@@ -3,9 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useApp } from "@/lib/app-context";
-import { injectedSolflare } from "@/lib/solflare-core";
 import { NAME_MAX, nameRefusal, normalizeClaim, profileMessage } from "@/lib/profile/name";
-import { signWithSecretKey, signWithSolflare } from "@/lib/profile/sign";
+import { signWithSecretKey, signWithWallet } from "@/lib/profile/sign";
 import type { PublicProfile } from "@/lib/stats/activity";
 import { AccentPanel, useAccentHex } from "./AccentPicker";
 
@@ -14,7 +13,7 @@ import { AccentPanel, useAccentHex } from "./AccentPicker";
  * by signing a message (no transaction, nothing spent). Anyone else sees the page as it is, and the site colour.
  */
 export function ProfileEditor({ wallet, profile }: { wallet: string; profile: PublicProfile | null }) {
-  const { burner, walletKind } = useApp();
+  const { burner, walletKind, external } = useApp();
   const router = useRouter();
   const accent = useAccentHex();
   const active = burner.publicKey?.toBase58() ?? null;
@@ -38,7 +37,7 @@ export function ProfileEditor({ wallet, profile }: { wallet: string; profile: Pu
     try {
       const message = profileMessage(claim);
       let signature: string;
-      if (walletKind === "solflare") signature = await signWithSolflare(injectedSolflare(window), message);
+      if (walletKind === "connected") signature = await signWithWallet(external.signMessage, message, external.name ?? "The wallet");
       else {
         const secret = burner.exportKey();
         if (!secret) throw new Error("This wallet's key is not in this browser.");

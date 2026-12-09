@@ -12,8 +12,8 @@
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
  *   GET  /yield/state the devnet house book, Safe/Boost (./yield); read-only, 503 when unavailable
  *   POST /admin/kill kill switch on/off (KEEPER_ADMIN_TOKEN from an ADMIN_IP_ALLOWLIST address; ./kill)
- *   GET  /activity   every indexed event flagged by the traction rule, their pools and the public profiles
- *                    (./core getActivity): the site's /profile/[wallet] and /leaderboard
+ *   GET  /activity   the kept events (the newest 2,000) flagged by the traction rule, their pools and the
+ *                    profiles of their wallets (./core getActivity, cached 10 s; 60 a minute per network)
  *   POST /profile    a wallet's signed display name and colour (./profiles)
  *   POST /admin/profile hide or show a wallet's name and colour (the kill switch's gate; ./profiles)
  *
@@ -23,7 +23,7 @@
 import http from "node:http";
 import { adminKillSchema, adminProfileSchema, coverMarketSchema, gasSchema, MAX_BODY_BYTES, profileSchema, simWickSchema } from "../src/lib/server/schemas";
 import { findOrCreateMarket, getActivity, getHealth, getMarket, getState, getStats, requestTick, sendTestFunds, simulateWick, sponsorGas } from "./core";
-import { adminHideProfile, saveProfile } from "./profiles";
+import { activityBreach, adminHideProfile, saveProfile } from "./profiles";
 import { healthHttpStatus, liveness } from "./health";
 import { loadStore } from "./store";
 import { keeperEnv } from "./env";
@@ -92,7 +92,11 @@ export function startServer(port: number): http.Server {
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
       if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, await getStats());
-      if (req.method === "GET" && url.pathname === "/activity") return send(res, 200, getActivity());
+      if (req.method === "GET" && url.pathname === "/activity") {
+        const wait = activityBreach(callerOf(req), Math.floor(Date.now() / 1000));
+        if (wait) return send(res, 429, { ok: false, error: "Too many requests. Try again shortly.", retryAfter: wait.retryAfter });
+        return send(res, 200, getActivity());
+      }
       if (req.method === "POST" && url.pathname === "/profile") {
         const parsed = profileSchema.safeParse(await readJson(req));
         if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });

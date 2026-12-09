@@ -88,7 +88,7 @@ import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type Pro
 import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
 import { computeStats, markExcluded, type PublicStats } from "./stats";
 import { slimMarket, type Activity, type ActivityMarket } from "../src/lib/stats/activity";
-import { publicProfiles } from "./profiles";
+import { profilesVersion, publicProfiles } from "./profiles";
 import {
   assetModeNow,
   busyFor,
@@ -870,12 +870,25 @@ export async function getStats(): Promise<PublicStats> {
   });
 }
 
+/** GET /activity is built at most this often (it reads up to the whole event window). */
+export const ACTIVITY_CACHE_SECS = 10;
+const activityCache: { at: number; version: number; value: Activity | null } = { at: 0, version: -1, value: null };
+
 /**
- * Every indexed event, flagged with the traction rule /stats uses (./stats `markExcluded`), the pools they
- * are on (archived ones too, so an old cover keeps its row), and the public profiles (GET /activity): the
- * site's /profile/[wallet] and /leaderboard. Read-only.
+ * The events the keeper keeps (its newest MAX_EVENTS across all wallets), flagged with the traction rule /stats
+ * uses (./stats `markExcluded`), the pools they are on (archived ones too, so an old cover keeps its row), and
+ * the public profiles of the wallets in them (GET /activity): the site's /profile/[wallet] and /leaderboard.
+ * Read-only; built at most every ACTIVITY_CACHE_SECS, and again at once after a profile changes.
  */
-export function getActivity(): Activity {
+export function getActivity(nowMs = Date.now()): Activity {
+  const version = profilesVersion();
+  if (activityCache.value && activityCache.version === version && nowMs - activityCache.at < ACTIVITY_CACHE_SECS * 1000) return activityCache.value;
+  const value = buildActivity();
+  Object.assign(activityCache, { at: nowMs, version, value });
+  return value;
+}
+
+function buildActivity(): Activity {
   const d = loadStore();
   const archive = loadArchive().markets;
   const events = markExcluded(d.events, tractionRules()).sort((a, b) => a.ts - b.ts);
@@ -885,7 +898,8 @@ export function getActivity(): Activity {
     const m = d.markets[e.market] ?? archive[e.market];
     if (m) markets[e.market] = slimMarket(m);
   }
-  return { ok: true, now: nowSecs(), scope: "all-time", keeper: keeperPubkey()?.toBase58() ?? null, markets, events, profiles: publicProfiles() };
+  const wallets = new Set(events.map((e) => e.wallet));
+  return { ok: true, now: nowSecs(), scope: "window", keeper: keeperPubkey()?.toBase58() ?? null, markets, events, profiles: publicProfiles(wallets) };
 }
 
 /**

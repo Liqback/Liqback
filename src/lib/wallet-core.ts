@@ -48,6 +48,11 @@ export interface WalletHandle {
   disconnect(): Promise<void>;
   /** Sign each transaction as `owner`; nothing is sent. Returns what the wallet gave back, one per transaction. */
   signTransactions(txs: AnyTx[], owner: PublicKey): Promise<unknown[]>;
+  /**
+   * Sign a plain message as `owner` (`solana:signMessage`): no transaction, nothing sent. Returns what the wallet
+   * gave back for the signature (bytes, or an object holding them; src/lib/profile/sign.ts reads either).
+   */
+  signMessage(message: Uint8Array, owner: PublicKey): Promise<unknown>;
   /** Follow the wallet: an account switch, a disconnect (null), or a change of the chains it offers. */
   onChange(cb: (account: WalletAccount | null) => void): () => void;
 }
