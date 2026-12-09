@@ -173,6 +173,7 @@ async function ownCover(page: Page): Promise<{ touch: () => number }> {
 
 test.describe("trigger moment", () => {
   test("your cover's payout locks: the centred moment with the lock sound, gone on Esc, then the toast until the claim", async ({ page }, info) => {
+    const startedAt = Date.now();
     const errors = trackPageErrors(page);
     await blockFunding(page);
     await countSound(page);
@@ -186,6 +187,8 @@ test.describe("trigger moment", () => {
 
     cover.touch();
     await expect(moment).toBeVisible({ timeout: 15_000 });
+    // Where the moment starts in this test's recording (TRIGGER_VIDEO=1), for cutting the hand-back GIF.
+    if (process.env.TRIGGER_VIDEO) console.log(`TRIGGER_AT_MS ${info.project.name} ${Date.now() - startedAt}`);
     await expect(moment.locator("[data-part='trigger-amount']")).toHaveText("+$40.00");
     await expect(moment.locator("[data-part='trigger-kind']")).toHaveText("SOL long cover · Phoenix price touch · live rule");
     await expect(moment.locator("[data-part='trigger-claim']")).toHaveText(/^Claim opens in 0[34]:\d{2} · window ends \d{1,2}:\d{2} [AP]M C[SD]T$/);
