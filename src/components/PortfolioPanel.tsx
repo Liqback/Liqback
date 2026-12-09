@@ -19,6 +19,7 @@ import {
   readNudgeClosed,
   sizeLabel,
   tooSmallNote,
+  countLine,
   type CoverState,
   type PortfolioRow,
 } from "@/lib/portfolio";
@@ -91,7 +92,6 @@ export function PortfolioPanel({
   }, [wallet]);
 
   if (!wallet) return null;
-  const uncovered = portfolio?.uncovered ?? 0;
   // What the card is about: the uncovered rows, or, when every row is under the margin cover needs, those.
   const about = portfolio ? nudgeCount(portfolio) : 0;
   const line = portfolio ? nudgeLine(portfolio) : null;
@@ -120,7 +120,7 @@ export function PortfolioPanel({
           <span className="mono text-[10.5px] text-ink-3">{shortAddr(wallet)} · Phoenix</span>
           {portfolio && (
             <span className="mono text-[11px] text-ink-2" data-part="portfolio-count">
-              {portfolio.rows.length} open · {uncovered} not covered
+              {countLine(portfolio)}
             </span>
           )}
         </div>

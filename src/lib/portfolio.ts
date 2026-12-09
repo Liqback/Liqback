@@ -271,3 +271,8 @@ export function liveLiqPct(side: Side, liveMark: number | null | undefined, liqP
   const d = liveMark != null && liveMark > 0 ? liqDistance(side, liveMark, liqPrice ?? null) : null;
   return d != null ? d * 100 : (readPct ?? null);
 }
+
+/** The panel's count (finding 1): "3 open · 2 not covered", and "· 1 too small" when some are under the margin cover needs. */
+export function countLine(p: Pick<Portfolio, "rows" | "uncovered" | "tooSmall">): string {
+  return `${p.rows.length} open · ${p.uncovered} not covered${p.tooSmall > 0 ? ` · ${p.tooSmall} too small` : ""}`;
+}

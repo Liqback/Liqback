@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { countLine } from "@/lib/portfolio";
 
 const read = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
 const panel = read("src/components/PortfolioPanel.tsx");
@@ -65,7 +66,9 @@ describe("Portfolio panel", () => {
   });
 
   it("shows zero as zero", () => {
-    expect(panel).toMatch(/\{portfolio\.rows\.length\} open · \{uncovered\} not covered/);
+    expect(panel).toMatch(/data-part="portfolio-count">\s+\{countLine\(portfolio\)\}/);
+    expect(countLine({ rows: [{}, {}, {}] as never, uncovered: 2, tooSmall: 0 })).toBe("3 open · 2 not covered");
+    expect(countLine({ rows: [{}, {}, {}] as never, uncovered: 0, tooSmall: 3 })).toBe("3 open · 0 not covered · 3 too small");
   });
 
   it("says Public Beta, devnet and test money, and none of the banned words", () => {
