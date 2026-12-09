@@ -11,10 +11,13 @@ import { WATCH_KEY } from "./watch.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, "..", "fixtures", name), "utf8"));
-const THREE = fixture("positions-three-longs.json");
+// The recorded longs are each under the $10 of margin cover needs; the worker is tested on the same
+// longs with $20 more margin each (portfolio-three-longs-margin20.json is built from the same).
+const RECORDED_THREE = fixture("positions-three-longs.json");
+const THREE = { ...RECORDED_THREE, positions: RECORDED_THREE.positions.map((p) => ({ ...p, collateralUsd: p.collateralUsd + 20 })) };
 const ONE = fixture("positions-one-sol-long.json");
 const STATE = fixture("keeper-state.json");
-const PF = fixture("portfolio-three-longs.json");
+const PF = fixture("portfolio-three-longs-margin20.json");
 
 const listeners = { changed: [], message: [], alarm: [], installed: [], startup: [] };
 const store = {};
@@ -116,7 +119,7 @@ describe("the service worker", () => {
     await chromeStub.storage.local.set({ [STORAGE_KEY]: { v: 1, wallet: THREE.authority, symbol: "SOL" } });
     await settle();
     const watch = store[WATCH_KEY];
-    expect(watch).toMatchObject({ wallet: THREE.authority, ok: true, uncovered: 3, nudge: "3 open positions not covered · Cover from $0.06 (estimate)" });
+    expect(watch).toMatchObject({ wallet: THREE.authority, ok: true, uncovered: 3, nudge: "3 open positions not covered · Cover from $0.67 (estimate)" });
     expect(badge).toMatchObject({ text: "3", color: "#FF4D00" });
     expect(badge.title).toMatch(/3 positions not covered/);
     // One read: the site's portfolio.

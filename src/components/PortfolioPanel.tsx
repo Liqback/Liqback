@@ -4,18 +4,21 @@ import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { X } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
+import { fmtLeverage, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
+import { liqDistance } from "@/lib/engine/strikes";
 import type { LiveRead } from "@/lib/engine/live-read";
 import {
   PORTFOLIO_FOOT,
   PORTFOLIO_LABEL,
   POOL_OPEN_NOTE,
   buildPortfolio,
+  nudgeCount,
   nudgeDismissKey,
   nudgeLine,
   nudgeVisible,
   readNudgeClosed,
   sizeLabel,
+  tooSmallNote,
   type CoverState,
   type PortfolioRow,
 } from "@/lib/portfolio";
@@ -29,6 +32,7 @@ const CHIP: Record<CoverState, string> = {
   unknown: "badge-muted",
   "pool-open": "",
   covered: "badge-green",
+  "too-small": "badge-muted",
 };
 
 /**
@@ -60,7 +64,7 @@ export function PortfolioPanel({
   onCover: (wallet: string, row: PortfolioRow) => void;
   onOpenPolicy: (id: string) => void;
 }) {
-  const { keeper, policies, now } = useApp();
+  const { keeper, policies, now, prices } = useApp();
   const ownKey = wallet && given === undefined ? `/api/phoenix/position?authority=${encodeURIComponent(wallet)}` : null;
   const { data: own } = useSWR<LiveRead>(ownKey, (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveRead>), {
     refreshInterval: OWN_READ_EVERY_MS,
@@ -88,13 +92,15 @@ export function PortfolioPanel({
 
   if (!wallet) return null;
   const uncovered = portfolio?.uncovered ?? 0;
+  // What the card is about: the uncovered rows, or, when every row is under the margin cover needs, those.
+  const about = portfolio ? nudgeCount(portfolio) : 0;
   const line = portfolio ? nudgeLine(portfolio) : null;
-  const showNudge = portfolio != null && line != null && nudgeVisible(uncovered, closedAt);
+  const showNudge = portfolio != null && line != null && nudgeVisible(about, closedAt);
 
   const closeNudge = () => {
-    setClosedAt(uncovered);
+    setClosedAt(about);
     try {
-      localStorage.setItem(nudgeDismissKey(wallet), String(uncovered));
+      localStorage.setItem(nudgeDismissKey(wallet), String(about));
     } catch {
       // non-fatal: the card closes for this visit
     }
@@ -165,7 +171,7 @@ export function PortfolioPanel({
         <>
           <ul id="portfolio-list" className="mt-2 flex flex-col">
             {portfolio.rows.map((r) => (
-              <PortfolioItem key={r.id} row={r} locked={locked} onCover={() => onCover(wallet, r)} onOpenPolicy={onOpenPolicy} />
+              <PortfolioItem key={r.id} row={r} liveMark={prices[r.symbol]?.mark ?? null} locked={locked} onCover={() => onCover(wallet, r)} onOpenPolicy={onOpenPolicy} />
             ))}
           </ul>
           {locked && (
@@ -181,8 +187,26 @@ export function PortfolioPanel({
   );
 }
 
-function PortfolioItem({ row, locked, onCover, onOpenPolicy }: { row: PortfolioRow; locked: boolean; onCover: () => void; onOpenPolicy: (id: string) => void }) {
-  const note = row.state === "pool-open" ? POOL_OPEN_NOTE : null;
+function PortfolioItem({
+  row,
+  liveMark,
+  locked,
+  onCover,
+  onOpenPolicy,
+}: {
+  row: PortfolioRow;
+  /** The live mark, when the price feed has one: every distance on the page is from it. */
+  liveMark: number | null;
+  locked: boolean;
+  onCover: () => void;
+  onOpenPolicy: (id: string) => void;
+}) {
+  const note = row.state === "pool-open" ? POOL_OPEN_NOTE : row.state === "too-small" ? tooSmallNote(row.collateralUsd) : null;
+  // The same distance the position card shows: from the live mark, else Phoenix's own at read time.
+  const live = liveMark != null && liveMark > 0 ? liqDistance(row.side, liveMark, row.liqPrice) : null;
+  const awayPct = live != null ? live * 100 : row.liqAwayPct;
+  // On shared collateral a position has no leverage of its own (as on the position card).
+  const lev = row.marginShared > 1 ? "" : `${fmtLeverage(row.leverage)} `;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/12 py-3 last:border-0" data-part="portfolio-row" data-state={row.state}>
       <span
@@ -195,9 +219,10 @@ function PortfolioItem({ row, locked, onCover, onOpenPolicy }: { row: PortfolioR
 
       <div className="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:min-w-[180px] sm:flex-1">
         <div className="font-display text-[15px] font-bold leading-tight text-ink">
+          {lev}
           {sideLabel(row.side)} {row.symbol}
           <span className="mono ml-2 text-[11.5px] font-medium text-ink-2" data-part="portfolio-size">
-            {sizeLabel(row.notionalUsd)}
+            {sizeLabel(row.notionalUsd, row.marginShared > 1 ? null : row.collateralUsd)}
           </span>
         </div>
         {note && (
@@ -209,7 +234,7 @@ function PortfolioItem({ row, locked, onCover, onOpenPolicy }: { row: PortfolioR
           {row.liqPrice != null ? (
             <>
               liquidation {fmtPrice(row.symbol, row.liqPrice)}
-              {row.liqAwayPct != null && <> · {row.liqAwayPct.toFixed(1)}% away</>}
+              {awayPct != null && <> · {awayPct.toFixed(1)}% away</>}
             </>
           ) : (
             <>no liquidation price</>
@@ -227,7 +252,7 @@ function PortfolioItem({ row, locked, onCover, onOpenPolicy }: { row: PortfolioR
           <button type="button" className="key key-outline px-3 py-2 text-[12px]" onClick={() => onOpenPolicy(row.policyId as string)}>
             Open policy
           </button>
-        ) : (
+        ) : row.state === "too-small" ? null : (
           <button type="button" className="key key-outline px-3 py-2 text-[12px]" disabled={locked} onClick={onCover}>
             Cover this
           </button>

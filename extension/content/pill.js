@@ -66,6 +66,7 @@
 .card .sub { color: #c8c2b6; font-size: 11.5px; }
 .card .est { color: #f4f1ea; font: 600 11.5px/1.3 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
 .card .est[hidden] { display: none; }
+.card .key[hidden] { display: none; }
 .card .key { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 8px;
   background: #ff4d00; color: #111111; font: 700 13px/1 ui-sans-serif, system-ui, sans-serif; }
 .card .key:hover { background: #e04300; }
@@ -187,7 +188,7 @@
 
     const entry = lib.watch.pickCardEntry(watch, lib.core.symbolFromPhoenixPath(location.pathname), dismissed);
     shown = entry;
-    if (!entry || !entry.coverUrl || !panel.hidden) {
+    if (!entry || !panel.hidden) {
       card.hidden = true;
       return;
     }
@@ -199,7 +200,10 @@
     cardSub.textContent = entry.sub;
     cardEst.textContent = entry.estimateText ?? "";
     cardEst.hidden = !entry.estimateText;
-    cardKey.href = entry.coverUrl;
+    // A position too small to cover keeps its card (chip and why) but has no cover key.
+    if (entry.coverUrl) cardKey.href = entry.coverUrl;
+    else cardKey.removeAttribute("href");
+    cardKey.hidden = !entry.coverUrl;
     card.hidden = false;
   }
 
