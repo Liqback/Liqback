@@ -212,6 +212,13 @@ test.describe("trigger moment", () => {
     await expect(toast).toBeVisible();
     await expect(toast).toContainText("Payout locked · +$40.00");
     await expect(toast.locator("[data-part='own-toast-claim']")).toHaveText(/^Claim opens in 0[34]:\d{2}( · \d+ more locked)?$/);
+    // A phone's page tabs stay clear of it while they are on screen.
+    const tabsClear = await page.evaluate(() => {
+      const tabs = document.querySelector("[data-part='nav-tabs']")?.getBoundingClientRect();
+      const s = document.querySelector("[data-part='toast-stack']")!.getBoundingClientRect();
+      return !tabs || tabs.height === 0 || s.top >= tabs.bottom;
+    });
+    expect(tabsClear, "the toast covers the page tabs").toBe(true);
     await shot(page, info, "trigger-toast", { viewport: true });
 
     // It never covers the Activate key: with the key brought under it, it steps aside.

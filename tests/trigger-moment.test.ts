@@ -22,6 +22,7 @@ import {
   overlaps,
   ownTriggers,
   pickMoment,
+  stackTop,
   TOAST_KINDS,
   TOAST_WITHIN_SECS,
   type FeedTouch,
@@ -256,6 +257,13 @@ describe("placement, sound, settings and copy", () => {
     expect(overlaps({ left: 0, right: 10, top: 0, bottom: 10 }, { left: 5, right: 15, top: 5, bottom: 15 })).toBe(true);
     expect(overlaps({ left: 0, right: 10, top: 0, bottom: 10 }, { left: 10, right: 20, top: 0, bottom: 10 })).toBe(false);
     expect(overlaps({ left: 0, right: 10, top: 0, bottom: 10 }, { left: 2, right: 2, top: 2, bottom: 2 })).toBe(false);
+  });
+
+  it("the toasts sit under the pinned bar, and under a phone's page tabs while those are on screen", () => {
+    expect(stackTop(52, 0)).toBe(60); // desktop: the tabs are hidden (0)
+    expect(stackTop(105.4, 149.6)).toBe(158); // phone at the top: under the tabs
+    expect(stackTop(52, -40)).toBe(60); // phone scrolled: the tabs went away with the page
+    expect(stackTop(null, undefined)).toBe(8);
   });
 
   it("the lock sound is under a second, quiet, and silent before the visitor has used the page", () => {

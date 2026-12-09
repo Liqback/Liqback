@@ -18,6 +18,7 @@ import {
   MOMENT_AUTO_CLOSE_MS,
   nextFeedToast,
   overlaps,
+  stackTop,
   ownTriggers,
   pickMoment,
   touchKindLine,
@@ -218,7 +219,7 @@ export function SoundSwitch({ muted, compact = false }: { muted: boolean; compac
 
 // ---- toasts ----------------------------------------------------------------------
 
-/** Top-right, under the pinned bar; it fades out of the way while it would cover the Activate or a claim key. */
+/** Top-right, under the pinned bar (and a phone's page tabs while on screen); it fades out of the way while it would cover the Activate or a claim key. */
 function ToastStack({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(64);
@@ -228,7 +229,9 @@ function ToastStack({ children }: { children: ReactNode }) {
     const measure = () => {
       raf = 0;
       const bar = document.querySelector('[data-part="top-bar"]');
-      const t = Math.max(8, Math.round((bar?.getBoundingClientRect().bottom ?? 0) + 8));
+      // A phone's page tabs (hidden from `sm` up, so 0 there) stay clear while they are on screen.
+      const tabs = document.querySelector('[data-part="nav-tabs"]');
+      const t = stackTop(bar?.getBoundingClientRect().bottom, tabs?.getBoundingClientRect().bottom);
       setTop(t);
       const el = ref.current;
       if (!el) return;

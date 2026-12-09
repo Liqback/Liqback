@@ -215,6 +215,13 @@ export const AVOID_SELECTOR = '#activate-key, [data-avoid-overlay], [aria-label=
 
 type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 
+/**
+ * Where the toasts start: 8px under the pinned bar, and under a phone's page tabs while they are on screen (they
+ * scroll away with the page, so then the toasts move up under the bar). Missing parts read as 0.
+ */
+export const stackTop = (barBottom: number | null | undefined, tabsBottom: number | null | undefined): number =>
+  Math.max(8, Math.round(Math.max(barBottom ?? 0, tabsBottom ?? 0) + 8));
+
 /** Two boxes share some area (touching edges do not count; an empty box never overlaps). */
 export const overlaps = (a: Box, b: Box): boolean =>
   b.right > b.left && b.bottom > b.top && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
