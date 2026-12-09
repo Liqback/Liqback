@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { marketState, quoteSwap } from "@/lib/pmamm-kit/pm-amm-helpers";
-import { FRESH_POOL_BRIDGE_SECS, indicativeSeed, quoteCover, SEARCH_STEPS, solvePremium, syntheticMarket } from "@/lib/engine/quote";
+import { FRESH_POOL_BRIDGE_SECS, indicativeSeed, quoteCover, SEARCH_STEPS, solvePremium, solvePremiumAtMost, syntheticMarket } from "@/lib/engine/quote";
 
 const NOW = 2_000_000_000;
 /** A fresh pool: $1,000 seed at 3% (the floor), 5-minute window. */
@@ -111,6 +111,27 @@ describe("quoteCover", () => {
     const q = quoteCover({ ...input, market: pool(5000), alpha: 1, maxPayoutUsdc: 250 })!;
     expect(q.payoutUsdc).toBe(250);
     expect(q.clamped).toBe(true);
+  });
+
+  it("at the per-cover cap, the order lands at or under it, never over (finding 11: $500.42 on a $500 cap)", () => {
+    const m = pool(5000);
+    const cap = 500;
+    // Sized at the real time NOW, quoted for a landing 3 s later (as Activate does).
+    const q = quoteCover({ ...input, market: m, alpha: 1, coverBaseUsdc: 800, maxPayoutUsdc: cap, now: NOW + 3, capAt: NOW })!;
+    expect(q.payoutUsdc).toBe(cap);
+    // What the swap buys at every moment it can land (from the quote's own second on): never over the cap.
+    for (const t of [NOW, NOW + 1, NOW + 3, NOW + 6, NOW + 20]) {
+      expect(quoteSwap(m, "usdcToYes", q.premiumRaw, t).out, `landing at +${t - NOW}s`).toBeLessThanOrEqual(cap * 1e6);
+    }
+    // And it is the most the cap allows: one micro-mUSDC more buys over it.
+    expect(quoteSwap(m, "usdcToYes", q.premiumRaw + 1, NOW).out).toBeGreaterThan(cap * 1e6);
+    // Under the cap the order is still sized from below: at least the payout asked for.
+    const under = quoteCover({ ...input, market: m, alpha: 1, coverBaseUsdc: 300, maxPayoutUsdc: cap, now: NOW })!;
+    expect(under.outRaw).toBeGreaterThanOrEqual(300 * 1e6);
+    // The old way, sized from below 3 s ahead, landed over the cap when the swap landed sooner.
+    const before = solvePremium(m, cap * 1e6, NOW + 3)!;
+    expect(quoteSwap(m, "usdcToYes", before.premiumRaw, NOW).out).toBeGreaterThan(cap * 1e6);
+    expect(solvePremiumAtMost(m, cap * 1e6, NOW)!.outRaw).toBeLessThanOrEqual(cap * 1e6);
   });
 
   it("fair-fill guard: a thin pool sells less cover instead of bad cover", () => {

@@ -405,6 +405,8 @@ export function useCover(
         // Never more than the signed quote allows (the verified margin, trimmed when it moved).
         maxPayoutUsdc: Math.min(maxPayoutUsdc, signed?.ok ? signed.payoutUsdc : target),
         now: landingNow(),
+        // At the cap, sized at the real time so the landed payout never goes over it.
+        capAt: Math.floor(Date.now() / 1000),
       });
       if (!q) {
         setError("This pool is too thin to fill the cover right now. Underwriters can deepen it.");

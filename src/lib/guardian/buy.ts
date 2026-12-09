@@ -103,6 +103,8 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       // Never more than the signed quote allows (the verified margin).
       maxPayoutUsdc: Math.min(d.maxPayoutUsdc, signed?.ok ? signed.payoutUsdc : target),
       now: landingNow(),
+      // At the cap, sized at the real time so the landed payout never goes over it.
+      capAt: Math.floor(Date.now() / 1000),
     });
     if (!q) return { ok: false, reason: "The pool is too thin to fill this cover right now." };
     // Model floor (R-PRICE-1), as Activate applies it: never buy cover cheaper than the odds of a touch.
