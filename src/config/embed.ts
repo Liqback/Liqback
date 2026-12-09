@@ -19,6 +19,12 @@ export const EMBED = {
   cacheSecs: 30,
   /** Card loads a minute per visitor that reach the server (the CDN answers the rest). */
   perIpPerMinute: 30,
+  /**
+   * Public reads that reach Phoenix, a minute, every visitor together (/embed and /api/portfolio), per server
+   * instance: a caller rotating addresses cannot spend the site's shared Phoenix quota (two to three requests
+   * a second in all, also used by cover quotes and the keeper). A read Phoenix is not asked for (cached) is free.
+   */
+  allPerMinute: 40,
   /** The card's target size, CSS px. */
   width: 360,
   height: 220,

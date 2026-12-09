@@ -314,7 +314,7 @@ describe("the extension reads the same states, in the same words", () => {
 
 describe("GET /api/portfolio", () => {
   const reads = vi.hoisted(() => ({ positions: null as unknown, markets: null as unknown, stateThrows: false }));
-  vi.mock("@/lib/server/phoenix-positions", () => ({ readTraderPositions: async () => reads.positions }));
+  vi.mock("@/lib/server/phoenix-positions", () => ({ readTraderPositions: async () => reads.positions, hasFreshRead: () => false }));
   vi.mock("@/lib/server/keeper-proxy", () => ({ hasWorker: () => false, forward: async () => ({ status: 500, json: null }) }));
   vi.mock("@keeper/core", () => ({
     getState: async () => {

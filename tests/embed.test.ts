@@ -403,6 +403,22 @@ describe("embed route", () => {
     if (!r.ok) expect(r.retryAfter).toBeGreaterThan(0);
     expect(takeEmbedSlot(visitor, 1061).ok).toBe(true);
     expect(embedLimits({ ipKey: "x", operator: true })).toEqual([]);
+    expect(embedLimits({ ipKey: "x", operator: true }, 30, true)).toEqual([]);
+  });
+
+  it("L7: every visitor together gets EMBED.allPerMinute reads that reach Phoenix; rotating addresses cannot add more", () => {
+    resetEmbedLimits();
+    for (let i = 0; i < EMBED.allPerMinute; i++) expect(takeEmbedSlot({ ipKey: `ip${i}`, operator: false }, 2000).ok).toBe(true);
+    const r = takeEmbedSlot({ ipKey: "a-new-address", operator: false }, 2000);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.retryAfter).toBeGreaterThan(0);
+    // An answer already in hand (no Phoenix read) is not held to the shared bucket, only to the visitor's own.
+    expect(takeEmbedSlot({ ipKey: "a-new-address", operator: false }, 2000, { upstream: false }).ok).toBe(true);
+    // The operator is not capped; the minute passes.
+    expect(takeEmbedSlot({ ipKey: "op", operator: true }, 2000).ok).toBe(true);
+    expect(takeEmbedSlot({ ipKey: "a-new-address", operator: false }, 2061).ok).toBe(true);
+    expect(EMBED.allPerMinute).toBeLessThanOrEqual(60);
+    resetEmbedLimits();
   });
 
   it("the route answers 429 with a calm card and Retry-After when a visitor is over the limit", async () => {

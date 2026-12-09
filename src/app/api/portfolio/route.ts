@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getState } from "@keeper/core";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
-import { readTraderPositions } from "@/lib/server/phoenix-positions";
+import { hasFreshRead, readTraderPositions } from "@/lib/server/phoenix-positions";
 import { takeEmbedSlot } from "@/lib/server/embed-limit";
 import { callerFromRequest } from "@/lib/server/request";
 import { walletFromQuery } from "@/lib/server/schemas";
@@ -37,13 +37,14 @@ async function readKeeper(): Promise<KeeperRead> {
  * GET /api/portfolio?wallet=<Phoenix wallet>: public, read-only. The wallet's open Phoenix positions
  * (mainnet), each with its cover state by the pool rule (no receipts off-site), liquidation price and
  * distance, and the /embed card's premium estimate (src/lib/portfolio.ts). Read by the Liqback for
- * Phoenix extension. Counted with the /embed card's limit (30 uncached a minute per visitor); the CDN
+ * Phoenix extension. Counted with the /embed card's limit (30 uncached a minute per visitor, and
+ * EMBED.allPerMinute reads that reach Phoenix for every visitor together); the CDN
  * keeps an answer 5 s, the same as the Phoenix read under it.
  */
 export async function GET(req: Request) {
   const wallet = walletFromQuery(new URL(req.url).searchParams);
   if (!wallet) return NextResponse.json({ ok: false, error: "Enter a valid Solana wallet address." }, { status: 400 });
-  const slot = takeEmbedSlot(callerFromRequest(req));
+  const slot = takeEmbedSlot(callerFromRequest(req), undefined, { upstream: !hasFreshRead(wallet) });
   if (!slot.ok) {
     return NextResponse.json(
       { ok: false, authority: wallet, error: "Too many reads. Try again shortly.", retrying: true, retryInSecs: slot.retryAfter },
