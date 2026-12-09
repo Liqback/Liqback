@@ -104,7 +104,7 @@ describe("framing headers", () => {
     const rules = all.filter(framing);
     expect(rules).toHaveLength(2);
     const [embed, rest] = rules.map((r) => new RegExp((buildCustomRoute("header", r) as { regex: string }).regex, "i"));
-    for (const p of ["/embed", "/embed/", "/EMBED", "/", "/embed/docs", "/replay"]) {
+    for (const p of ["/embed", "/embed/", "/EMBED", "/", "/embed/docs", "/replay", "/extension/privacy"]) {
       expect(embed.test(p) && rest.test(p), p).toBe(false);
       expect(embed.test(p) || rest.test(p), p).toBe(true);
     }
@@ -112,7 +112,7 @@ describe("framing headers", () => {
 });
 
 describe("security headers (review P1): nosniff, referrer policy, a report-only CSP", () => {
-  const PATHS = ["/", "/earn", "/safety", "/replay", "/stats", "/embed/docs", "/cover/abc", "/api/health", "/icon"];
+  const PATHS = ["/", "/earn", "/safety", "/replay", "/stats", "/embed/docs", "/cover/abc", "/api/health", "/icon", "/extension/privacy"];
 
   it("every response, /embed included, sends nosniff and strict-origin-when-cross-origin", async () => {
     for (const p of [...PATHS, "/embed"]) {

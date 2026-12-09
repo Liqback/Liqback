@@ -176,10 +176,10 @@ describe("the shipped files keep the promises in the README", () => {
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("connect-src https://liqback.fun;");
-    // The site's own domain, and its older Vercel address (the same site), and no other host.
-    expect(csp).toContain("frame-src https://liqback.fun https://liqback.vercel.app;");
+    // The site's own domain, and no other host (the extension never frames another address).
+    expect(csp).toContain("frame-src https://liqback.fun;");
     expect(AIRBAG_ORIGIN).toBe("https://liqback.fun");
-    expect(csp).not.toMatch(/unsafe|https?:\/\/(?!(liqback\.fun|liqback\.vercel\.app)[;\s])|\*/);
+    expect(csp).not.toMatch(/unsafe|https?:\/\/(?!liqback\.fun[;\s])|\*/);
   });
 
   it("every file the manifest names exists", () => {
@@ -215,7 +215,7 @@ describe("the shipped files keep the promises in the README", () => {
   });
 
   it("names no other host anywhere", () => {
-    const allowed = new Set(["liqback.fun", "liqback.vercel.app", "www.phoenix.trade", "www.w3.org"]);
+    const allowed = new Set(["liqback.fun", "www.phoenix.trade", "www.w3.org"]);
     for (const [name, text] of [...shipped, ["manifest.json", JSON.stringify(manifest)]]) {
       for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) expect(allowed.has(m[1].toLowerCase()), `${name}: ${m[0]}`).toBe(true);
     }
