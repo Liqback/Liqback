@@ -289,7 +289,7 @@ export async function positionPriceText(page: Page): Promise<RegExp> {
 
 /** mUSDC balance shown on the wallet pill, or null while the wallet is still being funded. */
 export async function walletBalance(page: Page): Promise<number | null> {
-  const pill = page.locator("header button[aria-haspopup='dialog']");
+  const pill = page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']");
   // Span by span: the address and the balance are adjacent spans, and an address ending in a digit
   // would run into the balance ("…agW1" + "991.13" read as 1991.13).
   const text = (await pill.locator("span").allTextContents()).join(" ");

@@ -161,6 +161,12 @@ test("a wallet's profile: devnet test money, zero shows zero, and the wallet men
   await expect(page).toHaveURL(/\/profile\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
   const own = page.url().split("/").pop()!;
   await expect(page.locator("[data-part='profile-form']")).toBeVisible();
+  // The gate's test wallet is the same from run to run (e2e/burner.setup.ts reuses .data/e2e/burner.json), so it may
+  // have bought cover here in an earlier run: this page's own count, read from the keeper's index like the save
+  // check, says which. With covers it may take a name; with none, it may not.
+  const covers = page.locator("[data-part='total-covers'] dd").first();
+  await expect(covers).toHaveText(/^\d[\d,]*$/);
+  const traded = Boolean(TRADER_SECRET) || Number(((await covers.textContent()) ?? "").replace(/,/g, "")) > 0;
   // A refused name is said before anything is signed.
   await page.locator("[data-part='profile-name']").fill("admin");
   await expect(page.locator("[data-part='profile-form']")).toContainText("That name is reserved.");
@@ -172,7 +178,7 @@ test("a wallet's profile: devnet test money, zero shows zero, and the wallet men
   await expect(note).toBeVisible();
   // Against a keeper worker deployed before /profile existed, the site says so plainly instead.
   if ((await note.textContent())?.includes(NOT_ON_YET)) return;
-  if (!TRADER_SECRET) {
+  if (!traded) {
     // A fresh burner never traded: its signature checked out, and the keeper keeps nothing for it.
     await expect(note).toHaveText(NEVER_TRADED);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(shortAddr(own));

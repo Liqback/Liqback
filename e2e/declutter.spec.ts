@@ -396,7 +396,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Arm now|Funding wallet|Funding…/ })).toHaveCount(0);
     // Waiting is said calmly: no red dot on the wallet, and the old wrong sentence is nowhere.
-    await expect(page.locator("header button[aria-haspopup='dialog'] span.rounded-full").first()).not.toHaveClass(/bg-red/);
+    await expect(page.locator("header button[aria-haspopup='dialog'][data-tour='wallet'] span.rounded-full").first()).not.toHaveClass(/bg-red/);
     await expect(page.locator("body")).not.toContainText(/one claim per wallet per hour/i);
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "declutter-faucet-429");

@@ -83,7 +83,7 @@ test.describe("faucet fallback (D1)", () => {
     await page.route("**/api/cover/gas", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Not part of this spec." } }));
 
     await page.goto("/");
-    const pill = page.locator("header button[aria-haspopup='dialog']");
+    const pill = page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']");
     const dot = pill.locator("span.rounded-full").first();
     // Lazy (P2-3): the page load reads the wallet (zero shows as zero) but asks nobody for funds.
     await expect(pill).toContainText("0.00 mUSDC", { timeout: 60_000 });
@@ -150,7 +150,7 @@ test.describe("faucet fallback (D1)", () => {
     await page.route("**/api/cover/gas", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Not part of this spec." } }));
 
     await page.goto("/");
-    const pill = page.locator("header button[aria-haspopup='dialog']");
+    const pill = page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']");
     await expect(pill).toContainText("0.00 mUSDC", { timeout: 60_000 });
     await pill.click();
     const menu = page.getByRole("dialog", { name: "Burner wallet" });

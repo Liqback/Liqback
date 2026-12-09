@@ -13,7 +13,7 @@ import { blockFunding, installStandardWallet } from "./wallet-standard-mock";
  * Runs in the full suite, and on its own on any port with e2e/wallets.config.ts (no keeper, no saved burner).
  */
 
-const pill = (page: Page) => page.locator("header button[aria-haspopup='dialog']");
+const pill = (page: Page) => page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']");
 const picker = (page: Page) => page.getByRole("dialog", { name: "Connect a wallet" });
 const LAST = "airbag.solflare.last";
 const NAME = "liqback.wallet.name";

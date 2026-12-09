@@ -26,7 +26,7 @@ import { LAST_SOLFLARE_KEY, installSolflare } from "./solflare-standin";
  * e2e/wallet-standard.spec.ts drives a Wallet Standard wallet.
  */
 
-const pill = (page: Page) => page.locator("header button[aria-haspopup='dialog']");
+const pill = (page: Page) => page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']");
 const burnerDialog = (page: Page) => page.getByRole("dialog", { name: "Burner wallet" });
 const solflareDialog = (page: Page) => page.getByRole("dialog", { name: "Solflare wallet" });
 const picker = (page: Page) => page.getByRole("dialog", { name: "Connect a wallet" });

@@ -258,8 +258,10 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
       expect(markBox.x - keyBox.x, "the icon is at the key's left").toBeLessThan(20);
       await expect(headerConnect).toHaveText("Connect wallet");
     }
-    // The bar's keys (Connect wallet on a wide screen, Tour, the theme switch, the wallet) are one shape: 36px
-    // tall, one radius, one border, their middles on one line, the same gap between each.
+    // The bar's keys (Connect wallet on a wide screen, Tour, the theme switch, the site colour key of
+    // feat/accent-profile-leaderboard, the wallet) are one shape: 36px tall, one radius, one border, their middles
+    // on one line, the same gap between each.
+    await expect(bar.locator("[data-part='accent-key']")).toBeVisible();
     const keys = await bar.locator(".bar-key").evaluateAll((els) =>
       els
         .filter((el) => el.getClientRects().length > 0)
@@ -269,7 +271,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
           return { h: r.height, mid: r.top + r.height / 2, left: r.left, right: r.right, radius: cs.borderTopLeftRadius, border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}` };
         }),
     );
-    expect(keys.length, "the bar's keys").toBe(phone ? 3 : 4);
+    expect(keys.length, "the bar's keys").toBe(phone ? 4 : 5);
     expect(keys.map((k) => k.h), "each key is 36px tall").toEqual(keys.map(() => 36));
     expect(Math.max(...keys.map((k) => k.mid)) - Math.min(...keys.map((k) => k.mid)), "the keys' middles are on one line").toBeLessThanOrEqual(1);
     expect([...new Set(keys.map((k) => k.radius))], "one radius").toEqual(["10px"]);
@@ -286,7 +288,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
     // The status strip scrolls away with the page: what follows is the bar.
     await expect(control).not.toBeInViewport();
-    await expect(page.locator("header button[aria-haspopup='dialog']")).toBeInViewport();
+    await expect(page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']")).toBeInViewport();
     if (!phone) await expect(nav).toBeInViewport();
     if (phone) {
       // On a phone one row follows: the logo, the tour key, the theme switch and the wallet. The tab row scrolls
@@ -497,7 +499,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     const groups: [string, string][] = [
       ["the header's Tour key", "header [data-part='tour-button']"],
       ["the theme switch", "header [data-part='theme-toggle']"],
-      ["the wallet pill", "header button[aria-haspopup='dialog']"],
+      ["the wallet pill", "header button[aria-haspopup='dialog'][data-tour='wallet']"],
       ["the info keys", "[data-part='info-tip-key']"],
       ["the tx links", "[data-part='proof-link'], [data-part='preview-link'], [data-part='settled-link'], [data-part='wick-tape-tx']"],
       [

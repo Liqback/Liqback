@@ -15,6 +15,11 @@ const MONEY = /^\$\d[\d,]*\.\d{2}$/;
 const ON = DECLUTTER_V2 && DECLUTTER_N2;
 const OFF_NOTE = "DECLUTTER_N2 (or DECLUTTER_V2) is off: the demo side is a row under the position and a reason is a tooltip only";
 
+/** The tooltip of a trigger past the liquidation line (written out: the spec's words, not the code's). */
+const PAST_LIQ = "Past your liquidation line: use Liquidation instead.";
+/** "−5%", "−5% and −8%", "−3%, −5% and −8%". */
+const andList = (xs: readonly string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
 const pay = (page: Page) => page.getByText("You pay", { exact: true }).locator("xpath=following-sibling::div[1]");
 /** A pill group of the cover card by its name, in the page whether or not it is on screen. */
 const group = (page: Page, name: string) => page.locator(`#cover-quote [role='group'][aria-label='${name}']`);
@@ -107,8 +112,15 @@ test.describe("DECLUTTER_SPEC N2 rank 1: the rest of Adjust", () => {
       await expect(lines, `${name}: one line per reason`).toHaveCount(reasons.length);
       for (const why of reasons) {
         const labels = off.filter((o) => o.why === why).map((o) => o.label);
-        const line = lines.filter({ hasText: why });
-        await expect(line, why).toHaveText(`Not on offer: ${labels.join(", ")}. ${why}`);
+        // Finding 15 (claude/trader-fixes): past the liquidation line is said as a sentence about the pills
+        // themselves, "Not offered: −5% and −8% are past your liquidation price."; every other reason keeps the
+        // tooltip's own words.
+        const past = why === PAST_LIQ;
+        const said = past
+          ? `Not offered: ${andList(labels)} ${labels.length === 1 ? "is" : "are"} past your liquidation price.`
+          : `Not on offer: ${labels.join(", ")}. ${why}`;
+        const line = lines.filter({ hasText: past ? "past your liquidation price." : why });
+        await expect(line, why).toHaveText(said);
         await expect(line).toBeVisible();
       }
     }

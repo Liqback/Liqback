@@ -106,7 +106,7 @@ const voices = (page: Page) => page.evaluate(() => (window as unknown as { __loc
 
 /** The burner's public address, from its wallet menu (never from storage). */
 async function burnerAddress(page: Page): Promise<string> {
-  const pill = page.locator("header button[aria-haspopup='dialog']");
+  const pill = page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']");
   await expect(pill).toBeVisible();
   await pill.click();
   const dialog = page.getByRole("dialog", { name: "Burner wallet" });

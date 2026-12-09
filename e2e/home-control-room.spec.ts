@@ -691,7 +691,7 @@ test.describe("the control-room home page", () => {
     // middle, up, down, left or right, still lands on the key.
     const header: [string, Locator][] = [
       ["the logo", page.locator("header").getByRole("link", { name: "Liqback home" })],
-      ["the wallet", page.locator("header button[aria-haspopup='dialog']")],
+      ["the wallet", page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']")],
       ["the theme switch", themeToggle(page)],
       ["the tour key", page.locator("header [data-part='tour-button']:visible")],
       ["Get Covered", mainNav(page).getByRole("link", { name: "Get Covered" })],
@@ -752,7 +752,7 @@ test.describe("the control-room home page", () => {
           return Math.round(r.top + r.height / 2);
         };
         return {
-          mids: ["a[aria-label='Liqback home']", "[data-part='tour-button']", "[data-part='theme-toggle']", "button[aria-haspopup='dialog']"].map(mid),
+          mids: ["a[aria-label='Liqback home']", "[data-part='tour-button']", "[data-part='theme-toggle']", "button[aria-haspopup='dialog'][data-tour='wallet']"].map(mid),
           height: Math.round(bar.getBoundingClientRect().height),
         };
       });
@@ -765,7 +765,7 @@ test.describe("the control-room home page", () => {
       expect(tourBox.x - (logoBox.x + logoBox.width), `the gap between the logo and the tour key ${at}`).toBeGreaterThanOrEqual(6);
       // The pill always carries its unit ("0.00 mUSDC", trader walkthrough #20); on a phone the unit takes the chevron's
       // room. With a balance of up to three figures there is room from 390 up: the wordmark is beside the mark.
-      const pillText = (await page.locator("header button[aria-haspopup='dialog']").innerText()).trim();
+      const pillText = (await page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']").innerText()).trim();
       if (/^[\d,.]+$/.test(pillText.split(" ")[0])) expect(pillText, `the pill's unit ${at}`).toMatch(/ mUSDC$/);
       if (width >= 390 && /^[\d.]{1,6} mUSDC$/.test(pillText)) {
         const word = await page.locator("header a[aria-label='Liqback home']").evaluate((a) => {
@@ -791,7 +791,7 @@ test.describe("the control-room home page", () => {
       await expect(mainNav(page).getByRole("link", { name: "Get Covered" }), at).toHaveCSS("text-decoration-color", ORANGE);
       // Scrolled, the bar follows and the tabs do not.
       await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
-      await expect(page.locator("header button[aria-haspopup='dialog']"), at).toBeInViewport();
+      await expect(page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']"), at).toBeInViewport();
       await expect(mainNav(page), at).not.toBeInViewport();
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 

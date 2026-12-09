@@ -12,7 +12,7 @@ import {
   trancheFigures,
   type Backtest,
 } from "../src/lib/yield/backtest";
-import { amountText, directPoolMax, safeRoomFromState } from "../src/lib/yield/deposit-amount";
+import { amountText, directPoolMax, safeIsFull, safeRoomFromState } from "../src/lib/yield/deposit-amount";
 import { parseYieldState } from "../src/lib/yield/house-book";
 import {
   INK,
@@ -119,6 +119,13 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
     await expectChrome(page);
     await shot(page, info, "earn-declutter-first-screen", { viewport: true });
 
+    // Finding 17 (claude/trader-fixes): a full Safe says so on its face, and its key is the outline one that
+    // points to Boost. Full or not is the live house book's, read here from the endpoint the page reads.
+    const bookRes = await page.request.get("/api/yield/state");
+    const bookNow = bookRes.ok() ? parseYieldState(await bookRes.json()) : null;
+    const safeFull = bookNow != null && safeIsFull(safeRoomFromState(bookNow));
+    info.annotations.push({ type: "safe full", description: bookNow ? String(safeFull) : `house book unavailable (HTTP ${bookRes.status()})` });
+
     // The cards: every figure computed from the file, and the file says what the spec says.
     for (const t of ["safe", "boost"] as const) {
       const card = page.locator(`[data-part='tranche-${t}']`);
@@ -135,6 +142,16 @@ test.describe("Earn Yield panel (Safe and Boost)", () => {
       await expect(card.locator("[data-part='tranche-estimate']")).not.toHaveAttribute("style", /.+/);
       await expect(card).toContainText(fmtYearlyRange(f.range));
       await expect(card).toContainText(fmtSignedPct(f.worstWindow.pct));
+      if (t === "safe" && safeFull) {
+        // A full Safe: the face says it, and the key picks Boost instead (a deposit in Safe would go nowhere).
+        await expect(card.locator("[data-part='tranche-full']")).toHaveText("Full right now · $0 room");
+        const toBoost = card.getByRole("button", { name: "Safe is full — see Boost" });
+        await expect(toBoost).toBeEnabled();
+        await expect(toBoost).toHaveAttribute("data-full", "true");
+        await expect(card.getByRole("button", { name: "Deposit in Safe" })).toHaveCount(0);
+        continue;
+      }
+      await expect(card.locator("[data-part='tranche-full']")).toHaveCount(0);
       // A card's key picks its tranche in the form below; it deposits nothing.
       const pick = card.getByRole("button", { name: t === "safe" ? "Deposit in Safe" : "Deposit in Boost" });
       await expect(pick).toBeEnabled();

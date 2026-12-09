@@ -251,7 +251,7 @@ test.describe("resilience", () => {
       if (rpcMethod(r, "sendTransaction")) swaps.push(r.url());
     });
     await activate.dblclick();
-    await page.locator("header button[aria-haspopup='dialog']").click();
+    await page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']").click();
     const wallet = page.getByRole("dialog", { name: "Burner wallet" });
     await expect(wallet.getByText("A transaction is in flight. Wallet changes unlock when it lands.")).toBeVisible({ timeout: 20_000 });
     await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeDisabled();
@@ -270,7 +270,7 @@ test.describe("resilience", () => {
     await expect(alert).toHaveCount(0);
 
     // The lock releases once the transaction has landed.
-    if (!(await wallet.isVisible())) await page.locator("header button[aria-haspopup='dialog']").click();
+    if (!(await wallet.isVisible())) await page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']").click();
     await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeEnabled();
     expect(errors, "uncaught page errors").toEqual([]);
   });
@@ -291,7 +291,7 @@ test.describe("resilience", () => {
         return route.continue();
       },
     );
-    await page.locator("header button[aria-haspopup='dialog']").click();
+    await page.locator("header button[aria-haspopup='dialog'][data-tour='wallet']").click();
     const wallet = page.getByRole("dialog", { name: "Burner wallet" });
     // The same un-awaited refresh that follows every buy, claim, exit and deposit.
     await wallet.getByRole("button", { name: "Refresh balances" }).click();
@@ -349,7 +349,7 @@ test.describe("resilience", () => {
     await expect(fresh.getByText("You pay")).toBeVisible();
 
     // The wallet menu: waiting (not "Not funded"), Liqback's test funds, and a retry that really asks the faucet again.
-    await fresh.locator("header button[aria-haspopup='dialog']").click();
+    await fresh.locator("header button[aria-haspopup='dialog'][data-tour='wallet']").click();
     const wallet = fresh.getByRole("dialog", { name: "Burner wallet" });
     await expect(wallet.getByText("Waiting for faucet")).toBeVisible();
     await expect(wallet.getByRole("button", { name: "Get test funds from Liqback" })).toBeVisible();
