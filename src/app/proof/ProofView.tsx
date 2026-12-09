@@ -21,6 +21,7 @@ import type { SafetyReport } from "@/lib/safety/report";
 import { activitySplit, outsideBreakdown, OUTSIDE_WALLETS_RULE } from "@/lib/stats/split";
 import type { KeeperState } from "@/lib/types";
 import { runwayLine } from "../safety/SafetyView";
+import { HlCrossCheck } from "./HlCrossCheck";
 
 export interface ProofProps {
   /** /api/stats, and whether its read failed with nothing to show. */
@@ -405,6 +406,8 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
             </div>
           </dl>
         </Block>
+
+        {state ? <HlCrossCheck markets={state.markets} /> : null}
       </section>
 
       {/* ---------------------------------------------------------------- SIMULATED */}

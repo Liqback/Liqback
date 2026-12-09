@@ -29,6 +29,8 @@ export interface IssueDeps {
   now: number;
   /** The deployment's per-cover cap, when it is lower than the rule's $500. */
   maxPayoutUsdc?: number;
+  /** The venue the position is read from, for the refusal words (default "Phoenix"). */
+  venueName?: string;
 }
 
 export async function issueQuote(input: CoverQuoteInput, deps: IssueDeps): Promise<{ status: number; body: SignedQuoteResponse }> {
@@ -75,14 +77,15 @@ export async function issueQuote(input: CoverQuoteInput, deps: IssueDeps): Promi
   }
 
   const read = await deps.readPositions(input.authority!);
+  const venueName = deps.venueName ?? "Phoenix";
   if (!read.ok) {
     return read.busy
-      ? { status: 429, body: { ok: false, code: "busy", error: "Phoenix is busy. Try again in a few seconds.", retryAfter: read.retryAfterSecs ?? 5 } }
-      : { status: 502, body: { ok: false, code: "error", error: "Could not read the position from Phoenix right now." } };
+      ? { status: 429, body: { ok: false, code: "busy", error: `${venueName} is busy. Try again in a few seconds.`, retryAfter: read.retryAfterSecs ?? 5 } }
+      : { status: 502, body: { ok: false, code: "error", error: `Could not read the position from ${venueName} right now.` } };
   }
   // R-GAME-1: the margin is checked against a fresh read (at most 5 s old), never a fallback copy.
   if (read.stale) {
-    return { status: 429, body: { ok: false, code: "busy", error: "Phoenix did not answer just now, so the position cannot be checked. Try again in a few seconds.", retryAfter: 5 } };
+    return { status: 429, body: { ok: false, code: "busy", error: `${venueName} did not answer just now, so the position cannot be checked. Try again in a few seconds.`, retryAfter: 5 } };
   }
   const m = verifyMargin({ positions: read.positions, symbol: input.symbol, side: input.side, payoutUsdc: input.payoutUsdc, maxPayoutUsdc: deps.maxPayoutUsdc });
   if (!m.ok) return refuse(m.error);

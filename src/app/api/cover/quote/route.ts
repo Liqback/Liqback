@@ -1,6 +1,7 @@
 import { waitWords } from "@keeper/limits";
 import { issueQuote } from "@/lib/server/cover-quote";
 import { readTraderPositions } from "@/lib/server/phoenix-positions";
+import { readHyperliquidPositions } from "@/lib/venues/hyperliquid";
 import { takeQuoteSlot } from "@/lib/server/quote-limit";
 import { callerFromRequest, jsonAnswer, readJsonBody } from "@/lib/server/request";
 import { coverQuoteSchema } from "@/lib/server/schemas";
@@ -29,8 +30,12 @@ export async function POST(req: Request) {
   if (!parsed.success) return jsonAnswer({ ok: false, code: "error", error: "Invalid request." }, 400);
   try {
     const cap = Number(process.env.COVER_MAX_PAYOUT_USDC);
+    // A Hyperliquid position (only with VENUES.HYPERLIQUID_ENABLED on: the schema refuses it otherwise) is read from
+    // Hyperliquid, so the quote's margin check runs on that venue's own figures.
+    const hl = parsed.data.venue === "hyperliquid";
     const r = await issueQuote(parsed.data, {
-      readPositions: readTraderPositions,
+      readPositions: hl ? readHyperliquidPositions : readTraderPositions,
+      ...(hl ? { venueName: "Hyperliquid" } : {}),
       secret: process.env.KEEPER_PROXY_SECRET ?? "",
       now: Math.floor(Date.now() / 1000),
       ...(Number.isFinite(cap) && cap > 0 ? { maxPayoutUsdc: cap } : {}),

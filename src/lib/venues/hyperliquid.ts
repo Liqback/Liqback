@@ -287,6 +287,60 @@ export async function hlInfo<T>(body: Record<string, unknown>, baseUrl: string =
   return (await res.json()) as T;
 }
 
+/** The endpoint a keeper mark sample is read from, as the touch receipt names it (`ep=` in the memo). */
+export const HL_MARK_ENDPOINT = "hl/info:metaAndAssetCtxs";
+/** The endpoint a gap in the keeper's samples is judged from (`ep=` on a receipt found in trade candles). */
+export const HL_CANDLE_ENDPOINT = "hl/info:candleSnapshot";
+/** An answer whose server time is further than this from our clock is not a fresh answer (a cache, a clock fault). */
+export const HL_SERVER_SKEW_MS = 15_000;
+
+/**
+ * One keeper sample of Hyperliquid's mark. Hyperliquid's info API stamps no time on the mark, so `hlTs` is its server
+ * clock: the HTTP Date header of the answer the mark came in (whole seconds). Null when the answer had none.
+ */
+export interface HlMarkTick {
+  symbol: Sym;
+  mark: number;
+  oracle: number;
+  /** Hyperliquid's server time for the answer, unix seconds, or null. */
+  hlTs: number | null;
+  /** Our clock when the answer arrived, unix ms. */
+  readMs: number;
+  endpoint: string;
+}
+
+/** Ticks from one `metaAndAssetCtxs` answer and its Date header. */
+export function parseHlMarks(resp: HlMetaAndAssetCtxs, dateHeader: string | null | undefined, readMs: number): Partial<Record<Sym, HlMarkTick>> {
+  const parsed = dateHeader ? Date.parse(dateHeader) : NaN;
+  const hlTs = Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+  const out: Partial<Record<Sym, HlMarkTick>> = {};
+  for (const [s, m] of Object.entries(parseMarkets(resp)) as [Sym, HlMarket][]) {
+    out[s] = { symbol: s, mark: m.mark, oracle: m.oracle, hlTs, readMs, endpoint: HL_MARK_ENDPOINT };
+  }
+  return out;
+}
+
+/**
+ * A sample the touch rule may count: it has Hyperliquid's own time, and that time is within HL_SERVER_SKEW_MS of when
+ * we read it. A sample without its venue time cannot go into a receipt that names it.
+ */
+export const hlMarkUsable = (t: HlMarkTick | null | undefined): t is HlMarkTick & { hlTs: number } =>
+  t != null && t.mark > 0 && t.hlTs != null && Math.abs(t.readMs - t.hlTs * 1000) <= HL_SERVER_SKEW_MS;
+
+/** The keeper's mark read: SOL, BTC and ETH in one request (weight 20 of Hyperliquid's 1,200 a minute per IP). */
+export async function readHlMarks(baseUrl: string = VENUES.HYPERLIQUID_API_URL, timeoutMs = 4000): Promise<Partial<Record<Sym, HlMarkTick>>> {
+  const res = await fetch(`${baseUrl}/info`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new HyperliquidHttpError(res.status, Number(res.headers.get("retry-after")) || undefined);
+  const body = (await res.json()) as HlMetaAndAssetCtxs;
+  return parseHlMarks(body, res.headers.get("date"), Date.now());
+}
+
 /** The longest window one candle request asks for: 1,000 minutes, well under the 5,000 candles an answer holds. */
 const CANDLE_PAGE_MINUTES = 1000;
 

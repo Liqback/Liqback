@@ -71,7 +71,15 @@ export interface PriceTick {
   ts: number;
 }
 
-export type PriceSource = "phoenix-mark" | "phoenix-oracle" | "pyth" | "demo-sim" | "hyperliquid-mark" | "hyperliquid-oracle";
+export type PriceSource =
+  | "phoenix-mark"
+  | "phoenix-oracle"
+  | "pyth"
+  | "demo-sim"
+  | "hyperliquid-mark"
+  | "hyperliquid-oracle"
+  /** A Hyperliquid 1-minute TRADE candle, read only to fill a gap in the keeper's mark samples (docs/MULTI_VENUE.md). */
+  | "hyperliquid-trade";
 
 /**
  * Which live touch rule fired: "mark" when the Phoenix mark (what Phoenix liquidates on) held at or through K,
@@ -109,6 +117,13 @@ export interface TouchProof {
   oracleTs?: number;
   /** Pyth's publish_time (unix s) at the first sample, when Pyth counted. */
   pythTs?: number;
+  /**
+   * The venue's own time (unix s) for the mark at the CONFIRMING sample. Hyperliquid only: its info API gives no
+   * time with the mark, so this and `markTs` are its server clock (the HTTP Date header of the answer the mark came in).
+   */
+  confirmMarkTs?: number;
+  /** Where the deciding prices were read, e.g. "hl/info:metaAndAssetCtxs". Hyperliquid only; Phoenix receipts omit it. */
+  endpoint?: string;
 }
 
 export interface KeeperMarket {
@@ -137,6 +152,19 @@ export interface KeeperMarket {
    * cover from the keeper's seed. Cover already bought still pays if the pool is touched.
    */
   pull?: PoolPull;
+  /** The venue whose price settles the pool (absent: Phoenix). Set only for an `ABG-HL:` pool, which exists only with VENUES.HYPERLIQUID_ENABLED on. */
+  venue?: VenueId;
+  /** Hyperliquid pools: the independent re-derivation from public trade candles once resolved (keeper/hl-watch.ts). Shown on /proof. */
+  crossCheck?: CrossCheck;
+}
+
+/** A resolved Hyperliquid pool checked against public trade candles (src/lib/venues/hyperliquid-check.ts `crossCheckResolution`). */
+export interface CrossCheck {
+  /** agrees / disagrees with the side the pool resolved to; unknown: the trades cannot settle it either way. */
+  verdict: "agrees" | "disagrees" | "unknown";
+  reason: string;
+  /** Unix seconds. */
+  checkedAt: number;
 }
 
 /**

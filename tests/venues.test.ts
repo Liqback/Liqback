@@ -430,6 +430,40 @@ describe("a Hyperliquid position is never sold cover by the page", () => {
   });
 });
 
+describe("with the switch off, the keeper and the API take no Hyperliquid request", () => {
+  const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8").replace(/\s+/g, " ");
+  const HL_USER = "0x98cfe73b3f1e5c4b2d66f3a2c1c6a0d5e3b7f9a1";
+  const live = { symbol: "SOL", side: "long", duration: "1h", liqPrice: 55 };
+
+  it("POST /market and /quote refuse a Hyperliquid request or a 0x account, as before", async () => {
+    const { coverMarketSchema, coverQuoteSchema } = await import("../src/lib/server/schemas");
+    expect(coverMarketSchema.safeParse({ ...live, venue: "hyperliquid", authority: HL_USER }).success).toBe(false);
+    expect(coverMarketSchema.safeParse({ ...live, authority: HL_USER }).success).toBe(false);
+    expect(coverMarketSchema.safeParse({ ...live, authority: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5" }).success).toBe(true);
+    const quote = { buyer: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5", symbol: "SOL", side: "long", duration: "1h", strike: 55, payoutUsdc: 10 };
+    expect(coverQuoteSchema.safeParse({ ...quote, venue: "hyperliquid", authority: HL_USER }).success).toBe(false);
+    expect(coverQuoteSchema.safeParse({ ...quote, authority: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5" }).success).toBe(true);
+  });
+
+  it("the keeper adopts no ABG-HL pool and opens none, and its pass reads no Hyperliquid price", () => {
+    const core = read("keeper/core.ts");
+    expect(core).toContain("const venued = !phoenix && VENUES.HYPERLIQUID_ENABLED ? decodeVenueMarketName(name) : null;");
+    expect(core).toContain('if (!VENUES.HYPERLIQUID_ENABLED) return { ok: false, code: "unconfigured", error: "Hyperliquid cover is switched off on this deployment." };');
+    expect(core).toContain('if (hl && (!VENUES.HYPERLIQUID_ENABLED || demo)) throw new Error("Hyperliquid cover is switched off on this deployment.");');
+    expect(core).toContain("if (VENUES.HYPERLIQUID_ENABLED) { try { const hl = await hlMarksNow(0);");
+    expect(core).toContain("if (VENUES.HYPERLIQUID_ENABLED) { const hl = await crossCheckHlPools(markets, now);");
+    expect(VENUES.HYPERLIQUID_ENABLED).toBe(false);
+  });
+
+  it("Phoenix pools never meet a Hyperliquid one: the watcher, the guard, the verifier and the pool match are per venue", () => {
+    expect(read("keeper/watcher.ts")).toContain('const open = markets.filter((m) => !m.resolved && nowSecs < m.endTs && (m.venue ?? "phoenix") === "phoenix");');
+    expect(read("keeper/pull.ts")).toContain('if ((m.venue ?? "phoenix") !== "phoenix") continue;');
+    expect(read("keeper/core.ts")).toContain("const pools = poolsToVerify(markets.filter((m) => !isHlPool(m)), now);");
+    expect(read("keeper/core.ts")).toContain('mayWrite(m) && (m.venue ?? "phoenix") === venue).map((m) => ({');
+    expect(read("keeper/resolver.ts")).toContain('if (m.venue === "hyperliquid") { const hl = await weighHlWindow(m, nowSecs);');
+  });
+});
+
 // Types only: a Hyperliquid position is a PerpPosition the page already knows how to show.
 const _shape: PerpPosition["source"] = "hyperliquid-live";
 void _shape;

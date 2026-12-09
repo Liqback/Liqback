@@ -268,8 +268,9 @@ describe("the keeper's own sale path prices a 1-hour sandbox pool at the floor's
   it("every price the keeper opens a pool at comes from the one function beside the floor", () => {
     const core = fs.readFileSync(path.join(__dirname, "..", "keeper", "core.ts"), "utf8");
     expect(core).not.toMatch(/seedPriceBps/);
-    expect(core.match(/openingPriceBps\(\{/g)).toHaveLength(2);
-    // Both ways a pool is opened hand createPool the whole price (mark and oracle), not the mark alone.
-    expect(core.match(/(?<!function )createPool\([^)]*\btick\b/g)).toHaveLength(2);
+    // The standing set, a buyer's Phoenix pool and a buyer's Hyperliquid pool (behind its switch).
+    expect(core.match(/openingPriceBps\(\{/g)).toHaveLength(3);
+    // Every way a pool is opened hands createPool the whole price (mark and oracle), not the mark alone.
+    expect(core.match(/(?<!function )createPool\([^)]*\btick\b/g)).toHaveLength(3);
   });
 });

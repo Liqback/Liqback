@@ -26,6 +26,9 @@ import type { RecycleBook } from "./recycle";
 import type { TapeJobState } from "./tape";
 import type { SolSample } from "../src/lib/safety/runway";
 import type { SolLedgerBehind, SolMove } from "./sol-ledger";
+import type { HlCrossState } from "../src/lib/venues/hl-touch";
+import type { HlCover } from "./hl-watch";
+import type { HlRiskStore } from "./hl-risk";
 
 export interface StoredMarket extends KeeperMarket {
   /** Last time a live price sample was folded into min/max (ms). */
@@ -72,6 +75,10 @@ export interface StoredMarket extends KeeperMarket {
   cross?: CrossState;
   /** Seed recycling and the daily sweeper (./recycle). */
   recycle?: RecycleBook;
+  /** Hyperliquid pools only (./hl-watch): an open cross through K on Hyperliquid's mark (src/lib/venues/hl-touch.ts). */
+  hlCross?: HlCrossState;
+  /** Hyperliquid pools only (./hl-watch): which part of the window the keeper sampled, and the gaps in it. */
+  hlCover?: HlCover;
 }
 
 export interface StoredPull extends PoolPull {
@@ -125,6 +132,11 @@ export interface StoreData {
   solMovesGapAt?: number;
   /** Set while the last pass left transactions to read (its cap, or a refused read): how far it got. */
   solMovesBehind?: SolLedgerBehind | null;
+  /**
+   * Risk state kept per venue (docs/MULTI_VENUE.md §4 step 7). Phoenix's stays where it always was (`crisis`,
+   * `volMarks`, `modes`); only other venues' go here. Absent until VENUES.HYPERLIQUID_ENABLED has run (./hl-risk).
+   */
+  venueRisk?: { hyperliquid?: HlRiskStore };
   /** Kill switch and the daily loss stop's book samples (./kill). */
   kill?: KillStore;
   /** Sales let through for a named buyer, for the per-wallet caps (./sales). */

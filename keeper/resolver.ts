@@ -21,6 +21,7 @@ import { resolveFromLogs, resolveSigDue } from "./resolve-log";
 import { refuseForeign } from "./scope";
 import { flushStore, markDirty, type StoredMarket } from "./store";
 import { applyCandles, fetchCandles, type Candle } from "./watcher";
+import { weighHlWindow } from "./hl-watch";
 
 /**
  * Seconds past endTs before a pool with no touch on record is judged: the minute containing endTs has to
@@ -130,7 +131,7 @@ export type ResolveOutcome = "resolved" | "already" | "not-yet" | "retry";
 
 type Evidence =
   | { side: "yes"; proof: TouchProof; via: string; candles?: Candle[] }
-  | { side: "no"; coverage: CoverageProof; candles: Candle[] }
+  | { side: "no"; coverage: CoverageProof; candles: Candle[]; via?: string }
   | { side: null; reason: string };
 
 const minuteIso = (s: number) => new Date(s * 1000).toISOString().slice(11, 16);
@@ -155,6 +156,12 @@ async function weighEvidence(m: StoredMarket, nowSecs: number): Promise<Evidence
     return { side: null, reason: `the market's history could not be read (${errText(e)})` };
   }
   if (memo) return { side: "yes", proof: memo, via: "the touch memo on chain" };
+
+  // A Hyperliquid pool settles on the keeper's samples of Hyperliquid's mark, never on Phoenix candles (./hl-watch).
+  if (m.venue === "hyperliquid") {
+    const hl = await weighHlWindow(m, nowSecs);
+    return hl.side === "no" ? { ...hl, candles: [] } : hl;
+  }
 
   let candles: Candle[];
   try {
@@ -227,7 +234,7 @@ export async function resolveIfDue(m: StoredMarket, nowSecs: number): Promise<Re
       via = ev.via;
     } else {
       m.coverage = ev.coverage;
-      via = `${ev.coverage.minutes} of ${ev.coverage.minutes} minutes of mark candles, none through K`;
+      via = ev.via ?? `${ev.coverage.minutes} of ${ev.coverage.minutes} minutes of mark candles, none through K`;
     }
     // Fold the whole in-window minutes into the min/max path the policy page shows.
     if (ev.candles) applyCandles(m, ev.candles, nowSecs);

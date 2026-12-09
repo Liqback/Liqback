@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/config/venues", async (orig) => {
   const real = await orig<typeof import("../src/config/venues")>();
@@ -21,6 +21,11 @@ afterEach(() => {
 });
 
 describe("the Hyperliquid route, switched on", () => {
+  // The first import of the route builds it cold; under a full parallel run that alone can pass 5 s.
+  beforeAll(async () => {
+    await import("../src/app/api/venues/hyperliquid/position/route");
+  }, 30_000);
+
   it("refuses anything but a 0x address, before any read", async () => {
     const { GET } = await import("../src/app/api/venues/hyperliquid/position/route");
     globalThis.fetch = vi.fn() as unknown as typeof fetch;
@@ -50,5 +55,28 @@ describe("the Hyperliquid route, switched on", () => {
     expect(body.positions.every((p) => p.venue === "hyperliquid")).toBe(true);
     const btc = body.positions.find((p) => p.symbol === "BTC")!;
     expect(btc.liqPrice).toBe(51342.3986370625);
+  });
+});
+
+describe("POST /market and /quote with the switch on", () => {
+  const HL_USER = "0x98CFE73B3F1E5C4B2D66F3A2C1C6A0D5E3B7F9A1";
+  const BASE58 = "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5";
+  const live = { symbol: "SOL", side: "long", duration: "1h", liqPrice: 55 };
+  const quote = { buyer: BASE58, symbol: "SOL", side: "long", duration: "1h", strike: 55, payoutUsdc: 10 };
+
+  it("take a Hyperliquid request with a 0x account, read in lower case", async () => {
+    const { coverMarketSchema, coverQuoteSchema } = await import("../src/lib/server/schemas");
+    const m = coverMarketSchema.safeParse({ ...live, venue: "hyperliquid", authority: HL_USER });
+    expect(m.success && m.data.authority).toBe(HL_USER.toLowerCase());
+    const q = coverQuoteSchema.safeParse({ ...quote, venue: "hyperliquid", authority: HL_USER });
+    expect(q.success && q.data.authority).toBe(HL_USER.toLowerCase());
+  });
+
+  it("refuse a venue and an account that do not match", async () => {
+    const { coverMarketSchema, coverQuoteSchema } = await import("../src/lib/server/schemas");
+    expect(coverMarketSchema.safeParse({ ...live, venue: "hyperliquid", authority: BASE58 }).success).toBe(false);
+    expect(coverMarketSchema.safeParse({ ...live, venue: "phoenix", authority: HL_USER }).success).toBe(false);
+    expect(coverMarketSchema.safeParse({ ...live, authority: HL_USER }).success).toBe(false);
+    expect(coverQuoteSchema.safeParse({ ...quote, venue: "hyperliquid", authority: BASE58 }).success).toBe(false);
   });
 });

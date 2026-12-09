@@ -1,0 +1,247 @@
+{
+ "_note": "Recorded 2026-12-09 01:56:56 UTC from POST https://api.hyperliquid.xyz/info {\"type\":\"metaAndAssetCtxs\"}: the HTTP Date header as answered, and the body trimmed to the first 6 assets (BTC, ETH, ATOM, MATIC, DYDX, SOL ...). readMs is our clock when the answer arrived.",
+ "date": "Wed, 09 Dec 2026 01:56:56 GMT",
+ "readMs": 1796781416676,
+ "body": [
+  {
+   "universe": [
+    {
+     "szDecimals": 5,
+     "name": "BTC",
+     "maxLeverage": 40,
+     "marginTableId": 56
+    },
+    {
+     "szDecimals": 4,
+     "name": "ETH",
+     "maxLeverage": 25,
+     "marginTableId": 55
+    },
+    {
+     "szDecimals": 2,
+     "name": "ATOM",
+     "maxLeverage": 5,
+     "marginTableId": 5
+    },
+    {
+     "szDecimals": 1,
+     "name": "MATIC",
+     "maxLeverage": 20,
+     "marginTableId": 20,
+     "isDelisted": true
+    },
+    {
+     "szDecimals": 1,
+     "name": "DYDX",
+     "maxLeverage": 5,
+     "marginTableId": 5
+    },
+    {
+     "szDecimals": 2,
+     "name": "SOL",
+     "maxLeverage": 20,
+     "marginTableId": 54
+    }
+   ],
+   "marginTables": [
+    [
+     50,
+     {
+      "description": "",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 50
+       }
+      ]
+     }
+    ],
+    [
+     51,
+     {
+      "description": "tiered 10x",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 10
+       },
+       {
+        "lowerBound": "3000000.0",
+        "maxLeverage": 5
+       }
+      ]
+     }
+    ],
+    [
+     52,
+     {
+      "description": "tiered 10x (2)",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 10
+       },
+       {
+        "lowerBound": "20000000.0",
+        "maxLeverage": 5
+       }
+      ]
+     }
+    ],
+    [
+     53,
+     {
+      "description": "tiered 20x",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 20
+       },
+       {
+        "lowerBound": "40000000.0",
+        "maxLeverage": 10
+       }
+      ]
+     }
+    ],
+    [
+     54,
+     {
+      "description": "tiered 20x (2)",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 20
+       },
+       {
+        "lowerBound": "70000000.0",
+        "maxLeverage": 10
+       }
+      ]
+     }
+    ],
+    [
+     55,
+     {
+      "description": "tiered 25x",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 25
+       },
+       {
+        "lowerBound": "100000000.0",
+        "maxLeverage": 15
+       }
+      ]
+     }
+    ],
+    [
+     56,
+     {
+      "description": "tiered 40x",
+      "marginTiers": [
+       {
+        "lowerBound": "0.0",
+        "maxLeverage": 40
+       },
+       {
+        "lowerBound": "150000000.0",
+        "maxLeverage": 20
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  [
+   {
+    "funding": "0.0000077167",
+    "openInterest": "46496.80372",
+    "prevDayPx": "46860.0",
+    "dayNtlVlm": "2573037525.4687037468",
+    "premium": "-0.0003145643",
+    "oraclePx": "47685.0",
+    "markPx": "47669.0",
+    "midPx": "47669.5",
+    "impactPxs": [
+     "47664.0",
+     "47670.0"
+    ],
+    "dayBaseVlm": "54503.56318"
+   },
+   {
+    "funding": "-0.0000001537",
+    "openInterest": "751260.3864000003",
+    "prevDayPx": "1428.9",
+    "dayNtlVlm": "700230890.3533298969",
+    "premium": "-0.0006278778",
+    "oraclePx": "1433.4",
+    "markPx": "1432.5",
+    "midPx": "1432.45",
+    "impactPxs": [
+     "1432.23",
+     "1432.5"
+    ],
+    "dayBaseVlm": "487657.0378999996"
+   },
+   {
+    "funding": "-0.0000566497",
+    "openInterest": "2464988.6800000002",
+    "prevDayPx": "1.0299",
+    "dayNtlVlm": "624867.8640989995",
+    "premium": "-0.0009955202",
+    "oraclePx": "1.0045",
+    "markPx": "1.0029",
+    "midPx": "1.0029",
+    "impactPxs": [
+     "1.0014",
+     "1.0035"
+    ],
+    "dayBaseVlm": "607973.2399999999"
+   },
+   {
+    "funding": "0.0",
+    "openInterest": "0.0",
+    "prevDayPx": "0.37621",
+    "dayNtlVlm": "0.0",
+    "premium": null,
+    "oraclePx": "0.3754",
+    "markPx": "0.37621",
+    "midPx": null,
+    "impactPxs": null,
+    "dayBaseVlm": "0.0"
+   },
+   {
+    "funding": "0.0000125",
+    "openInterest": "15406573.5999999996",
+    "prevDayPx": "0.0524",
+    "dayNtlVlm": "96390.528441",
+    "premium": "-0.0001874766",
+    "oraclePx": "0.05334",
+    "markPx": "0.05324",
+    "midPx": "0.05322",
+    "impactPxs": [
+     "0.05317",
+     "0.05333"
+    ],
+    "dayBaseVlm": "1792016.9000000004"
+   },
+   {
+    "funding": "0.0000042924",
+    "openInterest": "4193454.1600000001",
+    "prevDayPx": "59.074",
+    "dayNtlVlm": "153145114.5238600671",
+    "premium": "-0.0004835187",
+    "oraclePx": "59.977",
+    "markPx": "59.946",
+    "midPx": "59.9475",
+    "impactPxs": [
+     "59.9372",
+     "59.948"
+    ],
+    "dayBaseVlm": "2560753.4000000004"
+   }
+  ]
+ ]
+}

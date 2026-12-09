@@ -168,7 +168,9 @@ export async function sampleOpenMarkets(
   markets: StoredMarket[],
   nowSecs: number,
 ): Promise<{ market: StoredMarket; proof: TouchProof }[]> {
-  const open = markets.filter((m) => !m.resolved && nowSecs < m.endTs);
+  // Phoenix pools only: a Hyperliquid pool (`venue`, only with VENUES.HYPERLIQUID_ENABLED on) is sampled on its own
+  // venue's mark by ./hl-watch, never on Phoenix's.
+  const open = markets.filter((m) => !m.resolved && nowSecs < m.endTs && (m.venue ?? "phoenix") === "phoenix");
   if (open.length === 0) return [];
   const symbols = [...new Set(open.map((m) => m.symbol))];
   const ticks = await getTicks(symbols);
