@@ -35,7 +35,7 @@ const GROUPS = ["Cover window", "Cover trigger", "Cover size", "Auto-renew"];
 const ASSETS = ["SOL", "BTC", "ETH"] as const;
 
 const pay = (page: Page) => page.getByText("You pay", { exact: true }).locator("xpath=following-sibling::div[1]");
-const get = (page: Page) => page.getByText(YOU_GET, { exact: true }).locator("xpath=following-sibling::div[1]");
+const get = (page: Page) => page.getByText(YOU_GET).locator("xpath=following-sibling::div[1]");
 /** A pill group by its name, in the page whether or not it is on screen (a closed Adjust keeps its pills in the page). */
 const group = (page: Page, name: string) => page.locator(`#cover-quote [role='group'][aria-label='${name}']`);
 
@@ -98,7 +98,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
       await expect(group(page, name), name).toHaveCount(1);
       await expect(group(page, name), name).toBeHidden();
     }
-    await expect(group(page, "Cover window").locator("button[aria-pressed='true']")).toHaveText("5m Fast");
+    await expect(group(page, "Cover window").locator("button[aria-pressed='true']")).toHaveText("5 min");
     await expect(group(page, "Cover trigger").locator("button[aria-pressed='true']")).toHaveText("Liquidation");
     await expect(group(page, "Cover size").locator("button[aria-pressed='true']")).toHaveText("100%");
     await expect(group(page, "Auto-renew").locator("button[aria-pressed='true']")).toHaveText("Off");
@@ -132,7 +132,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await shot(page, info, "declutter-adjust-open");
 
     // Back to the defaults: the line is the default line again, and Adjust says nothing changed.
-    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
     await pills(page, "Cover size").getByRole("button", { name: "100%" }).click();
     await expect(summary).toHaveText(DEFAULT_SUMMARY);
     await expect(label).toHaveText("Adjust");
@@ -359,7 +359,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("8: Predict's faucet answers 429: the key still reads Activate Liqback, the page says why it waits, and never 'one claim per wallet per hour'", async ({ browser, baseURL }, info) => {
+  test("8: Predict's faucet answers 429: the key reads Get test funds to activate, the page says why it waits, and never 'one claim per wallet per hour'", async ({ browser, baseURL }, info) => {
     test.setTimeout(3 * 60_000);
     // A wallet of its own, never funded: a fresh browser state mints one. Nothing reaches the keeper for it.
     const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = info.project.use;
@@ -387,12 +387,13 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(notice).toBeVisible({ timeout: 90_000 });
     await expect(notice).toContainText("Predict's test-money faucet is busy.");
     expect(claims).toBeGreaterThanOrEqual(1);
-    // The key keeps its one name while it waits: not "Arm", not "Funding…", not a second label.
-    await expect(page.locator("#activate-key")).toHaveText("Activate Liqback");
+    // Finding 6: while the wallet holds less than the cover costs, the one key gets the test funds, and says so.
+    await expect(page.locator("#activate-key")).toHaveText("Get test funds to activate");
     // §7.8 / §4.6: and it stays enabled; its tap uses Liqback's own test funds (e2e/faucet-fallback.spec.ts).
     // Only once a quote is on the card (`!q` holds the key): the quote gets 90 s, as everywhere in this file.
     await expect(page.locator("#activate-key")).toBeEnabled({ timeout: 90_000 });
-    await expect(page.getByRole("button", { name: /^Activate Liqback/ })).toHaveCount(1);
+    // One orange key at a time: the notice says why, and has no key of its own.
+    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Arm now|Funding wallet|Funding…/ })).toHaveCount(0);
     // Waiting is said calmly: no red dot on the wallet, and the old wrong sentence is nowhere.
     await expect(page.locator("header button[aria-haspopup='dialog'] span.rounded-full").first()).not.toHaveClass(/bg-red/);
@@ -421,15 +422,11 @@ test.describe("DECLUTTER_SPEC B1 / RR2: a pause on another asset is a chip, not 
     });
     await page.goto("/?tour=0");
     await expect(page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
-    // Said once, small, in the cover card: each asset's cover right now.
+    // Finding 15: the SOL card's chip is SOL's alone; BTC's pause is said by the status strip and Risk rules.
     const chips = page.locator("#cover-quote [data-part='cover-asset-chips']");
-    await expect(chips.locator("[data-regime='BTC']")).toHaveAttribute("data-tier", "paused", { timeout: 45_000 });
-    await expect(chips.locator("[data-regime='BTC']")).toHaveText(/^BTC ■ Paused$/);
-    await expect(chips.locator("[data-regime='BTC']")).toHaveAttribute("title", /^BTC: Paused · price move · resumes ~\d{1,2}:\d{2} .+ if calm$/);
-    await expect(chips.locator("[data-regime='SOL']")).toHaveText(/^SOL ● Open$/);
-    await expect(chips.locator("[data-regime='ETH']")).toHaveText(/^ETH ● Open$/);
-    // An outline, not the accent's fill.
-    await expect(chips.locator("[data-regime='BTC']")).not.toHaveCSS("background-color", ORANGE);
+    await expect(chips.locator("[data-regime='SOL']")).toHaveText(/^SOL ● Open$/, { timeout: 45_000 });
+    await expect(chips.locator("[data-regime='BTC']")).toHaveCount(0);
+    await expect(chips.locator("[data-regime='ETH']")).toHaveCount(0);
     // The position on screen is SOL, which is open: no page-wide banner, and its cover is for sale.
     await expect(page.locator("[data-part='crisis-banner']")).toHaveCount(0);
     await expect(pay(page)).toHaveText(MONEY, { timeout: 90_000 });

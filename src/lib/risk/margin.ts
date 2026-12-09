@@ -18,6 +18,14 @@ import { fmtPct, fmtUsd } from "../format";
 import type { PerpPosition, Side, Sym } from "../types";
 import { RISK } from "./config";
 
+/**
+ * The cover card's words for a live position under the margin cover needs (the "collateral" refusal),
+ * with the way forward: "Margin $2.21 is under the $10 cover needs. Pick a larger position, or try cover
+ * on the demo position." The server's own refusal keeps its words (verifyMargin).
+ */
+export const tooSmallCardText = (collateralUsd: number): string =>
+  `Margin ${fmtUsd(Math.max(0, collateralUsd))} is under the ${fmtUsd(RISK.MIN_COLLATERAL_USD, 0)} cover needs. Pick a larger position, or try cover on the demo position.`;
+
 /** How far over the cap an ask may be and still be trimmed instead of refused. */
 export const DRIFT_ALLOWANCE = 0.05;
 

@@ -7,14 +7,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { STORAGE_KEY } from "./airbag.js";
-import { WATCH_KEY } from "./watch.js";
+import { DISMISS_KEY, WATCH_KEY } from "./watch.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => JSON.parse(readFileSync(join(here, "..", "fixtures", name), "utf8"));
-const THREE = fixture("positions-three-longs.json");
+// The recorded longs are each under the $10 of margin cover needs; the worker is tested on the same
+// longs with $20 more margin each (portfolio-three-longs-margin20.json is built from the same).
+const RECORDED_THREE = fixture("positions-three-longs.json");
+const THREE = { ...RECORDED_THREE, positions: RECORDED_THREE.positions.map((p) => ({ ...p, collateralUsd: p.collateralUsd + 20 })) };
 const ONE = fixture("positions-one-sol-long.json");
 const STATE = fixture("keeper-state.json");
-const PF = fixture("portfolio-three-longs.json");
+const PF = fixture("portfolio-three-longs-margin20.json");
 
 const listeners = { changed: [], message: [], alarm: [], installed: [], startup: [] };
 const store = {};
@@ -100,6 +103,12 @@ const ask = (sender = { id: "liqback-ext" }) =>
     if (!kept.some(Boolean)) resolve(answered ? undefined : "not-handled");
   });
 
+const send = (msg, sender = { id: "liqback-ext" }) =>
+  new Promise((resolve) => {
+    const kept = listeners.message.map((fn) => fn(msg, sender, resolve));
+    if (!kept.some(Boolean)) resolve("not-handled");
+  });
+
 beforeAll(async () => {
   vi.stubGlobal("chrome", chromeStub);
   vi.stubGlobal("fetch", fakeFetch);
@@ -116,7 +125,7 @@ describe("the service worker", () => {
     await chromeStub.storage.local.set({ [STORAGE_KEY]: { v: 1, wallet: THREE.authority, symbol: "SOL" } });
     await settle();
     const watch = store[WATCH_KEY];
-    expect(watch).toMatchObject({ wallet: THREE.authority, ok: true, uncovered: 3, nudge: "3 open positions not covered · Cover from $0.06 (estimate)" });
+    expect(watch).toMatchObject({ wallet: THREE.authority, ok: true, uncovered: 3, nudge: "3 open positions not covered · Cover from $0.67 (estimate)" });
     expect(badge).toMatchObject({ text: "3", color: "#FF4D00" });
     expect(badge.title).toMatch(/3 positions not covered/);
     // One read: the site's portfolio.
@@ -146,6 +155,21 @@ describe("the service worker", () => {
     phoenixBusy = false;
     expect(store[WATCH_KEY]).toMatchObject({ ok: true, stale: true, reason: "busy", uncovered: 3 });
     expect(badge.text).toBe("3");
+  });
+
+  it("works out the card on Phoenix for the content script, which imports nothing (L6)", async () => {
+    const first = await send({ type: "liqback-card", path: "/" });
+    expect(first).toMatchObject({ uncovered: 3, badge: "3" });
+    expect(first.entry).toMatchObject({ status: "not-covered" });
+    // Closing it is the service worker's write; the next card is another position.
+    expect(await send({ type: "liqback-dismiss", key: first.entry.dismissKey })).toBe(true);
+    expect(store[DISMISS_KEY]).toContain(first.entry.dismissKey);
+    const next = await send({ type: "liqback-card", path: "/", fresh: true });
+    expect(next.entry.dismissKey).not.toBe(first.entry.dismissKey);
+    expect(await send({ type: "liqback-dismiss", key: 7 })).toBe(false);
+    expect(await send({ type: "liqback-card", path: "/" }, { id: "someone-else" })).toBe("not-handled");
+    expect(await send({ type: "liqback-other" })).toBe("not-handled");
+    delete store[DISMISS_KEY];
   });
 
   it("follows a change of wallet, reads the two answers where the site has no portfolio yet, and clears the badge when the wallet is forgotten", async () => {

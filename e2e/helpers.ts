@@ -13,7 +13,8 @@ export const HONEST_LINE = DECLUTTER_V2 ? "Test money. You claim your payout whe
 /** The settlement line: since DECLUTTER_SPEC R9, one tap from the trigger sentence (its info tap). */
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
 /** The payout row's name (DECLUTTER_SPEC R6). */
-export const YOU_GET = DECLUTTER_V2 ? "You get if touched" : "You receive if touched";
+/** The payout row's words (finding 15: "You get if SOL hits $58.24", or "You get if touched" before a strike is known). */
+export const YOU_GET = DECLUTTER_V2 ? /^You get if (touched|[A-Z]+ hits \$[\d,]+\.\d+)$/ : "You receive if touched";
 export const CLUSTER_LABEL = "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
 export const FOOTER = "LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT";
 export const RELEASE_LABEL = "Public Beta · Devnet";
@@ -495,12 +496,12 @@ export const ARMED_LINE = DECLUTTER_N2
 /** The filled keys among a policy's actions (§3.3: at most one per moment; an outline key is a second choice). */
 export const filledKeys = (page: Page): Locator => page.locator("#policy-actions").locator("button.key-primary, button.key-ink");
 
-/** Where the policy stands on Arm → Wick → Paid: one state per step, in order (§3.3). No-op with DECLUTTER_N2 off. */
+/** Where the policy stands on Arm → Wick → Claim: one state per step, in order (§3.3). No-op with DECLUTTER_N2 off. */
 export async function expectPolicySteps(page: Page, states: ["done" | "now" | "next", "done" | "now" | "next", "done" | "now" | "next"]): Promise<void> {
   if (!DECLUTTER_N2) return;
   const steps = page.locator("#cover-quote [data-part='policy-steps'] li");
   await expect(steps).toHaveCount(3);
-  const names = ["Arm", "Wick", "Paid"];
+  const names = ["Arm", "Wick", "Claim"];
   for (let i = 0; i < 3; i++) {
     await expect(steps.nth(i)).toContainText(names[i]);
     await expect(steps.nth(i)).toHaveAttribute("data-step", states[i]);
@@ -538,7 +539,7 @@ export async function expectArmedCard(page: Page): Promise<void> {
 /** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */
 export async function pickCheapestCover(page: Page) {
   await openAdjust(page);
-  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+  await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
   await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
   await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
   await expect(pills(page, "Cover size").getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");

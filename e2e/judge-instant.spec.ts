@@ -146,7 +146,7 @@ test.describe("instant judge path", () => {
       // The short preset sits beside the long one; Long stays the default. DECLUTTER_SPEC C5: the two are the
       // fifth row of Adjust (with the N2 switch off they are under the position, and opening Adjust changes nothing).
       await openAdjust(page);
-      const sides = pills(page, "Demo side");
+      const sides = pills(page, "Practice position");
       await expect(sides.getByRole("button", { name: "25x Long SOL" })).toHaveAttribute("aria-pressed", "true");
       await sides.getByRole("button", { name: "25x Short SOL" }).click();
       await expect(instrument.getByRole("heading", { name: "25x Short SOL" })).toBeVisible();
@@ -245,7 +245,7 @@ test.describe("instant judge path", () => {
       // The share card says it was a short.
       const card = page.getByRole("region", { name: "Payout share card" });
       await expect(card).toBeVisible({ timeout: 20_000 });
-      await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} USDC on a 25x SOL short$/ })).toBeVisible();
+      await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} test USDC on a 25x SOL short, devnet$/ })).toBeVisible();
       await expect(card.getByRole("button", { name: "Download PNG" })).toBeEnabled({ timeout: 30_000 });
       await card.scrollIntoViewIfNeeded();
       await judgeShot(page, info, "short-share");

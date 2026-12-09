@@ -13,6 +13,9 @@ export const GUIDE_TITLE = "How Liqback works";
 
 export const JUDGES_TITLE = "Judging Liqback? Sixty seconds, in this order.";
 
+/** The one line at the top of /guide that takes a judge to the checklist; a trader reads on to getting covered. */
+export const JUDGES_LINK = "Judging? Your 60-second path →";
+
 /** What every stop but the cover purchase needs: nothing. Said once, above the list. */
 export const JUDGES_NO_PURCHASE =
   "Stops 1 to 4 and the last one need no wallet, no test funds and no purchase, so they work while cover is paused or the faucet is busy.";
@@ -134,11 +137,14 @@ export const WHAT_BEATS: { n: string; word: string; line: string }[] = [
   { n: "03", word: "Paid", line: "Claimable at expiry, from 5 minutes." },
 ];
 
-/** §2.0: the table of contents, in reading order. The judge path is first so it is the first thing a judge sees. */
+/**
+ * §2.0: the table of contents, in reading order. What Liqback is and how to get covered come first, for the trader;
+ * the judge path follows them, and the line at the top of the page (JUDGES_LINK) takes a judge straight there.
+ */
 export const TOC: { id: string; label: string }[] = [
-  { id: "judges", label: "Judge quick-start" },
   { id: "what", label: "What Liqback is" },
   { id: "get-covered", label: "Getting covered" },
+  { id: "judges", label: "Judge quick-start" },
   { id: "earn", label: "Earning yield" },
   { id: "safety", label: "Safety and solvency" },
   { id: "why-paused", label: "Why is cover paused?" },

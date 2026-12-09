@@ -5,6 +5,7 @@ import { GUARDIAN_DEMO_KEY } from "../src/lib/policy-face";
 import { SCREENSHOT_DIR } from "./paths";
 import {
   SOLSCAN_DEVNET_TX,
+  contrastReport,
   expectDarkTheme,
   expectDefaultTheme,
   expectMonoNumerals,
@@ -76,6 +77,11 @@ test.describe("Guardian: automatic cover", () => {
     for (const x of [g, g2]) {
       await expect(x.locator("[data-part='guardian-strip']")).toHaveText("GUARDIAN ARMED · watching 0 positions · tab must stay open");
       await expect(x.getByRole("button", { name: "Stop Guardian" })).toBeVisible();
+    }
+    // The one control that stops automatic spending can be read on the orange strip (it was 1.1:1 in the dark theme).
+    for (const p of [page, page2]) {
+      const c = await contrastReport(p);
+      expect([...c.body.worst, ...c.accent.worst].filter((w) => w.text === "Stop Guardian"), "Stop Guardian under 4.5:1").toEqual([]);
     }
     await expect(g.locator("[data-part='guardian-empty']")).toHaveText("No simulated positions yet: open one with the demo tool below.");
 

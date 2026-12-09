@@ -8,7 +8,7 @@ import { Tour } from "./Tour";
 interface TourApi {
   open: boolean;
   step: number;
-  /** Opens the tour at step 1 (the header button, the home page's hint chip, `?tour=1`). Nothing else does. */
+  /** Opens the tour at step 1 (the header button, `?tour=1`). Nothing else does. */
   start: () => void;
   go: (step: number) => void;
   /** Closes it and remembers how: finished, or skipped. */

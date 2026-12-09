@@ -411,7 +411,10 @@ export interface Traction {
   wallets: number;
   policies: number;
   coverUsd: number;
+  /** mUSDC through buys and sell-backs together. */
   volumeUsd: number;
+  /** mUSDC paid for cover (buys only): /stats' "Premiums paid". Absent from a keeper older than it. */
+  premiumsUsd?: number;
   pools: number;
 }
 

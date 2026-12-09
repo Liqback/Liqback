@@ -36,24 +36,24 @@ test.describe("DECLUTTER_SPEC N2 rank 1: the rest of Adjust", () => {
     const instrument = page.locator("#instrument");
     const details = adjust(page);
     await expect(details).toHaveJSProperty("open", false);
-    // One "Demo side" group on the page, and it is the cover card's: in the page, not on screen, Long pressed.
-    await expect(page.locator("[role='group'][aria-label='Demo side']")).toHaveCount(1);
-    await expect(instrument.locator("[role='group'][aria-label='Demo side']"), "no longer a row under the position").toHaveCount(0);
-    await expect(group(page, "Demo side")).toBeHidden();
-    await expect(group(page, "Demo side").locator("button[aria-pressed='true']")).toHaveText("25x Long SOL");
+    // One "Practice position" group on the page, and it is the cover card's: in the page, not on screen, Long pressed.
+    await expect(page.locator("[role='group'][aria-label='Practice position']")).toHaveCount(1);
+    await expect(instrument.locator("[role='group'][aria-label='Practice position']"), "no longer a row under the position").toHaveCount(0);
+    await expect(group(page, "Practice position")).toBeHidden();
+    await expect(group(page, "Practice position").locator("button[aria-pressed='true']")).toHaveText("25x Long SOL");
     // The position card keeps its three source buttons, names unchanged.
     for (const name of ["Demo position", "Try a real trader", "Paste Phoenix wallet"]) {
       await expect(instrument.getByRole("button", { name, exact: true }), name).toBeVisible();
     }
 
     await openAdjust(page);
-    const sides = pills(page, "Demo side");
+    const sides = pills(page, "Practice position");
     await expect(sides).toBeVisible();
     // The fifth and last row: under Auto-renew.
     const rows = details.locator("[data-part='adjust-choices'] > div");
     await expect(rows).toHaveCount(5);
     await expect(rows.nth(4)).toHaveAttribute("data-part", "adjust-demo-side");
-    await expect(rows.nth(4).locator(".label")).toHaveText("Demo side");
+    await expect(rows.nth(4).locator(".label")).toHaveText("Practice position");
     await expect(sides.getByRole("button")).toHaveText(["25x Long SOL", "25x Short SOL"]);
 
     // Short: the position, its headline and the quote follow; Adjust stays open and the four choices are untouched.
@@ -79,11 +79,11 @@ test.describe("DECLUTTER_SPEC N2 rank 1: the rest of Adjust", () => {
 
     // The row is the demo's: with another source picked it is not in Adjust, and it returns with the demo.
     await instrument.getByRole("button", { name: "Paste Phoenix wallet", exact: true }).click();
-    await expect(page.locator("[role='group'][aria-label='Demo side']")).toHaveCount(0);
+    await expect(page.locator("[role='group'][aria-label='Practice position']")).toHaveCount(0);
     await expect(details.locator("[data-part='adjust-choices'] > div")).toHaveCount(4);
     await instrument.getByRole("button", { name: "Demo position", exact: true }).click();
     await expect(instrument.getByRole("heading", { name: "25x Long SOL" })).toBeVisible({ timeout: 60_000 });
-    await expect(group(page, "Demo side")).toHaveCount(1);
+    await expect(group(page, "Practice position")).toHaveCount(1);
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

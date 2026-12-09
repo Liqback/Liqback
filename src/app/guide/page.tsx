@@ -13,6 +13,7 @@ import {
   glossary,
   GUIDE_TITLE,
   JUDGE_STOPS,
+  JUDGES_LINK,
   JUDGES_NO_PURCHASE,
   JUDGES_PAUSE_NOTE,
   JUDGES_TITLE,
@@ -83,7 +84,8 @@ function TocList({ part }: { part: string }) {
 }
 
 /**
- * `/guide` (GUIDE_AND_TOUR_SPEC §2): the judge quick-start first (§5), then what Liqback is, getting covered, earning
+ * `/guide` (GUIDE_AND_TOUR_SPEC §2): what Liqback is and getting covered first, for the trader; then the judge
+ * quick-start (§5), which the one line under the title (JUDGES_LINK) reaches directly at #judges; then earning
  * yield, safety, why cover pauses, the FAQ and the glossary. Words from guideContent.ts, figures from guideNumbers.ts
  * (the same config the pages use); the live parts are the cover stop and the surge note, which read the keeper.
  */
@@ -121,8 +123,8 @@ export default function GuidePage() {
                 mUSDC.
               </p>
               <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
-                <a href="#judges" className={`${LINK} ${TAP}`}>
-                  Judge quick-start ↓
+                <a href="#judges" className={`${LINK} ${TAP}`} data-part="guide-judges-link">
+                  {JUDGES_LINK}
                 </a>
                 {/* The tour walks the home page, so it starts there (`?tour=1` opens it on arrival). */}
                 <Link href="/?tour=1" className={`${LINK} ${TAP}`} data-part="replay-tour">
@@ -137,61 +139,6 @@ export default function GuidePage() {
                 </div>
               </details>
             </header>
-
-            <section id="judges" aria-labelledby="judges-title" className="card mt-7 scroll-mt-32 px-5 py-5 sm:px-7 sm:py-6" data-part="judges">
-              <div className="px-1 sm:px-3">
-                <span className="label">Judge quick-start · 60 seconds</span>
-                <h2 id="judges-title" className="font-display mt-2 text-[24px] font-bold leading-tight tracking-tight text-ink sm:text-[28px]">
-                  {JUDGES_TITLE}
-                </h2>
-                <p className="mt-2 text-[14px] leading-snug text-ink-2" data-part="judges-no-purchase">
-                  {JUDGES_NO_PURCHASE}
-                </p>
-                <ol className="mt-5 list-none border-t-[1.5px] border-ink" data-part="judge-stops">
-                  {JUDGE_STOPS.map((s, i) => (
-                    <li
-                      key={s.id}
-                      id={`judge-${s.id}`}
-                      data-stop={s.id}
-                      className="grid grid-cols-[54px_1fr] gap-x-3 gap-y-1 border-b border-ink/15 py-3.5 sm:grid-cols-[64px_150px_1fr] sm:gap-x-4"
-                    >
-                      <span className="mono row-span-3 pt-[3px] text-[12px] font-bold text-ink-2 sm:row-span-2">{s.at}</span>
-                      <span className="sm:row-span-2">
-                        <span className="mono mr-1.5 text-[11px] text-ink-3">{i + 1}.</span>
-                        <Link href={s.href} className={`${LINK} hit text-[15px]`} data-part="judge-stop-link">
-                          {s.page}
-                        </Link>
-                        <span className="mono ml-1.5 text-[11px] text-ink-3">{s.href}</span>
-                      </span>
-                      <span className="text-[14px] leading-snug text-ink" data-part="judge-todo">
-                        {s.buys ? <JudgeCoverTodo todo={s.todo} /> : s.todo}
-                      </span>
-                      <span className="text-[13px] leading-snug text-ink-2 sm:col-start-3" data-part="judge-see">
-                        <span className="label mr-1.5 text-[10px]">You should see</span>
-                        {s.see}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-                <p className="mt-4 text-[13.5px] leading-snug text-ink-2" data-part="judges-pause-note">
-                  {JUDGES_PAUSE_NOTE}{" "}
-                  <a href="#why-paused" className={LINK}>
-                    Why is cover paused? →
-                  </a>{" "}
-                  ·{" "}
-                  <Link href="/safety" className={LINK}>
-                    Solvency ledger →
-                  </Link>
-                </p>
-                {/* A Markdown file served as text, not a page: a plain anchor, so the browser loads the file. */}
-                <p className="mt-2 text-[13.5px] leading-snug text-ink-2" data-part="judges-why-doc">
-                  <a href={WHY_DOC.href} className={LINK}>
-                    {WHY_DOC.label}
-                  </a>{" "}
-                  <span className="text-ink-3">{WHY_DOC.note}</span>
-                </p>
-              </div>
-            </section>
 
             <section id="what" aria-labelledby="what-title" className="mt-12 scroll-mt-32" data-part="what">
               <Heading id="what" eyebrow="What it is">
@@ -252,6 +199,61 @@ export default function GuidePage() {
                   Open Get Covered →
                 </Link>
               </p>
+            </section>
+
+            <section id="judges" aria-labelledby="judges-title" className="card mt-12 scroll-mt-32 px-5 py-5 sm:px-7 sm:py-6" data-part="judges">
+              <div className="px-1 sm:px-3">
+                <span className="label">Judge quick-start · 60 seconds</span>
+                <h2 id="judges-title" className="font-display mt-2 text-[24px] font-bold leading-tight tracking-tight text-ink sm:text-[28px]">
+                  {JUDGES_TITLE}
+                </h2>
+                <p className="mt-2 text-[14px] leading-snug text-ink-2" data-part="judges-no-purchase">
+                  {JUDGES_NO_PURCHASE}
+                </p>
+                <ol className="mt-5 list-none border-t-[1.5px] border-ink" data-part="judge-stops">
+                  {JUDGE_STOPS.map((s, i) => (
+                    <li
+                      key={s.id}
+                      id={`judge-${s.id}`}
+                      data-stop={s.id}
+                      className="grid grid-cols-[54px_1fr] gap-x-3 gap-y-1 border-b border-ink/15 py-3.5 sm:grid-cols-[64px_150px_1fr] sm:gap-x-4"
+                    >
+                      <span className="mono row-span-3 pt-[3px] text-[12px] font-bold text-ink-2 sm:row-span-2">{s.at}</span>
+                      <span className="sm:row-span-2">
+                        <span className="mono mr-1.5 text-[11px] text-ink-3">{i + 1}.</span>
+                        <Link href={s.href} className={`${LINK} hit text-[15px]`} data-part="judge-stop-link">
+                          {s.page}
+                        </Link>
+                        <span className="mono ml-1.5 text-[11px] text-ink-3">{s.href}</span>
+                      </span>
+                      <span className="text-[14px] leading-snug text-ink" data-part="judge-todo">
+                        {s.buys ? <JudgeCoverTodo todo={s.todo} /> : s.todo}
+                      </span>
+                      <span className="text-[13px] leading-snug text-ink-2 sm:col-start-3" data-part="judge-see">
+                        <span className="label mr-1.5 text-[10px]">You should see</span>
+                        {s.see}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-4 text-[13.5px] leading-snug text-ink-2" data-part="judges-pause-note">
+                  {JUDGES_PAUSE_NOTE}{" "}
+                  <a href="#why-paused" className={LINK}>
+                    Why is cover paused? →
+                  </a>{" "}
+                  ·{" "}
+                  <Link href="/safety" className={LINK}>
+                    Solvency ledger →
+                  </Link>
+                </p>
+                {/* A Markdown file served as text, not a page: a plain anchor, so the browser loads the file. */}
+                <p className="mt-2 text-[13.5px] leading-snug text-ink-2" data-part="judges-why-doc">
+                  <a href={WHY_DOC.href} className={LINK}>
+                    {WHY_DOC.label}
+                  </a>{" "}
+                  <span className="text-ink-3">{WHY_DOC.note}</span>
+                </p>
+              </div>
             </section>
 
             <section id="earn" aria-labelledby="earn-title" className="mt-12 scroll-mt-32" data-part="earn">

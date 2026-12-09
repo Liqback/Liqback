@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { PORTFOLIO_LABEL, POOL_OPEN_NOTE, buildPortfolio, nudgeDismissKey, nudgeLine, sizeLabel } from "../src/lib/portfolio";
+import { PORTFOLIO_LABEL, POOL_OPEN_NOTE, buildPortfolio, countLine, nudgeDismissKey, nudgeLine, sizeLabel, tooSmallNote } from "../src/lib/portfolio";
 import type { KeeperMarket, PerpPosition, PolicyReceipt } from "../src/lib/types";
 import { expectNoHorizontalOverflow, openAdjust, pills, shot, trackPageErrors } from "./helpers";
 
@@ -22,6 +22,11 @@ interface PositionsAnswer {
 }
 const THREE = fixture<PositionsAnswer>("positions-three-longs.json");
 const ONE = fixture<PositionsAnswer>("positions-one-sol-long.json");
+/**
+ * The recorded three longs carry $1.79–$2.57 of margin each, under the $10 cover needs (finding 1): every row
+ * is "Too small to cover". ROOMY is the same wallet with $20 more margin a position, for the rows that can be covered.
+ */
+const ROOMY: PositionsAnswer = { ...THREE, positions: THREE.positions.map((p) => ({ ...p, collateralUsd: p.collateralUsd + 20 })) };
 const KEEPER = fixture<{ now: number; markets: KeeperMarket[] }>("keeper-state.json");
 
 /** The recorded pools, moved to now; plus, when asked, an open pool at one position's liquidation line. */
@@ -64,17 +69,17 @@ async function paste(page: Page, wallet: string) {
 test.describe("Portfolio panel", () => {
   test("a pasted wallet: the line with a live estimate, the list in the extension's words, Cover this", async ({ page }, info) => {
     const errors = trackPageErrors(page);
-    const sol = THREE.positions.find((p) => p.symbol === "SOL")!;
-    await serve(page, { answers: [THREE], lineFor: sol });
+    const sol = ROOMY.positions.find((p) => p.symbol === "SOL")!;
+    await serve(page, { answers: [ROOMY], lineFor: sol });
     await page.goto("/");
     await expect(panel(page)).toHaveCount(0); // nothing before a wallet
-    await paste(page, THREE.authority);
+    await paste(page, ROOMY.authority);
 
     const at = Math.floor(Date.now() / 1000);
-    const want = buildPortfolio({ authority: THREE.authority, positions: THREE.positions, markets: pools(at, sol), now: at });
+    const want = buildPortfolio({ authority: ROOMY.authority, positions: ROOMY.positions, markets: pools(at, sol), now: at });
     expect(want.uncovered, "two not covered, one with a pool at its line").toBe(2);
     await expect(panel(page)).toBeVisible();
-    await expect(panel(page).locator("[data-part='portfolio-count']")).toHaveText(`3 open · ${want.uncovered} not covered`);
+    await expect(panel(page).locator("[data-part='portfolio-count']")).toHaveText(countLine(want));
     await expect(nudge(page)).toContainText(nudgeLine(want)!);
     await expect(nudge(page)).toContainText("(estimate)");
     await expect(panel(page)).toContainText("Public Beta · Devnet · test money");
@@ -89,7 +94,7 @@ test.describe("Portfolio panel", () => {
       const row = rows.nth(i);
       await expect(row).toHaveAttribute("data-state", r.state);
       await expect(row).toContainText(PORTFOLIO_LABEL[r.state]);
-      await expect(row.locator("[data-part='portfolio-size']")).toHaveText(sizeLabel(r.notionalUsd));
+      await expect(row.locator("[data-part='portfolio-size']")).toHaveText(sizeLabel(r.notionalUsd, r.marginShared > 1 ? null : r.collateralUsd));
       // Every chip on one line.
       const chip = row.locator(".badge");
       expect(await chip.evaluate((el) => el.getClientRects().length === 1 && el.getBoundingClientRect().height < 30), `${r.symbol} chip on one line`).toBe(true);
@@ -115,16 +120,16 @@ test.describe("Portfolio panel", () => {
   });
 
   test("the card does not nag: closed for a wallet, it stays closed until a new position is not covered", async ({ page }) => {
-    await serve(page, { answers: [THREE] });
+    await serve(page, { answers: [ROOMY] });
     await page.goto("/");
-    await paste(page, THREE.authority);
+    await paste(page, ROOMY.authority);
     await expect(nudge(page)).toBeVisible();
     await nudge(page).getByRole("button", { name: "Close this notice" }).click();
     await expect(nudge(page)).toHaveCount(0);
-    expect(await page.evaluate((k) => localStorage.getItem(k), nudgeDismissKey(THREE.authority))).toBe("3");
+    expect(await page.evaluate((k) => localStorage.getItem(k), nudgeDismissKey(ROOMY.authority))).toBe("3");
 
     await page.reload();
-    await paste(page, THREE.authority);
+    await paste(page, ROOMY.authority);
     await expect(panel(page).locator("[data-part='portfolio-count']")).toHaveText("3 open · 3 not covered");
     await expect(nudge(page)).toHaveCount(0);
     // The list is still there to open.
@@ -132,10 +137,37 @@ test.describe("Portfolio panel", () => {
     await expect(panel(page).locator("[data-part='portfolio-row']")).toHaveCount(3);
 
     // Closed when two were open: a third is news, and the card comes back.
-    await page.evaluate((k) => localStorage.setItem(k, "2"), nudgeDismissKey(THREE.authority));
+    await page.evaluate((k) => localStorage.setItem(k, "2"), nudgeDismissKey(ROOMY.authority));
     await page.reload();
-    await paste(page, THREE.authority);
+    await paste(page, ROOMY.authority);
     await expect(nudge(page)).toBeVisible();
+  });
+
+  test("finding 1: positions under the $10 margin say so, with no price and no Cover this", async ({ page }, info) => {
+    const errors = trackPageErrors(page);
+    await serve(page, { answers: [THREE] });
+    await page.goto("/");
+    await paste(page, THREE.authority);
+    const at = Math.floor(Date.now() / 1000);
+    const want = buildPortfolio({ authority: THREE.authority, positions: THREE.positions, markets: pools(at), now: at });
+    expect(want.tooSmall).toBe(3);
+    await expect(panel(page).locator("[data-part='portfolio-count']")).toHaveText("3 open · 0 not covered · 3 too small");
+    await expect(nudge(page)).toContainText("3 open positions · all under the $10 margin cover needs.");
+    await expect(nudge(page)).not.toContainText(/Cover from|\(estimate\)/);
+    await nudge(page).getByRole("button", { name: "See positions" }).click();
+    const rows = panel(page).locator("[data-part='portfolio-row']");
+    await expect(rows).toHaveCount(3);
+    for (const [i, r] of want.rows.entries()) {
+      await expect(rows.nth(i)).toHaveAttribute("data-state", "too-small");
+      await expect(rows.nth(i)).toContainText(PORTFOLIO_LABEL["too-small"]);
+      await expect(rows.nth(i).locator("[data-part='portfolio-note']")).toHaveText(tooSmallNote(r.collateralUsd));
+    }
+    await expect(panel(page).getByRole("button", { name: "Cover this" })).toHaveCount(0);
+    await expect(panel(page).locator("[data-part='portfolio-estimate']")).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    await panel(page).scrollIntoViewIfNeeded();
+    await shot(page, info, "portfolio-too-small", { viewport: true });
+    expect(errors, "uncaught page errors").toEqual([]);
   });
 
   test("connected Solflare: its positions without pasting; Covered from this browser's receipt; zero shows zero", async ({ page }, info) => {

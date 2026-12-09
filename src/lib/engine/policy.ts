@@ -22,6 +22,9 @@ export function policyStatus(
   return now >= endTs ? "settling" : "active";
 }
 
+/** The words a phone keeps of the triggered status (finding 20). */
+export const PAYOUT_LOCKED = "PAYOUT LOCKED";
+
 export const STATUS_LABEL: Record<PolicyStatus, string> = {
   active: "LIQBACK ARMED",
   triggered: "LIQBACK TRIGGERED — PAYOUT LOCKED",

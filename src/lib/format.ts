@@ -88,10 +88,13 @@ export function fmtAgo(tsSecs: number, nowSecs = Date.now() / 1000): string {
   return `${Math.floor(d / 86_400)}d ago`;
 }
 
-/** Serial pill, e.g. S/N: AB-SOL-25X. */
+/**
+ * Serial pill, e.g. S/N: LQ-SOL-25X. Display only. The leverage is written as the position card heads it
+ * (fmtLeverage: 7.8x stays 7.8X, 25x is 25X), so the pill never disagrees with the heading beside it.
+ * No leverage on record (cross margin's NaN): the symbol alone.
+ */
 export function serial(symbol: Sym, leverage: number): string {
-  const lev = Number.isFinite(leverage) ? Math.max(1, Math.round(leverage)) : 0;
-  return `S/N: AB-${symbol}-${lev}X`;
+  return Number.isFinite(leverage) ? `S/N: LQ-${symbol}-${fmtLeverage(leverage).toUpperCase()}` : `S/N: LQ-${symbol}`;
 }
 
 export const sideLabel = (side: Side): string => (side === "long" ? "Long" : "Short");

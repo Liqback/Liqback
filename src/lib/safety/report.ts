@@ -30,6 +30,8 @@ export interface HealthLike {
   keeperUsdc?: number | null;
   regime?: string | null;
   haltReason?: string;
+  /** The kill switch is on: no new pools and no sales (keeper/health.ts). */
+  killSwitch?: boolean;
   /** Outside wallets' buys on live pools after a touch (pages), and sandbox / our test wallets' (information). */
   swapsAfterTouch?: number;
   swapsAfterTouchDemoOrTest?: number;
@@ -104,6 +106,8 @@ export interface SafetyReport {
     regime: string | null;
     haltReason: string | null;
     health: string | null;
+    /** The kill switch is on; null when the keeper did not say. */
+    killSwitch?: boolean | null;
     /**
      * Buys that landed after a pool's touch over the last day of touches: by outside wallets on live
      * pools (`live`, red health) and on sandbox pools or by our own test wallets (`demoOrTest`, shown
@@ -234,6 +238,7 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
       regime: health?.regime ?? null,
       haltReason: health?.haltReason ?? null,
       health: typeof health?.status === "string" ? health.status : null,
+      killSwitch: typeof health?.killSwitch === "boolean" ? health.killSwitch : null,
       // A keeper from before the split reports one total and no demo/test figure: neither is shown as a split.
       buysAfterTouch:
         num(health?.swapsAfterTouchDemoOrTest) == null

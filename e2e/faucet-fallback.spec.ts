@@ -99,7 +99,7 @@ test.describe("faucet fallback (D1)", () => {
     // Step 1 of the tester card: "Try it now" is the tap that asks for test funds.
     await page.getByRole("button", { name: /Try it now/ }).click();
     await openAdjust(page);
-    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
     const card = page.locator("[data-part='wallet-funding']");
     await expect(card).toContainText("Predict's test-money faucet is busy.", { timeout: 60_000 });
     expect(faucet.posts()).toBe(1);
@@ -108,13 +108,15 @@ test.describe("faucet fallback (D1)", () => {
     await expect(dot).not.toHaveClass(/bg-red/);
     await expect(dot).not.toHaveClass(/pulse-dot/);
     // §4.6: Activate stays live (its tap uses Liqback's backup), with the reason and the way past it right under it.
-    const activate = activateKey(page);
-    await expect(activate).toBeEnabled();
+    // Finding 6: the card's one key gets the test funds while the wallet holds less than the cover costs.
+    const fundKey = page.locator("#activate-key");
+    await expect(fundKey).toHaveText("Get test funds to activate");
+    await expect(fundKey).toBeEnabled();
     // One button: the card's own offer steps aside while the notice carries it.
     await expect(page.locator("[data-part='cover-test-funds']")).toHaveCount(0);
     await expect(card).toContainText("Predict's faucet is asked again at");
-    const getFunds = card.getByRole("button", { name: "Get test funds from Liqback" });
-    await expect(getFunds).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Get test funds from Liqback" }), "one orange key at a time").toHaveCount(0);
+    const getFunds = fundKey;
     await shot(page, info, "faucet-fallback-offered");
 
     await getFunds.click();
@@ -125,6 +127,7 @@ test.describe("faucet fallback (D1)", () => {
     await expect(card).toHaveCount(0);
     await expect(dot).toHaveClass(/bg-green/);
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
+    const activate = activateKey(page);
     await expect(activate).toBeEnabled({ timeout: 60_000 });
     expect(faucet.posts(), "Predict's faucet is not hammered while it rate-limits").toBe(1);
     await shot(page, info, "faucet-fallback-activate-enabled");

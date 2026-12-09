@@ -144,7 +144,7 @@ test.describe("circuit breaker (FINAL_SWEEP §3)", () => {
       await expect(key).toHaveText(/Paused by circuit breaker/);
       const row = page.locator("[data-part='indicative-paused']");
       await expect(row).toHaveText(
-        /^(Indicative when cover resumes: ~\$\d[\d,]*\.\d{2} for \$\d[\d,]*(\.\d{2})? of cover \((5m Fast|15m|1h|24h)\) · model at today's volatility × 1\.3 · not for sale|Indicative price unavailable: .+)$/,
+        /^(Indicative when cover resumes: ~\$\d[\d,]*\.\d{2} for \$\d[\d,]*(\.\d{2})? of cover \((5 min|15m|1h|24h)\) · model at today's volatility × 1\.3 · not for sale|Indicative price unavailable: .+)$/,
       );
       await expect(page.locator("#cover-quote").getByRole("link", { name: /sandbox/i })).toBeVisible();
       info.annotations.push({ type: "live position", description: `${body.authority}: ${await row.textContent()}` });

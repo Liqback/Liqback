@@ -28,6 +28,7 @@ if [ ${#paths[@]} -eq 0 ]; then paths=("."); fi
 # Text files only (-I). The allowlist and this script name the old name by necessity, so they are not scanned.
 hits="$(git grep -n -I -i -E "$OLD" -- "${paths[@]}" ":(exclude)$ALLOW" ":(exclude)scripts/check-brand.sh" || true)"
 
+status=0
 printf '%s\n' "$hits" | awk -v allow="$ALLOW" -v whole="$([ "${paths[*]}" = "." ] && echo 1 || echo 0)" '
   BEGIN {
     bad = 0; n = 0; reason = ""
@@ -66,4 +67,16 @@ printf '%s\n' "$hits" | awk -v allow="$ALLOW" -v whole="$([ "${paths[*]}" = "." 
     else if (bad == 0) printf "check-brand: no old name outside the allowlist (%d rules).\n", n > "/dev/stderr"
     exit (hits > 0 || bad) ? 1 : 0
   }
-'
+' || status=$?
+
+# The old name's serial prefix, shown on every position card and on the share card PNG (S/N: AB-SOL-25X).
+# Liqback's serial is LQ- (src/lib/format.ts serial()). Only the app's own source is checked, and only a serial
+# as written: "S/N: AB-" or a template that builds one ("AB-${"). Tests that assert it is gone are not scanned.
+serials="$(git grep -n -I -E 'S/N: AB-|AB-\$\{' -- "${paths[@]}" ":(exclude)scripts/check-brand.sh" | grep -E '^src/' || true)"
+if [ -n "$serials" ]; then
+  printf '%s\n' "$serials"
+  echo "check-brand: an old AB- serial is still shown. Liqback's serials start LQ- (src/lib/format.ts serial())." >&2
+  status=1
+fi
+
+exit "$status"

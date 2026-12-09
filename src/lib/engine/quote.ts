@@ -72,6 +72,35 @@ export function solvePremium(
   return best;
 }
 
+/**
+ * Largest mUSDC input whose quote at `now` delivers at most `yMaxRaw` YES (the per-cover cap). A fill
+ * lands after it is quoted, and a pm-AMM pool's liquidity decays toward expiry, so the same input buys
+ * fewer YES by then: sized at the real time, the landed payout stays at or under the cap. Null when the
+ * pool cannot fill even the cap at any price.
+ */
+export function solvePremiumAtMost(
+  market: MarketAccount,
+  yMaxRaw: number,
+  now = Math.floor(Date.now() / 1000),
+): PremiumSolution | null {
+  const over = solvePremium(market, yMaxRaw, now);
+  if (!over) return null;
+  if (over.outRaw <= yMaxRaw) return over;
+  const quote = (usdcIn: number) => quoteSwap(market, "usdcToYes", usdcIn, now);
+  // over.premiumRaw buys more than the cap; find the largest input under it that does not.
+  let hi = over.premiumRaw;
+  let lo = Math.max(0, Math.floor(hi * 0.97));
+  while (lo > 0 && quote(lo).out > yMaxRaw) lo = Math.floor(lo / 2);
+  for (let i = 0; i < 40 && hi - lo > 1; i++) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (quote(mid).out <= yMaxRaw) lo = mid;
+    else hi = mid;
+  }
+  if (!(lo > 0)) return null;
+  const q = quote(lo);
+  return { premiumRaw: lo, outRaw: q.out, feeRaw: q.fee, minOutRaw: minOutput(q, SLIPPAGE_BPS) };
+}
+
 export interface CoverQuote extends PremiumSolution {
   marginUsdc: number;
   /** What cover % applies to: the margin, or the loss at a price-move trigger. */
@@ -115,6 +144,12 @@ export interface CoverQuoteInput {
   /** Fair-fill guard: average fill may be at most this multiple of the pool's marginal price. */
   maxImpact?: number;
   now?: number;
+  /**
+   * When the order is cut to maxPayoutUsdc, it is sized so the fill at this time stays at or under the
+   * cap (default `now`). Pass the real time when `now` is a landing estimate (landingNow): the fill
+   * lands later than the real time, and later buys fewer YES, so the payout never goes over the cap.
+   */
+  capAt?: number;
 }
 
 /**
@@ -144,7 +179,11 @@ export function quoteCover(input: CoverQuoteInput): CoverQuote | null {
     clamped = true;
   }
   let yStarRaw = Math.floor(payout * 1_000_000);
-  let sol = solvePremium(input.market, yStarRaw, now);
+  // At the cap the order is sized from above (at most the cap), never from below: the payout shown and the
+  // payout that lands never go over MAX_PAYOUT_PER_COVER_USDC. Under it, from below (at least the target).
+  // At it exactly counts too: Activate passes the signed payout as the cap, and nothing lands over it.
+  const atCap = input.maxPayoutUsdc != null && requestedUsdc >= input.maxPayoutUsdc;
+  let sol = atCap ? solvePremiumAtMost(input.market, yStarRaw, input.capAt ?? now) : solvePremium(input.market, yStarRaw, now);
   // Pool too thin for the full order: fall back to the deepest fill it supports.
   for (let i = 0; i < 8 && !sol; i++) {
     yStarRaw = Math.floor(yStarRaw * 0.75);
@@ -183,6 +222,7 @@ export function quoteCover(input: CoverQuoteInput): CoverQuote | null {
   }
 
   const premiumUsdc = sol.premiumRaw / 1_000_000;
+  // At the cap the order buys at most yStarRaw (within a few micro-mUSDC of it), so the cap is the figure.
   const payoutUsdc = yStarRaw / 1_000_000;
   return {
     ...sol,

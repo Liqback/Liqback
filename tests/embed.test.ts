@@ -12,7 +12,10 @@ import { EMBED } from "@/config/embed";
 import { reportOnlyCsp, STATIC_SECURITY_HEADERS } from "@/config/headers";
 import { SEARCH_INDEXING } from "@/config/launch";
 import { coverLinkHref, linkedPositionId, linkSymbol, parseCoverLink } from "@/lib/cover-link";
-import { DEFAULT_VOL, seedPriceBps } from "@/lib/engine/barrier";
+import { DEFAULT_VOL } from "@/lib/engine/barrier";
+import { openingPriceBps } from "@/lib/engine/model-floor";
+import { CREATE_PAD_SECS } from "@/lib/engine/strikes";
+import { seedMult } from "@/lib/risk/pricing";
 import {
   EMBED_FOOT,
   EMBED_FOOT_QUOTE,
@@ -200,10 +203,18 @@ describe("embed estimate", () => {
     expect(embedStrike("BTC", "long", 40_000.4)).toBe(40_201); // ceil for a long
   });
 
-  it("prices 100% of the margin at the keeper's seed price over 1h, fee grossed up", () => {
+  it("prices 100% of the margin at a new live pool's opening price over 1h, fee grossed up", () => {
     const p = pos();
     const q = embedQuote(p)!;
-    const price = seedPriceBps(p.markPrice, 57.68, DEFAULT_VOL.SOL, EMBED.windowSecs) / 10_000;
+    const price =
+      openingPriceBps({
+        dir: "DN",
+        tick: { mark: p.markPrice, oracle: p.oraclePrice },
+        strike: 57.68,
+        sigma: DEFAULT_VOL.SOL,
+        secs: EMBED.windowSecs + CREATE_PAD_SECS,
+        mult: seedMult(false),
+      }) / 10_000;
     expect(q.strike).toBe(57.68);
     expect(q.pricePerDollar).toBe(price);
     expect(q.payoutUsdc).toBe(12.08);
@@ -392,6 +403,22 @@ describe("embed route", () => {
     if (!r.ok) expect(r.retryAfter).toBeGreaterThan(0);
     expect(takeEmbedSlot(visitor, 1061).ok).toBe(true);
     expect(embedLimits({ ipKey: "x", operator: true })).toEqual([]);
+    expect(embedLimits({ ipKey: "x", operator: true }, 30, true)).toEqual([]);
+  });
+
+  it("L7: every visitor together gets EMBED.allPerMinute reads that reach Phoenix; rotating addresses cannot add more", () => {
+    resetEmbedLimits();
+    for (let i = 0; i < EMBED.allPerMinute; i++) expect(takeEmbedSlot({ ipKey: `ip${i}`, operator: false }, 2000).ok).toBe(true);
+    const r = takeEmbedSlot({ ipKey: "a-new-address", operator: false }, 2000);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.retryAfter).toBeGreaterThan(0);
+    // An answer already in hand (no Phoenix read) is not held to the shared bucket, only to the visitor's own.
+    expect(takeEmbedSlot({ ipKey: "a-new-address", operator: false }, 2000, { upstream: false }).ok).toBe(true);
+    // The operator is not capped; the minute passes.
+    expect(takeEmbedSlot({ ipKey: "op", operator: true }, 2000).ok).toBe(true);
+    expect(takeEmbedSlot({ ipKey: "a-new-address", operator: false }, 2061).ok).toBe(true);
+    expect(EMBED.allPerMinute).toBeLessThanOrEqual(60);
+    resetEmbedLimits();
   });
 
   it("the route answers 429 with a calm card and Retry-After when a visitor is over the limit", async () => {

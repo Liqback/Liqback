@@ -1,6 +1,6 @@
 import { linkSymbol } from "@/lib/cover-link";
 import { embedCacheable, embedState, renderEmbedHtml, type EmbedState } from "@/lib/embed/card";
-import { readEmbedPositions } from "@/lib/embed/service";
+import { embedReadHeld, readEmbedPositions } from "@/lib/embed/service";
 import { takeEmbedSlot } from "@/lib/server/embed-limit";
 import { callerFromRequest } from "@/lib/server/request";
 import { walletFromQuery } from "@/lib/server/schemas";
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   const wallet = walletFromQuery(q);
   if (!wallet) return card({ kind: "invalid" }, theme);
 
-  const slot = takeEmbedSlot(callerFromRequest(req));
+  const slot = takeEmbedSlot(callerFromRequest(req), undefined, { upstream: !embedReadHeld(wallet) });
   if (!slot.ok) return card({ kind: "rate-limited", retryAfterSecs: slot.retryAfter }, theme, 429);
 
   const read = await readEmbedPositions(wallet);

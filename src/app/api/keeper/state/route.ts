@@ -48,7 +48,7 @@ export async function GET() {
         pythEnabled: false,
         markets: [],
         events: [],
-        traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 },
+        traction: { wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, premiumsUsd: 0, pools: 0 },
         maxPayoutUsdc: 500,
         // Redacted as the keeper's own `error` is: an RPC URL in an error would carry its API key.
         error: redactError((e as Error).message),

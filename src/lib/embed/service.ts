@@ -5,13 +5,19 @@
  * server, and the CDN keeps the card itself as long.
  */
 import { EMBED } from "../../config/embed";
-import { readTraderPositions, type PositionsRead } from "../server/phoenix-positions";
+import { hasFreshRead, readTraderPositions, type PositionsRead } from "../server/phoenix-positions";
 
 type Reader = (wallet: string) => Promise<PositionsRead>;
 
 const MAX_WALLETS = 300;
 const cache = new Map<string, { at: number; read: PositionsRead }>();
 const inflight = new Map<string, Promise<PositionsRead>>();
+
+/** Whether the card's read of `wallet` would be answered without asking Phoenix (held, or in flight). */
+export function embedReadHeld(wallet: string, now: () => number = Date.now): boolean {
+  const hit = cache.get(wallet);
+  return Boolean((hit && now() - hit.at < EMBED.cacheSecs * 1000) || inflight.has(wallet) || hasFreshRead(wallet));
+}
 
 /** The wallet's open positions, at most `EMBED.cacheSecs` old. Never throws. */
 export async function readEmbedPositions(wallet: string, opts: { read?: Reader; now?: () => number } = {}): Promise<PositionsRead> {

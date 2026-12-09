@@ -104,7 +104,7 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     await expect(cta, "the call to action is on the first screen").toBeInViewport({ ratio: 1 });
     // Three facts at a glance, under the keys.
     const facts = hero.getByRole("list", { name: "At a glance" }).getByRole("listitem");
-    await expect(facts).toHaveText(["No wallet needed", "Settles on-chain", "Pays in minutes"]);
+    await expect(facts).toHaveText(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
     expect(await y(cta)).toBeLessThan(await y(facts));
     // The hero no longer carries the strip: the story panel says it, once.
     await expect(page.locator("[data-part='arm-wick-paid']")).toHaveCount(0);

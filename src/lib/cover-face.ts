@@ -58,14 +58,27 @@ export const adjustLabel = (changed: boolean) => (changed ? "Adjust (changed)" :
 export function whyNotLines(options: readonly { label: string; disabled?: boolean; title?: string }[]): string[] {
   const by = new Map<string, string[]>();
   for (const o of options) if (o.disabled && o.title) by.set(o.title, [...(by.get(o.title) ?? []), o.label]);
-  return [...by].map(([why, labels]) => `Not on offer: ${labels.join(", ")}. ${why}`);
+  // Finding 15: past liquidation is said as a sentence about the pills themselves.
+  return [...by].map(([why, labels]) =>
+    why === PAST_LIQ_TITLE
+      ? `Not offered: ${andLabels(labels)} ${labels.length === 1 ? "is" : "are"} past your liquidation price.`
+      : `Not on offer: ${labels.join(", ")}. ${why}`,
+  );
 }
 
 /** §1.1 row 5: the demo position's side, inside Adjust while the demo position is the one on screen. */
-export const DEMO_SIDE_LABEL = "Demo side";
+export const DEMO_SIDE_LABEL = "Practice position";
 
-/** The payout row (R6). */
+/** The payout row (R6), before a strike is known. */
 export const YOU_GET_LABEL = "You get if touched";
+/** Finding 15: the payout row with the asset and the trigger price: "You get if SOL hits $58.24". */
+export const youGetLabel = (symbol: string, strike: string | null): string => (strike ? `You get if ${symbol} hits ${strike}` : YOU_GET_LABEL);
+
+/** The trigger a price-move pill cannot have because it is past the position's liquidation price (its hover title). */
+export const PAST_LIQ_TITLE = "Past your liquidation line: use Liquidation instead.";
+
+/** "−5%", "−5% and −8%", "−3%, −5% and −8%". */
+const andLabels = (xs: readonly string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** Beside the price until the live pool has been read (R8: the math line's "indicative", in one word). */
 export const ESTIMATE_WORD = "Estimate";
 /** The one sentence under the key (R9, §4.1). */

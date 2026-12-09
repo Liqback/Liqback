@@ -73,9 +73,9 @@ const rules = (over: Partial<TractionRules> = {}): TractionRules => ({ exclude: 
 
 describe("R-TRACT-1: what traction leaves out", () => {
   it("is zero when nothing has happened, and zero when only excluded activity happened", () => {
-    expect(countedTraction([], 0, rules())).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 });
+    expect(countedTraction([], 0, rules())).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, premiumsUsd: 0, pools: 0 });
     const only = [ev("lp-deposit", KEEPER, LIVE, 0, 5000), ev("buy", TEST_WALLET, LIVE, 100, 4), ev("buy", TRADER_A, DEMO, 250, 9)];
-    expect(countedTraction(only, 3, rules())).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 3 });
+    expect(countedTraction(only, 3, rules())).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, premiumsUsd: 0, pools: 3 });
   });
 
   it("gives each left-out trade one reason, the wallet first", () => {
@@ -96,7 +96,7 @@ describe("R-TRACT-1: what traction leaves out", () => {
     expect(countedTraction(demoOnly, 3, rules()).wallets).toBe(0);
     const live = [...demoOnly, ev("buy", burner, LIVE, 120, 4.4)];
     const t = countedTraction(live, 3, rules());
-    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 120, volumeUsd: 4.4, pools: 3 });
+    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 120, volumeUsd: 4.4, premiumsUsd: 4.4, pools: 3 });
   });
 
   it("a purchase by the keeper-derived test family (the smoke and e2e wallets) is never traction", () => {
@@ -106,7 +106,7 @@ describe("R-TRACT-1: what traction leaves out", () => {
     const events = [ev("buy", family[0], LIVE, 100, 4), ev("buy", family[511], LIVE_2, 80, 3), ev("buy", stranger, LIVE, 50, 2)];
     const exclude = [keeper.publicKey.toBase58(), ...family];
     const t = countedTraction(events, 3, rules({ exclude }));
-    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 50, volumeUsd: 2, pools: 3 });
+    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 50, volumeUsd: 2, premiumsUsd: 2, pools: 3 });
     const s = computeStats({ ...input([], events), exclude });
     expect(s.traction.wallets).toBe(1);
     expect(s.excluded.byReason["not-user"]).toBe(2);
@@ -135,7 +135,7 @@ describe("R-TRACT-1: what traction leaves out", () => {
   it("an over-insured wallet's trades in that pool are all left out, its others still count", () => {
     const events = [ev("buy", TRADER_A, LIVE, 5000, 150), ev("sell", TRADER_A, LIVE, 1000, 30), ev("buy", TRADER_A, LIVE_2, 100, 4)];
     const t = countedTraction(events, 2, rules());
-    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 100, volumeUsd: 4, pools: 2 });
+    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 100, volumeUsd: 4, premiumsUsd: 4, pools: 2 });
   });
 
   it("flags in the feed exactly the events it leaves out of the counts", () => {

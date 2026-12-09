@@ -62,7 +62,7 @@ export function ProofLinks({ proof }: { proof: ProofPool }) {
             data-part="proof-link"
             data-step={key}
             // 44px tall to tap below 1024px, the way the footer's links are; their own line above.
-            className="mono inline-flex min-h-[44px] items-center whitespace-nowrap text-[11.5px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange lg:min-h-0"
+            className="hit mono whitespace-nowrap text-[11.5px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange inline-flex min-h-[44px] items-center lg:min-h-0"
           >
             {label} ↗
           </a>

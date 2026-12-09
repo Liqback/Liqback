@@ -11,13 +11,16 @@
  * It never touches a wallet, signs nothing, sends nothing but the public address in the read's URL,
  * sends no cookies (credentials: "omit"), and reads no page.
  */
-import { STORAGE_KEY, readStored } from "./lib/airbag.js";
+import { STORAGE_KEY, readStored, symbolFromPhoenixPath } from "./lib/airbag.js";
 import {
+  DISMISS_KEY,
   REFRESH,
   WATCH_KEY,
+  addDismissed,
   badgeText,
   badgeTitle,
   buildWatch,
+  cardView,
   itemsFromReads,
   poolsUrl,
   portfolioUrl,
@@ -25,6 +28,7 @@ import {
   readPoolsAnswer,
   readPortfolioAnswer,
   readPositionsAnswer,
+  readDismissed,
   readWatch,
 } from "./lib/watch.js";
 
@@ -140,10 +144,30 @@ chrome.storage.onChanged.addListener((changes, where) => {
   if (before !== after) refresh(true);
 });
 
-// The popup and the card on Phoenix ask for a fresh read; only this extension's own pages and scripts can ask.
+/** The pill's count and the card for a Phoenix page's path, from the stored read and the cards closed. */
+async function cardFor(path) {
+  const got = await area.get([WATCH_KEY, DISMISS_KEY]);
+  return cardView(readWatch(got[WATCH_KEY]), symbolFromPhoenixPath(typeof path === "string" ? path.slice(0, 64) : ""), readDismissed(got[DISMISS_KEY]));
+}
+
+/** Close one position's card on Phoenix (the list is capped, lib/watch.js DISMISS_MAX). */
+async function dismiss(key) {
+  if (typeof key !== "string" || key.length > 200) return false;
+  const got = await area.get(DISMISS_KEY);
+  await area.set({ [DISMISS_KEY]: addDismissed(got[DISMISS_KEY], key) });
+  return true;
+}
+
+// The popup asks for a fresh read; the content script on Phoenix asks for its card (after a read when
+// `fresh`) and closes one. Only this extension's own pages and scripts can ask.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !msg || msg.type !== "liqback-watch") return false;
-  refresh(false).then(reply, () => reply(null));
+  if (sender.id !== chrome.runtime.id || !msg) return false;
+  let work = null;
+  if (msg.type === "liqback-watch") work = refresh(false);
+  else if (msg.type === "liqback-card") work = (msg.fresh ? refresh(false).catch(() => null) : Promise.resolve()).then(() => cardFor(msg.path));
+  else if (msg.type === "liqback-dismiss") work = dismiss(msg.key);
+  if (!work) return false;
+  work.then(reply, () => reply(null));
   return true;
 });
 

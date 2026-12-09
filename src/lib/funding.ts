@@ -296,3 +296,24 @@ export function fundingView(i: FundingInput): FundingView {
     notice: { kind: limited ? "faucet-limited" : "faucet-failed", title, detail: offer, offerFallback: canFallback },
   };
 }
+
+/** Finding 6: the cover card's one key while the wallet holds less than the cover costs. */
+export const FUND_FIRST_LABEL = "Get test funds to activate";
+
+/**
+ * Finding 6: whether the cover card's key gets test funds first. Yes while the wallet holds less than the
+ * cover costs (or is known to hold none), unless something is already under way or the card is held for
+ * another reason (a position too small to cover, a circuit breaker, no keeper): those keys say their own thing.
+ */
+export function fundsFirst(s: { lowFunds: boolean; unfunded: boolean; busy: boolean; held: boolean }): boolean {
+  return !s.busy && !s.held && (s.lowFunds || s.unfunded);
+}
+
+/**
+ * Finding 6: why, said before any tap. "This wallet holds 0.00 mUSDC and this cover costs 19.03 mUSDC. Test
+ * funds are free on devnet." With the balance not read yet: "This wallet has no test funds yet …".
+ */
+export function fundsFirstLine(heldUsdc: number | null | undefined, premiumUsdc: number): string {
+  const held = typeof heldUsdc === "number" && Number.isFinite(heldUsdc) ? `This wallet holds ${Math.max(0, heldUsdc).toFixed(2)} mUSDC` : "This wallet has no test funds yet";
+  return `${held} and this cover costs ${premiumUsdc.toFixed(2)} mUSDC. Test funds are free on devnet.`;
+}

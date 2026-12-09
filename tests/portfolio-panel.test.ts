@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { countLine } from "@/lib/portfolio";
 
 const read = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
 const panel = read("src/components/PortfolioPanel.tsx");
@@ -34,18 +35,29 @@ describe("Portfolio panel", () => {
   });
 
   it("remembers a closed card per wallet, with the count at closing", () => {
-    expect(panel).toMatch(/localStorage\.setItem\(nudgeDismissKey\(wallet\),\s*String\(uncovered\)\)/);
-    expect(panel).toMatch(/nudgeVisible\(uncovered,\s*closedAt\)/);
+    expect(panel).toMatch(/localStorage\.setItem\(nudgeDismissKey\(wallet\),\s*String\(about\)\)/);
+    expect(panel).toMatch(/const about = portfolio \? nudgeCount\(portfolio\) : 0/);
+    expect(panel).toMatch(/nudgeVisible\(about,\s*closedAt\)/);
     expect(panel).toMatch(/aria-label="Close this notice"/);
   });
 
   it("labels the dollar figure as the size, and says what Pool open means beside its one-line chip", () => {
-    expect(panel).toMatch(/\{sizeLabel\(row\.notionalUsd\)\}/);
-    expect(panel).toMatch(/row\.state === "pool-open" \? POOL_OPEN_NOTE : null/);
+    expect(panel).toMatch(/\{sizeLabel\(row\.notionalUsd, row\.marginShared > 1 \? null : row\.collateralUsd\)\}/);
+    expect(panel).toMatch(/row\.state === "pool-open" \? POOL_OPEN_NOTE :/);
     expect(panel).toMatch(/aria-description=\{note \?\? undefined\}/);
     expect(panel).toMatch(/data-part="portfolio-note"/);
     // The chip no longer forces a wrap.
     expect(panel).not.toMatch(/whiteSpace/);
+  });
+
+  it("offers no Cover this on a position too small to cover, and says why beside its chip", () => {
+    expect(panel).toMatch(/row\.state === "too-small" \? tooSmallNote\(row\.collateralUsd\)/);
+    expect(panel).toMatch(/\) : row\.state === "too-small" \? null : \(\s*<button[^>]*onClick=\{onCover\}/);
+  });
+
+  it("gives every distance from the live mark when the feed has one, and the leverage as the position card does", () => {
+    expect(panel).toMatch(/liqDistance\(row\.side, liveMark, row\.liqPrice\)/);
+    expect(panel).toMatch(/fmtLeverage\(row\.leverage\)/);
   });
 
   it("hides the card's See positions while the list is open, and keeps its close button", () => {
@@ -54,7 +66,9 @@ describe("Portfolio panel", () => {
   });
 
   it("shows zero as zero", () => {
-    expect(panel).toMatch(/\{portfolio\.rows\.length\} open · \{uncovered\} not covered/);
+    expect(panel).toMatch(/data-part="portfolio-count">\s+\{countLine\(portfolio\)\}/);
+    expect(countLine({ rows: [{}, {}, {}] as never, uncovered: 2, tooSmall: 0 })).toBe("3 open · 2 not covered");
+    expect(countLine({ rows: [{}, {}, {}] as never, uncovered: 0, tooSmall: 3 })).toBe("3 open · 0 not covered · 3 too small");
   });
 
   it("says Public Beta, devnet and test money, and none of the banned words", () => {

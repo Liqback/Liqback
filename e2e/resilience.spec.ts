@@ -33,7 +33,7 @@ async function openQuote(page: Page) {
   await waitForFundedWallet(page);
   // DECLUTTER_SPEC §1.1: the choices sit behind Adjust, which stays open for the rest of the test.
   await openAdjust(page);
-  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+  await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
   await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
   await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
 }
@@ -109,7 +109,7 @@ test.describe("resilience", () => {
     await page.goto("/");
     await expect(page.locator("#instrument").getByText(/^Phoenix is not answering\. Retrying every 2 seconds/)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#instrument [data-part='feed-notice']").getByRole("button", { name: "Retry now" })).toBeEnabled();
-    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Liqback|${GETTING_FUNDS})$`));
+    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Liqback|Get test funds to activate|${GETTING_FUNDS})$`));
     await expect(page.locator("#activate-key")).toBeDisabled();
     await expect(page.getByText("You pay")).toHaveCount(0);
 
@@ -127,7 +127,7 @@ test.describe("resilience", () => {
     const trig = pills(page, "Cover trigger");
     // Hammer every control without waiting for any quote to land.
     for (let i = 0; i < 4; i++) {
-      for (const w of ["15m", "1h", "24h", "5m Fast"]) await win.getByRole("button", { name: w, exact: true }).click({ noWaitAfter: true });
+      for (const w of ["15m", "1h", "24h", "5 min"]) await win.getByRole("button", { name: w, exact: true }).click({ noWaitAfter: true });
       for (const c of ["80%", "100%", "50%"]) await size.getByRole("button", { name: c }).click({ noWaitAfter: true });
       for (const t of ["−1%", "−2%", "Liquidation"]) {
         const pill = trig.getByRole("button", { name: t, exact: true });
@@ -340,10 +340,10 @@ test.describe("resilience", () => {
     await fresh.getByRole("button", { name: /Try it now/ }).click();
     const notice = fresh.locator("[data-part='wallet-funding']");
     await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 90_000 });
-    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toBeEnabled();
     expect(faucetPosts).toBe(1);
-    // DECLUTTER_SPEC §4.6: the key stays live; its tap uses Liqback's test funds (not part of this spec).
-    await expect(activateKey(fresh)).toBeEnabled();
+    // Finding 6: the card's one key gets Liqback's test funds (not part of this spec); the notice only says why.
+    await expect(fresh.locator("#activate-key")).toHaveText("Get test funds to activate");
+    await expect(fresh.locator("#activate-key")).toBeEnabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await expect(fresh.getByText("You pay")).toBeVisible();
@@ -358,7 +358,7 @@ test.describe("resilience", () => {
     await askedAgain;
     // Refused again, as it would be for an hour: still calm, still offering the way past it.
     await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 30_000 });
-    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toBeEnabled();
+    await expect(fresh.locator("#activate-key")).toBeEnabled();
     await shot(fresh, info, "resilience-faucet-limited");
     expect(errors, "uncaught page errors").toEqual([]);
     await context.close();
@@ -400,7 +400,7 @@ test.describe("resilience", () => {
     });
 
     await openQuote(page);
-    const policies = tractionBar(page).getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
+    const policies = tractionBar(page).getByText("COVERS", { exact: true }).locator("xpath=following-sibling::dd[1]");
     await expect(policies).toHaveText(/^\d+$/);
     const before = await policies.textContent();
     const wide = (page.viewportSize()?.width ?? 0) >= 640;
@@ -651,7 +651,7 @@ test.describe("resilience", () => {
 
     await page.goto("/");
     await openAdjust(page);
-    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
     await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
     const reason = page.getByText("Price is already at the liquidation buffer.");
     await expect(reason).toBeVisible({ timeout: 60_000 });
@@ -683,7 +683,7 @@ test.describe("resilience", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const unavailable = tractionBar(page).locator("[data-part='traction-unavailable']");
-    const policies = tractionBar(page).getByText("POLICIES").locator("xpath=following-sibling::dd[1]");
+    const policies = tractionBar(page).getByText("COVERS", { exact: true }).locator("xpath=following-sibling::dd[1]");
     // Nothing is known yet, and nothing is invented: the bar says unavailable, never a zero.
     await expect(unavailable).toHaveText("unavailable", { timeout: 30_000 });
     await expect(policies).toHaveCount(0);

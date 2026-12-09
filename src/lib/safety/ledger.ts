@@ -173,6 +173,16 @@ const sum = (xs: (number | null)[]): number | null =>
  */
 export type Badge = "FULLY BACKED" | "FULLY BACKED · SAFETY PAUSE" | "BACKED · ROUNDING DUST" | "UNDERFUNDED" | "UNKNOWN" | "NO OPEN POOLS";
 
+/**
+ * The FULLY BACKED reason, worded for the count: none ("nothing is owed"), the one pool ("holds", "it settles"),
+ * or all N ("hold", "they settle"). Its holders are the pool's YES and NO holders: one side is paid at settlement.
+ */
+export function backedLine(openPools: number): string {
+  if (openPools <= 0) return "No cover pool is open right now, so nothing is owed.";
+  if (openPools === 1) return "The one open pool holds at least the mUSDC its YES and NO holders would be paid, whichever way it settles.";
+  return `All ${openPools} open pools hold at least the mUSDC their YES and NO holders would be paid, whichever way they settle.`;
+}
+
 export function ledgerBadge(
   pools: Pick<LedgerPool, "status" | "gapUsd">[],
   o: { listOk: boolean; ruleConfirmed: boolean },
@@ -181,7 +191,7 @@ export function ledgerBadge(
   if (!o.listOk) return { badge: "UNKNOWN", reason: "The keeper's list of open pools could not be read." };
   const unknown = pools.filter((p) => p.status === "unknown").length;
   if (unknown > 0) return { badge: "UNKNOWN", reason: `${unknown} of ${pools.length} pool${pools.length === 1 ? "" : "s"} could not be read from chain.` };
-  if (pools.length === 0) return { badge: "NO OPEN POOLS", reason: "No cover pool is open right now, so nothing is owed." };
+  if (pools.length === 0) return { badge: "NO OPEN POOLS", reason: backedLine(0) };
   const short = pools.filter((p) => p.status === "underfunded").length;
   if (short > 0) return { badge: "UNDERFUNDED", reason: `${short} of ${pools.length} pool${pools.length === 1 ? "" : "s"} hold less mUSDC than the tokens they could owe.` };
   const dust = pools.filter((p) => p.status === "dust");
@@ -190,13 +200,13 @@ export function ledgerBadge(
     return {
       badge: "BACKED · ROUNDING DUST",
       reason:
-        `All ${pools.length} open pool${pools.length === 1 ? "" : "s"} hold the mUSDC their token holders would be paid, except ` +
+        `${pools.length === 1 ? "The one open pool holds the mUSDC its" : `All ${pools.length} open pools hold the mUSDC their`} YES and NO holders would be paid, except ` +
         `${gap == null ? "less than 0.01" : fmtGap(gap)} mUSDC of rounding dust in ${dust.length} pool${dust.length === 1 ? "" : "s"}: ${DUST_CAUSE}`,
     };
   }
   return {
     badge: "FULLY BACKED",
-    reason: `All ${pools.length} open pool${pools.length === 1 ? "" : "s"} hold at least the mUSDC their token holders would be paid, whichever way they settle.`,
+    reason: backedLine(pools.length),
   };
 }
 

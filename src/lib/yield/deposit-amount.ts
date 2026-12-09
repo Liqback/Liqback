@@ -170,6 +170,17 @@ export const BALANCE_UNREAD_TEXT = fundsBlocker(null, 1) as string;
 /** The wallet was read and holds no mUSDC: the way past it is Liqback's own test funds (src/lib/test-funds.ts). */
 export const NO_FUNDS_TEXT = "Your test wallet has no mUSDC yet.";
 export const SAFE_FULL_TEXT = "Safe is full. Boost is what lets Safe grow.";
+/** The Safe card's face and key when the book has no room in Safe: said before anyone types an amount. */
+export const SAFE_FULL_FACE = "Full right now · $0 room";
+export const SAFE_FULL_PICK = "Safe is full — see Boost";
+/** The Max chip's tooltip and accessible description, for Safe (where the room caps it). */
+export const MAX_CHIP_TITLE = "Max is your balance or the room left, whichever is smaller.";
+
+/**
+ * Safe has no room for a deposit: the same test as the form's "safe-full" message (`!(room > 0)`), so the card
+ * and the form never disagree. Unread (null) is not full.
+ */
+export const safeIsFull = (safeRoomUsdc: number | null): boolean => safeRoomUsdc != null && !(safeRoomUsdc > 0);
 
 /**
  * Safe and Boost (§8.4). The rows, top one shown:

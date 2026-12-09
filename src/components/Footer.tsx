@@ -7,9 +7,19 @@ import { SponsorStrip } from "./SponsorStrip";
 import { TouchAlerts } from "./TouchAlerts";
 import { VenueBrandName, VenueClusterLine } from "./VenueBrand";
 
-/** The strip's text links: at least 44px a side to tap on a phone and a tablet, like the X link beside them; their own line from `lg`. */
+/**
+ * A link in the footer's strip: small caps words, and on a phone a 44px line to tap (trader walkthrough #19: they
+ * were 16px), as the X link has; from `lg` up, where a pointer clicks, the strip keeps its tight lines. A word
+ * narrower than 44px ("PROOF") gets the rest from `.hit`, which draws nothing.
+ */
 const FOOT_LINK =
-  "mono inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange lg:min-h-0 lg:min-w-0";
+  "hit mono inline-flex min-h-[44px] items-center text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange lg:min-h-0";
+
+/**
+ * Until judging ends (Dec 15) the judges' link says what the hero used to: the 60-second tour, here and no
+ * longer beside "Try it now" (trader walkthrough #16). After judging it goes back to "JUDGING? START HERE".
+ */
+export const JUDGES_FOOTER_LABEL = "JUDGES: 60-SECOND TOUR →";
 
 /**
  * Every page's footer. The sponsor strip shows once per page: here, unless the page already carries it (the home
@@ -105,13 +115,9 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
             >
               GUIDE
             </Link>
-            {/* FINAL_SWEEP §3 J6: a small "Judging?" link. */}
-            <Link
-              href="/guide#judges"
-              data-part="judges-footer-link"
-              className={FOOT_LINK}
-            >
-              JUDGING? START HERE
+            {/* FINAL_SWEEP §3 J6: a small "Judging?" link; the 60-second tour until Dec 15 (JUDGES_FOOTER_LABEL). */}
+            <Link href="/guide#judges" data-part="judges-footer-link" className={FOOT_LINK}>
+              {JUDGES_FOOTER_LABEL}
             </Link>
             {source && (
               <a

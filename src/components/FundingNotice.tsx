@@ -11,7 +11,18 @@ import { AirbagLogo } from "./AirbagLogo";
  * never red: the wallet is waiting, not broken. Renders nothing when there is nothing to say. The title
  * and detail are one status run, as CalmNotice does it.
  */
-export function FundingNotice({ part = "funding-notice", className = "", retry = false }: { part?: string; className?: string; retry?: boolean }) {
+export function FundingNotice({
+  part = "funding-notice",
+  className = "",
+  retry = false,
+  keyAbove = false,
+}: {
+  part?: string;
+  className?: string;
+  retry?: boolean;
+  /** Finding 6: the card's own key above already gets the test funds, so this box only says why (one orange key at a time). */
+  keyAbove?: boolean;
+}) {
   const { funding, retryFunding } = useApp();
   const n = funding.notice;
   if (!n) return null;
@@ -25,7 +36,7 @@ export function FundingNotice({ part = "funding-notice", className = "", retry =
         <p role="status" className="text-[12.5px] leading-snug text-ink-2">
           <span className="font-semibold text-ink">{n.title}</span> {n.detail}
         </p>
-        {(n.offerFallback || sending) && (
+        {(n.offerFallback || sending) && !keyAbove && (
           <button
             type="button"
             className="key key-primary mt-2 px-3 py-2 text-[13px]"
@@ -37,7 +48,7 @@ export function FundingNotice({ part = "funding-notice", className = "", retry =
             {sending ? "Getting test funds…" : FALLBACK_LABEL}
           </button>
         )}
-        {retry && !sending && n.kind !== "fallback-sent" && (
+        {retry && !keyAbove && !sending && n.kind !== "fallback-sent" && (
           <button
             type="button"
             className="mt-2 block text-[12px] text-ink-2 underline underline-offset-2 hover:text-ink"

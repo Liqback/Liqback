@@ -10,8 +10,10 @@ import {
   NETWORK_LINE,
   READ_LINE,
   REFRESH,
+  MIN_MARGIN_USD,
   STATUS_WORDS,
   sizeText,
+  tooSmallText,
   addDismissed,
   badgeText,
   badgeTitle,
@@ -39,6 +41,9 @@ const fixture = (name) => JSON.parse(readFileSync(join(here, "..", "fixtures", n
 // Recorded from the live site on 2026-12-08 (extension/fixtures, each file says how).
 const ONE = fixture("positions-one-sol-long.json");
 const THREE = fixture("positions-three-longs.json");
+// The recorded longs carry $1.79 to $2.57 of margin, under the $10 cover needs: they read Too small to
+// cover. The list itself is tested on the same positions with $20 more margin each (not recorded).
+const ROOMY = { ...THREE, positions: THREE.positions.map((p) => ({ ...p, collateralUsd: p.collateralUsd + 20 })) };
 const FLAT = fixture("positions-flat.json");
 const STATE = fixture("keeper-state.json");
 
@@ -165,22 +170,50 @@ describe("the watch record", () => {
   const at = 1_796_758_000_000;
   const poolsRead = readPoolsAnswer(STATE);
 
-  it("lists the three recorded longs, Not covered first, the closest to liquidation first", () => {
-    const w = THREE.authority;
-    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), poolsRead) });
+  it("lists the three longs, Not covered first, the closest to liquidation first", () => {
+    const w = ROOMY.authority;
+    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, ROOMY, w), poolsRead) });
     expect(watch.ok).toBe(true);
     expect(watch.uncovered).toBe(3);
     expect(watch.entries.map((e) => e.symbol)).toEqual(["BTC", "ETH", "SOL"]);
     const btc = watch.entries[0];
     expect(btc.title).toBe("BTC long · 11x");
-    expect(btc.size).toBe("size $19.01");
+    expect(btc.size).toBe("size $19.01 · margin $21.79");
     expect(sizeText({ symbol: "BTC", sizeBase: 0.0004, notionalUsd: null })).toBe("size 0.0004 BTC");
+    expect(sizeText({ symbol: "BTC", sizeBase: 0.0004, notionalUsd: 19.0068, collateralUsd: 50, marginShared: 3 })).toBe("size $19.01");
     expect(btc.liqText).toBe("Liquidation $43,591 · 8.3% away");
     expect(btc.chip).toBe("Not covered");
     expect(btc.coverUrl).toBe(`${SITE_ORIGIN}/?wallet=${w}&symbol=BTC&autostart=1&window=1h`);
     expect(watch.entries[1].title).toBe("ETH long · 7.8x");
     expect(watch.entries[1].liqText).toBe("Liquidation $1,280.30 · 11.0% away");
     expect(readWatch(JSON.parse(JSON.stringify(watch)))).toEqual(watch);
+  });
+
+  it("reads the recorded longs, each under $10 of margin, as Too small to cover: no price, no cover link, not on the badge", () => {
+    expect(MIN_MARGIN_USD).toBe(10);
+    const w = THREE.authority;
+    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), poolsRead) });
+    expect(watch.uncovered).toBe(0);
+    expect(watch.tooSmall).toBe(3);
+    expect(watch.cheapest).toBeNull();
+    expect(watch.nudge).toBe("3 open positions · all under the $10 margin cover needs.");
+    expect(badgeText(watch.uncovered)).toBe("");
+    const eth = watch.entries.find((e) => e.symbol === "ETH");
+    expect(eth).toMatchObject({ status: "too-small", chip: "Too small to cover", coverUrl: null, premiumUsdc: null, estimateText: null });
+    expect(eth.sub).toBe("Margin $2.21 · cover needs at least $10 of margin.");
+    expect(eth.size).toBe("size $17.27 · margin $2.21");
+    expect(tooSmallText({ collateralUsd: -1 })).toBe("Margin $0.00 · cover needs at least $10 of margin.");
+    // With one coverable position beside them, the line names both.
+    const mixed = buildWatch({
+      wallet: w,
+      at,
+      read: itemsFromReads(readPositionsAnswer(200, { ...THREE, positions: THREE.positions.map((p, i) => (i === 0 ? { ...p, collateralUsd: 30 } : p)) }, w), poolsRead),
+    });
+    expect(mixed.uncovered).toBe(1);
+    expect(mixed.nudge).toBe("1 open position not covered · 2 too small");
+    // A position card on Phoenix still shows for its market, with the why and without the cover key.
+    expect(pickCardEntry(watch, "ETH", [])).toBe(eth);
+    expect(pickCardEntry(watch, null, [])).toBeNull();
   });
 
   it("keeps the last good list, marked stale, when Phoenix is busy", () => {
@@ -206,8 +239,8 @@ describe("the watch record", () => {
     expect(badgeText(undefined)).toBe("");
     expect(badgeText(3)).toBe("3");
     expect(badgeText(12)).toBe("9+");
-    const w = THREE.authority;
-    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), poolsRead) });
+    const w = ROOMY.authority;
+    const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, ROOMY, w), poolsRead) });
     expect(badgeTitle(watch)).toBe(`Liqback for Phoenix · ${NETWORK_LINE} · 3 positions not covered`);
     expect(badgeTitle(null)).toContain(NETWORK_LINE);
   });
@@ -221,8 +254,8 @@ describe("the watch record", () => {
 
 describe("the card on Phoenix", () => {
   const at = 1_796_758_000_000;
-  const w = THREE.authority;
-  const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), readPoolsAnswer(STATE)) });
+  const w = ROOMY.authority;
+  const watch = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, ROOMY, w), readPoolsAnswer(STATE)) });
 
   it("shows the market in view, else the first Not covered", () => {
     expect(pickCardEntry(watch, "SOL", []).symbol).toBe("SOL");
@@ -262,9 +295,19 @@ describe("the card on Phoenix", () => {
 });
 
 describe("the site's portfolio answer (GET /api/portfolio)", () => {
-  const PF = fixture("portfolio-three-longs.json");
+  const PF = fixture("portfolio-three-longs-margin20.json");
+  const RECORDED = fixture("portfolio-three-longs.json");
   const at = 1_796_758_000_000;
   const w = PF.authority;
+
+  it("reads the recorded answer's Too small to cover rows, with no estimate, the same as the fallback", () => {
+    const read = readPortfolioAnswer(200, RECORDED, w);
+    expect(read.items.map((i) => i.status)).toEqual(["too-small", "too-small", "too-small"]);
+    const viaSite = buildWatch({ wallet: w, at, read });
+    const viaReads = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), readPoolsAnswer(STATE)) });
+    expect(viaSite.entries).toEqual(viaReads.entries);
+    expect(viaSite.nudge).toBe("3 open positions · all under the $10 margin cover needs.");
+  });
 
   it("reads the rows, their states and estimates, and builds the same list as the fallback", () => {
     const read = readPortfolioAnswer(200, PF, w);
@@ -275,13 +318,13 @@ describe("the site's portfolio answer (GET /api/portfolio)", () => {
       ["SOL", "not-covered"],
     ]);
     const viaSite = buildWatch({ wallet: w, at, read });
-    const viaReads = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, THREE, w), readPoolsAnswer(STATE)) });
+    const viaReads = buildWatch({ wallet: w, at, read: itemsFromReads(readPositionsAnswer(200, ROOMY, w), readPoolsAnswer(STATE)) });
     const strip = (e) => ({ ...e, premiumUsdc: null, estimateText: null });
     expect(viaSite.entries.map(strip)).toEqual(viaReads.entries.map(strip));
     expect(viaSite.uncovered).toBe(3);
-    expect(viaSite.entries[0].estimateText).toBe("$0.06 (estimate) · 1h window · test money");
-    expect(viaSite.cheapest).toEqual({ symbol: "BTC", premiumUsdc: 0.06 });
-    expect(viaSite.nudge).toBe("3 open positions not covered · Cover from $0.06 (estimate)");
+    expect(viaSite.entries[0].estimateText).toBe("$0.67 (estimate) · 1h window · test money");
+    expect(viaSite.cheapest).toEqual({ symbol: "BTC", premiumUsdc: 0.67 });
+    expect(viaSite.nudge).toBe("3 open positions not covered · Cover from $0.67 (estimate)");
     // The fallback has no estimate, so its line stops after the count.
     expect(viaReads.nudge).toBe("3 open positions not covered");
   });

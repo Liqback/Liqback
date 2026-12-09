@@ -66,6 +66,7 @@
 .card .sub { color: #c8c2b6; font-size: 11.5px; }
 .card .est { color: #f4f1ea; font: 600 11.5px/1.3 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
 .card .est[hidden] { display: none; }
+.card .key[hidden] { display: none; }
 .card .key { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 8px;
   background: #ff4d00; color: #111111; font: 700 13px/1 ui-sans-serif, system-ui, sans-serif; }
 .card .key:hover { background: #e04300; }
@@ -142,10 +143,12 @@
 
   let frame = null;
   let framePath = "";
-  /** lib/watch.js and lib/airbag.js, loaded from the extension's own files. */
-  let lib = null;
-  let watch = null;
-  let dismissed = [];
+  /**
+   * The count and the card, as the service worker works them out (lib/watch.js cardView): this script
+   * imports no file, so none of the extension's scripts is web-accessible to Phoenix.
+   */
+  let view = null;
+  let asked = 0;
   let shown = null;
 
   // A tap on the page itself closes the panel; the trader is back at the trading app. This is the
@@ -158,7 +161,7 @@
     panel.hidden = true;
     open.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", onPageTap, true);
-    drawCard();
+    render();
   }
 
   function show() {
@@ -177,17 +180,31 @@
     document.addEventListener("pointerdown", onPageTap, true);
   }
 
-  /** Bring the card and the pill's count in line with the last read. */
-  function drawCard() {
-    if (!lib) return;
-    const n = watch && watch.ok ? watch.uncovered : 0;
+  /** Ask the service worker for this path's card (after a read when `fresh`), then draw it. */
+  async function drawCard(fresh = false) {
+    if (!host.isConnected) return;
+    const n = ++asked;
+    try {
+      const got = await chrome.runtime.sendMessage({ type: "liqback-card", path: location.pathname.slice(0, 64), fresh });
+      if (n !== asked) return; // a later ask is on its way
+      if (got && typeof got === "object") view = got;
+      render();
+    } catch {
+      // The extension was reloaded or updated under this page: the card stays as it was until a reload.
+    }
+  }
+
+  /** Bring the card and the pill's count in line with the last answer. */
+  function render() {
+    if (!view) return;
+    const n = Number.isInteger(view.uncovered) ? view.uncovered : 0;
     count.hidden = !(n > 0);
-    count.textContent = lib.watch.badgeText(n);
+    count.textContent = typeof view.badge === "string" ? view.badge : "";
     count.title = n > 0 ? `${n} Phoenix position${n === 1 ? "" : "s"} not covered` : "";
 
-    const entry = lib.watch.pickCardEntry(watch, lib.core.symbolFromPhoenixPath(location.pathname), dismissed);
+    const entry = view.entry && typeof view.entry === "object" ? view.entry : null;
     shown = entry;
-    if (!entry || !entry.coverUrl || !panel.hidden) {
+    if (!entry || !panel.hidden) {
       card.hidden = true;
       return;
     }
@@ -199,15 +216,22 @@
     cardSub.textContent = entry.sub;
     cardEst.textContent = entry.estimateText ?? "";
     cardEst.hidden = !entry.estimateText;
-    cardKey.href = entry.coverUrl;
+    // A position too small to cover keeps its card (chip and why) but has no cover key.
+    if (entry.coverUrl) cardKey.href = entry.coverUrl;
+    else cardKey.removeAttribute("href");
+    cardKey.hidden = !entry.coverUrl;
     card.hidden = false;
   }
 
   cardX.addEventListener("click", async () => {
-    if (!shown || !lib) return;
-    dismissed = lib.watch.addDismissed(dismissed, shown.dismissKey);
-    drawCard();
-    await chrome.storage.local.set({ [lib.watch.DISMISS_KEY]: dismissed });
+    if (!shown) return;
+    const key = shown.dismissKey;
+    card.hidden = true;
+    try {
+      await chrome.runtime.sendMessage({ type: "liqback-dismiss", key });
+    } catch {
+      // As above: the card is hidden for now and comes back after a reload.
+    }
   });
 
   open.addEventListener("click", () => (panel.hidden ? show() : close()));
@@ -219,29 +243,16 @@
   });
 
   /** Ask the service worker for a read (it reads again only when the last one is 15 s old or more). */
-  async function ask() {
+  function ask() {
     if (document.visibilityState !== "visible" || !host.isConnected) return;
-    try {
-      const got = await chrome.runtime.sendMessage({ type: "liqback-watch" });
-      if (got) watch = lib.watch.readWatch(got);
-      drawCard();
-    } catch {
-      // The extension was reloaded or updated under this page: the card stays as it was until a reload.
-    }
+    drawCard(true);
   }
 
-  async function start() {
-    const [core, watchLib] = await Promise.all([import(chrome.runtime.getURL("lib/airbag.js")), import(chrome.runtime.getURL("lib/watch.js"))]);
-    lib = { core, watch: watchLib };
-    const got = await chrome.storage.local.get([watchLib.WATCH_KEY, watchLib.DISMISS_KEY]);
-    watch = watchLib.readWatch(got[watchLib.WATCH_KEY]);
-    dismissed = watchLib.readDismissed(got[watchLib.DISMISS_KEY]);
+  function start() {
     drawCard();
-    chrome.storage.onChanged.addListener((changes, where) => {
-      if (where !== "local") return;
-      if (changes[watchLib.WATCH_KEY]) watch = watchLib.readWatch(changes[watchLib.WATCH_KEY].newValue);
-      if (changes[watchLib.DISMISS_KEY]) dismissed = watchLib.readDismissed(changes[watchLib.DISMISS_KEY].newValue);
-      if (changes[watchLib.WATCH_KEY] || changes[watchLib.DISMISS_KEY]) drawCard();
+    // A new read, or a card closed (here or in another tab): the extension's own storage changed.
+    chrome.storage.onChanged.addListener((_changes, where) => {
+      if (where === "local") drawCard();
     });
     ask();
   }

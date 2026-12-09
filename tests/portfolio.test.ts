@@ -10,18 +10,23 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { embedQuote } from "@/lib/embed/card";
 import {
   PORTFOLIO_FOOT,
+  MIN_MARGIN_USD,
   PORTFOLIO_LABEL,
   POOL_OPEN_NOTE,
   buildPortfolio,
   coverStateFor,
   estimateFor,
+  nudgeCount,
   nudgeDismissKey,
   nudgeLine,
   nudgeVisible,
   readNudgeClosed,
   receiptFor,
   sizeLabel,
+  tooSmallNote,
 } from "@/lib/portfolio";
+import { RISK } from "@/lib/risk/config";
+import { verifyMargin } from "@/lib/risk/margin";
 import type { KeeperMarket, PerpPosition, PolicyReceipt } from "@/lib/types";
 // The extension's own pure logic: plain JS with no build step and no type declarations.
 // @ts-expect-error -- untyped JS module (allowJs is off); the tests below check its answers.
@@ -128,6 +133,21 @@ describe("cover state, strongest evidence first", () => {
     expect(coverStateFor(pos(), null, [], NOW).state).toBe("unknown");
     expect(coverStateFor(pos({ liqPrice: null }), [pool()], [], NOW).state).toBe("not-covered");
   });
+
+  it("is Too small to cover under the margin the cover flow needs, whatever the pools say; a receipt still wins", () => {
+    expect(MIN_MARGIN_USD).toBe(RISK.MIN_COLLATERAL_USD);
+    const small = pos({ collateralUsd: 2.21 });
+    for (const markets of [[pool()], [], null]) expect(coverStateFor(small, markets, [], NOW).state).toBe("too-small");
+    expect(coverStateFor(small, [pool()], [receipt()], NOW).state).toBe("covered");
+    // At the line exactly, cover is sold: the same rule as the server's margin check.
+    expect(coverStateFor(pos({ collateralUsd: MIN_MARGIN_USD }), [], [], NOW).state).toBe("not-covered");
+    for (const m of [2.21, 9.99, MIN_MARGIN_USD, 343.25]) {
+      const tooSmall = coverStateFor(pos({ collateralUsd: m }), [], [], NOW).state === "too-small";
+      const refused = !verifyMargin({ positions: [pos({ collateralUsd: m })], symbol: "SOL", side: "long", payoutUsdc: 1 }).ok;
+      expect(tooSmall, String(m)).toBe(refused);
+    }
+    expect(tooSmallNote(2.210278)).toBe("Margin $2.21 · cover needs at least $10 of margin.");
+  });
 });
 
 describe("the estimate", () => {
@@ -162,6 +182,28 @@ describe("the portfolio", () => {
     const pf = buildPortfolio({ authority: W, positions: [pos(), eth], markets: [pool()], receipts: [receipt()], now: NOW });
     expect(pf.rows.at(-1)).toMatchObject({ symbol: "SOL", state: "covered", policyId: "policy-1", estimate: null });
     expect(pf.uncovered).toBe(1);
+  });
+
+  it("gives a too-small row no estimate and no place in the cheapest, and counts it apart", () => {
+    const tiny = pos({ id: `${W}:4:ETH`, symbol: "ETH", markPrice: 1438.9, liqPrice: 1280.3, sizeBase: 0.012, notionalUsd: 17.27, leverage: 7.8, collateralUsd: 2.21 });
+    const pf = buildPortfolio({ authority: W, positions: [tiny, eth, btc], markets: [], receipts: [], now: NOW });
+    expect(pf.rows.map((r) => [r.symbol, r.state])).toEqual([
+      ["BTC", "not-covered"],
+      ["ETH", "not-covered"],
+      ["ETH", "too-small"],
+    ]);
+    expect(pf.rows.at(-1)).toMatchObject({ estimate: null, collateralUsd: 2.21 });
+    expect(pf).toMatchObject({ uncovered: 2, tooSmall: 1 });
+    expect(nudgeLine(pf)).toMatch(/^2 open positions not covered · Cover from \$\d+\.\d\d \(estimate\) · 1 too small$/);
+    expect(nudgeCount(pf)).toBe(2);
+    const all = buildPortfolio({ authority: W, positions: [tiny, pos({ collateralUsd: 3 })], markets: [pool()], receipts: [], now: NOW });
+    expect(all).toMatchObject({ uncovered: 0, tooSmall: 2, cheapest: null });
+    expect(nudgeLine(all)).toBe("2 open positions · all under the $10 margin cover needs.");
+    expect(nudgeCount(all)).toBe(2);
+    expect(nudgeLine({ uncovered: 0, cheapest: null, tooSmall: 1, rows: [1] })).toBe("1 open position · under the $10 margin cover needs.");
+    // Too small beside a covered one: nothing to nudge about.
+    expect(nudgeLine({ uncovered: 0, cheapest: null, tooSmall: 1, rows: [1, 2] })).toBeNull();
+    expect(nudgeCount({ uncovered: 0, tooSmall: 1, rows: [pf.rows[0], pf.rows[1]] })).toBe(0);
   });
 
   it("leaves out positions of another wallet and simulated ones", () => {
@@ -210,8 +252,16 @@ describe("the extension reads the same states, in the same words", () => {
     const three = read("positions-three-longs.json");
     const answer = read("portfolio-three-longs.json");
     const pf = buildPortfolio({ authority: three.authority, positions: three.positions, markets: state.markets, now: state.now });
-    expect({ authority: answer.authority, rows: answer.rows, uncovered: answer.uncovered, cheapest: answer.cheapest }).toEqual(pf);
+    expect({ authority: answer.authority, rows: answer.rows, uncovered: answer.uncovered, tooSmall: answer.tooSmall, cheapest: answer.cheapest }).toEqual(pf);
     expect(answer.foot).toBe(PORTFOLIO_FOOT);
+    // The recorded longs each hold under $10 of margin.
+    expect(pf).toMatchObject({ uncovered: 0, tooSmall: 3, cheapest: null });
+    // The same longs with $20 more margin each (the extension's list tests use this one).
+    const roomy = three.positions.map((p: PerpPosition) => ({ ...p, collateralUsd: p.collateralUsd + 20 }));
+    const answer2 = read("portfolio-three-longs-margin20.json");
+    const pf2 = buildPortfolio({ authority: three.authority, positions: roomy, markets: state.markets, now: state.now });
+    expect({ authority: answer2.authority, rows: answer2.rows, uncovered: answer2.uncovered, tooSmall: answer2.tooSmall, cheapest: answer2.cheapest }).toEqual(pf2);
+    expect(pf2).toMatchObject({ uncovered: 3, tooSmall: 0 });
   });
 
   it("uses the site's labels for the states it can see", () => {
@@ -219,6 +269,13 @@ describe("the extension reads the same states, in the same words", () => {
     expect(ext.STATUS_WORDS["pool-open"].chip).toBe(PORTFOLIO_LABEL["pool-open"]);
     expect(ext.STATUS_WORDS.unknown.chip).toBe(PORTFOLIO_LABEL.unknown);
     expect(ext.STATUS_WORDS.covered.chip).toBe(PORTFOLIO_LABEL.covered);
+    expect(ext.STATUS_WORDS["too-small"].chip).toBe(PORTFOLIO_LABEL["too-small"]);
+    expect(PORTFOLIO_LABEL["too-small"]).toBe("Too small to cover");
+    expect(ext.MIN_MARGIN_USD).toBe(MIN_MARGIN_USD);
+    for (const m of [0, 2.210278, 9.994]) expect(ext.tooSmallText({ collateralUsd: m })).toBe(tooSmallNote(m));
+    for (const [u, c, s, n] of [[0, null, 3, 3], [2, { symbol: "BTC", premiumUsdc: 0.07 }, 1, 3], [1, null, 0, 1], [0, null, 1, 2]] as const) {
+      expect(ext.nudgeLine(u, c, s, n)).toBe(nudgeLine({ uncovered: u, cheapest: c, tooSmall: s, rows: Array.from({ length: n }) }));
+    }
     // A one-line chip; what it means is said beside it, in the same words on both surfaces.
     expect(PORTFOLIO_LABEL["pool-open"]).toBe("Pool open");
     expect(ext.STATUS_WORDS["pool-open"].sub).toBe(POOL_OPEN_NOTE);
@@ -228,6 +285,11 @@ describe("the extension reads the same states, in the same words", () => {
     expect(sizeLabel(19.0068)).toBe("size $19.01");
     expect(sizeLabel(3918.1)).toBe("size $3,918.10");
     for (const n of [19.0068, 3918.1, 0.5]) expect(ext.sizeText({ symbol: "BTC", sizeBase: 1, notionalUsd: n })).toBe(sizeLabel(n));
+    // With the margin: "size $17.27 · margin $2.21", the same on both.
+    expect(sizeLabel(17.27, 2.210278)).toBe("size $17.27 · margin $2.21");
+    for (const [n, m] of [[17.27, 2.210278], [3918.1, 343.25], [19.0068, 0]]) {
+      expect(ext.sizeText({ symbol: "ETH", sizeBase: 1, notionalUsd: n, collateralUsd: m })).toBe(sizeLabel(n, m));
+    }
   });
 
   it("agrees with the site on every recorded position, with and without a pool at the line", () => {
@@ -252,7 +314,7 @@ describe("the extension reads the same states, in the same words", () => {
 
 describe("GET /api/portfolio", () => {
   const reads = vi.hoisted(() => ({ positions: null as unknown, markets: null as unknown, stateThrows: false }));
-  vi.mock("@/lib/server/phoenix-positions", () => ({ readTraderPositions: async () => reads.positions }));
+  vi.mock("@/lib/server/phoenix-positions", () => ({ readTraderPositions: async () => reads.positions, hasFreshRead: () => false }));
   vi.mock("@/lib/server/keeper-proxy", () => ({ hasWorker: () => false, forward: async () => ({ status: 500, json: null }) }));
   vi.mock("@keeper/core", () => ({
     getState: async () => {

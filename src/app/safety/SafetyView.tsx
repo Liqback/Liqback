@@ -292,6 +292,22 @@ export function solOutLine(o: SafetyReport["keeper"]["solOut"]): string {
   return parts.join(" · ");
 }
 
+/**
+ * The "Halt reason" row answers one question: is new cover halted, and why. The keeper's `haltReason` is
+ * either a pause (amber or green: its words are the answer) or, on red health, the keeper's alerts, which
+ * are not a halt unless the kill switch is on. So: a pause says why; the kill switch says so; otherwise
+ * "None", with any red alert after it in brackets so it is not hidden. "unavailable" when health was not read.
+ */
+export function haltLine(k: Pick<SafetyReport["keeper"], "haltReason" | "health" | "killSwitch">, mode: SafetyReport["mode"] = null): string {
+  if (!k.health) return k.haltReason ?? "unavailable";
+  if (k.health !== "red") return k.haltReason ?? "None";
+  // An older keeper does not send killSwitch: its alert's own words say it.
+  const kill = k.killSwitch ?? /kill switch is on/i.test(k.haltReason ?? "");
+  if (kill) return k.haltReason ?? "The kill switch is on: no new pools and no sales.";
+  const halt = mode === "safety-pause" ? "Safety pause" : "None";
+  return k.haltReason ? `${halt} (keeper alert: ${k.haltReason})` : halt;
+}
+
 /** "Dec 5, 6:20 PM CST": the ledger may be a day behind, so the day is said too. */
 function fmtCstDayClock(tsSecs: number): string {
   return new Date(tsSecs * 1000).toLocaleString("en-US", {
@@ -315,11 +331,11 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
           <dd>{k.sol == null ? "unavailable" : `${k.sol.toFixed(3)} SOL`}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-ink-3">Runway</dt>
+          <dt className="text-ink-3" title="How long the keeper's SOL lasts, at its recent spend, before it falls to its reserve">Runway</dt>
           <dd data-part="safety-runway">{runwayLine(k)}</dd>
         </div>
         <div className="flex justify-between gap-3 sm:col-span-2">
-          <dt className="text-ink-3">SOL spent (last day)</dt>
+          <dt className="text-ink-3" title="The keeper's own SOL fees and rent over the last day, read from its transactions">SOL spent (last day)</dt>
           <dd className="text-right" data-part="safety-sol-out">
             {solOutLine(k.solOut)}
           </dd>
@@ -344,7 +360,9 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
         </div>
         <div className="flex justify-between gap-3 sm:col-span-2">
           <dt className="text-ink-3">Halt reason</dt>
-          <dd className="text-right">{k.haltReason ?? (k.health ? `none (keeper health ${k.health})` : "unavailable")}</dd>
+          <dd className="text-right" data-part="safety-halt">
+            {haltLine(k, r.mode)}
+          </dd>
         </div>
         <div className="flex justify-between gap-3 sm:col-span-2">
           <dt className="text-ink-3">Buys after a touch (24 h)</dt>
@@ -713,7 +731,7 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
       <Card className="mt-6 p-5 sm:p-6">
         <div className="label">Proof of solvency · devnet</div>
         <h1 className="mt-2 font-display text-[26px] font-semibold leading-tight text-ink sm:text-[32px]">
-          Every cover is its own funded pool. Check it, then crash it.
+          Every cover is its own funded pool. Check each one on chain.
         </h1>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {report ? (

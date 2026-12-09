@@ -24,6 +24,7 @@
  * (strikeQualifies, src/lib/engine/strikes.ts):
  *
  *   "not-covered"   no open Liqback pool sits at this liquidation line, so no cover there exists
+ *   "too-small"     the position's margin is under MIN_MARGIN_USD: Liqback sells no cover on it
  *   "pool-open"     one does; Liqback cannot tell from here whether this trader holds cover in it
  *   "unknown"       the pool list could not be read this time
  *   "covered"       only the site can say this (from the buyer's own receipt); the extension shows it
@@ -33,6 +34,9 @@
  * not at the liquidation line) is not matched: such a position still reads "not-covered".
  */
 import { SITE_ORIGIN, SYMBOLS, cleanWallet, coverLinkUrl, isSolanaAddress } from "./airbag.js";
+
+/** The least margin cover needs (src/lib/risk/config.ts MIN_COLLATERAL_USD; a test pins it). */
+export const MIN_MARGIN_USD = 10;
 
 /** The site's join rule for a liquidation-line pool (src/lib/engine/strikes.ts; a test pins the values to it). */
 export const LIQ_BUFFER = 0.005;
@@ -75,6 +79,10 @@ export const STATUS_WORDS = Object.freeze({
   "pool-open": Object.freeze({
     chip: "Pool open",
     sub: "A cover pool is open at this line; it may not be yours.",
+  }),
+  "too-small": Object.freeze({
+    chip: "Too small to cover",
+    sub: `Cover needs at least $${MIN_MARGIN_USD} of margin.`,
   }),
   unknown: Object.freeze({
     chip: "Cover status unknown",
@@ -122,6 +130,7 @@ export function cleanPosition(raw, wallet) {
   const dist = num(raw.distanceToLiqPct);
   const lev = num(raw.leverage);
   const shared = num(raw.marginShared);
+  const margin = num(raw.collateralUsd);
   return {
     id,
     symbol,
@@ -134,6 +143,7 @@ export function cleanPosition(raw, wallet) {
     liqPrice: liq !== null && liq > 0 ? liq : null,
     distanceToLiqPct: liq !== null && liq > 0 && dist !== null ? dist : null,
     marginShared: shared !== null && shared > 1 ? shared : null,
+    collateralUsd: margin !== null && margin >= 0 ? margin : null,
   };
 }
 
@@ -179,8 +189,14 @@ export function strikeQualifies(side, liqPrice, strike) {
   return strike >= lo - 1e-9 && strike <= hi + 1e-9;
 }
 
-/** "not-covered", "pool-open" or "unknown" (see the top of this file). */
+/** Whether a position's margin is under what cover needs (an unknown margin is not judged), as on the site. */
+export function isTooSmall(position) {
+  return typeof position.collateralUsd === "number" && position.collateralUsd < MIN_MARGIN_USD;
+}
+
+/** "not-covered", "pool-open", "too-small" or "unknown" (see the top of this file). */
 export function coverStatus(position, poolsRead) {
+  if (isTooSmall(position)) return "too-small";
   if (!poolsRead || !poolsRead.ok) return "unknown";
   if (position.liqPrice === null) return "not-covered";
   const dir = dirForSide(position.side);
@@ -237,12 +253,19 @@ export function estimateText(estimate) {
 
 /**
  * The notification line, as on the site (src/lib/portfolio.ts nudgeLine): "2 open positions not
- * covered · Cover from $3.10 (estimate)", the figure only when one was quoted.
+ * covered · Cover from $3.10 (estimate) · 1 too small", the figure only when one was quoted; when every
+ * position is under the margin cover needs, "3 open positions · all under the $10 margin cover needs."
  */
-export function nudgeLine(uncovered, cheapest) {
-  if (!(uncovered > 0)) return null;
+export function nudgeLine(uncovered, cheapest, tooSmall = 0, total = null) {
+  if (!(uncovered > 0)) {
+    if (!(tooSmall > 0) || (total !== null && total !== tooSmall)) return null;
+    return tooSmall === 1
+      ? `1 open position · under the $${MIN_MARGIN_USD} margin cover needs.`
+      : `${tooSmall} open positions · all under the $${MIN_MARGIN_USD} margin cover needs.`;
+  }
   const head = `${uncovered} open position${uncovered === 1 ? "" : "s"} not covered`;
-  return cheapest ? `${head} · Cover from $${cheapest.premiumUsdc.toFixed(2)} (estimate)` : head;
+  const line = cheapest ? `${head} · Cover from $${cheapest.premiumUsdc.toFixed(2)} (estimate)` : head;
+  return tooSmall > 0 ? `${line} · ${tooSmall} too small` : line;
 }
 
 const DECIMALS = { SOL: 2, ETH: 2, BTC: 0 };
@@ -258,15 +281,24 @@ export function formatSize(symbol, n) {
   return `${Number(n.toFixed(6)).toLocaleString("en-US", { maximumFractionDigits: 6 })} ${symbol}`;
 }
 
+const usd2 = (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 /**
- * "size $19.01": the position's size in dollars (Phoenix notional), labelled as on the site
- * (src/lib/portfolio.ts sizeLabel); "size 0.0004 BTC" when Phoenix gave no dollar figure.
+ * "size $19.01 · margin $2.21": the position's size in dollars (Phoenix notional) and its margin when
+ * known, labelled as on the site (src/lib/portfolio.ts sizeLabel); "size 0.0004 BTC" when Phoenix gave
+ * no dollar figure. Shared collateral has no margin of its own, so none is shown for it.
  */
 export function sizeText(position) {
   const usd = position.notionalUsd;
-  return usd !== null && usd > 0
-    ? `size $${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : `size ${formatSize(position.symbol, position.sizeBase)}`;
+  const m = position.collateralUsd;
+  const margin = typeof m === "number" && Number.isFinite(m) && m >= 0 && !(position.marginShared > 1) ? ` · margin ${usd2(m)}` : "";
+  return usd !== null && usd > 0 ? `size ${usd2(usd)}${margin}` : `size ${formatSize(position.symbol, position.sizeBase)}${margin}`;
+}
+
+/** What "Too small to cover" means for one position, as on the site (src/lib/portfolio.ts tooSmallNote). */
+export function tooSmallText(position) {
+  const m = typeof position.collateralUsd === "number" ? Math.max(0, position.collateralUsd) : 0;
+  return `Margin ${usd2(m)} · cover needs at least $${MIN_MARGIN_USD} of margin.`;
 }
 
 /** The words for one position, ready to put on screen (the content script draws text only). */
@@ -285,10 +317,12 @@ export function describePosition(position, wallet, status, estimate = null) {
     size: sizeText(position),
     liqText,
     chip: STATUS_WORDS[status].chip,
-    sub: STATUS_WORDS[status].sub,
-    premiumUsdc: status !== "covered" && estimate ? estimate.premiumUsdc : null,
-    estimateText: status !== "covered" ? estimateText(estimate) : null,
-    coverUrl: coverLinkUrl({ wallet, symbol: position.symbol, window: "1h" }),
+    sub: status === "too-small" ? tooSmallText(position) : STATUS_WORDS[status].sub,
+    // A position cover is not sold on is never priced.
+    premiumUsdc: status !== "covered" && status !== "too-small" && estimate ? estimate.premiumUsdc : null,
+    estimateText: status !== "covered" && status !== "too-small" ? estimateText(estimate) : null,
+    // No cover link for a position cover is not sold on: it would only lead to a refusal.
+    coverUrl: status === "too-small" ? null : coverLinkUrl({ wallet, symbol: position.symbol, window: "1h" }),
     dismissKey: dismissKey(position),
   };
 }
@@ -320,7 +354,7 @@ export function badgeTitle(watch) {
  */
 export function buildWatch({ wallet, at, read, previous = null }) {
   const w = cleanWallet(wallet);
-  const empty = { v: WATCH_VERSION, at, reason: null, stale: false, entries: [], uncovered: 0, cheapest: null, nudge: null };
+  const empty = { v: WATCH_VERSION, at, reason: null, stale: false, entries: [], uncovered: 0, tooSmall: 0, cheapest: null, nudge: null };
   if (!isSolanaAddress(w)) return { ...empty, wallet: "", ok: true };
   if (!read || !read.ok) {
     const reason = read?.reason ?? "down";
@@ -329,13 +363,14 @@ export function buildWatch({ wallet, at, read, previous = null }) {
   }
   const entries = read.items.map(({ position, status, estimate }) => describePosition(position, w, status, estimate));
   // Not covered first, then the closest to liquidation (the site's order).
-  const order = { "not-covered": 0, unknown: 1, "pool-open": 2, covered: 3 };
+  const order = { "not-covered": 0, unknown: 1, "pool-open": 2, covered: 3, "too-small": 4 };
   const dist = new Map(read.items.map(({ position }) => [position.id, position.distanceToLiqPct ?? Infinity]));
   entries.sort((a, b) => order[a.status] - order[b.status] || dist.get(a.id) - dist.get(b.id));
   const open = entries.filter((e) => e.status === "not-covered");
   let cheapest = null;
   for (const e of open) if (e.premiumUsdc !== null && (!cheapest || e.premiumUsdc < cheapest.premiumUsdc)) cheapest = { symbol: e.symbol, premiumUsdc: e.premiumUsdc };
-  return { ...empty, wallet: w, ok: true, entries, uncovered: open.length, cheapest, nudge: nudgeLine(open.length, cheapest) };
+  const small = entries.filter((e) => e.status === "too-small").length;
+  return { ...empty, wallet: w, ok: true, entries, uncovered: open.length, tooSmall: small, cheapest, nudge: nudgeLine(open.length, cheapest, small, entries.length) };
 }
 
 /** A stored watch read back, or null when it is not one this version wrote. */
@@ -351,6 +386,15 @@ export function readDismissed(raw) {
 
 export function addDismissed(list, key) {
   return [...readDismissed(list).filter((k) => k !== key), key].slice(-DISMISS_MAX);
+}
+
+/**
+ * What the pill and the card on Phoenix show, worked out in the service worker (background.js) and sent to
+ * the content script, so the page's script imports no file and none has to be web-accessible to Phoenix.
+ */
+export function cardView(watch, pathSymbol, dismissed) {
+  const uncovered = watch && watch.ok && Number.isInteger(watch.uncovered) ? watch.uncovered : 0;
+  return { uncovered, badge: badgeText(uncovered), entry: pickCardEntry(watch, pathSymbol, dismissed) };
 }
 
 /**

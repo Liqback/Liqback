@@ -9,7 +9,10 @@
  * is open the page says so and stays on the simulated position. It never invents one.
  *
  * Recorded 2026-12-07 ~22:13 CST (marks SOL 59.37, BTC 47,053, ETH 1,438.4):
- * 24 with liquidation within 15% of the mark, 20 further away, and the e2e fixture.
+ * 24 with liquidation within 15% of the mark, 20 further away, and the e2e fixture. On 2026-12-08 the
+ * 17 accounts recorded with under $10 of margin were taken off (cover needs at least $10 of margin,
+ * RISK.MIN_COLLATERAL_USD, so the page would only have shown a refusal): 14 within 15% and 13 further
+ * away remain. The script no longer lists such an account (candidateOf).
  */
 export const REAL_TRADERS: readonly string[] = [
   // Liquidation within 15% of the mark when read: cover can be priced at the liquidation line.
@@ -17,48 +20,26 @@ export const REAL_TRADERS: readonly string[] = [
   "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5",
   // isolated BTC short, liquidation 49,145 (4.4% away), margin $1,235
   "HEEwNUFyac34Ey3wg438jDeumQKVE9HJvTZ9bxqt9QyE",
-  // isolated ETH long, liquidation 1,302.4 (9.5% away), margin $2; two more with a liquidation price
-  "A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN",
   // isolated ETH short, liquidation 1,494.3 (3.9% away), margin $316
   "6Dos2yYJiR4LQanb2BFBSg76TLXtbBS2gzzKkr9XKEiY",
   // isolated SOL long, liquidation 56.21 (5.3% away), margin $277
   "HetHjDEXhjjnYMpq2JkDhcb1B2hdrox6QWrhjgdrnrdN",
-  // isolated SOL short, liquidation 63.8 (7.5% away), margin $9
-  "DnsECsWPqcarEKDMWpafsgcLS2yGZqvCJCUgEHKNJPcY",
   // isolated BTC long, liquidation 45,818 (2.6% away), margin $56
   "cU5PhxMH2q8UkMhPoX3RBTQ3WyoGH8656xbD3VmmXce",
   // isolated BTC short, liquidation 48,253 (2.6% away), margin $226
   "6dhrG4ixKsqHByajE4Ur38by3g3P2GZKMqaZXytSt7ij",
   // isolated SOL long, liquidation 55.78 (6.0% away), margin $277
   "6JU94pZzaGa7ojDr2dzoNSYTFVEtLUfgvzvXDwHHt1P3",
-  // isolated SOL short, liquidation 60.54 (2.0% away), margin $1
-  "5YWawxMBfnBWUiL8yMjPkYqMyTm22AzxCUjs5Md2A2Ve",
   // isolated BTC long, liquidation 40,148 (15% away), margin $21
   "Bn8kbHhgVt53GZCHr6tzQkDs43LGZU5HViYaHi76MGXn",
   // isolated BTC short, liquidation 48,693 (3.5% away), margin $93
   "BrwRSDWXw9W5NQ7V7tvux43VLvoQGeAR7t65pN119FD6",
   // isolated SOL long, liquidation 53.88 (9.2% away), margin $99
   "CxA4ZbDU5nCUbFqmcGe5qnoYFthuXjRNPssfKVJw9bZX",
-  // isolated BTC long, liquidation 43,159 (8.3% away), margin $8
-  "3mk7uV9uTj1Nj1EMWsjn8569eymGuoMA1oBZvmLoT8ai",
-  // isolated BTC short, liquidation 50,908 (8.2% away), margin $6
-  "8qqHtDSa13qjAAAV4VxZ9mgzCzF5x8MHnH56Trgqbskt",
   // isolated SOL long, liquidation 57.91 (2.5% away), margin $36; one more with a liquidation price
   "BGtiGUUcyiNsSw7dB6cwhNVpy5XjDjNL6bgNquoq9AQL",
-  // isolated BTC long, liquidation 44,480 (5.5% away), margin $4
-  "rFXSSozsTFBZWzpUh4r1LU929JE3bACfREfuL6TVNJK",
-  // isolated BTC short, liquidation 53,897 (15% away), margin $2
-  "CdUXK8HBjHLq9LPD6zHsVxxaqHSgrPLdjXWs4zAacNyH",
   // isolated SOL long, liquidation 53.94 (9.1% away), margin $11
   "FJ8kac6JtZHot1CVCj2JqqRy4DtJE1Usj16J5tqmoQdN",
-  // isolated BTC long, liquidation 45,699 (2.9% away), margin $3
-  "71CFTLaXTwbHACop3DxnaPbaDZpjjcFcvKP35FisHdrM",
-  // isolated BTC short, liquidation 47,926 (1.9% away), margin $1
-  "GUGHScC8r96fgpDXXLo1NLGSog2hZmqhX8a46LXxXSCs",
-  // isolated SOL long, liquidation 57.19 (3.7% away), margin $9
-  "3k3YVS7yUivt4vNToCYUgmWboFuQJaG99oHaXrW7e8zg",
-  // isolated BTC long, liquidation 45,733 (2.8% away), margin $1
-  "9H1kQYdmjA9oVfhU3E6BGLLTahh7JmnDbSVP6qDEzEPW",
   // isolated BTC short, liquidation 47,683 (1.3% away), margin $87
   "7RW6dSBUsz7ciWo5gdU3aUWChdYYHNy8CivSisf7QC5L",
   // The backstop. Liquidation further than 15% away when read (price-move cover); longest held and largest margin first.
@@ -90,18 +71,6 @@ export const REAL_TRADERS: readonly string[] = [
   "Y2JG5pvn7WMFCSkJwDJrSvxgmPSYSczZ1Po6oenqNWq",
   // isolated BTC short, liquidation 79,312 (69% away), margin $10, open since 2026-12-08
   "A8UaSjHmVm9rP8xYamtphctxaTqt4xeXnD4b7QvMyzqP",
-  // isolated SOL long, liquidation 48.39 (18% away), margin $9, open since 2026-12-07
-  "98EYoVkJ9iZoSMkQmV5kAaS2sxdkQEA8nWCk4YK1FMQk",
-  // isolated SOL short, liquidation 70.05 (18% away), margin $8, open since 2026-12-08
-  "2vXBrL2iwApG8SjcbMkn1siqz8naqGUiaZjAmJj6QQLR",
-  // isolated SOL short, liquidation 70 (18% away), margin $8, open since 2026-12-08
-  "GESGyURXDydi4cxYiXUCT4giB3e8iH26kWMnuxSqvEgk",
-  // isolated SOL short, liquidation 70.05 (18% away), margin $7, open since 2026-12-08
-  "F4LUUcC9jJ2yf7zhzaGu7wo8mfjWibU292ugRiE9V5od",
-  // isolated SOL short, liquidation 70.05 (18% away), margin $5, open since 2026-12-08
-  "HJWdDyhLUyNXFJLRapvZ5p4GZVEkppjTxRFS7DdD946r",
-  // isolated SOL short, liquidation 70.21 (18% away), margin $5, open since 2026-12-08
-  "29zoVJ2r5p9JXbrTdfvzQKixjwvDv39DCPSdtbTd2hXU",
   // the e2e fixture: many positions on shared collateral, kept last whatever it holds
   "1imt7zeK3mE17dvdfztuEDhfoCUwnK8RVcjRzxnXLba",
 ];

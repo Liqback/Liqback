@@ -51,9 +51,12 @@ describe("the header on a phone", () => {
     expect(read("src/components/AirbagLogo.tsx")).toContain("<span className={`inline-flex items-center gap-3 ${className}`.trim()}>");
   });
 
-  it("the wallet pill is the figure alone on a phone; the unit is back from `sm` up", () => {
+  it("the wallet pill always carries its unit, a phone's too; there the unit takes the chevron's room", () => {
     const pill = read("src/components/WalletPill.tsx");
-    expect(pill).toContain('{fmtNum(burner.balances.usdc, 2)} <span className="hidden sm:inline"> mUSDC</span>');
+    // Trader walkthrough #20: "0.00" alone said nothing. Zero reads "0.00 mUSDC".
+    expect(pill).toContain("{fmtNum(burner.balances.usdc, 2)} <span> mUSDC</span>");
+    expect(pill).not.toContain('<span className="hidden sm:inline"> mUSDC</span>');
+    expect(pill).toContain('<ChevronDown size={13} aria-hidden className="max-sm:hidden" />');
     // The header's one key shape (36px tall), with a phone's tighter gap and sides; under 380px it may grow for a
     // label that takes two lines.
     expect(pill).toContain('className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
@@ -93,7 +96,8 @@ describe("the status strip on a phone", () => {
   it("the mainnet note is for wider screens, and the row fades out at the right edge", () => {
     expect(strip).toContain('<span className="hidden text-[9.5px] normal-case leading-none tracking-normal text-ink-3 sm:inline" data-part="release-note">');
     expect(strip).toContain('className="scroll-x mono strip-fade mx-auto flex max-w-[1240px] items-center gap-x-6 py-1 pl-4 pr-8 ');
-    expect(phoneCss).toContain(".strip-fade { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }");
+    // 48px, so the word the edge reaches reads as fading, not cut (trader walkthrough #20; 28px read as a cut "SOL").
+    expect(phoneCss).toContain(".strip-fade { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }");
     // Only on a phone: the fade is not in the stylesheet outside the phone block.
     expect(count(css, ".strip-fade")).toBe(1);
   });
@@ -155,14 +159,10 @@ describe("cards on a phone", () => {
 });
 
 describe("the hero and the bottom bars on a phone", () => {
-  it("the two tour links share a row in one style; from `sm` up they are in the button row as before", () => {
+  it("the button row is the two keys alone: no tour links under them (trader walkthrough #16)", () => {
     const hero = read("src/components/Hero.tsx");
-    expect(hero).toContain('<div className="tour-links contents"> <Link href="/guide#judges" data-part="judges-link"');
-    expect(phoneCss).toContain(".tour-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; width: 100%; }");
-    expect(phoneCss).toContain('.tour-links > a, .tour-links [data-part="tour-hint"] > button:first-child { padding-inline: 0; font-size: clamp(12px, 3.1vw, 13px); font-weight: 600; text-decoration-thickness: 2px; text-underline-offset: 4px; }');
-    expect(phoneCss).toContain('.tour-links [data-part="tour-hint"] { border: 0; padding-inline: 0; }');
-    // The judges' link keeps its 44px.
-    expect(hero).toContain('className="inline-flex min-h-[44px] items-center px-1 text-[14px] font-semibold');
+    expect(hero).not.toMatch(/tour-links|judges-link|TourHint/);
+    expect(css).not.toContain(".tour-links");
   });
 
   it("the three facts are one column, one row from `sm` up", () => {

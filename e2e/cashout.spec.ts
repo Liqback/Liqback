@@ -42,10 +42,10 @@ test.describe("cash out: cover value meter and sell back", () => {
     expect(first).toBeGreaterThan(0);
     expect(first).toBeLessThan(payout);
     await expect(panel.locator("[data-part='cover-value-detail']")).toHaveText(
-      new RegExp(`^market-implied touch chance \\d+\\.\\d% · 2% fee ${MONEY} included · payout ${MONEY}$`),
+      new RegExp(`^You paid ${MONEY}\\. Selling now returns ${MONEY} \\((\u2212|\\+)?${MONEY}\\): the pool prices the \\d+\\.\\d% chance SOL still touches ${MONEY} before \\d{1,2}:\\d{2} [AP]M \\w+, less a 2% fee\\.$`),
     );
-    // Keeping the cover is said plainly; nothing is promised before a touch.
-    await expect(panel.getByText("Or keep it: $1.00 per YES if the strike is touched before expiry.", { exact: true })).toBeVisible();
+    // Keeping the cover is said plainly, as the payout it is (finding 8).
+    await expect(panel.locator("[data-part='cashout-keep']")).toHaveText(new RegExp(`^Or keep it: it pays ${MONEY} if SOL touches ${MONEY} before the window closes\\.$`));
     await expect(panel).not.toContainText(/instant|guarantee|risk-free/i);
 
     // It is live: the quote moves as the window runs down (and the pool is re-read every 15 s).
@@ -58,7 +58,7 @@ test.describe("cash out: cover value meter and sell back", () => {
     const quote = panel.locator("[data-part='sell-quote']");
     await expect(quote).toHaveText(
       new RegExp(
-        `^The pool pays ${MONEY} for your \\d+\\.\\d{2} YES \\(2% fee included\\)\\. The swap refuses anything under ${MONEY} \\(1% slippage floor, re-quoted at send\\)\\. This cannot be undone\\.$`,
+        `^Sell back for ${MONEY}\\? You get at least ${MONEY} \\(the price can move 1% before it lands\\)\\. This cannot be undone\\.$`,
       ),
     );
     const [q, floor] = ((await quote.textContent()) ?? "").match(/\$[\d,]+\.\d{2}/g)!.map(money);
@@ -91,7 +91,9 @@ test.describe("cash out: cover value meter and sell back", () => {
     await panel.getByRole("button", { name: "Sell back now" }).click();
     await expect(page.getByText("EXITED EARLY", { exact: true })).toBeVisible({ timeout: 150_000 });
     await expect(panel).toHaveCount(0);
-    await expect(page.getByText(new RegExp(`^You sold this cover back to the pool for about ${MONEY}\\. It no longer pays out\\.$`))).toBeVisible();
+    // Finding 10: the figure is what landed in the wallet, not the quote; an exited cover shows no window countdown.
+    await expect(page.getByText(new RegExp(`^You sold this cover back for ${MONEY}\\. It no longer pays out\\.$`))).toBeVisible();
+    await expect(page.getByText("Window closes in", { exact: true })).toHaveCount(0);
     // Part of the premium comes back to the wallet.
     await expect.poll(async () => (await walletBalance(page)) ?? 0, { timeout: 60_000 }).toBeGreaterThan(before);
     await shot(page, info, "cashout-exited");

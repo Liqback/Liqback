@@ -98,6 +98,12 @@ export type PositionsRead =
   | { ok: false; busy: true; retryAfterSecs?: number }
   | { ok: false; busy: false };
 
+/** Whether a read of `authority` now would be answered from the 5 s cache, without asking Phoenix. */
+export function hasFreshRead(authority: string): boolean {
+  const hit = stateCache.get(authority);
+  return Boolean(hit && Date.now() - hit.at < FRESH_MS);
+}
+
 /** Read `authority`'s positions (an already-validated address). Never throws. */
 export async function readTraderPositions(authority: string): Promise<PositionsRead> {
   sweepStateCache(Date.now());

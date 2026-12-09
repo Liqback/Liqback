@@ -13,11 +13,11 @@ import { guideNumbers, type GuideNumbers } from "@/app/guide/guideNumbers";
 import { judgeCoverPaused } from "@/app/guide/judgePause";
 import { SIM_DOC } from "@/config/proof";
 import { WICK_TOOL_LABEL } from "@/lib/policy-face";
-import { hintRecord, hintShows, readTourStored, TOUR_HINT_DISMISS, TOUR_HINT_LABEL, TOUR_STEPS, TOUR_STORAGE_KEY, tourParam, tourRecord } from "@/components/tour/steps";
+import { readTourStored, TOUR_STEPS, TOUR_STORAGE_KEY, tourParam, tourRecord } from "@/components/tour/steps";
 import { CRISIS_CLEAR_SECS, RISK } from "@/lib/risk/config";
 import { SURGE_CARD_COPY } from "@/lib/risk/modes";
 import type { KeeperState } from "@/lib/types";
-import { Footer } from "@/components/Footer";
+import { Footer, JUDGES_FOOTER_LABEL } from "@/components/Footer";
 import { Hero } from "@/components/Hero";
 
 const ROOT = join(__dirname, "..");
@@ -85,7 +85,8 @@ describe("the written proof, linked from the judge card", () => {
     expect(guide.WHY_DOC).toEqual({ href: "/why-liqback-works.md", label: "Why Liqback works (math + proof)", note: "Opens as a text file." });
     const page = read("src/app/guide/page.tsx");
     expect(page.match(/href=\{WHY_DOC\.href\}/g)).toHaveLength(1);
-    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeLessThan(page.indexOf('id="what"'));
+    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeGreaterThan(page.indexOf('<section id="judges"'));
+    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeLessThan(page.indexOf('<section id="earn"'));
     expect(read("README.md")).toContain(`[${guide.WHY_DOC.label}](docs/WHY_LIQBACK_WORKS.md)`);
   });
 
@@ -168,10 +169,22 @@ describe("guide copy rules (GUIDE_AND_TOUR_SPEC §4)", () => {
 describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
   const n = guideNumbers();
 
-  it("has the eight sections in reading order, judges first", () => {
-    expect(guide.TOC.map((t) => t.id)).toEqual(["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]);
+  it("has the eight sections in reading order: what it is and getting covered first, then the judge path", () => {
+    expect(guide.TOC.map((t) => t.id)).toEqual(["what", "get-covered", "judges", "earn", "safety", "why-paused", "faq", "glossary"]);
     const page = read("src/app/guide/page.tsx");
     for (const t of guide.TOC) expect(page, t.id).toContain(`id="${t.id}"`);
+    // The page itself is in the same order as its table of contents.
+    const at = guide.TOC.map((t) => page.indexOf(`<section id="${t.id}"`));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  it("a judge gets one line under the title, straight to the checklist at #judges", () => {
+    expect(guide.JUDGES_LINK).toBe("Judging? Your 60-second path →");
+    const page = read("src/app/guide/page.tsx");
+    const header = page.slice(page.indexOf('data-part="guide-header"'), page.indexOf("</header>"));
+    expect(header).toMatch(/<a href="#judges" className=\{LINK\} data-part="guide-judges-link">\s+\{JUDGES_LINK\}\s+<\/a>/);
+    expect(page).not.toContain("Judge quick-start ↓");
   });
 
   it("states the figures the pages use, not typed-in copies", () => {
@@ -181,7 +194,7 @@ describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
     expect(n.calmMin).toBe(CRISIS_CLEAR_SECS / 60);
     expect(n.haltPct).toBe(RISK.HALT_ZONE_PCT);
     expect(n.maxPayoutUsd).toBe(RISK.MAX_PAYOUT_PER_COVER_USDC);
-    expect(n.windows).toEqual(["5m Fast", "15m", "1h", "24h"]);
+    expect(n.windows).toEqual(["5 min", "15m", "1h", "24h"]);
     expect(n.yield, "the Earn Yield backtest file is read").not.toBeNull();
     const why = guide.whyPaused(n);
     expect(why.intro).toContain(`${RISK.CRISIS_X}× its usual level`);
@@ -256,48 +269,23 @@ describe("T1: the tour (GUIDE_AND_TOUR_SPEC §1)", () => {
     expect(read("src/components/tour/steps.ts")).not.toContain("shouldAutoStart");
   });
 
-  it("the hint chip shows on a first visit to the home page only, and never with ?tour=0 or ?tour=1", () => {
-    const first = { pathname: "/", param: null, stored: null } as const;
-    expect(hintShows(first)).toBe(true);
-    for (const pathname of ["/guide", "/earn", "/stats", "/replay"]) expect(hintShows({ ...first, pathname }), pathname).toBe(false);
-    expect(hintShows({ ...first, param: "0" })).toBe(false);
-    expect(hintShows({ ...first, param: "1" })).toBe(false);
-    // Finished, skipped or dismissed: it does not come back.
-    expect(hintShows({ ...first, stored: tourRecord("done", 5) })).toBe(false);
-    expect(hintShows({ ...first, stored: tourRecord("skipped", 5) })).toBe(false);
-    expect(hintShows({ ...first, stored: hintRecord(5) })).toBe(false);
-    // A record with neither (or one that is not a record) hides nothing.
-    for (const stored of ["{}", '{"at":5}', "not json", "null", '"done"', '{"state":"later"}']) expect(hintShows({ ...first, stored }), stored).toBe(true);
-  });
-
-  it("the storage shape: { state?, hint?, at }, each write keeping what the other wrote", () => {
+  it("the storage shape: { state, at }, keeping a hint an earlier visit stored", () => {
     expect(TOUR_STORAGE_KEY).toBe("airbag.tour.v1");
     expect(JSON.parse(tourRecord("done", 5))).toEqual({ state: "done", at: 5 });
-    expect(JSON.parse(hintRecord(7))).toEqual({ hint: "dismissed", at: 7 });
-    expect(JSON.parse(tourRecord("skipped", 9, hintRecord(7)))).toEqual({ state: "skipped", hint: "dismissed", at: 9 });
-    expect(JSON.parse(hintRecord(11, tourRecord("done", 5)))).toEqual({ state: "done", hint: "dismissed", at: 11 });
+    expect(JSON.parse(tourRecord("skipped", 9, '{"hint":"dismissed","at":7}'))).toEqual({ state: "skipped", hint: "dismissed", at: 9 });
     expect(readTourStored('{"state":"done","hint":"dismissed","at":3,"extra":1}')).toEqual({ state: "done", hint: "dismissed", at: 3 });
     expect(readTourStored("oops")).toEqual({});
     expect(readTourStored(null)).toEqual({});
   });
 
-  it("the chip: exactly its two names, a quiet outline, in the hero's button row, hidden by a dialog or an armed cover", () => {
-    expect(TOUR_HINT_LABEL).toBe("New here? 20-second tour");
-    expect(TOUR_HINT_DISMISS).toBe("Dismiss tour hint");
-    const chip = read("src/components/tour/TourHint.tsx").replace(/\s+/g, " ");
-    expect(chip).toContain('data-part="tour-hint"');
-    expect(chip).toContain("onClick={tour.start}> {TOUR_HINT_LABEL} </button>");
-    expect(chip).toContain("aria-label={TOUR_HINT_DISMISS} onClick={dismiss}> × </button>");
-    expect(chip).toContain("localStorage.setItem(TOUR_STORAGE_KEY, hintRecord(Date.now(), stored()));");
-    expect(chip).toContain("if (!tour || !show || open) return null;");
-    expect(chip).not.toMatch(/bg-orange|key-primary|role="dialog"|data-tour=/);
-    const hero = read("src/components/Hero.tsx").replace(/\s+/g, " ");
-    expect(hero).toMatch(/Judges: 60-second tour → <\/Link> \{\/\*[^*]*\*\/\} <TourHint \/> <\/div>/);
-    // On the home page only: the hero is the one place it is mounted.
-    for (const file of ["src/components/TopBar.tsx", "src/components/Footer.tsx", "src/app/guide/page.tsx", "src/components/Providers.tsx"]) expect(read(file), file).not.toContain("TourHint");
-    const css = read("src/styles/globals.css").replace(/\s+/g, " ");
-    expect(css).toContain('body:has([role="dialog"]) [data-part="tour-hint"], body:has(#policy-top) [data-part="tour-hint"] { display: none; }');
-    // Skip or Done keeps a dismissed hint dismissed.
+  it("no hint chip (trader walkthrough #16): the header's Tour key is the one way to start the tour", () => {
+    expect(existsSync(join(ROOT, "src/components/tour/TourHint.tsx"))).toBe(false);
+    for (const file of ["src/components/Hero.tsx", "src/components/TopBar.tsx", "src/components/Footer.tsx", "src/app/guide/page.tsx", "src/components/Providers.tsx", "src/styles/globals.css"]) {
+      expect(read(file), file).not.toMatch(/TourHint|tour-hint|tour-links|20-second tour/);
+    }
+    expect(read("src/components/tour/steps.ts")).not.toMatch(/hintShows|hintRecord|TOUR_HINT/);
+    expect(renderToStaticMarkup(createElement(Hero))).not.toMatch(/tour/i);
+    // Skip or Done keeps what an earlier visit stored.
     expect(read("src/components/tour/TourButton.tsx").replace(/\s+/g, " ")).toContain("tourRecord(how, Date.now(), localStorage.getItem(TOUR_STORAGE_KEY))");
   });
 
@@ -320,15 +308,16 @@ describe("M1: the roadmap note", () => {
 });
 
 describe("links into the guide", () => {
-  it("Home's hero links the judge path, in the button row", () => {
+  it("Home's hero no longer links the judge path: it is in the footer until judging ends (trader walkthrough #16)", () => {
     const html = renderToStaticMarkup(createElement(Hero));
-    expect(html).toMatch(/<a[^>]*href="\/guide#judges"[^>]*>Judges: 60-second tour →<\/a>/);
+    expect(html).not.toContain("/guide#judges");
   });
 
-  it("the footer links GUIDE and the judge path", () => {
+  it("the footer links GUIDE and the judge path, as the 60-second tour", () => {
     const html = renderToStaticMarkup(createElement(Footer));
     expect(html).toMatch(/<a[^>]*href="\/guide"[^>]*>GUIDE<\/a>/);
-    expect(html).toMatch(/<a[^>]*href="\/guide#judges"[^>]*>JUDGING\? START HERE<\/a>/);
+    expect(JUDGES_FOOTER_LABEL).toBe("JUDGES: 60-SECOND TOUR →");
+    expect(html).toMatch(/<a data-part="judges-footer-link"[^>]*href="\/guide#judges">JUDGES: 60-SECOND TOUR →<\/a>/);
   });
 });
 

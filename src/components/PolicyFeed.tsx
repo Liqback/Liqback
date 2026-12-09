@@ -147,7 +147,7 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
                       </span>
                     )}
                   </span>
-                  <a className="mono ml-auto text-[11px] text-ink-3 underline underline-offset-2" href={solscanTx(e.sig)} target="_blank" rel="noreferrer">
+                  <a className="hit mono ml-auto text-[11px] text-ink-3 underline underline-offset-2" href={solscanTx(e.sig)} target="_blank" rel="noreferrer">
                     tx ↗
                   </a>
                 </li>
@@ -188,7 +188,7 @@ export function PolicyFeed({ limit = 3 }: { limit?: number }) {
                     {!m.demo && <LiveTag />}
                   </span>
                   <a
-                    className="mono ml-auto text-[11px] text-ink-3 underline underline-offset-2"
+                    className="hit mono ml-auto text-[11px] text-ink-3 underline underline-offset-2"
                     href={r.sig ? solscanTx(r.sig) : solscanAccount(m.pda)}
                     target="_blank"
                     rel="noreferrer"

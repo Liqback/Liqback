@@ -8,8 +8,9 @@ import type { AnyCheck, AnyPositionDraft } from "@/lib/any-position";
 import { useApp } from "@/lib/app-context";
 import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
 import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, realTraderWhy, TIPS } from "@/lib/cover-face";
-import type { RealTraderSource } from "@/lib/engine/real-trader";
+import { TOO_SMALL_TRADER_NOTE, type RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
+import { liveLiqPct } from "@/lib/portfolio";
 import type { PerpPosition, Side, Sym, VenueId } from "@/lib/types";
 import { positionVenue, VENUE_META, venuePriceNote } from "@/lib/venues/meta";
 import { AnyPositionForm } from "./AnyPosition";
@@ -54,6 +55,8 @@ interface Props {
   realNote: RealTraderNote | null;
   /** Where the real trader came from: the short list, or the most recent traders on Phoenix. */
   realSource: RealTraderSource;
+  /** The real trader's positions are all under the margin cover needs: shown read-only, and the card says so. */
+  realTooSmall?: boolean;
   onRetryReal: () => void;
   /** An open policy that has not finished: the position shown is the one it covers, and stays. */
   sourceLocked: boolean;
@@ -435,8 +438,8 @@ export function PositionCard(p: Props) {
         {/* DECLUTTER_SPEC C5: with Adjust on the cover card, the demo's side is its fifth row, not a row here. */}
         {p.mode === "demo" && !p.sourceLocked && !(DECLUTTER_V2 && DECLUTTER_N2) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="label">Demo side</span>
-            <div className="pill-group" role="group" aria-label="Demo side">
+            <span className="label">Practice position</span>
+            <div className="pill-group" role="group" aria-label="Practice position">
               {(["long", "short"] as const).map((s) => (
                 <button key={s} type="button" className="pill" aria-pressed={p.demoSide === s} onClick={() => p.onDemoSide(s)}>
                   25x {sideLabel(s)} SOL
@@ -469,11 +472,21 @@ export function PositionCard(p: Props) {
                   {realTraderPicked(shortAddr(p.authority), p.realSource)}
                 </span>
               </InfoTip>
+              {p.realTooSmall && (
+                <span className="mt-1 block text-ink" data-part="real-trader-too-small">
+                  {TOO_SMALL_TRADER_NOTE}
+                </span>
+              )}
             </p>
           ) : (
             <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
               A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. {realTraderWhy(p.realSource)}{" "}
               Read-only: nothing here is simulated or touched.
+              {p.realTooSmall && (
+                <span className="mt-1 block text-ink" data-part="real-trader-too-small">
+                  {TOO_SMALL_TRADER_NOTE}
+                </span>
+              )}
             </p>
           ))}
 
@@ -565,6 +578,8 @@ export function PositionCard(p: Props) {
                 {p.livePositions.map((lp) => {
                   const selected = pos?.id === lp.id;
                   const hasLiq = lp.liqPrice != null;
+                  // Finding 18: the distance from the live mark, as the position card and the Portfolio list give it.
+                  const distPct = liveLiqPct(lp.side, prices[lp.symbol]?.mark ?? null, lp.liqPrice, lp.distanceToLiqPct);
                   return (
                     <li key={lp.id}>
                       <button
@@ -593,12 +608,12 @@ export function PositionCard(p: Props) {
                             ) : (
                               "no liq price"
                             )
-                          ) : hasLiq && (lp.distanceToLiqPct ?? 0) <= 15 ? (
+                          ) : hasLiq && (distPct ?? 0) <= 15 ? (
                             <span className="text-red">
-                              liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(lp.distanceToLiqPct, 1)})
+                              liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(distPct, 1)})
                             </span>
                           ) : hasLiq ? (
-                            `liq ${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 0)} away · price-move cover`
+                            `liq ${(distPct ?? 0) > 100 ? "100%+" : fmtPct(distPct, 0)} away · price-move cover`
                           ) : (
                             "no liq price · no cover"
                           )}

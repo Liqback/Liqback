@@ -5,7 +5,84 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TAGLINE } from "@/lib/config";
-import { CARD_COLORS, CARD_H, CARD_W, FOOTER_GAP, FOOTER_RIGHT, drawCardFrame, fitFooterLeft } from "@/lib/share-card";
+import { serial } from "@/lib/format";
+import {
+  CARD_COLORS,
+  CARD_H,
+  CARD_W,
+  FOOTER_GAP,
+  FOOTER_RIGHT,
+  PAYOUT_UNIT,
+  costLine,
+  drawCardFrame,
+  drawShareCard,
+  fitFooterLeft,
+  payoutLine,
+} from "@/lib/share-card";
+
+// FINDINGS #22 and #14: the payout card says what the money is (test USDC on devnet), its cost line parses, and its
+// serial is Liqback's (LQ-) with the leverage as the position card heads it.
+describe("the payout card's words", () => {
+  it("the payout is test USDC on devnet, and the cost line says what the multiple is of", () => {
+    expect(PAYOUT_UNIT).toBe("test USDC · devnet");
+    expect(payoutLine(500.42)).toBe("+$500.42 test USDC · devnet");
+    expect(costLine(500.42, 19.03)).toBe("Cost $19.03 · paid 26.3x the cost");
+    // No cost on record: no multiple of zero.
+    expect(costLine(500.42, 0)).toBe("Cost $0.00");
+  });
+
+  it("the drawn card carries those words, the LQ- serial and the heading's leverage, and no 'x save'", () => {
+    const texts: string[] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (s, key: string) =>
+        key in s
+          ? s[key]
+          : (...args: unknown[]) => {
+              if (key === "fillText") texts.push(String(args[0]));
+              return key === "measureText" ? { width: String(args[0]).length * 9 } : undefined;
+            },
+      set: (s, key: string, value) => {
+        s[key] = value;
+        return true;
+      },
+    });
+    const canvas = { width: 0, height: 0, getContext: () => ctx } as unknown as HTMLCanvasElement;
+    drawShareCard(canvas, {
+      symbol: "ETH",
+      side: "long",
+      leverage: 7.8,
+      payoutUsdc: 500.42,
+      costUsdc: 19.03,
+      strike: 3000,
+      liqPrice: 2900,
+      mode: "ON-CHAIN · DEVNET",
+      serial: serial("ETH", 7.8),
+      host: "liqback.fun",
+      path: [3100, 3050, 3000],
+      wickLow: 2990,
+      fonts: { display: "d", sans: "s", mono: "m" },
+    });
+    expect(texts).toContain("+$500.42");
+    expect(texts).toContain(PAYOUT_UNIT);
+    expect(texts).toContain("Cost $19.03 · paid 26.3x the cost");
+    expect(texts).toContain("S/N: LQ-ETH-7.8X");
+    expect(texts).toContain("My 7.8x ETH long got wicked.");
+    expect(texts.join(" ")).not.toMatch(/x save|AB-|^USDC$/);
+    expect(texts).not.toContain("USDC");
+  });
+});
+
+describe("the position serial (S/N)", () => {
+  it("is LQ-, with the leverage written as the position card's heading writes it", () => {
+    expect(serial("SOL", 25)).toBe("S/N: LQ-SOL-25X");
+    expect(serial("ETH", 7.8)).toBe("S/N: LQ-ETH-7.8X");
+    expect(serial("ETH", 7.84)).toBe("S/N: LQ-ETH-7.8X");
+    expect(serial("BTC", 12.4)).toBe("S/N: LQ-BTC-12X");
+    expect(serial("SOL", 0.02)).toBe("S/N: LQ-SOL-<0.1X");
+    expect(serial("SOL", Number.NaN)).toBe("S/N: LQ-SOL");
+    for (const lev of [1, 2.5, 7.8, 25, 50]) expect(serial("SOL", lev)).not.toContain("AB-");
+  });
+});
 
 const L = 88;
 const R = CARD_W - 88;

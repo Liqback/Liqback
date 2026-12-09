@@ -14,9 +14,9 @@ const ROOT = join(__dirname, "..");
 /** A source file on one line: the repo is checked out with CRLF, so nothing here matches a line break. */
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\s+/g, " ");
 
-describe("§3.3: where a policy stands on Arm → Wick → Paid", () => {
+describe("§3.3: where a policy stands on Arm → Wick → Claim", () => {
   it("names the three moments in order", () => {
-    expect(POLICY_STEPS).toEqual(["Arm", "Wick", "Paid"]);
+    expect(POLICY_STEPS).toEqual(["Arm", "Wick", "Claim"]);
   });
 
   it("armed waits on the wick; touched waits to be paid; claimed is done", () => {
@@ -85,7 +85,8 @@ describe("§3.3: the armed card's words", () => {
 
   it("every status still says its own name: the status labels are not touched", () => {
     const panel = read("src/components/CoverCard.tsx");
-    expect(panel).toContain("{STATUS_LABEL[v.status]}");
+    // Finding 20: the triggered stamp keeps its words, the first part hidden on a phone; the rest as they were.
+    expect(panel).toMatch(/\) : \(\s+STATUS_LABEL\[v\.status\]\s+\)\}/);
   });
 });
 

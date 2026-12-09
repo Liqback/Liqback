@@ -44,7 +44,7 @@ const pos = (id: string, symbol: Sym, side: Side, liqPrice: number | null, dista
   markPrice: 56,
   oraclePrice: 56,
   leverage: 10,
-  collateralUsd: 5.6,
+  collateralUsd: 56,
   liqPrice,
   distanceToLiqPct,
   unrealizedPnlUsd: 0,
@@ -129,7 +129,7 @@ describe("candidateOf: an account is listed only for a position the page would o
       distancePct: 2.5,
       shared: 3,
       alsoQualifying: 1,
-      collateralUsd: 5.6,
+      collateralUsd: 56,
       subaccount: 2,
     });
   });
@@ -137,6 +137,14 @@ describe("candidateOf: an account is listed only for a position the page would o
   it("no position with a real liquidation price: not a candidate", () => {
     expect(candidateOf("acct", [pos("acct:0:SOL", "SOL", "long", null, null), pos("acct:0:BTC", "BTC", "short", 691553, 1368)])).toBeNull();
     expect(candidateOf("acct", [])).toBeNull();
+  });
+
+  it("every position under the $10 of margin cover needs: not a candidate (the list never offers a refusal)", () => {
+    const small = { ...pos("acct:0:SOL", "SOL", "short", 57.97, 2.5), collateralUsd: 2.14 };
+    expect(candidateOf("acct", [small])).toBeNull();
+    // A coverable one beside it is listed, and the small one does not count as also qualifying.
+    const c = candidateOf("acct", [small, pos("acct:1:BTC", "BTC", "long", 30000, 36)]);
+    expect(c).toMatchObject({ tier: 2, symbol: "BTC", alsoQualifying: 0 });
   });
 });
 

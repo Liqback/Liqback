@@ -109,8 +109,8 @@ describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", (
     expect(html).toContain('<rect x="12" y="16" width="616" height="260" class="fill-bone stroke-ink"');
     expect(tags).toHaveLength(2);
     for (const t of tags) expect(t.right).toBe(624);
-    // Each tag is as wide as its words (K $64.60, LIQ $64.00), not the wide screen's 84px.
-    expect(tags.map((t) => t.right - t.left).sort()).toEqual([56, 67]);
+    // Each tag is as wide as its words (PAYS $64.60, LIQ $64.00; finding 15 named the strike tag), not the wide screen's 84px.
+    expect(tags.map((t) => t.right - t.left).sort()).toEqual([67, 73]);
   });
 
   it("the price line, the wick candle and both marks stay left of the tags", () => {
@@ -120,7 +120,7 @@ describe("PriceChart on a phone: an edge-to-edge plot with its labels inside", (
     // The line runs to 8px short of the wider tag: what is held on the right is the tags' own width, 8px
     // before them and 4px after (it was 30px before them, for a candle beside the live price).
     expect(tagsLeft - calm.live).toBeCloseTo(8, 0);
-    expect(628 - calm.live, "held on the right: 67px of tag + 12").toBeCloseTo(79, 0);
+    expect(628 - calm.live, "held on the right: 73px of tag + 12").toBeCloseTo(85, 0);
     expect(calm.armed + 11, "the armed mark, 22px").toBeLessThan(tagsLeft);
     // The live price is drawn after the armed mark, so the mark never covers it.
     expect(calm.html.indexOf('data-part="armed-mark"')).toBeGreaterThan(0);

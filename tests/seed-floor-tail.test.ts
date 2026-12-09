@@ -346,13 +346,24 @@ describe("the paused-cover estimate and the embed card price through the same ru
       distanceToLiqPct: 2.5,
       unrealizedPnlUsd: 0.9,
     };
-    const q = embedQuote(p, EMBED, "fixed")!;
+    const q = embedQuote(p, EMBED, undefined, "fixed")!;
     expect(q).not.toBeNull();
-    expect(embedQuote(p, EMBED, "tail")).toEqual(q);
+    expect(embedQuote(p, EMBED, undefined, "tail")).toEqual(q);
     const fiveMin = { ...EMBED, windowSecs: 300 } as unknown as EmbedConfig;
-    const q5 = embedQuote(p, fiveMin, "tail")!;
-    expect(q5.pricePerDollar).toBe(seedPriceBpsWith("tail", 56.53, q5.strike, DEFAULT_VOL.SOL, 300) / 10_000);
-    expect(q5.pricePerDollar).toBeLessThan(embedQuote(p, fiveMin, "fixed")!.pricePerDollar);
+    const q5 = embedQuote(p, fiveMin, undefined, "tail")!;
+    // The estimate is the keeper's opening price (tests/estimate-opening-price.test.ts): over the window plus the
+    // create pad, from the feed nearest the trigger, at seedMult(false), here under the tail rule.
+    const keeperOpening = openingPriceBps({
+      dir: "UP",
+      tick: { mark: 56.53, oracle: 56.52 },
+      strike: q5.strike,
+      sigma: DEFAULT_VOL.SOL,
+      secs: 300 + CREATE_PAD_SECS,
+      mult: seedMult(false),
+      floor: "tail",
+    });
+    expect(q5.pricePerDollar).toBe(keeperOpening / 10_000);
+    expect(q5.pricePerDollar).toBeLessThan(embedQuote(p, fiveMin, undefined, "fixed")!.pricePerDollar);
   });
 });
 

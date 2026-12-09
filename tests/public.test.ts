@@ -149,7 +149,7 @@ describe("traction", () => {
   ];
 
   it("is zero when nothing has happened", () => {
-    expect(computeTraction([], 0, [KEEPER])).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 0 });
+    expect(computeTraction([], 0, [KEEPER])).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, premiumsUsd: 0, pools: 0 });
   });
 
   it("counts cover bought and traded, not liquidity moves or claims, and never the keeper", () => {
@@ -158,6 +158,10 @@ describe("traction", () => {
     expect(t.policies).toBe(4);
     expect(t.coverUsd).toBeCloseTo(100 + 50 + 200 + 125, 6);
     expect(t.volumeUsd).toBeCloseTo(4.2 + 2.1 + 1.9 + 9 + 4.45 + 3.3, 6);
+    // Premiums are the buys alone (the home strip and /stats both call them that); volume adds sell-backs.
+    const buys = events.filter((e) => e.kind === "buy" && e.wallet !== KEEPER);
+    expect(t.premiumsUsd).toBeCloseTo(buys.reduce((s, e) => s + e.usdc, 0), 6);
+    expect(t.premiumsUsd!).toBeLessThan(t.volumeUsd);
     expect(t.pools).toBe(12);
   });
 
@@ -173,7 +177,7 @@ describe("traction", () => {
 
   it("with every buyer excluded it says zero, not a leftover", () => {
     const t = computeTraction(events, 12, [KEEPER, TEST_WALLET, TRADER_A, TRADER_B, undefined, null]);
-    expect(t).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, pools: 12 });
+    expect(t).toEqual({ wallets: 0, policies: 0, coverUsd: 0, volumeUsd: 0, premiumsUsd: 0, pools: 12 });
   });
 
   it("flags in the feed exactly the events it leaves out of the counts", () => {

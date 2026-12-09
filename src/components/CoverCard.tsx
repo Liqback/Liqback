@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
@@ -18,16 +18,17 @@ import {
   triggerTip,
   UNDER_KEY_LINE,
   whyNotLines,
-  YOU_GET_LABEL,
+  youGetLabel,
+  PAST_LIQ_TITLE,
 } from "@/lib/cover-face";
 import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
-import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
+import { PAYOUT_LOCKED, STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { keeperWatchLine, POLICY_STEPS, policySteps, policyVenue, realPoolLine, WICK_TOOL_LABEL, WICK_TOOL_TITLE } from "@/lib/policy-face";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
-import { BREAKER_SANDBOX, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
+import { BREAKER_SANDBOX, cardChips, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
 import { RISK, RISK_MODES } from "@/lib/risk/config";
 import { modeDuration, SURGE_CARD_COPY } from "@/lib/risk/modes";
 import { busySurchargeText } from "@/lib/risk/pricing";
@@ -39,6 +40,9 @@ import { AirbagLogo } from "./AirbagLogo";
 import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
+import { FUND_FIRST_LABEL, fundsFirst, fundsFirstLine } from "@/lib/funding";
+import { fullUntilLabel } from "@/lib/engine/pool-full";
+import { soldBackLine } from "@/lib/engine/sold-back";
 import { InfoTip, TIP_LINK } from "./InfoTip";
 import { PreviewCycle } from "./PreviewCycle";
 import { RegimeChips } from "./RegimeChip";
@@ -126,16 +130,26 @@ export const SANDBOX_CRISIS_BADGE = "SANDBOX · runs during the circuit breaker 
 export const SANDBOX_PRICE_LINE = "Sandbox price (model, no live liquidity)";
 export const PAUSED_BY_BREAKER = "Paused by circuit breaker";
 
-/** Adjust, open or closed: kept by the card, so it is still as the user left it after a policy comes and goes. */
+/** In place of Activate when the position on the card is under the margin cover needs. */
+export const USE_DEMO_LABEL = "Use the demo position instead";
+
+/**
+ * Adjust, open or closed, and whether the user has changed a choice in it: kept by the card, so it is still
+ * as the user left it after a policy comes and goes. "(changed)" shows only after a change of the user's own.
+ */
 interface AdjustState {
   adjustOpen: boolean;
   onAdjustOpen: (open: boolean) => void;
+  touched: boolean;
+  onTouched: () => void;
 }
 
 export function CoverCard(p: Props) {
   const { keeperUnreachable, refreshKeeper } = useApp();
   // DECLUTTER_SPEC §1.1: closed on first load.
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const onTouched = useCallback(() => setTouched(true), []);
   return (
     <Card className="flex w-full flex-1 flex-col px-2 py-5 sm:p-7">
       {keeperUnreachable && (
@@ -150,7 +164,7 @@ export function CoverCard(p: Props) {
           The page keeps its last state and asks again every 3 seconds. A new cover pool can only be opened once it answers.
         </CalmNotice>
       )}
-      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} adjustOpen={adjustOpen} onAdjustOpen={setAdjustOpen} />}
+      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} adjustOpen={adjustOpen} onAdjustOpen={setAdjustOpen} touched={touched} onTouched={onTouched} />}
     </Card>
   );
 }
@@ -169,6 +183,7 @@ function QuotePanel(p: Props & AdjustState) {
     <T,>(f: (v: T) => void) =>
     (v: T) => {
       fund.request();
+      p.onTouched();
       f(v);
     };
   const onDuration = wantTo(p.onDuration);
@@ -207,7 +222,7 @@ function QuotePanel(p: Props & AdjustState) {
             ? `Inside the ${RISK.HALT_ZONE_PCT}% zone near the price where live pools sell no cover: pick a wider trigger.`
             : surge && m < RISK_MODES.SURGE_MIN_STRIKE_PCT
               ? surgeWhy
-              : "Past your liquidation line: use Liquidation instead."
+              : PAST_LIQ_TITLE
           : undefined,
     })),
   ];
@@ -220,8 +235,23 @@ function QuotePanel(p: Props & AdjustState) {
   // the key stays live (DECLUTTER_SPEC §4.6): its tap uses Liqback's backup when it is on offer, or retries funding.
   const noFunds = burner.status === "waiting" || burner.status === "error";
   const keeperDown = keeper != null && !keeper.configured;
-  const blocked = busy || funding || !cover.insurable || !q || keeperDown;
-  const onActivate = needsFunds ? fund.request : noFunds ? (fund.notice?.offerFallback ? fund.getTestFunds : retryFunding) : p.onActivate;
+  // Finding 6: a wallet that holds less than this cover costs sees why before any tap, and the one orange key
+  // gets the test funds ("Get test funds to activate"); once funded it is "Activate Liqback" again.
+  const usdcHeld = burner.balances?.usdc;
+  const lowFunds = q != null && typeof usdcHeld === "number" && Number.isFinite(usdcHeld) && usdcHeld < q.premiumUsdc;
+  const fallbackSending = fund.testFunds.phase === "sending" || fund.notice?.kind === "fallback-sending";
+  const fundFirst = fundsFirst({
+    lowFunds,
+    unfunded: burner.status === "unfunded" || noFunds,
+    busy: busy || funding,
+    held: cover.tooSmall || cover.pausedByBreaker || keeperDown,
+  });
+  const fallbackSpent = fund.testFunds.phase === "refused" && !fund.testFunds.retryable;
+  const fundTap = (fund.notice?.offerFallback || fund.testFunds.offer) && !fallbackSpent ? fund.getTestFunds : noFunds ? retryFunding : fund.request;
+  // Finding 9: the asset is at its cap until its next pool closes; the key says until when, and waits.
+  const full = cover.fullUntil != null && !busy;
+  const blocked = busy || funding || !cover.insurable || !q || keeperDown || (fundFirst && fallbackSending) || full;
+  const onActivate = fundFirst ? fundTap : needsFunds ? fund.request : noFunds ? (fund.notice?.offerFallback ? fund.getTestFunds : retryFunding) : p.onActivate;
   const quickBar = useQuickBar();
   const endsAt = cover.pool
     ? cover.pool.endTs
@@ -230,14 +260,25 @@ function QuotePanel(p: Props & AdjustState) {
   // ---- the pieces both layouts are made of (DECLUTTER_V2 only decides where each one sits) ----------
   const sandboxBadge = position?.source === "simulated" && (
     // The simulated position buys on a sandbox pool: said on the card before anything is bought.
-    <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
-      SANDBOX
+    <span className="inline-flex items-center gap-1">
+      <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
+        Practice pool
+      </span>
+      <InfoTip topic="the practice pool" title="Practice pool" part="tip-practice-pool">
+        <span>{SANDBOX_BADGE_NOTE}</span>
+      </InfoTip>
     </span>
   );
   // DECLUTTER_SPEC B1/RR2: each asset's cover right now, said here whichever position is on screen (the
   // banner above the position is for this position's asset only). Nothing until the keeper's first answer.
   const assetChips = (keeper != null || keeperUnreachable) && (
-    <RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset" className="mt-3 px-3" />
+    <RegimeChips
+      chips={cardChips(regimeChips(keeper, keeperUnreachable), position?.symbol ?? null, now)}
+      compact
+      part="cover-asset-chips"
+      label="Cover by asset"
+      className="mt-3 px-3"
+    />
   );
   const surgeNote = surge && (
     <p className="rounded-lg border border-orange px-3 py-2 text-[12.5px] leading-snug text-ink" data-part="surge-terms">
@@ -382,16 +423,25 @@ function QuotePanel(p: Props & AdjustState) {
       )}
     </div>
   );
-  const activateKey = (
+  // A position too small to cover: no dimmed key, but the way forward (the demo position), as a secondary key.
+  const activateKey = cover.tooSmall && p.onSandbox ? (
+    <button type="button" className="key key-outline w-full py-4 text-[15px]" id="activate-key" data-part="use-demo-key" onClick={p.onSandbox}>
+      {USE_DEMO_LABEL} <ArrowRight size={16} aria-hidden />
+    </button>
+  ) : (
     <button type="button" className="key key-primary w-full py-4 text-[16px]" id="activate-key" onClick={onActivate} disabled={blocked}>
       <AirbagLogo size={22} title="" />
       {cover.pausedByBreaker && !busy
         ? PAUSED_BY_BREAKER
-        : funding
+        : full && cover.fullUntil != null
+          ? fullUntilLabel(cover.fullUntil)
+          : funding || (fundFirst && fallbackSending)
           ? GETTING_FUNDS
-          : cover.requote && !busy
-            ? acceptLabel(fmtUsd(q?.premiumUsdc))
-            : STAGE_LABEL[cover.stage]}
+          : fundFirst
+            ? FUND_FIRST_LABEL
+            : cover.requote && !busy
+              ? acceptLabel(fmtUsd(q?.premiumUsdc))
+              : STAGE_LABEL[cover.stage]}
     </button>
   );
   // What went wrong with the tap or the wallet, right under the key in both layouts.
@@ -412,7 +462,11 @@ function QuotePanel(p: Props & AdjustState) {
         </p>
       )}
       {fund.notice ? (
-        <FundingNotice part="wallet-funding" className="mt-3" retry />
+        <FundingNotice part="wallet-funding" className="mt-3" retry keyAbove={fundFirst} />
+      ) : fundFirst && q ? (
+        <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="funds-first">
+          {fundsFirstLine(lowFunds ? usdcHeld : null, q.premiumUsdc)}
+        </p>
       ) : burner.status === "funding" ? (
         <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="wallet-funding-progress">
           Getting free test funds for this devnet wallet…
@@ -431,7 +485,7 @@ function QuotePanel(p: Props & AdjustState) {
           </CalmNotice>
         )
       )}
-      <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" />
+      <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" keyAbove={fundFirst} />
     </>
   );
   // Liqback and a stop-loss, by what this cover is a share of.
@@ -450,7 +504,7 @@ function QuotePanel(p: Props & AdjustState) {
         {line}
       </p>
     ));
-  const changed = adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });
+  const changed = p.touched && adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });
   const tip = position ? triggerTip({ symbol: position.symbol, side: position.side, simulated: position.source === "simulated", trigger, strike: cover.strike, liqPrice: position.liqPrice ?? null, markPrice: position.markPrice }) : null;
   /** One choice inside Adjust: its name, what it is (one tap), its pills. The tap is beside the name, never inside it. */
   const choice = (name: ReactNode, about: { topic: string; title: string }, body: string, pills: ReactNode, after?: ReactNode) => (
@@ -505,7 +559,9 @@ function QuotePanel(p: Props & AdjustState) {
                 {/* The quote as rows: what a touch pays, then the price (the larger figure, last, over the key). */}
                 <div className="flex flex-col" data-part="quote-rows">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-3">
-                    <div className="text-[15px] text-ink-2">{YOU_GET_LABEL}</div>
+                    <div className="text-[15px] text-ink-2" data-part="you-get-label">
+                      {youGetLabel(position.symbol, cover.strike != null ? fmtPrice(position.symbol, cover.strike) : null)}
+                    </div>
                     <div className="mono text-[20px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-edge pt-4">
@@ -575,7 +631,7 @@ function QuotePanel(p: Props & AdjustState) {
                     sizeTipBody(cover.coverBaseKind),
                     sizePills,
                   )}
-                  {choice(<div className="label">Auto-renew</div>, TIPS.renew, TIPS.renew.body, renewPills, renewHelp)}
+                  {choice(<div className="label">Auto{"\u2011"}renew</div>, TIPS.renew, TIPS.renew.body, renewPills, renewHelp)}
                   {/* §1.1 row 5: the demo's side, only while the demo position is the one on screen. Long is the default. */}
                   {DECLUTTER_N2 && p.demoSide && p.onDemoSide && (
                     <div data-part="adjust-demo-side">
@@ -650,7 +706,7 @@ function QuotePanel(p: Props & AdjustState) {
               {sizePills}
             </div>
             <div>
-              <div className="label mb-2">Stay covered — auto-renew</div>
+              <div className="label mb-2">Stay covered — auto{"\u2011"}renew</div>
               {renewPills}
               {renewHelp}
               {renewStopped}
@@ -725,7 +781,12 @@ function QuotePanel(p: Props & AdjustState) {
                 if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]}
               </div>
             </div>
-            {noFunds && fund.notice?.offerFallback ? (
+            {fundFirst ? (
+              // Finding 6: the one tap here gets the test funds; Activate comes back once they land.
+              <button type="button" className="key key-primary shrink-0 px-4 py-3 text-[14px]" onClick={onActivate} disabled={blocked} data-part="quick-fund-first">
+                {fallbackSending ? GETTING_FUNDS : FUND_FIRST_LABEL}
+              </button>
+            ) : noFunds && fund.notice?.offerFallback ? (
               // The faucet refused: the one tap here is Liqback's own test funds, not a dead key.
               <button type="button" className="key key-primary shrink-0 px-4 py-3 text-[14px]" onClick={fund.getTestFunds}>
                 Get test funds
@@ -737,9 +798,17 @@ function QuotePanel(p: Props & AdjustState) {
                 onClick={onActivate}
                 disabled={blocked}
                 // The key's name starts with the words on it (DECLUTTER_SPEC §4.5); only the idle key adds the price.
-                aria-label={funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}
+                aria-label={full || funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}
               >
-                {funding ? GETTING_FUNDS : busy ? STAGE_LABEL[cover.stage] : cover.requote ? acceptLabel(fmtUsd(q.premiumUsdc)) : ACTIVATE_LABEL}
+                {full && cover.fullUntil != null
+                  ? fullUntilLabel(cover.fullUntil)
+                  : funding
+                    ? GETTING_FUNDS
+                    : busy
+                      ? STAGE_LABEL[cover.stage]
+                      : cover.requote
+                        ? acceptLabel(fmtUsd(q.premiumUsdc))
+                        : ACTIVATE_LABEL}
               </button>
             )}
           </div>
@@ -877,6 +946,8 @@ function PolicyPanel({
       {v.busy === "sim" ? "Sending wick…" : `Simulate ${policy.side === "short" ? "+" : "-"}${Math.max(4, policy.movePct ?? 4)}% Scam Wick`}
     </button>
   );
+  // Finding 10: a cover sold back is over: no window countdown, no "pays".
+  const exited = v.status === "exited";
   const bar = policyBar(v.status, {
     payout: fmtUsd(v.payoutUsdc),
     symbol: policy.symbol,
@@ -931,7 +1002,7 @@ function PolicyPanel({
       {/* Label and link share the first row; the status gets the full width under them, so the
           longest one ("LIQBACK TRIGGERED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
       <header className="px-3" id="policy-top">
-        {/* Arm → Wick → Paid: where this policy stands. The one in bold, by the dot, is what comes next. */}
+        {/* Arm → Wick → Claim: where this policy stands. The one in bold, by the dot, is what comes next. */}
         {steps && (
           <ol className="mono mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]" aria-label="Policy steps" data-part="policy-steps">
             {POLICY_STEPS.map((name, i) => (
@@ -963,7 +1034,15 @@ function PolicyPanel({
           </Link>
         </div>
         <div className={`font-display mt-2 inline-block rounded-lg border-[1.5px] px-3 py-1.5 text-[17px] font-bold leading-tight ${tone}`}>
-          {STATUS_LABEL[v.status]}
+          {v.status === "triggered" ? (
+            // Finding 20: on a phone the stamp is "PAYOUT LOCKED" on one line; the steps above already say "Wick ✓".
+            <>
+              <span className="max-sm:hidden">{STATUS_LABEL.triggered.replace(PAYOUT_LOCKED, "")}</span>
+              {PAYOUT_LOCKED}
+            </>
+          ) : (
+            STATUS_LABEL[v.status]
+          )}
         </div>
         {/* Locked: the amount sits with the status the moment the touch is in, the claim in small type. */}
         {touched && (v.status === "triggered" || v.status === "settling") && (
@@ -999,10 +1078,17 @@ function PolicyPanel({
               </dd>
             </div>
           )}
-          <div>
-            <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
-            <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
-          </div>
+          {exited ? (
+            <div>
+              <dt className="label">Sold back for</dt>
+              <dd className="mono mt-1 text-[15px] font-medium">{fmtUsd((policy.proceedsRaw ?? 0) / 1_000_000)}</dd>
+            </div>
+          ) : (
+            <div>
+              <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+              <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+            </div>
+          )}
           <div>
             <dt className="label">Premium paid</dt>
             <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtUsd(v.premiumUsdc)}</dd>
@@ -1011,8 +1097,10 @@ function PolicyPanel({
       ) : (
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">
           <div>
-            <dt className="label">{touched ? "Payout" : "Payout if touched"}</dt>
-            <dd className="mono mt-1 text-[24px] font-bold leading-none text-green">{fmtUsd(v.payoutUsdc)}</dd>
+            <dt className="label">{exited ? "Sold back for" : touched ? "Payout" : "Payout if touched"}</dt>
+            <dd className={`mono mt-1 text-[24px] font-bold leading-none ${exited ? "text-ink" : "text-green"}`}>
+              {fmtUsd(exited ? (policy.proceedsRaw ?? 0) / 1_000_000 : v.payoutUsdc)}
+            </dd>
           </div>
           <div>
             <dt className="label">Premium paid</dt>
@@ -1022,10 +1110,12 @@ function PolicyPanel({
             <dt className="label">Strike</dt>
             <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>
           </div>
-          <div>
-            <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
-            <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
-          </div>
+          {!exited && (
+            <div>
+              <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+              <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+            </div>
+          )}
         </dl>
       )}
 
@@ -1068,7 +1158,7 @@ function PolicyPanel({
             {renewLeft > 0 ? (
               <>
                 <span>
-                  auto-renew on · {renewLeft} {renewLeft === 1 ? "window" : "windows"} left
+                  auto{"\u2011"}renew on · {renewLeft} {renewLeft === 1 ? "window" : "windows"} left
                 </span>
                 <button type="button" className="underline underline-offset-2" onClick={() => onRenew(0)}>
                   stop
@@ -1076,7 +1166,7 @@ function PolicyPanel({
               </>
             ) : (
               <button type="button" className="underline underline-offset-2" onClick={() => onRenew(3)}>
-                stay covered: auto-renew 3 more windows
+                stay covered: auto{"\u2011"}renew 3 more windows
               </button>
             )}
           </p>
@@ -1120,7 +1210,7 @@ function PolicyPanel({
         )}
         {v.status === "exited" && (
           <p className="text-[13.5px] leading-snug text-ink-2">
-            You sold this cover back to the pool{policy.proceedsRaw != null ? ` for about ${fmtUsd(policy.proceedsRaw / 1_000_000)}` : ""}. It no longer pays out.
+            {soldBackLine(policy.proceedsRaw != null ? policy.proceedsRaw / 1_000_000 : null)}
           </p>
         )}
 

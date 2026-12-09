@@ -50,7 +50,7 @@ function Row({ r, now }: { r: TapeRow; now: number }) {
         </span>
       </span>
       <a
-        className="mono ml-auto text-[11px] text-ink-3 underline underline-offset-2 hover:text-orange"
+        className="hit mono ml-auto text-[11px] text-ink-3 underline underline-offset-2 hover:text-orange"
         href={solscanMainnetTx(r.sig)}
         target="_blank"
         rel="noreferrer"

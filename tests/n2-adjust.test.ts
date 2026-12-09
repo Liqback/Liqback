@@ -35,7 +35,9 @@ describe("§1.1: a choice that is not on offer says why under its control", () =
         { label: "−5%", disabled: true, title: past },
         { label: "−8%", disabled: true, title: past },
       ]),
-    ).toEqual([`Not on offer: −1%, −2%. ${zone}`, `Not on offer: −5%, −8%. ${past}`]);
+    ).toEqual([`Not on offer: −1%, −2%. ${zone}`, "Not offered: −5% and −8% are past your liquidation price."]);
+    // Finding 15: one pill past liquidation is said in the singular.
+    expect(whyNotLines([{ label: "−8%", disabled: true, title: past }])).toEqual(["Not offered: −8% is past your liquidation price."]);
   });
 
   it("says nothing when every choice is on offer, and nothing for a choice with no reason", () => {
@@ -51,7 +53,7 @@ describe("§1.1: a choice that is not on offer says why under its control", () =
     expect(card).toContain("windowPills, whyNot(durationOpts))}");
     expect(card).toContain("triggerPills, whyNot(triggerOpts))}");
     // The reasons themselves are the ones the pills already carry as titles: not a second copy.
-    expect(card.match(/Past your liquidation line: use Liquidation instead\./g)).toHaveLength(1);
+    expect(card.match(/: PAST_LIQ_TITLE/g)).toHaveLength(1);
   });
 });
 
@@ -61,7 +63,7 @@ describe("§1.1 row 5, C5: the demo's side is in Adjust", () => {
   const view = read("src/components/ProtectView.tsx");
 
   it("is the last row of Adjust, only while the demo position is on screen and may be changed", () => {
-    expect(DEMO_SIDE_LABEL).toBe("Demo side");
+    expect(DEMO_SIDE_LABEL).toBe("Practice position");
     expect(card).toContain("{DECLUTTER_N2 && p.demoSide && p.onDemoSide && (");
     expect(card).toContain('<div data-part="adjust-demo-side">');
     expect(card).toContain("label={DEMO_SIDE_LABEL}");
@@ -79,6 +81,7 @@ describe("§1.1 row 5, C5: the demo's side is in Adjust", () => {
 
   it("the side is not one of the four choices the summary line speaks for: the position's headline says it", () => {
     expect(adjustChanged({ duration: "5m", trigger: "liq", coverPct: 100, renewLeft: 0 })).toBe(false);
-    expect(card).toContain("const changed = adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });");
+    // "(changed)" only after the user has changed a choice (trader walk-through, finding 3).
+    expect(card).toContain("const changed = p.touched && adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });");
   });
 });

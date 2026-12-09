@@ -95,7 +95,7 @@ export function Tour() {
   useEffect(() => setMounted(true), []);
 
   // The tour is manual (DECLUTTER_SPEC §1.5, decided Dec 6): nothing opens it by itself. `?tour=1` is the one
-  // address that opens it, on any page, whatever is stored; a first visit gets the hint chip, not the tour.
+  // address that opens it, on any page, whatever is stored; otherwise the header's Tour key does.
   useEffect(() => {
     if (startedRef.current) return;
     if (tourParam(window.location.search) !== "1") return;

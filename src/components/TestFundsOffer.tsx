@@ -10,7 +10,18 @@ import { TEST_FUNDS_LABEL } from "@/lib/test-funds";
  * funding notice is up: that notice carries the same button with its reason. A refusal shows under it in
  * the keeper's words ("already claimed, come back in …", "daily limit reached").
  */
-export function TestFundsOffer({ variant, part, className = "" }: { variant: "card" | "menu"; part: string; className?: string }) {
+export function TestFundsOffer({
+  variant,
+  part,
+  className = "",
+  keyAbove = false,
+}: {
+  variant: "card" | "menu";
+  part: string;
+  className?: string;
+  /** Finding 6: the cover card's key already gets the test funds; only a refusal is said here. */
+  keyAbove?: boolean;
+}) {
   const { funding } = useApp();
   const t = funding.testFunds;
   if (!t.offer) return null;
@@ -19,7 +30,7 @@ export function TestFundsOffer({ variant, part, className = "" }: { variant: "ca
   const label = sending ? "Getting test funds…" : TEST_FUNDS_LABEL;
   return (
     <div data-part={part} className={className}>
-      {variant === "card" ? (
+      {keyAbove ? null : variant === "card" ? (
         // An outline key: Activate Liqback stays the card's one filled key (DECLUTTER_SPEC §1.1), and its own tap
         // asks for test funds too.
         <button

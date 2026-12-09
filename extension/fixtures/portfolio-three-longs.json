@@ -10,19 +10,15 @@
    "sizeBase": 0.0004,
    "notionalUsd": 19.006800000000002,
    "entryPrice": 47508,
+   "collateralUsd": 1.788008,
    "leverage": 10.630153780072574,
    "marginShared": 1,
    "markPrice": 47517,
    "liqPrice": 43591,
    "liqAwayPct": 8.262306122019487,
-   "state": "not-covered",
+   "state": "too-small",
    "policyId": null,
-   "estimate": {
-    "premiumUsdc": 0.06,
-    "payoutUsdc": 1.79,
-    "capped": false,
-    "window": "1h window"
-   },
+   "estimate": null,
    "coverHref": "/?wallet=A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN&symbol=BTC&autostart=1&window=1h"
   },
   {
@@ -32,19 +28,15 @@
    "sizeBase": 0.012,
    "notionalUsd": 17.2668,
    "entryPrice": 1458.9,
+   "collateralUsd": 2.210278,
    "leverage": 7.8120489820737475,
    "marginShared": 1,
    "markPrice": 1438.9,
    "liqPrice": 1280.3,
    "liqAwayPct": 11.022308708040873,
-   "state": "not-covered",
+   "state": "too-small",
    "policyId": null,
-   "estimate": {
-    "premiumUsdc": 0.07,
-    "payoutUsdc": 2.21,
-    "capped": false,
-    "window": "1h window"
-   },
+   "estimate": null,
    "coverHref": "/?wallet=A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN&symbol=ETH&autostart=1&window=1h"
   },
   {
@@ -54,27 +46,21 @@
    "sizeBase": 0.28,
    "notionalUsd": 16.909200000000002,
    "entryPrice": 61.04,
+   "collateralUsd": 2.567381,
    "leverage": 6.586166992744747,
    "marginShared": 1,
    "markPrice": 60.39,
    "liqPrice": 52.26,
    "liqAwayPct": 13.462493790362648,
-   "state": "not-covered",
+   "state": "too-small",
    "policyId": null,
-   "estimate": {
-    "premiumUsdc": 0.08,
-    "payoutUsdc": 2.57,
-    "capped": false,
-    "window": "1h window"
-   },
+   "estimate": null,
    "coverHref": "/?wallet=A3PaGjpv7Nz3CB6F5eEds1U4nHXsCc3RQYvZcVCBDCVN&symbol=SOL&autostart=1&window=1h"
   }
  ],
- "uncovered": 3,
- "cheapest": {
-  "symbol": "BTC",
-  "premiumUsdc": 0.06
- },
+ "uncovered": 0,
+ "tooSmall": 3,
+ "cheapest": null,
  "poolsRead": true,
  "foot": "Public Beta · Devnet · test money. Positions read on Phoenix mainnet, read-only; cover runs on Solana devnet."
 }

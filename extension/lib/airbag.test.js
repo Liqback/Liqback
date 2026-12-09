@@ -165,8 +165,8 @@ describe("the shipped files keep the promises in the README", () => {
     expect(manifest.content_scripts[0].world).toBeUndefined(); // the isolated world, never the page's own
     expect(manifest.content_scripts[0].all_frames ?? false).toBe(false);
     for (const war of manifest.web_accessible_resources) expect(war.matches).toEqual(["https://www.phoenix.trade/*"]);
-    // The panel, and the two pure files the content script imports (no file that reads chrome.* or the network).
-    expect(manifest.web_accessible_resources.flatMap((w) => w.resources)).toEqual(["popup.html", "lib/airbag.js", "lib/watch.js"]);
+    // The panel only (it is framed on Phoenix). No script is web-accessible: the content script imports none.
+    expect(manifest.web_accessible_resources.flatMap((w) => w.resources)).toEqual(["popup.html"]);
     expect(manifest.author).toBe("Liqback contributors");
     expect(manifest.description.length).toBeLessThanOrEqual(132);
   });
@@ -210,8 +210,10 @@ describe("the shipped files keep the promises in the README", () => {
     expect(pill).not.toMatch(/key(down|up|press)|querySelector|getElementsBy|innerText|textContent\s*\)|postMessage|document\.title|\.value\b/);
     expect([...pill.matchAll(/document\.addEventListener\("(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["pointerdown", "visibilitychange"]);
     expect(new Set([...pill.matchAll(/location\.(\w+)/g)].map((m) => m[1]))).toEqual(new Set(["pathname"]));
-    // It imports only the extension's own two pure files.
-    expect([...pill.matchAll(/import\(([^)]*\))/g)].map((m) => m[1])).toEqual(['chrome.runtime.getURL("lib/airbag.js")', 'chrome.runtime.getURL("lib/watch.js")']);
+    // It imports nothing: its card comes from the service worker by message (lib/watch.js cardView).
+    expect(pill).not.toMatch(/\bimport\s*\(|\bimport\s+[{*\w]/);
+    expect([...pill.matchAll(/getURL\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["popup.html"]);
+    expect([...pill.matchAll(/type: "(liqback-[a-z]+)"/g)].map((m) => m[1]).sort()).toEqual(["liqback-card", "liqback-dismiss"]);
   });
 
   it("names no other host anywhere", () => {

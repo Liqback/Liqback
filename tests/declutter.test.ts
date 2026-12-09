@@ -19,7 +19,8 @@ describe("§4.5: one name for the key that buys cover", () => {
   it("is Activate Liqback on the card and in the phone's quick bar, whose name adds the price", () => {
     expect(card).toContain('export const ACTIVATE_LABEL = "Activate Liqback";');
     expect(card).toContain("idle: ACTIVATE_LABEL,");
-    expect(card).toContain("aria-label={funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}");
+    // A full pool cap (finding 9) names the key by its words too, "Full until …".
+    expect(card).toContain("aria-label={full || funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}");
     expect(card).not.toMatch(/Arm now|Arm cover now/);
   });
 
@@ -29,7 +30,8 @@ describe("§4.5: one name for the key that buys cover", () => {
     expect(card).not.toMatch(/and arm`|Funding wallet…|"Funding…"/);
     // Both keys take their words from the same three names.
     expect(card.match(/acceptLabel\(fmtUsd\(/g)).toHaveLength(2);
-    expect(card.match(/\? GETTING_FUNDS/g)).toHaveLength(2);
+    // Three: the card's key, the quick bar's key, and the quick bar's get-funds key (finding 6).
+    expect(card.match(/\? GETTING_FUNDS/g)).toHaveLength(3);
   });
 
   it("the busy labels are unchanged", () => {
@@ -140,7 +142,8 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
     );
     expect(read("src/components/TopBar.tsx")).toContain("<CircuitBreakerBanner />");
     const card = read("src/components/CoverCard.tsx");
-    expect(card).toContain('<RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset"');
+    // Finding 15: the card's chip is the card's asset only; the other assets' state is in the status strip and Risk rules.
+    expect(card).toMatch(/<RegimeChips\s+chips=\{cardChips\(regimeChips\(keeper, keeperUnreachable\), position\?\.symbol \?\? null, now\)\}\s+compact\s+part="cover-asset-chips"\s+label="Cover by asset"/);
   });
 
   it("a chip in the card may wrap: `.badge` is one line, and a chip that keeps its whole text is wider than a phone's card", () => {

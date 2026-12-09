@@ -6,19 +6,30 @@
  * as null and never counts. Among those, one the cover can be priced against at its liquidation
  * line (in front of the price, at most MAX_LIQ_DISTANCE away) beats one that can only take
  * price-move cover, and a cross-margin figure more than 100% away is not a liquidation price worth
- * showing. Ties go to the list's order, then the account's own order.
+ * showing. A position under the margin cover needs (RISK.MIN_COLLATERAL_USD) cannot be covered at all:
+ * it is shown only as the last resort, read-only, and the page says why. Ties go to the list's order,
+ * then the account's own order.
  */
+import { RISK } from "../risk/config";
 import type { PerpPosition } from "../types";
 import { MAX_LIQ_DISTANCE } from "./strikes";
 
-/** 1: insurable at its liquidation line. 2: a real liquidation price, price-move cover only. 0: neither. */
-export function liqTier(p: Pick<PerpPosition, "liqPrice" | "distanceToLiqPct">): 0 | 1 | 2 {
+/**
+ * 1: insurable at its liquidation line. 2: a real liquidation price, price-move cover only. 3: a real
+ * liquidation price, but under the margin cover needs (readable, never coverable). 0: none of those.
+ */
+export function liqTier(p: Pick<PerpPosition, "liqPrice" | "distanceToLiqPct"> & { collateralUsd?: number | null }): 0 | 1 | 2 | 3 {
   if (p.liqPrice == null || !Number.isFinite(p.liqPrice) || !(p.liqPrice > 0)) return 0;
   const d = p.distanceToLiqPct;
   if (d == null || !Number.isFinite(d) || !(d > 0)) return 0;
-  if (d <= MAX_LIQ_DISTANCE * 100) return 1;
-  return d <= 100 ? 2 : 0;
+  const tier = d <= MAX_LIQ_DISTANCE * 100 ? 1 : d <= 100 ? 2 : 0;
+  if (tier === 0) return 0;
+  const m = p.collateralUsd;
+  return typeof m === "number" && Number.isFinite(m) && m < RISK.MIN_COLLATERAL_USD ? 3 : tier;
 }
+
+/** Said under a pick whose positions are all under the margin cover needs (tier 3). */
+export const TOO_SMALL_TRADER_NOTE = `This trader's positions are under the $${RISK.MIN_COLLATERAL_USD} margin cover needs. Showing it read-only; try the demo position to buy cover.`;
 
 export interface TraderRead {
   authority: string;
@@ -35,10 +46,11 @@ export type RealTraderSource = "list" | "recent";
 export interface RealTraderPick {
   authority: string;
   positionId: string;
-  tier: 1 | 2;
+  /** 3: every readable position is under the margin cover needs (shown read-only, with TOO_SMALL_TRADER_NOTE). */
+  tier: 1 | 2 | 3;
 }
 
-/** The best position among accounts read so far, or null when none has a real liquidation price. */
+/** The best position among accounts read so far (tier 1, else 2, else 3), or null when none has a real liquidation price. */
 export function pickRealTrader(reads: TraderRead[]): RealTraderPick | null {
   let best: RealTraderPick | null = null;
   for (const r of reads) {

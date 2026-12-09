@@ -115,7 +115,7 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     await openAdjust(page);
     const windows = pills(page, "Cover window");
     await expect(windows.getByRole("button", { name: "1h", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
-    for (const w of ["5m Fast", "15m", "24h"]) {
+    for (const w of ["5 min", "15m", "24h"]) {
       const b = windows.getByRole("button", { name: w, exact: true });
       await expect(b).toBeDisabled();
       await expect(b).toHaveAttribute("title", "Surge terms: 1-hour cover only right now.");
@@ -155,7 +155,7 @@ test.describe("risk modes on the buy page (PAUSE_REDUCTION_SPEC §5.5)", () => {
     await expect(page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await openAdjust(page);
     const windows = pills(page, "Cover window");
-    for (const w of ["5m Fast", "15m", "1h", "24h"]) await expect(windows.getByRole("button", { name: w, exact: true })).toBeEnabled();
+    for (const w of ["5 min", "15m", "1h", "24h"]) await expect(windows.getByRole("button", { name: w, exact: true })).toBeEnabled();
     await expect(page.locator("[data-part='surge-terms']")).toHaveCount(0);
     expect(errors, "uncaught page errors").toEqual([]);
   });
