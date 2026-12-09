@@ -282,11 +282,13 @@ describe("a Jupiter policy's position and words", () => {
     expect(policyVenue({ positionSource: "jupiter-live" })).toBe("jupiter");
     expect(keeperWatchLine(true, "jupiter")).toBe("The keeper is watching Jupiter's oracle. Nothing to do for now.");
     expect(realPoolLine("jupiter")).toBe(
-      "This is a real pool: it resolves from the keeper's recorded reads of Jupiter's oracle only, and /proof checks each result against those reads and Pyth's prices. There is no simulator on it.",
+      "This is a real pool: it resolves from the keeper's recorded reads of Jupiter's oracle, with any stretch the keeper missed judged from Pyth's candles, and pays NO only when Pyth's prices agree. /proof checks each result against those reads and Pyth. There is no simulator on it.",
     );
     expect(JUP_TOUCH_RULE).toContain("two different on-chain publish times");
     expect(JUP_TOUCH_RULE).toContain("price, publish time, oracle account and slot");
     expect(JUP_TOUCH_RULE).toContain("holds the pool for review instead of paying NO");
+    expect(JUP_TOUCH_RULE).toContain("more than 10 seconds without reads");
+    expect(JUP_TOUCH_RULE).toContain("or could not be read");
   });
 
   it("its policy page, /proof and the cover card name Jupiter's oracle; the hero says Liqback for Jupiter", async () => {

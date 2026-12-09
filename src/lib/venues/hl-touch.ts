@@ -6,11 +6,12 @@
  * Hyperliquid pool has only arm (a): Hyperliquid liquidates on its mark, and that is the price the pool settles on.
  * The oracle is read with the mark and written into the receipt, but it never decides. The persistence is Phoenix's:
  * the mark at or through K in consecutive samples at least PERSIST_MS apart on our clock, none of them more than
- * PERSIST_MAX_GAP_MS after the last, and the two deciding samples on DIFFERENT seconds of Hyperliquid's own clock, so
- * the receipt names two answers Hyperliquid gave, not one answer read twice.
+ * PERSIST_MAX_GAP_MS after the last, and the two deciding samples in answers Hyperliquid sent on DIFFERENT seconds (its
+ * Date header), so the receipt names two answers Hyperliquid gave, not one answer read twice. That header is a response
+ * time: it shows each answer was fresh, not when Hyperliquid computed the mark, and nobody can read it back later.
  *
- * Every sample that decides a touch goes into the receipt: the first (price `px`, our time `ts`, Hyperliquid's time
- * `mts`) and the confirming one (`cpx`, `cts`, `cmts`), with the endpoint both were read from (`ep`).
+ * Every sample that decides a touch goes into the receipt: the first (price `px`, our time `ts`, Hyperliquid's response
+ * time `mts`) and the confirming one (`cpx`, `cts`, `cmts`), with the endpoint both were read from (`ep`).
  */
 import { PERSIST_MAX_GAP_MS, PERSIST_MS } from "../engine/barrier";
 import type { Dir, TouchProof } from "../types";
@@ -18,7 +19,7 @@ import type { Dir, TouchProof } from "../types";
 export interface HlSample {
   mark: number;
   oracle: number;
-  /** Hyperliquid's server time for the answer (unix s). */
+  /** When Hyperliquid's server sent the answer (its Date header, unix s); Jupiter: the oracle's publish time. */
   hlTs: number;
   /** Our clock when the answer arrived (unix ms): orders samples and measures PERSIST_MS. */
   readMs: number;

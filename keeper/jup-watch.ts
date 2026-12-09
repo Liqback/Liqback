@@ -9,9 +9,12 @@
  * times. The receipt names both reads: price, publish time, the oracle account (`ep=solana:<account>`) and the slot
  * each was answered at.
  *
- * Gaps: Jupiter publishes no oracle history, so a stretch of more than 90 s without a read is judged from Pyth's
- * 1-minute candles within the 0.5% band (src/lib/venues/pyth-candles.ts), which needs the keeper's Pyth key. Without
- * one, a gap stays open and the pool is held for review at expiry: it never resolves NO on a stretch nobody read.
+ * Gaps: Jupiter publishes no oracle history, so a stretch of more than 10 s without a read (HL_GAP_SECS, the window's
+ * start and end included) is judged from Pyth's 1-minute candles within the 0.5% band (src/lib/venues/pyth-candles.ts),
+ * which needs the keeper's Pyth key. A touch there needs two minutes through K, or one and the keeper's next read.
+ * Without a key, a gap stays open and the pool is held for review at expiry. And, as for Hyperliquid, no pool resolves
+ * NO unless Pyth's candles over the whole window stayed more than the band from K: without a Pyth key EVERY untouched
+ * Jupiter pool is held for review. The key is a precondition for switching Jupiter on (docs/MULTI_VENUE.md §9b).
  */
 import type { CrossCheck, Sym } from "../src/lib/types";
 import { SYMBOLS } from "../src/lib/types";

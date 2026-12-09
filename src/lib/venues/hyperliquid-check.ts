@@ -132,10 +132,13 @@ export function expectedOutcomeFromTrades(
  * a pool's window. The same rule as a Phoenix gap (filled from candles), with Hyperliquid's band because its candles are
  * trades:
  *
- *   touch   a minute wholly inside the stretch traded through K by more than the band (the receipt is that candle's)
+ *   touch   a minute wholly inside the stretch traded through K by more than the band, CONFIRMED: by the next minute
+ *           doing the same, or by the keeper's first sample after the stretch (`after`) at or through K. The receipt is
+ *           the first such candle's.
  *   clear   every minute overlapping the stretch has a candle, and none came within the band of K
- *   open    anything else: a missing minute, a minute within the band, or a cross only in a minute that straddles the
- *           stretch's edge. An open stretch is never a NO: the resolver holds the pool for review.
+ *   open    anything else: a missing minute, a minute within the band, one minute through K with nothing to confirm it
+ *           (a single print is not a touch), or a cross only in a minute that straddles the stretch's edge. An open
+ *           stretch is never a NO: the resolver holds the pool for review.
  */
 export type GapVerdict = { kind: "touch"; minute: number; price: number; reason: string } | { kind: "clear"; reason: string } | { kind: "open"; reason: string };
 
@@ -147,11 +150,24 @@ export function judgeGapFromTrades(
   candles: Pick<VenueCandle, "time" | "low" | "high" | "basis">[] | null,
   band: number = HL_TRADE_BAND_REL,
   src: CheckSource = HL_TRADES,
+  after: number | null = null,
 ): GapVerdict {
   if (candles == null) return { kind: "open", reason: `the ${src.candles} could not be read` };
   if (!(to > from)) return { kind: "clear", reason: "no time without a sample" };
+  if (candles.some((c) => c.basis !== src.basis)) return { kind: "open", reason: `these are not ${src.candles}` };
+  const through = minutesThrough(dir, strike, from, to, candles, band);
+  if (through.length > 0) {
+    const first = through[0];
+    const what = src.basis === "trade" ? "candle" : src.candle;
+    const pct = (band * 100).toFixed(1);
+    const said = `the ${hhmm(first.t)} UTC ${what} ${src.went} ${(first.depth * 100).toFixed(2)}% through ${strike}`;
+    const pair = through.find((c) => through.some((d) => d.t === c.t + MINUTE));
+    if (pair) return { kind: "touch", minute: pair.t, price: pair.price, reason: `the ${hhmm(pair.t)} and ${hhmm(pair.t + MINUTE)} UTC ${src.candles} both ${src.went} more than ${pct}% through ${strike}` };
+    const confirmed = after != null && after > 0 && (dir === "DN" ? after <= strike : after >= strike);
+    if (confirmed) return { kind: "touch", minute: first.t, price: first.price, reason: `${said}, and the keeper's next ${src.sampled} sample (${after}) was through it too` };
+    return { kind: "open", reason: `${said}, but neither the next minute nor the keeper's next ${src.sampled} sample confirms it: one minute is not a touch` };
+  }
   const whole = expectedOutcomeFromTrades({ dir, strike, createdAt: from, endTs: to, touched: false }, candles, band, src);
-  if (whole.verdict === "yes" && whole.minute != null && whole.price != null) return { kind: "touch", minute: whole.minute, price: whole.price, reason: whole.reason };
   // Every minute that overlaps the stretch, edges included, must be there: an edge minute is half the stretch.
   const have = new Set(candles.map((c) => Math.floor(Number(c.time) / 1000 / MINUTE) * MINUTE));
   let missing = 0;
@@ -159,6 +175,25 @@ export function judgeGapFromTrades(
   if (missing > 0) return { kind: "open", reason: `${missing} minute(s) of ${hhmm(from)}–${hhmm(to)} UTC have no ${src.candle}` };
   if (whole.verdict === "no") return { kind: "clear", reason: whole.reason };
   return { kind: "open", reason: whole.reason };
+}
+
+/** The minutes wholly inside [from, to] whose candle went through K by more than the band, in time order. */
+function minutesThrough(dir: Dir, K: number, from: number, to: number, candles: Pick<VenueCandle, "time" | "low" | "high">[], band: number): { t: number; price: number; depth: number }[] {
+  const dn = dir === "DN";
+  const out: { t: number; price: number; depth: number }[] = [];
+  const seen = new Set<number>();
+  for (const c of candles) {
+    const s = Math.floor(Number(c.time) / 1000);
+    if (!Number.isFinite(s)) continue;
+    const t = s - (s % MINUTE);
+    if (seen.has(t) || t < from || t + MINUTE > to) continue;
+    const depth = dn ? (K - c.low) / K : (c.high - K) / K;
+    if (depth > band) {
+      seen.add(t);
+      out.push({ t, price: dn ? c.low : c.high, depth });
+    }
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 // ---- the cross-check of a resolved pool ------------------------------------------------------------------------

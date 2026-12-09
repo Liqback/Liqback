@@ -129,8 +129,10 @@ export interface TouchProof {
   /** Pyth's publish_time (unix s) at the first sample, when Pyth counted. */
   pythTs?: number;
   /**
-   * The venue's own time (unix s) for the mark at the CONFIRMING sample. Hyperliquid only: its info API gives no
-   * time with the mark, so this and `markTs` are its server clock (the HTTP Date header of the answer the mark came in).
+   * The venue's time (unix s) for the mark at the CONFIRMING sample. Hyperliquid: its info API gives no time with the
+   * mark, so this and `markTs` are the RESPONSE time of the answer the mark came in (its HTTP Date header): they show the
+   * answer was fresh, not when Hyperliquid computed the mark, and cannot be read back from Hyperliquid later. Jupiter:
+   * the oracle account's on-chain publish time.
    */
   confirmMarkTs?: number;
   /**

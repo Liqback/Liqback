@@ -14,7 +14,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { RISK } from "../risk/config";
-import type { DurationPreset, Side, Sym } from "../types";
+import type { DurationPreset, PoolVenueId, Side, Sym } from "../types";
 
 /** Domain-separation label for the quote key. */
 export const QUOTE_KEY_LABEL = "airbag/cover-quote/v1";
@@ -23,8 +23,13 @@ export interface QuoteClaims {
   v: 1;
   /** The wallet that buys the cover. */
   buyer: string;
-  /** The Phoenix trader account read for the margin check; null for the simulated preset. */
+  /** The trader account read for the margin check; null for the simulated preset. */
   authority: string | null;
+  /**
+   * The venue that account was read on, and whose price the pool settles on (security review L1). Absent in a quote
+   * signed before the field existed: that is a Phoenix quote.
+   */
+  venue?: PoolVenueId;
   symbol: Sym;
   side: Side;
   duration: DurationPreset;

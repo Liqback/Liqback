@@ -267,12 +267,11 @@ async function discover(): Promise<void> {
   const fresh: StoredMarket[] = [];
   for (const { publicKey, account } of all) {
     const name = nameFromBytes(account.name as unknown as number[]);
-    // An `ABG-HL:` pool is adopted only with VENUES.HYPERLIQUID_ENABLED on, an `ABG-JP:` one only with
-    // VENUES.JUPITER_ENABLED on. Off, it is skipped, as every keeper before the venue layer skips it: it can never be
-    // resolved on Phoenix prices.
+    // An `ABG-HL:` or `ABG-JP:` pool of this keeper's is adopted whether or not its venue's switch is on: it exists, so
+    // it is guarded and resolved on its own venue's prices (the switch stops NEW pools only, security review L3). It is
+    // never resolved on Phoenix prices.
     const phoenix = decodeMarketName(name);
-    const named = phoenix ? null : decodeVenueMarketName(name);
-    const venued = named && ((named.venue === "hyperliquid" && VENUES.HYPERLIQUID_ENABLED) || (named.venue === "jupiter" && VENUES.JUPITER_ENABLED)) ? named : null;
+    const venued = phoenix ? null : decodeVenueMarketName(name);
     const decoded = phoenix ?? venued;
     if (!decoded) continue;
     const pda = publicKey.toBase58();
@@ -391,48 +390,6 @@ async function runTick(): Promise<TickResult> {
     rt.lastError = `sample: ${(e as Error).message}`;
   }
 
-  // 1h. Hyperliquid (VENUES.HYPERLIQUID_ENABLED, off): one read of its mark feeds its own risk state, the touch rule
-  // on `ABG-HL:` pools (pull, then the receipt, as above) and their halt-zone and crisis pulls (./hl-watch, ./hl-risk).
-  // Read every pass while the switch is on, open pools or not, so live cover never opens on unmeasured volatility.
-  if (VENUES.HYPERLIQUID_ENABLED) {
-    try {
-      const hl = await hlMarksNow(0);
-      noteHlPrices(hl);
-      const hlTouches = await sampleHlMarkets(markets, hl, now);
-      for (const { market, proof } of hlTouches) {
-        result.touched.push(market.name);
-        console.log(`[keeper] TOUCH ${market.name} @ ${proof.price} (${proof.source})`);
-      }
-      await pullThenPublish(
-        hlTouches.map((t) => t.market),
-        publishTouchProof,
-      );
-      await guardHlPools(markets, hl, now);
-    } catch (e) {
-      rt.lastError = `hyperliquid: ${redactError((e as Error).message ?? String(e))}`;
-    }
-  }
-
-  // 1j. Jupiter (VENUES.JUPITER_ENABLED, off): the same, on Jupiter's dovesAg oracle read over Solana RPC (./jup-watch).
-  if (VENUES.JUPITER_ENABLED) {
-    try {
-      const jp = await jupTicksNow(0);
-      JUP_RISK.note(jp);
-      const jpTouches = await sampleHlMarkets(markets, jp, now, JUP_WATCH.read, JUP_WATCH, jupOracleUsable);
-      for (const { market, proof } of jpTouches) {
-        result.touched.push(market.name);
-        console.log(`[keeper] TOUCH ${market.name} @ ${proof.price} (${proof.source})`);
-      }
-      await pullThenPublish(
-        jpTouches.map((t) => t.market),
-        publishTouchProof,
-      );
-      await guardHlPools(markets, jp, now, JUP_WATCH);
-    } catch (e) {
-      rt.lastError = `jupiter: ${redactError((e as Error).message ?? String(e))}`;
-    }
-  }
-
   // 1a. halt zone and crisis pulls, and pulls that have not landed yet
   try {
     await guardOpenPools(markets, ticks, now);
@@ -462,6 +419,52 @@ async function runTick(): Promise<TickResult> {
     await pullUnsoldSandbox(markets, now);
   } catch (e) {
     rt.lastError = `unsold: ${(e as Error).message}`;
+  }
+
+  // 1h. Hyperliquid (VENUES.HYPERLIQUID_ENABLED, off): one read of its mark feeds its own risk state, the touch rule
+  // on `ABG-HL:` pools (pull, then the receipt, as above) and their halt-zone and crisis pulls (./hl-watch, ./hl-risk).
+  // Read every pass while the switch is on, open pools or not, so live cover never opens on unmeasured volatility; and
+  // with it off while any `ABG-HL:` pool is still open, so a pool is never left unguarded (the switch stops new pools
+  // only). After every Phoenix step above: a slow venue never delays Phoenix's protection, and the candle reads that
+  // judge gaps are bounded (HL_CANDLE_BUDGET_MS, security review M1).
+  if (VENUES.HYPERLIQUID_ENABLED || openOn(markets, "hyperliquid")) {
+    try {
+      const hl = await hlMarksNow(0);
+      noteHlPrices(hl);
+      const hlTouches = await sampleHlMarkets(markets, hl, now);
+      for (const { market, proof } of hlTouches) {
+        result.touched.push(market.name);
+        console.log(`[keeper] TOUCH ${market.name} @ ${proof.price} (${proof.source})`);
+      }
+      await pullThenPublish(
+        hlTouches.map((t) => t.market),
+        publishTouchProof,
+      );
+      await guardHlPools(markets, hl, now);
+    } catch (e) {
+      rt.lastError = `hyperliquid: ${redactError((e as Error).message ?? String(e))}`;
+    }
+  }
+
+  // 1j. Jupiter (VENUES.JUPITER_ENABLED, off): the same, on Jupiter's dovesAg oracle read over Solana RPC (./jup-watch),
+  // and with the switch off while any `ABG-JP:` pool is still open.
+  if (VENUES.JUPITER_ENABLED || openOn(markets, "jupiter")) {
+    try {
+      const jp = await jupTicksNow(0);
+      JUP_RISK.note(jp);
+      const jpTouches = await sampleHlMarkets(markets, jp, now, JUP_WATCH.read, JUP_WATCH, jupOracleUsable);
+      for (const { market, proof } of jpTouches) {
+        result.touched.push(market.name);
+        console.log(`[keeper] TOUCH ${market.name} @ ${proof.price} (${proof.source})`);
+      }
+      await pullThenPublish(
+        jpTouches.map((t) => t.market),
+        publishTouchProof,
+      );
+      await guardHlPools(markets, jp, now, JUP_WATCH);
+    } catch (e) {
+      rt.lastError = `jupiter: ${redactError((e as Error).message ?? String(e))}`;
+    }
   }
 
   // 2. resolve what is due
@@ -532,6 +535,9 @@ async function runTick(): Promise<TickResult> {
   logHealthChange(now);
   return result;
 }
+
+/** Any pool of this venue still open: its venue is read and guarded even with the venue's switch off. */
+const openOn = (markets: StoredMarket[], venue: "hyperliquid" | "jupiter"): boolean => markets.some((m) => m.venue === venue && !m.resolved);
 
 /** Prices for the standing set (mark and oracle), from the same cached feed the watcher uses. Stale ones are left out. */
 async function freshTicks(): Promise<Partial<Record<Sym, { mark: number; oracle: number }>>> {
@@ -779,7 +785,7 @@ function checkResolutions(markets: StoredMarket[], now: number): void {
       }
       // Hyperliquid pools: the cross-check against public trade candles, kept with each pool for /proof. A
       // disagreement counts as a mismatch here too, so /health pages on it.
-      if (VENUES.HYPERLIQUID_ENABLED) {
+      if (VENUES.HYPERLIQUID_ENABLED || markets.some((m) => m.venue === "hyperliquid")) {
         const hl = await crossCheckHlPools(markets, now);
         for (const m of hl.details) console.error(`[keeper] RESOLUTION MISMATCH ${m.name} (Hyperliquid): resolved ${m.resolved}, ${m.reason}`);
         run.checked += hl.checked;
@@ -787,7 +793,7 @@ function checkResolutions(markets: StoredMarket[], now: number): void {
         run.unknown += hl.unknown;
       }
       // Jupiter pools: the keeper's own record against its rule, then Pyth's candles (./jup-watch).
-      if (VENUES.JUPITER_ENABLED) {
+      if (VENUES.JUPITER_ENABLED || markets.some((m) => m.venue === "jupiter")) {
         const jp = await crossCheckJupPools(markets, now);
         for (const m of jp.details) console.error(`[keeper] RESOLUTION MISMATCH ${m.name} (Jupiter): resolved ${m.resolved}, ${m.reason}`);
         run.checked += jp.checked;

@@ -43,6 +43,7 @@ export async function issueQuote(input: CoverQuoteInput, deps: IssueDeps): Promi
       {
         buyer: input.buyer,
         authority: input.demo ? null : (input.authority ?? null),
+        venue: input.demo ? "phoenix" : (input.venue ?? "phoenix"),
         symbol: input.symbol,
         side: input.side,
         duration: input.duration,

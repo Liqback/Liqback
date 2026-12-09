@@ -5,8 +5,9 @@
  *   - the page, read-only: pasting a Hyperliquid (EVM) address in the paste flow, the
  *     `/api/venues/hyperliquid/position` route, and the venue's name on positions;
  *   - the keeper's Hyperliquid side (keeper/hl-watch.ts, keeper/hl-risk.ts): it samples Hyperliquid's mark every pass,
- *     adopts and opens `ABG-HL:` pools, resolves them on that mark (owner's decision, Dec 8: "Mark price,
- *     cross-check"), and cross-checks each resolution against Hyperliquid's public trade candles for /proof;
+ *     opens `ABG-HL:` pools, resolves them on that mark (owner's decision, Dec 8: "Mark price, cross-check"), and
+ *     cross-checks each resolution against Hyperliquid's public trade candles for /proof. Off, the keeper still adopts,
+ *     samples, guards and resolves any `ABG-HL:` pool of its own that is open: the switch stops NEW pools only;
  *   - Hyperliquid requests at POST /api/cover/quote and /api/cover/market (0x account, `venue: "hyperliquid"`);
  *   - the buy side: the cover card quotes and sells cover on a Hyperliquid position, and Guardian watches its account.
  * `JUPITER_ENABLED` does the same for Jupiter Perps on Jupiter's dovesAg oracle (keeper/jup-watch.ts, `ABG-JP:` pools,
@@ -27,8 +28,8 @@ export const VENUES = Object.freeze({
   /**
    * Read Jupiter Perps positions (the JLP pool's SOL, ETH and BTC markets) in the paste flow, read-only: straight from
    * the position accounts over Solana RPC, with our liquidation price worked out the way Jupiter's own code does. Off:
-   * nothing about Jupiter shows, its route answers 404, and the keeper neither reads Jupiter's oracle nor adopts or
-   * opens `ABG-JP:` pools. On: the keeper samples the oracle every pass and cover is sold on Jupiter positions.
+   * nothing about Jupiter shows, its route answers 404, and the keeper opens no `ABG-JP:` pool; it reads Jupiter's
+   * oracle only while one of its own is still open (to guard and resolve it). On: the keeper samples the oracle every pass and cover is sold on Jupiter positions.
    */
   JUPITER_ENABLED: false,
   /** Solana mainnet RPC for Jupiter's accounts (public endpoint; getMultipleAccounts only). */

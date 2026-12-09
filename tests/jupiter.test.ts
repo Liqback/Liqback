@@ -79,13 +79,17 @@ describe("the switch", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("the keeper reads Jupiter, adopts ABG-JP pools and sells their cover only behind the switch", () => {
+  it("the keeper reads Jupiter only behind the switch or for its own open ABG-JP pools, and sells cover only behind the switch", () => {
     expect(VENUE_PREFIX.jupiter).toBe("ABG-JP");
     const core = readFileSync(join(__dirname, "..", "keeper", "core.ts"), "utf8").replace(/\s+/g, " ");
-    // The pass, the verifier and /state each sit behind it; discover adopts an ABG-JP pool only with it on.
-    expect(core.match(/if \(VENUES\.JUPITER_ENABLED\) \{/g)).toHaveLength(2);
+    // The pass and the verifier run with the switch on, or while a pool of the venue is still there (security review
+    // L3: switching off stops new pools, never the guard on open ones). /state's risk view is the switch's alone.
+    expect(core.match(/if \(VENUES\.JUPITER_ENABLED\) \{/g)).toBeNull();
+    expect(core).toContain('if (VENUES.JUPITER_ENABLED || openOn(markets, "jupiter")) {');
+    expect(core).toContain('if (VENUES.JUPITER_ENABLED || markets.some((m) => m.venue === "jupiter")) {');
     expect(core).toContain("...(VENUES.JUPITER_ENABLED ? { jupRisk: JUP_RISK.riskView(jupTicksCached()) } : {}),");
-    expect(core).toContain('(named.venue === "jupiter" && VENUES.JUPITER_ENABLED)');
+    // discover adopts the keeper's own ABG-JP pools either way: they exist, so they are guarded and resolved.
+    expect(core).toContain("const venued = phoenix ? null : decodeVenueMarketName(name);");
     expect(core).toContain('if (venue === "jupiter" && (!VENUES.JUPITER_ENABLED || demo)) throw new Error("Jupiter cover is switched off on this deployment.");');
     expect(core).toContain("on: () => VENUES.JUPITER_ENABLED,");
     // Only these keeper files name Jupiter.

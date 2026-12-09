@@ -237,11 +237,23 @@ describe("sampling Jupiter's oracle for an ABG-JP pool", () => {
     live(m, m.createdAt, m.createdAt + 20, () => 131);
     const back = T0 + 4 * 60 + 5;
     vi.setSystemTime(back * 1000);
-    // Minute 2's low (129.2) is more than 0.5% through 130; the rest stay well above it.
-    const body = udf(T0 - 60, 8, (t) => (t === T0 + 120 ? 129.2 : 134));
+    // Minutes 2 and 3 went more than 0.5% through 130 (two in a row confirm it); the rest stay well above it.
+    const body = udf(T0 - 60, 8, (t) => (t === T0 + 120 || t === T0 + 180 ? 129.2 : 134));
     const out = await sampleHlMarkets([m], { SOL: tickAt(back, 131) }, back, pythFrom(body), JUP_WATCH, jupOracleUsable);
     expect(out).toHaveLength(1);
     expect(m.touch).toMatchObject({ source: "jupiter-pyth", price: 129.2, endpoint: PYTH_CANDLE_ENDPOINT });
+  });
+
+  it("one Pyth minute through K, with the next oracle read above it, is not a touch (security review M2)", async () => {
+    const m = jpPool({ createdAt: T0 + 7, strike: 130 });
+    live(m, m.createdAt, m.createdAt + 20, () => 131);
+    const back = T0 + 4 * 60 + 5;
+    vi.setSystemTime(back * 1000);
+    const body = udf(T0 - 60, 8, (t) => (t === T0 + 120 ? 129.2 : 134));
+    expect(await sampleHlMarkets([m], { SOL: tickAt(back, 131) }, back, pythFrom(body), JUP_WATCH, jupOracleUsable)).toEqual([]);
+    expect(m.touch).toBeNull();
+    expect(m.hlCover?.gaps[0]).toMatchObject({ state: "open", after: 131 });
+    expect(m.hlCover?.gaps[0].reason).toMatch(/one minute is not a touch/);
   });
 
   it("Phoenix's watcher and verifier list never take a Jupiter pool", async () => {
@@ -254,12 +266,21 @@ describe("sampling Jupiter's oracle for an ABG-JP pool", () => {
 });
 
 describe("resolving an ABG-JP pool on the keeper's oracle reads", () => {
-  it("resolves NO when the reads covered the window and none reached K", async () => {
+  it("without a Pyth key, a pool whose reads covered the window and never reached K is held, never NO (security review H1)", async () => {
     const m = jpPool();
     live(m, m.createdAt, m.endTs, () => 131);
-    expect(await resolveIfDue(m, m.endTs + 130)).toBe("resolved");
-    expect(chainMock.sides).toEqual(["no"]);
-    expect(requests).toEqual([]);
+    expect(await resolveIfDue(m, m.endTs + 130)).toBe("retry");
+    expect(chainMock.sides).toEqual([]);
+    expect(m.resolveHold?.reason).toMatch(/oracle samples never reached K, but the Pyth candles do not confirm a NO/);
+  });
+
+  it("with Pyth's candles over the window all more than 0.5% from K, the same reads settle NO", async () => {
+    const m = jpPool();
+    live(m, m.createdAt, m.endTs, () => 131);
+    const body = udf(T0 - 180, 12, () => 134);
+    const v = await weighHlWindow(m, m.endTs + 130, pythFrom(body), JUP_WATCH);
+    expect(v.side).toBe("no");
+    if (v.side === "no") expect(v.via).toMatch(/Pyth candles over the window all more than 0\.5% from it$/);
   });
 
   it("resolves YES on the keeper's receipt", async () => {
