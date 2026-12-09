@@ -382,7 +382,7 @@ test.describe("judge path", () => {
     await page.locator("#instrument").getByRole("heading", { name: "25x Long SOL" }).scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, -80));
     await expect(bar).toBeVisible();
-    await expect(bar).toContainText(/^\$\d[\d,]*\.\d{2} → \$\d[\d,]*\.\d{2}if SOL touches \$\d+\.\d{2} · 5m Fast/);
+    await expect(bar).toContainText(/^\$\d[\d,]*\.\d{2} → \$\d[\d,]*\.\d{2}if SOL touches \$\d+\.\d{2} · 5 min/);
     await expect(bar).toBeInViewport();
     await shot(page, info, "protect-quickbar", { viewport: true });
     const funded = (await walletBalance(page)) ?? 0;

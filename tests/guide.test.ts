@@ -194,7 +194,7 @@ describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
     expect(n.calmMin).toBe(CRISIS_CLEAR_SECS / 60);
     expect(n.haltPct).toBe(RISK.HALT_ZONE_PCT);
     expect(n.maxPayoutUsd).toBe(RISK.MAX_PAYOUT_PER_COVER_USDC);
-    expect(n.windows).toEqual(["5m Fast", "15m", "1h", "24h"]);
+    expect(n.windows).toEqual(["5 min", "15m", "1h", "24h"]);
     expect(n.yield, "the Earn Yield backtest file is read").not.toBeNull();
     const why = guide.whyPaused(n);
     expect(why.intro).toContain(`${RISK.CRISIS_X}× its usual level`);

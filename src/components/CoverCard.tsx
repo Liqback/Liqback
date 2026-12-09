@@ -18,7 +18,8 @@ import {
   triggerTip,
   UNDER_KEY_LINE,
   whyNotLines,
-  YOU_GET_LABEL,
+  youGetLabel,
+  PAST_LIQ_TITLE,
 } from "@/lib/cover-face";
 import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
@@ -27,7 +28,7 @@ import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { keeperWatchLine, POLICY_STEPS, policySteps, WICK_TOOL_LABEL, WICK_TOOL_TITLE } from "@/lib/policy-face";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
-import { BREAKER_SANDBOX, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
+import { BREAKER_SANDBOX, cardChips, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
 import { RISK, RISK_MODES } from "@/lib/risk/config";
 import { modeDuration, SURGE_CARD_COPY } from "@/lib/risk/modes";
 import { busySurchargeText } from "@/lib/risk/pricing";
@@ -214,7 +215,7 @@ function QuotePanel(p: Props & AdjustState) {
             ? `Inside the ${RISK.HALT_ZONE_PCT}% zone near the price where live pools sell no cover: pick a wider trigger.`
             : surge && m < RISK_MODES.SURGE_MIN_STRIKE_PCT
               ? surgeWhy
-              : "Past your liquidation line: use Liquidation instead."
+              : PAST_LIQ_TITLE
           : undefined,
     })),
   ];
@@ -252,14 +253,25 @@ function QuotePanel(p: Props & AdjustState) {
   // ---- the pieces both layouts are made of (DECLUTTER_V2 only decides where each one sits) ----------
   const sandboxBadge = position?.source === "simulated" && (
     // The simulated position buys on a sandbox pool: said on the card before anything is bought.
-    <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
-      SANDBOX
+    <span className="inline-flex items-center gap-1">
+      <span className="badge badge-orange" data-part="sandbox-badge" title={SANDBOX_BADGE_NOTE}>
+        Practice pool
+      </span>
+      <InfoTip topic="the practice pool" title="Practice pool" part="tip-practice-pool">
+        <span>{SANDBOX_BADGE_NOTE}</span>
+      </InfoTip>
     </span>
   );
   // DECLUTTER_SPEC B1/RR2: each asset's cover right now, said here whichever position is on screen (the
   // banner above the position is for this position's asset only). Nothing until the keeper's first answer.
   const assetChips = (keeper != null || keeperUnreachable) && (
-    <RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset" className="mt-3 px-3" />
+    <RegimeChips
+      chips={cardChips(regimeChips(keeper, keeperUnreachable), position?.symbol ?? null, now)}
+      compact
+      part="cover-asset-chips"
+      label="Cover by asset"
+      className="mt-3 px-3"
+    />
   );
   const surgeNote = surge && (
     <p className="rounded-lg border border-orange px-3 py-2 text-[12.5px] leading-snug text-ink" data-part="surge-terms">
@@ -524,7 +536,9 @@ function QuotePanel(p: Props & AdjustState) {
                 {/* The quote as rows: what a touch pays, then the price (the larger figure, last, over the key). */}
                 <div className="flex flex-col" data-part="quote-rows">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-3">
-                    <div className="text-[15px] text-ink-2">{YOU_GET_LABEL}</div>
+                    <div className="text-[15px] text-ink-2" data-part="you-get-label">
+                      {youGetLabel(position.symbol, cover.strike != null ? fmtPrice(position.symbol, cover.strike) : null)}
+                    </div>
                     <div className="mono text-[20px] font-bold leading-none text-green">{fmtUsd(q.payoutUsdc)}</div>
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-edge pt-4">
@@ -594,7 +608,7 @@ function QuotePanel(p: Props & AdjustState) {
                     sizeTipBody(cover.coverBaseKind),
                     sizePills,
                   )}
-                  {choice(<div className="label">Auto-renew</div>, TIPS.renew, TIPS.renew.body, renewPills, renewHelp)}
+                  {choice(<div className="label">Auto{"\u2011"}renew</div>, TIPS.renew, TIPS.renew.body, renewPills, renewHelp)}
                   {/* §1.1 row 5: the demo's side, only while the demo position is the one on screen. Long is the default. */}
                   {DECLUTTER_N2 && p.demoSide && p.onDemoSide && (
                     <div data-part="adjust-demo-side">
@@ -667,7 +681,7 @@ function QuotePanel(p: Props & AdjustState) {
               {sizePills}
             </div>
             <div>
-              <div className="label mb-2">Stay covered — auto-renew</div>
+              <div className="label mb-2">Stay covered — auto{"\u2011"}renew</div>
               {renewPills}
               {renewHelp}
               {renewStopped}
@@ -1085,7 +1099,7 @@ function PolicyPanel({
             {renewLeft > 0 ? (
               <>
                 <span>
-                  auto-renew on · {renewLeft} {renewLeft === 1 ? "window" : "windows"} left
+                  auto{"\u2011"}renew on · {renewLeft} {renewLeft === 1 ? "window" : "windows"} left
                 </span>
                 <button type="button" className="underline underline-offset-2" onClick={() => onRenew(0)}>
                   stop
@@ -1093,7 +1107,7 @@ function PolicyPanel({
               </>
             ) : (
               <button type="button" className="underline underline-offset-2" onClick={() => onRenew(3)}>
-                stay covered: auto-renew 3 more windows
+                stay covered: auto{"\u2011"}renew 3 more windows
               </button>
             )}
           </p>

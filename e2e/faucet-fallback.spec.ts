@@ -99,7 +99,7 @@ test.describe("faucet fallback (D1)", () => {
     // Step 1 of the tester card: "Try it now" is the tap that asks for test funds.
     await page.getByRole("button", { name: /Try it now/ }).click();
     await openAdjust(page);
-    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
     const card = page.locator("[data-part='wallet-funding']");
     await expect(card).toContainText("Predict's test-money faucet is busy.", { timeout: 60_000 });
     expect(faucet.posts()).toBe(1);

@@ -13,7 +13,8 @@ export const HONEST_LINE = DECLUTTER_V2 ? "Test money. You claim your payout whe
 /** The settlement line: since DECLUTTER_SPEC R9, one tap from the trigger sentence (its info tap). */
 export const SETTLEMENT_LINE = "Payout locks in on touch, claimable at settlement.";
 /** The payout row's name (DECLUTTER_SPEC R6). */
-export const YOU_GET = DECLUTTER_V2 ? "You get if touched" : "You receive if touched";
+/** The payout row's words (finding 15: "You get if SOL hits $58.24", or "You get if touched" before a strike is known). */
+export const YOU_GET = DECLUTTER_V2 ? /^You get if (touched|[A-Z]+ hits \$[\d,]+\.\d+)$/ : "You receive if touched";
 export const CLUSTER_LABEL = "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
 export const FOOTER = "LIQBACK PROTOCOL v0.1 · NON-CUSTODIAL SOLANA INSTRUMENT";
 export const RELEASE_LABEL = "Public Beta · Devnet";
@@ -538,7 +539,7 @@ export async function expectArmedCard(page: Page): Promise<void> {
 /** 5-minute window, liquidation trigger, half the margin: the cheapest real policy the demo sells. */
 export async function pickCheapestCover(page: Page) {
   await openAdjust(page);
-  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+  await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
   await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
   await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
   await expect(pills(page, "Cover size").getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");

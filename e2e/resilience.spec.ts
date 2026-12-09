@@ -33,7 +33,7 @@ async function openQuote(page: Page) {
   await waitForFundedWallet(page);
   // DECLUTTER_SPEC §1.1: the choices sit behind Adjust, which stays open for the rest of the test.
   await openAdjust(page);
-  await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+  await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
   await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
   await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
 }
@@ -127,7 +127,7 @@ test.describe("resilience", () => {
     const trig = pills(page, "Cover trigger");
     // Hammer every control without waiting for any quote to land.
     for (let i = 0; i < 4; i++) {
-      for (const w of ["15m", "1h", "24h", "5m Fast"]) await win.getByRole("button", { name: w, exact: true }).click({ noWaitAfter: true });
+      for (const w of ["15m", "1h", "24h", "5 min"]) await win.getByRole("button", { name: w, exact: true }).click({ noWaitAfter: true });
       for (const c of ["80%", "100%", "50%"]) await size.getByRole("button", { name: c }).click({ noWaitAfter: true });
       for (const t of ["−1%", "−2%", "Liquidation"]) {
         const pill = trig.getByRole("button", { name: t, exact: true });
@@ -651,7 +651,7 @@ test.describe("resilience", () => {
 
     await page.goto("/");
     await openAdjust(page);
-    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
     await pills(page, "Cover trigger").getByRole("button", { name: "Liquidation" }).click();
     const reason = page.getByText("Price is already at the liquidation buffer.");
     await expect(reason).toBeVisible({ timeout: 60_000 });

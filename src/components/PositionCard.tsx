@@ -352,8 +352,8 @@ export function PositionCard(p: Props) {
         {/* DECLUTTER_SPEC C5: with Adjust on the cover card, the demo's side is its fifth row, not a row here. */}
         {p.mode === "demo" && !p.sourceLocked && !(DECLUTTER_V2 && DECLUTTER_N2) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="label">Demo side</span>
-            <div className="pill-group" role="group" aria-label="Demo side">
+            <span className="label">Practice position</span>
+            <div className="pill-group" role="group" aria-label="Practice position">
               {(["long", "short"] as const).map((s) => (
                 <button key={s} type="button" className="pill" aria-pressed={p.demoSide === s} onClick={() => p.onDemoSide(s)}>
                   25x {sideLabel(s)} SOL

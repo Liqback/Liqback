@@ -139,7 +139,8 @@ describe("B1 / RR2: the pause banner is for the asset on screen; the others are 
     expect(read("src/components/ProtectView.tsx")).toContain('const assetOnScreen: Sym | null = position?.symbol ?? (mode === "demo" ? "SOL" : null);');
     expect(read("src/components/TopBar.tsx")).toContain("<CircuitBreakerBanner />");
     const card = read("src/components/CoverCard.tsx");
-    expect(card).toContain('<RegimeChips chips={regimeChips(keeper, keeperUnreachable)} compact part="cover-asset-chips" label="Cover by asset"');
+    // Finding 15: the card's chip is the card's asset only; the other assets' state is in the status strip and Risk rules.
+    expect(card).toMatch(/<RegimeChips\s+chips=\{cardChips\(regimeChips\(keeper, keeperUnreachable\), position\?\.symbol \?\? null, now\)\}\s+compact\s+part="cover-asset-chips"\s+label="Cover by asset"/);
   });
 
   it("a chip in the card may wrap: `.badge` is one line, and a chip that keeps its whole text is wider than a phone's card", () => {

@@ -586,7 +586,7 @@ describe("where the button and the numbers live (source pins)", () => {
     const card = read("src/components/CoverCard.tsx");
     expect(card).toMatch(/<TestFundsOffer\s+variant="card"/);
     // Finding 6: held only while Liqback's own funds are on their way, when the key is the one that asked for them.
-    expect(card).toMatch(/const blocked = busy \|\| funding \|\| !cover\.insurable \|\| !q \|\| keeperDown \|\| \(fundFirst && fallbackSending\);/);
+    expect(card).toMatch(/const blocked = busy \|\| funding \|\| !cover\.insurable \|\| !q \|\| keeperDown \|\| \(fundFirst && fallbackSending\) \|\| full;/);
     expect(card).toMatch(/noFunds \? \(fund\.notice\?\.offerFallback \? fund\.getTestFunds : retryFunding\)/);
     expect(card).toMatch(/setCoverCost\(premium\)/);
     const pill = read("src/components/WalletPill.tsx");

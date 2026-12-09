@@ -20,7 +20,7 @@ export const DURATION_SECS: Record<DurationPreset, number> = {
   "24h": 86_400,
 };
 export const DURATION_LABEL: Record<DurationPreset, string> = {
-  "5m": "5m Fast",
+  "5m": "5 min",
   "15m": "15m",
   "1h": "1h",
   "24h": "24h",

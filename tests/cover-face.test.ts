@@ -201,7 +201,8 @@ describe("the card: one flag, both layouts, every control still in the page", ()
     const face = card.slice(card.indexOf("{DECLUTTER_V2 ? ("), card.indexOf(") : ( <> <header"));
     expect(face.length).toBeGreaterThan(1000);
     expect(face).not.toContain('<span className="label">Activate Liqback</span>');
-    expect(face).toContain("{YOU_GET_LABEL}");
+    // Finding 15: the payout row names the asset and the trigger price once a strike is known.
+    expect(face).toContain("{youGetLabel(position.symbol, cover.strike != null ? fmtPrice(position.symbol, cover.strike) : null)}");
     expect(face).not.toMatch(/x payout<\/div>|You receive if touched/);
     expect(face).toContain("{triggerSentence({ symbol: position.symbol, side: position.side, trigger, strike: cover.strike }, endsAt)}");
     expect(face).toContain("{UNDER_KEY_LINE}");

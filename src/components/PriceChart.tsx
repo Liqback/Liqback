@@ -86,7 +86,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const narrow = compact;
   const pad = useMemo(() => (narrow ? { ...PAD_NARROW, t: PAD_NARROW.t + topRoom } : PAD), [narrow, topRoom]);
   // The tags' words, and how wide each is on a phone (on a wide screen every tag is 84px, in the gutter).
-  const strikeTag = strike != null ? `K ${fmtPrice(symbol, strike)}` : null;
+  const strikeTag = strike != null ? `PAYS ${fmtPrice(symbol, strike)}` : null;
   const liqTag = liqPrice != null ? `LIQ ${fmtPrice(symbol, liqPrice)}` : null;
   const tagW = (label: string | null) => (narrow && label ? textW(label.length, 9.5, 10) : 84);
   /** On a phone: where the tags begin, 4px inside the plot's right edge. */

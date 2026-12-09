@@ -128,10 +128,10 @@ test.describe("Liqback Replay", () => {
     // The window pills sit behind Adjust (DECLUTTER_SPEC §1.1), closed on each load.
     await openAdjust(page);
     await expect(windows.getByRole("button", { name: "1h", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(windows.getByRole("button", { name: "5m Fast" })).toHaveAttribute("aria-pressed", "false");
+    await expect(windows.getByRole("button", { name: "5 min" })).toHaveAttribute("aria-pressed", "false");
     await page.goto("/");
     await openAdjust(page);
-    await expect(windows.getByRole("button", { name: "5m Fast" })).toHaveAttribute("aria-pressed", "true");
+    await expect(windows.getByRole("button", { name: "5 min" })).toHaveAttribute("aria-pressed", "true");
     expect(errors, "uncaught page errors").toEqual([]);
   });
 

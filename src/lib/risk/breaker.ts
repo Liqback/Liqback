@@ -45,6 +45,8 @@ export interface RegimeChipView {
   tier: ChipTier;
   /** The words after the symbol: "Open", "Paused · 1.7× · resumes ~7:52 AM CST if calm". */
   text: string;
+  /** While volatility is being measured after a keeper restart: when live cover opens (unix seconds). */
+  until?: number;
 }
 
 const clearMins = Math.round(CRISIS_CLEAR_SECS / 60);
@@ -86,7 +88,7 @@ export function regimeChips(keeper: KeeperState | null | undefined, unreachable:
       const until = measuringUntilOf(read, symbol);
       return until == null
         ? { symbol, tier: "unmeasured", text: "not measured" }
-        : { symbol, tier: "unmeasured", text: `Measuring volatility · live cover ~${fmtCstClock(until)}` };
+        : { symbol, tier: "unmeasured", text: `Measuring volatility · live cover ~${fmtCstClock(until)}`, until };
     }
     // RISK_MODES_V2 SURGE: cover still sells, on surge terms. A paused asset (CRISIS) stays paused.
     if (regime !== "CRISIS" && read?.risk?.[symbol]?.mode?.mode === "SURGE") return { symbol, tier: "surge", text: SURGE_CHIP };
@@ -94,6 +96,20 @@ export function regimeChips(keeper: KeeperState | null | undefined, unreachable:
     if (regime === "ELEVATED") return { symbol, tier: "elevated", text: "Open · 24h cover paused" };
     const c = crisisOf(read, symbol);
     return { symbol, tier: "paused", text: c ? `Paused · ${triggerShort(c.trigger)} · ${resumeWords(c)}` : "Paused" };
+  });
+}
+
+/**
+ * Finding 15: the cover card's chips are for the card's asset only (a SOL card does not list BTC and ETH),
+ * and a measuring asset says when its cover opens: "SOL · cover opens in ~4 min". With no position on
+ * the card, every asset, as before.
+ */
+export function cardChips(chips: readonly RegimeChipView[], symbol: Sym | null, nowSecs: number): RegimeChipView[] {
+  const mine = symbol == null ? [...chips] : chips.filter((c) => c.symbol === symbol);
+  return mine.map((c) => {
+    if (c.tier !== "unmeasured" || c.until == null) return c;
+    const left = c.until - nowSecs;
+    return { ...c, text: left > 60 ? `cover opens in ~${Math.ceil(left / 60)} min` : "cover opens in under a minute" };
   });
 }
 

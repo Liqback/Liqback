@@ -146,7 +146,7 @@ test.describe("instant judge path", () => {
       // The short preset sits beside the long one; Long stays the default. DECLUTTER_SPEC C5: the two are the
       // fifth row of Adjust (with the N2 switch off they are under the position, and opening Adjust changes nothing).
       await openAdjust(page);
-      const sides = pills(page, "Demo side");
+      const sides = pills(page, "Practice position");
       await expect(sides.getByRole("button", { name: "25x Long SOL" })).toHaveAttribute("aria-pressed", "true");
       await sides.getByRole("button", { name: "25x Short SOL" }).click();
       await expect(instrument.getByRole("heading", { name: "25x Short SOL" })).toBeVisible();

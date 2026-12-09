@@ -256,3 +256,37 @@ describe("10. sell back: progress on a slow devnet, the amount that landed, and 
     expect(read("src/components/CashOutPanel.tsx")).toMatch(/data-part="sell-slow"/);
   });
 });
+
+describe("15. the cover card speaks a trader's words", async () => {
+  const { youGetLabel, DEMO_SIDE_LABEL } = await import("@/lib/cover-face");
+  const { cardChips } = await import("@/lib/risk/breaker");
+  const { DURATION_LABEL } = await import("@/lib/engine/strikes");
+
+  it("names the asset and price on the payout row, the 5-minute window and the practice position", () => {
+    expect(youGetLabel("SOL", "$58.24")).toBe("You get if SOL hits $58.24");
+    expect(youGetLabel("SOL", null)).toBe("You get if touched");
+    expect(DURATION_LABEL["5m"]).toBe("5 min");
+    expect(DEMO_SIDE_LABEL).toBe("Practice position");
+  });
+
+  it("shows only the card's asset, and when its cover opens", () => {
+    const now = 1_800_000_000;
+    const chips = [
+      { symbol: "SOL", tier: "unmeasured", text: "Measuring volatility · live cover ~8:09 PM CST", until: now + 230 },
+      { symbol: "BTC", tier: "unmeasured", text: "Measuring volatility · live cover ~8:09 PM CST", until: now + 230 },
+      { symbol: "ETH", tier: "open", text: "Open" },
+    ] as never;
+    expect(cardChips(chips, "SOL", now)).toEqual([{ symbol: "SOL", tier: "unmeasured", text: "cover opens in ~4 min", until: now + 230 }]);
+    expect(cardChips(chips, "ETH", now)).toEqual([{ symbol: "ETH", tier: "open", text: "Open" }]);
+    expect(cardChips(chips, null, now)).toHaveLength(3);
+  });
+
+  it("the practice pool badge explains itself, the chart tag says PAYS, and auto-renew does not break", () => {
+    const card = read("src/components/CoverCard.tsx");
+    expect(card).toMatch(/data-part="sandbox-badge" title=\{SANDBOX_BADGE_NOTE\}>\s+Practice pool\s+<\/span>\s+<InfoTip topic="the practice pool"/);
+    expect(card).not.toMatch(/>\s*SANDBOX\s*</);
+    expect(card).not.toMatch(/auto-renew on|stay covered: auto-renew|"label">Auto-renew</);
+    expect(read("src/components/PriceChart.tsx")).toContain("const strikeTag = strike != null ? `PAYS ${fmtPrice(symbol, strike)}` : null;");
+    expect(read("src/components/PositionCard.tsx")).toMatch(/aria-label="Practice position"/);
+  });
+});

@@ -161,7 +161,7 @@ test.describe("live Phoenix wallet lookup", () => {
 
     // The smallest cover on the first position: shortest window, half the loss.
     await openAdjust(page);
-    await pills(page, "Cover window").getByRole("button", { name: "5m Fast" }).click();
+    await pills(page, "Cover window").getByRole("button", { name: "5 min" }).click();
     await pills(page, "Cover size").getByRole("button", { name: "50%" }).click();
     const pay = page.getByText("You pay").locator("xpath=following-sibling::div[1]");
     const quoted = await expect(pay)
