@@ -2,7 +2,16 @@
  * What the page knows about each venue without reading it: names, address formats, and which venues are on.
  * Safe in the browser (no I/O). The readers are ./phoenix and ./hyperliquid, server-side.
  */
-import { HYPERLIQUID_COVER_HOLD, HYPERLIQUID_LABEL, PACIFICA_COVER_HOLD, PACIFICA_LABEL, VENUES, type VenueFlags } from "../../config/venues";
+import {
+  HYPERLIQUID_COVER_HOLD,
+  HYPERLIQUID_LABEL,
+  JUPITER_COVER_HOLD,
+  JUPITER_LABEL,
+  PACIFICA_COVER_HOLD,
+  PACIFICA_LABEL,
+  VENUES,
+  type VenueFlags,
+} from "../../config/venues";
 import { isSolanaAddress } from "../engine/guards";
 import type { PerpPosition, VenueId } from "../types";
 
@@ -25,6 +34,11 @@ export interface VenueMeta {
   label: string | null;
   /** Said in place of a quote on this venue's position while the page sells no cover on it; null for Phoenix. */
   coverHold: string | null;
+  /**
+   * Whose liquidation price a position shows: the venue's own figure ("venue"), or ours worked out from the venue's
+   * accounts ("computed": Jupiter publishes none on chain).
+   */
+  liqSource: "venue" | "computed";
 }
 
 export const VENUE_META: Record<VenueId, VenueMeta> = {
@@ -38,6 +52,7 @@ export const VENUE_META: Record<VenueId, VenueMeta> = {
     badAddress: "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader.",
     label: null,
     coverHold: null,
+    liqSource: "venue",
   },
   hyperliquid: {
     id: "hyperliquid",
@@ -49,6 +64,7 @@ export const VENUE_META: Record<VenueId, VenueMeta> = {
     badAddress: "That is not a Hyperliquid address. Paste the 0x address (42 characters) that holds the perp.",
     label: HYPERLIQUID_LABEL,
     coverHold: HYPERLIQUID_COVER_HOLD,
+    liqSource: "venue",
   },
   pacifica: {
     id: "pacifica",
@@ -60,6 +76,19 @@ export const VENUE_META: Record<VenueId, VenueMeta> = {
     badAddress: "That is not a Solana wallet address. Paste the 32–44 character public key of the Pacifica account.",
     label: PACIFICA_LABEL,
     coverHold: PACIFICA_COVER_HOLD,
+    liqSource: "venue",
+  },
+  jupiter: {
+    id: "jupiter",
+    name: "Jupiter",
+    network: "Solana mainnet",
+    placeholder: "Jupiter Perps trader wallet (mainnet pubkey)",
+    isAccount: isSolanaAddress,
+    normalize: (a) => a.trim(),
+    badAddress: "That is not a Solana wallet address. Paste the 32–44 character public key that holds the Jupiter perp.",
+    label: JUPITER_LABEL,
+    coverHold: JUPITER_COVER_HOLD,
+    liqSource: "computed",
   },
 };
 
@@ -68,18 +97,30 @@ export function venuesOn(flags: VenueFlags = VENUES): VenueId[] {
   const on: VenueId[] = ["phoenix"];
   if (flags.HYPERLIQUID_ENABLED) on.push("hyperliquid");
   if (flags.PACIFICA_ENABLED) on.push("pacifica");
+  if (flags.JUPITER_ENABLED) on.push("jupiter");
   return on;
 }
 
 /**
  * The venue a pasted address is read on, among those on; null when it is no venue's. The venue picked keeps any
- * address it reads (a Solana wallet stays on Pacifica when Pacifica is picked); otherwise the first venue that
+ * address it reads (a Solana wallet stays on Pacifica or Jupiter when that is picked); otherwise the first venue that
  * reads it (a 0x address goes to Hyperliquid, a Solana wallet to Phoenix).
  */
 export function venueOfAccount(account: string, on: VenueId[] = venuesOn(), picked?: VenueId): VenueId | null {
   if (picked && on.includes(picked) && VENUE_META[picked].isAccount(account)) return picked;
   for (const id of on) if (VENUE_META[id].isAccount(account)) return id;
   return null;
+}
+
+/**
+ * Where an off-venue position's figures come from, said under it (the chart is Phoenix's, so it is not drawn). Jupiter's
+ * liquidation price is ours, worked out the way its own code does: its app can show it a cent apart.
+ */
+export function venuePriceNote(venue: VenueId): string {
+  const m = VENUE_META[venue];
+  return m.liqSource === "computed"
+    ? `Entry and the oracle price above are ${m.name}'s own, read every 10 seconds. The liquidation price is worked out from ${m.name}'s accounts the way its own code does, and can differ from its app by a cent.`
+    : `Mark, entry and liquidation above are ${m.name}'s own, read every 10 seconds.`;
 }
 
 /** A position's venue: one that names none was read before venues existed, so it is Phoenix's. */
@@ -89,6 +130,7 @@ export const positionVenue = (p: Pick<PerpPosition, "venue">): VenueId => p.venu
 export function positionsUrl(venue: VenueId, account: string): string {
   if (venue === "hyperliquid") return `/api/venues/hyperliquid/position?user=${encodeURIComponent(account)}`;
   if (venue === "pacifica") return `/api/venues/pacifica/position?account=${encodeURIComponent(account)}`;
+  if (venue === "jupiter") return `/api/venues/jupiter/position?wallet=${encodeURIComponent(account)}`;
   return `/api/phoenix/position?authority=${encodeURIComponent(account)}`;
 }
 

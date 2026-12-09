@@ -1,0 +1,1858 @@
+{
+ "_note": "Recorded 2026-12-09 ~02:40 UTC. Position PDAs derived from each wallet (seeds position, wallet, pool, custody, collateral custody, side) and read with getMultipleAccounts on https://api.mainnet-beta.solana.com; the five custodies and the three dovesAg oracle accounts they name, read the same way; and Jupiter's own answer for the same wallets, GET https://perps-api.jup.ag/v1/positions?walletAddress=\u2026 (the figures its app shows, liquidationPrice to the cent). Wallets were found as signers of recent transactions to the Perps program. 1111\u20261112 has never traded.",
+ "wallets": {
+  "HRvTmGuf9JfksCKU32QJCkfMKNsryUEJo7B2J6KfR3Yy": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "CW4PY4MoUyK4UL6R2V1SZsJhYY9qhGasBWvKZAT3y2Va"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "9fdnchH3k8ptqpYCEGpuPA5btUdL4bVjBBYBf1cS8Pn8"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "Fp1ZJkMDoUiXkdsPwSn8auvZnShKvMqJJMioG324j8vD"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "CZxt1RWETWqSfyPpDVNkn4Y1kRVXF4KtkfKqP5QfHVJM"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "9v1GtDBSysnchCwTAueSb3yRkgHf2UVyjdBFGWoTF4HH"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "C6KUZuve9BPxbaeVHDGqFM2KZxx9cpmumAPWy5UBnpaq"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "G7EKkQwhYMLAxp355bp3keDWJm6X8KsVVyy6e3cUeCna"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "HhrXttmw3iQot9btzReWLCXzGmz2Yk92WPuSgUh96ghm"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "Dfah2CeKyUcUCKsZPXroeMxfkTpaeWteWo1JesofAhB7"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:30 GMT",
+    "readMs": 1796783131061,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479226924
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99D0HWEYblvLa+LkVXlCV2Q6qh/UD4OgjLDs7cXdyyJ5pj4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6aiyGGsAAAAAtLsYawAAAAABvauQAwAAAAB2Qe5AAAAAALgeUgEAAAAAAAAAAAAAAAC/NghBAAAAAAAAAAAAAAAA88eQPQQAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99D0HWEYblvLa+LkVXlCV2Q6qh/UD4OgjLDs7cXdyyJ5pj4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabfFlFmsAAAAAa6sWawAAAAAC7gO6AwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADeX0gPAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99D0HWEYblvLa+LkVXlCV2Q6qh/UD4OgjLDs7cXdyyJ5pj4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535+LqkpIZCJswCJITcgoHhoWj1z06AU/GuUGbZFqiLnfn88FoWkAAAAA/Q2haQAAAAABVfnjeAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC2QAQnAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99D0HWEYblvLa+LkVXlCV2Q6qh/UD4OgjLDs7cXdyyJ5pj4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535/e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabTlWl2kAAAAA7pCZaQAAAAACwpaYdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANk4oMAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99D0HWEYblvLa+LkVXlCV2Q6qh/UD4OgjLDs7cXdyyJ5pj4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPtbOa2kAAAAAlJpvaQAAAAAB3aQi1RUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+TGwwAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:30 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "445",
+       "borrowFeesUsd": "0.00",
+       "closeFees": "653614",
+       "closeFeesUsd": "0.65",
+       "collateral": "22.16",
+       "collateralUsd": "22159032",
+       "collateralMint": "So11111111111111111111111111111111111111112",
+       "createdTime": 1796780712,
+       "entryPrice": "59.81",
+       "leverage": "49.16",
+       "liquidationPrice": "58.76",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.59",
+       "openFees": "653614",
+       "openFeesUsd": "0.65",
+       "pnlAfterFees": "-5441896",
+       "pnlAfterFeesUsd": "-5.44",
+       "pnlBeforeFees": "-4134223",
+       "pnlBeforeFeesUsd": "-4.13",
+       "pnlChangePctAfterFees": "-24.56",
+       "pnlChangePctBeforeFees": "-18.66",
+       "positionPubkey": "CW4PY4MoUyK4UL6R2V1SZsJhYY9qhGasBWvKZAT3y2Va",
+       "side": "long",
+       "size": "1089.36",
+       "sizeUsdDelta": "1089356150",
+       "sizeTokenAmount": "18212760557",
+       "totalFees": "1307673",
+       "totalFeesUsd": "1.31",
+       "tpslRequests": [],
+       "updatedTime": 1796783028,
+       "value": "16.72"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "5Nky6uHEpufa3TWYnBeq2wdAoj5AJzcuQno5bFGqvRGi": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "BBNV6SZHnaPvxuRaJQPtrUDj377Y1hLqhkmAu9wcniqR"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "FAvdd2P5agD4LcFHbJfnZQvVwXZLavHk3ZHz15dwAXm1"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "7vCCLvbJbM9RXZsQim69HuJBrinjckdCTVy2AAUdhc4n"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "F83J1PVHbWwCnnZLzRz5myC55zqdiBVnUVrYg1ZEq3Xi"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "3DMXbvWtBswVoopDn6tv1Wz4DYDUrzw8CCFF5sDWTeNT"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "F9GnR52Qaq34sMGNF2KjDzu9h3yxX5GiuuEMcgrkSdaK"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "6NqNa6dEakidhCwF1zsYzNQpqTXAwR8r21kvazXw5X44"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "HLRKZpQBq7KrL2GTtqh7vvLYs6NmVS99jA9uw6bUi2m4"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "8apeKUc2RCVRxLnxNDXf2jdp8AummU7Eub3Y3F6DgDHw"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:35 GMT",
+    "readMs": 1796783134985,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479226943
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99BBAaidLh6zfengFB78PQQaSysjWQZORUJeWzPTLY0ZFz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6euYGGsAAAAAiLgYawAAAAABqy+OAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACGrgdBAAAAAAAAAAAAAAAAAAAAAAAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BBAaidLh6zfengFB78PQQaSysjWQZORUJeWzPTLY0ZFz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabZq4GGsAAAAArLgYawAAAAACGVSQAwAAAADG+EoGGAAAANGAgxkAAAAAAAAAAAAAAADo0ksPAAAAAAAAAAAAAAAA/Rj5BhgAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:34 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "145697",
+       "borrowFeesUsd": "0.15",
+       "closeFees": "61910876",
+       "closeFeesUsd": "61.91",
+       "collateral": "428.05",
+       "collateralUsd": "428048593",
+       "collateralMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+       "createdTime": 1796782234,
+       "entryPrice": "59.79",
+       "leverage": "241.05",
+       "liquidationPrice": "59.88",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.59",
+       "openFees": "61910876",
+       "openFeesUsd": "61.91",
+       "pnlAfterFees": "224941387",
+       "pnlAfterFeesUsd": "224.94",
+       "pnlBeforeFees": "348908836",
+       "pnlBeforeFeesUsd": "348.91",
+       "pnlChangePctAfterFees": "52.55",
+       "pnlChangePctBeforeFees": "81.51",
+       "positionPubkey": "FAvdd2P5agD4LcFHbJfnZQvVwXZLavHk3ZHz15dwAXm1",
+       "side": "short",
+       "size": "103184.79",
+       "sizeUsdDelta": "103184791750",
+       "sizeTokenAmount": "1725776363016",
+       "totalFees": "123967449",
+       "totalFeesUsd": "123.97",
+       "tpslRequests": [
+        {
+         "desiredMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+         "positionRequestPubkey": "BrJGHgNLboGaPsoTjUejU8NpjwvRPeGME8wX5koVdtcB",
+         "requestType": "sl",
+         "sizeUsd": "103184791750",
+         "sizeUsdFormatted": "103184.79",
+         "sizePercentage": "100.00",
+         "triggerPrice": "59750000",
+         "triggerPriceUsd": "59.75"
+        }
+       ],
+       "updatedTime": 1796782252,
+       "value": "652.99"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "G1GPTCd53kgS9uLg1SRmCqQQcHX5XfTGbVJHZZ48Skt2": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "6k2cmpcLH6E3CyzqMNrVPLikaJ1X7zAVQz7w65pc8M7Q"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "9EwVW8D6uNLdFqiRibsu6jZjgdPnZEaDXTNLXMGE6jh3"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "CJrqJMXWKwpxESfudnSK1Th89kGPpg7vcnXmJE3QkeUg"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "LXpnD4GWvvPZaSR6megrGWjmRCWpsaNp7nPysNJL6FE"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "BWdDMvPWT2t4pCyrU1yDic7qTHJXDQtKDpVq2E3r1uJn"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "6PjUUxFyeAhGKQiZdQE4ir4S2VgYMCoDms4rmVP4YwKP"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "HhcDpzHZbVjGwvTwTPjJWQWHEpyD5eAgYwNHDS9xz1z9"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "BRXbjMubwixFb3ryRB1JJj8fXGY8Ddw3DFkDhQXeSnGL"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "GFH6bNNpmC5bXYETvpQ18YC27GaPu4SE9nEWGrQuJJmD"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:38 GMT",
+    "readMs": 1796783138880,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479226961
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99De8LO/qvu/5EIvVS4wxrPyo7HVsXrZ7ADcO4xHwrU80z4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6Z22GGsAAAAAl7sYawAAAAABDtGQAwAAAADstr2lBgAAAPCKsxMAAAAAbJb5/f////9MNghBAAAAAAAAAAAAAAAAbUyUHm8AAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99De8LO/qvu/5EIvVS4wxrPyo7HVsXrZ7ADcO4xHwrU80z4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabeUEF2sAAAAAjDgXawAAAAACrfOMAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAClc0kPAAAAAAAAAAAAAAAAAAAAAAAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:38 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "15817",
+       "borrowFeesUsd": "0.02",
+       "closeFees": "17130287",
+       "closeFeesUsd": "17.13",
+       "collateral": "330.53",
+       "collateralUsd": "330533616",
+       "collateralMint": "So11111111111111111111111111111111111111112",
+       "createdTime": 1796781725,
+       "entryPrice": "59.82",
+       "leverage": "86.37",
+       "liquidationPrice": "59.29",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.60",
+       "openFees": "17130287",
+       "openFeesUsd": "17.13",
+       "pnlAfterFees": "-138230027",
+       "pnlAfterFeesUsd": "-138.23",
+       "pnlBeforeFees": "-103953636",
+       "pnlBeforeFeesUsd": "-103.95",
+       "pnlChangePctAfterFees": "-41.82",
+       "pnlChangePctBeforeFees": "-31.45",
+       "positionPubkey": "6k2cmpcLH6E3CyzqMNrVPLikaJ1X7zAVQz7w65pc8M7Q",
+       "side": "long",
+       "size": "28550.48",
+       "sizeUsdDelta": "28550477548",
+       "sizeTokenAmount": "477254363093",
+       "totalFees": "34276391",
+       "totalFeesUsd": "34.28",
+       "tpslRequests": [],
+       "updatedTime": 1796782999,
+       "value": "192.30"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "2Fez1qzNj9FQqBZZcUGsaLzKbbhu24gcbYp5munEduBx": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "5onAMC6HMihe4goPajRXbNRthXeBHPSxdbgeLSAhCqH2"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "GoCoj5zPZonKaSrpiE5i5JWjdVBKKzk3KQGk5qQjp6Nm"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "DJYg1zGjS6EtqrZL4r3vLVMUumSsJCBRwxDPwBYJ1Jy6"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "6Tex465hNWstVhRXLNhoF3Gggnr7MWaaK5kXc9o7zaJN"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "6bVTXZ2bYH81DN3TqZKtbLnwRg6TsWaJfyAeX8w8WSVe"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "6MgsbqR6trCPnPgpTMbafGaiqJ2BGML1GzAVcAyt34vj"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "DbeRKnssmfQMeLP1yTixJroRo4QCXzuBnaeS73eteFPG"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "Ds3d1vihvAhgpnw2kAiYCqDAys3yfkqjW2xusDS3P1U8"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "7W9wjNQpi1bBtyZ8n1aCKspo6U3RpxhHXNUTR9EswmsQ"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:42 GMT",
+    "readMs": 1796783142735,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479226975
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99ASnMQKHkph7YajsOIZCiwy8HQYwowtlyBQSxDrd2ELWz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6ZIYGGsAAAAA9agYawAAAAABKw+PAwAAAAAIeWZ6AgAAAKTNtAwAAAAAAAAAAAAAAACL7AdBAAAAAAAAAAAAAAAAlV0xgSkAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99ASnMQKHkph7YajsOIZCiwy8HQYwowtlyBQSxDrd2ELWz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabbOYGGsAAAAA/bkYawAAAAACpBKOAwAAAABwdGgWAQAAAE9KkwUAAAAAAAAAAAAAAAAF1UsPAAAAAAAAAAAAAAAAFGtxFgEAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99ASnMQKHkph7YajsOIZCiwy8HQYwowtlyBQSxDrd2ELWz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535+LqkpIZCJswCJITcgoHhoWj1z06AU/GuUGbZFqiLnfn2JDv2oAAAAAX6e/agAAAAABkKAGogAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAr7fEqAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99ASnMQKHkph7YajsOIZCiwy8HQYwowtlyBQSxDrd2ELWz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535/e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabZIqWGoAAAAAxmpYagAAAAACwDoHcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACXm+ENAAAAAAAAAAAAAAAAAAAAAAAAAAD7AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99ASnMQKHkph7YajsOIZCiwy8HQYwowtlyBQSxDrd2ELWz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPg018moAAAAAXDnyagAAAAAB6iLlaxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAmuM1AAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:41 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "4125",
+       "borrowFeesUsd": "0.00",
+       "closeFees": "2802547",
+       "closeFeesUsd": "2.80",
+       "collateral": "93.54",
+       "collateralUsd": "93538895",
+       "collateralMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+       "createdTime": 1796774067,
+       "entryPrice": "59.64",
+       "leverage": "49.93",
+       "liquidationPrice": "60.68",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.61",
+       "openFees": "2802547",
+       "openFeesUsd": "2.80",
+       "pnlAfterFees": "-2731687",
+       "pnlAfterFeesUsd": "-2.73",
+       "pnlBeforeFees": "2877532",
+       "pnlBeforeFeesUsd": "2.88",
+       "pnlChangePctAfterFees": "-2.92",
+       "pnlChangePctBeforeFees": "3.08",
+       "positionPubkey": "GoCoj5zPZonKaSrpiE5i5JWjdVBKKzk3KQGk5qQjp6Nm",
+       "side": "short",
+       "size": "4670.91",
+       "sizeUsdDelta": "4670911600",
+       "sizeTokenAmount": "78315112444",
+       "totalFees": "5609219",
+       "totalFeesUsd": "5.61",
+       "tpslRequests": [],
+       "updatedTime": 1796782589,
+       "value": "90.81"
+      },
+      {
+       "borrowFees": "206984",
+       "borrowFeesUsd": "0.21",
+       "closeFees": "6386083",
+       "closeFeesUsd": "6.39",
+       "collateral": "213.18",
+       "collateralUsd": "213175716",
+       "collateralMint": "So11111111111111111111111111111111111111112",
+       "createdTime": 1796741266,
+       "entryPrice": "59.71",
+       "leverage": "49.92",
+       "liquidationPrice": "58.67",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.61",
+       "openFees": "6386083",
+       "openFeesUsd": "6.39",
+       "pnlAfterFees": "-31053048",
+       "pnlAfterFeesUsd": "-31.05",
+       "pnlBeforeFees": "-18073898",
+       "pnlBeforeFeesUsd": "-18.07",
+       "pnlChangePctAfterFees": "-14.57",
+       "pnlChangePctBeforeFees": "-8.48",
+       "positionPubkey": "5onAMC6HMihe4goPajRXbNRthXeBHPSxdbgeLSAhCqH2",
+       "side": "long",
+       "size": "10643.47",
+       "sizeUsdDelta": "10643470600",
+       "sizeTokenAmount": "178261153487",
+       "totalFees": "12979150",
+       "totalFeesUsd": "12.98",
+       "tpslRequests": [
+        {
+         "desiredMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+         "positionRequestPubkey": "DbSFWQmyu6svon7eTVkJwoStEDYr4xvzFTa2AaLXLjz4",
+         "requestType": "tp",
+         "sizeUsd": "10643470600",
+         "sizeUsdFormatted": "10643.47",
+         "sizePercentage": "100.00",
+         "triggerPrice": "61300000",
+         "triggerPriceUsd": "61.30"
+        }
+       ],
+       "updatedTime": 1796778229,
+       "value": "182.12"
+      }
+     ],
+     "count": 2
+    }
+   }
+  },
+  "12CmK6qt8K6inEVQhZqMRQ9kL594bP7pTpbkdjKL23M2": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "8zoSdQnsv1RNXP6gtgkRXx3r3g8oWDHDKgzpcXsddDLN"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "AERXDdEmhrL7iC8Mcb1pRBYdEgpZ6SVXic3rS9WLpXMd"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "Fx5PoR9VFvic6BrTeYPMb4cFAWFwJBCQf1wLNDBSaFGM"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "9dNx1M4LFU927jHRnPZxPRp4rSkn85FtJUxKkVwTTA2b"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "AU74WT5ftLM356LiQ57JHwkAEVMz2Qsj9tRiXowK5tSi"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "JDyL3pGz21Q4mqgW4HPGnpAaFKLTSnvFXgDF3bKicuwu"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "64te4vNW9WHpQMPie9jiH6ewHaNJPa6vZToUs6bu8Z7V"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "DPiSrNouBRyMSZ4Yp8iGCMaz3Vmf62VVrTr8TiYKUnXp"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "B5sBPsUzaHxMphxBh5qgoESFyt24jzUhTycFrsHV7QDU"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:45 GMT",
+    "readMs": 1796783146579,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479226996
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99AATuHle38Hiu4UXUCcPhBKhPd6sE2RxjtU0wYNtEGR6T4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6WPEF2sAAAAAA/0XawAAAAABRYaQAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABaARBAAAAAAAAAAAAAAAAAAAAAAAAAAD9AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99AATuHle38Hiu4UXUCcPhBKhPd6sE2RxjtU0wYNtEGR6T4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabfe5GGsAAAAA97kYawAAAAACAImNAwAAAADW3MLEAQAAAJw9DgMAAAAAAAAAAAAAAAD71EsPAAAAAAAAAAAAAAAAJObPxAEAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99AATuHle38Hiu4UXUCcPhBKhPd6sE2RxjtU0wYNtEGR6T4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535+LqkpIZCJswCJITcgoHhoWj1z06AU/GuUGbZFqiLnfn7NU4moAAAAAt1XiagAAAAABO1psjgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAjGwrAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99AATuHle38Hiu4UXUCcPhBKhPd6sE2RxjtU0wYNtEGR6T4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535/e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabalT4moAAAAAoVTiagAAAAACll01jQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADs+uEOAAAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99AATuHle38Hiu4UXUCcPhBKhPd6sE2RxjtU0wYNtEGR6T4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPpS/AGsAAAAAYssAawAAAAAB4ZAdtw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABojR02AAAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99AATuHle38Hiu4UXUCcPhBKhPd6sE2RxjtU0wYNtEGR6T4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj7e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabdST3WoAAAAAhZbdagAAAAAC7qORyxIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAtZtgOAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:45 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "6837",
+       "borrowFeesUsd": "0.01",
+       "closeFees": "4557644",
+       "closeFeesUsd": "4.56",
+       "collateral": "51.26",
+       "collateralUsd": "51264924",
+       "collateralMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+       "createdTime": 1796782583,
+       "entryPrice": "59.61",
+       "leverage": "148.17",
+       "liquidationPrice": "59.85",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.61",
+       "openFees": "4557644",
+       "openFeesUsd": "4.56",
+       "pnlAfterFees": "-9194125",
+       "pnlAfterFeesUsd": "-9.19",
+       "pnlBeforeFees": "-72000",
+       "pnlBeforeFeesUsd": "-0.07",
+       "pnlChangePctAfterFees": "-17.93",
+       "pnlChangePctBeforeFees": "-0.14",
+       "positionPubkey": "AERXDdEmhrL7iC8Mcb1pRBYdEgpZ6SVXic3rS9WLpXMd",
+       "side": "short",
+       "size": "7596.07",
+       "sizeUsdDelta": "7596072150",
+       "sizeTokenAmount": "127435274870",
+       "totalFees": "9122125",
+       "totalFeesUsd": "9.12",
+       "tpslRequests": [],
+       "updatedTime": 1796782583,
+       "value": "42.07"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "3NSAxFQxBmgSwzJEV3UXxH6ayimVcpTkPA8EYZyoAiCP": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "12ogHdg7vYypDp8XWVuh6Vg5BxXYhKFRpBmVRXSVbmB6"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "2skHdgMRoznLkMH7e2urjJdtPMBtygX3WKu63WHPjTpA"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "C9bvVX6KKaQhzhNKBwZC8Qp6knHfKoWzEUeMN14WoJ4E"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "8kKRNUKzC1DSnNR4MRqpigh4Y1UeohTLWEoFY6hNnUuu"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "GPDPupeHmDzGN8AAMFhCMFAHNhXno2EVUUhmLh6kNZya"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "HT7AuRmEX3qfUefD23vnXBkMBhb8H31Qoh5LTQCbMn1z"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "HSRwynTpqeQHRsqDd4qPo293iojv5N6hqhSWadbRPuzV"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "9cbwzsq1zcwRuhGKXUdVD56PPzwQNX8XiX4GSiK2JPWx"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "4VG2MUo8KweQwkuX7NrJoix4GTns8oPRUPLcD9Bjr7xs"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:49 GMT",
+    "readMs": 1796783150433,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479227014
+      },
+      "value": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       {
+        "data": [
+         "qryP5HpA99AjNQhPIeiNtYLvKuADO4d+OkuskoESuxhjOPJMy5QRID4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPpO7GGsAAAAAk7sYawAAAAABwCXeBQsAAAD8vq4MBAAAAAglTE4BAAAAAAAAAAAAAACgonw2AAAAAAAAAAAAAAAAtpEwAgAAAAD9AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:49 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "10297",
+       "borrowFeesUsd": "0.01",
+       "closeFees": "10435589",
+       "closeFeesUsd": "10.44",
+       "collateral": "5608.58",
+       "collateralUsd": "5608580360",
+       "collateralMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "createdTime": 1796782995,
+       "entryPrice": "47343.08",
+       "leverage": "3.1",
+       "liquidationPrice": "32204.29",
+       "marketMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "markPrice": "47378.08",
+       "openFees": "10435589",
+       "openFeesUsd": "10.44",
+       "pnlAfterFees": "-8024220",
+       "pnlAfterFeesUsd": "-8.02",
+       "pnlBeforeFees": "12857255",
+       "pnlBeforeFeesUsd": "12.86",
+       "pnlChangePctAfterFees": "-0.14",
+       "pnlChangePctBeforeFees": "0.23",
+       "positionPubkey": "HSRwynTpqeQHRsqDd4qPo293iojv5N6hqhSWadbRPuzV",
+       "side": "long",
+       "size": "17392.65",
+       "sizeUsdDelta": "17392647932",
+       "sizeTokenAmount": "36737462",
+       "totalFees": "20881475",
+       "totalFeesUsd": "20.88",
+       "tpslRequests": [],
+       "updatedTime": 1796782995,
+       "value": "5600.56"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "2nfQF4WA5WRLUVzrsXjN2TUPVbE1cDzgWgcBoZerLL8F": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "4XmD7hVsVQCcMPnwsMEw6FEaAQbWMoHaugy7trAezFQZ"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "8sHkYT4UiFKJaH5uKKoi9hBc374cL7L2Z11RS2bCKMQL"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "7jvK9p5AUuQ9BtWV4YRFVEYHEus23P1EM49U7acWaZJh"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "5uy5sdR5aYGSdrBvTHohY3wRSHK1vubT3f4mp4pTZnPi"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "BY5tTJJXmn4HQkT6Uu5V5MY91Hwn3TQb5RSK3bYoXuo6"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "E3rEV8YuVyMBLd1i35FQQaQJ2yY8m2sFbGmZ8JH7gWAX"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "EMmjzCtkHVP1VWKafVBS3gd4YBqstLM2c944K4MZFVwX"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "4UeGT9j8gxvzZhajWr9AtPruYiB9z2ZWastSHmWfsyCw"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "FtqP55A2yiVYpwWHh51uC1karTUC121YNYej8RRJG5nJ"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:53 GMT",
+    "readMs": 1796783154325,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479227033
+      },
+      "value": [
+       null,
+       {
+        "data": [
+         "qryP5HpA99Aajj5BDacwt/8u98AA2oURjbpd6jXE1uQOH32l4nXjeD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabTdIFmsAAAAA9DwXawAAAAAC9y2pAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB+kcPAAAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       null,
+       null,
+       null,
+       {
+        "data": [
+         "qryP5HpA99Aajj5BDacwt/8u98AA2oURjbpd6jXE1uQOH32l4nXjeD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPnm7GGsAAAAAebsYawAAAAABPhg5CAsAAAC0QWQ3AAAAAIdJjgAAAAAAAAAAAAAAAAA9onw2AAAAAAAAAAAAAAAAWe0dAAAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99Aajj5BDacwt/8u98AA2oURjbpd6jXE1uQOH32l4nXjeD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj7e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabXmzGGsAAAAA57gYawAAAAACymIaFwsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABS0EsPAAAAAAAAAAAAAAAAAAAAAAAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 1747520,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:53 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "657",
+       "borrowFeesUsd": "0.00",
+       "closeFees": "557591",
+       "closeFeesUsd": "0.56",
+       "collateral": "9.32",
+       "collateralUsd": "9324935",
+       "collateralMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "createdTime": 1796782969,
+       "entryPrice": "47382.60",
+       "leverage": "99.65",
+       "liquidationPrice": "47035.12",
+       "marketMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "markPrice": "47374.62",
+       "openFees": "557591",
+       "openFeesUsd": "0.56",
+       "pnlAfterFees": "-1272307",
+       "pnlAfterFeesUsd": "-1.27",
+       "pnlBeforeFees": "-156468",
+       "pnlBeforeFeesUsd": "-0.16",
+       "pnlChangePctAfterFees": "-13.64",
+       "pnlChangePctBeforeFees": "-1.68",
+       "positionPubkey": "EMmjzCtkHVP1VWKafVBS3gd4YBqstLM2c944K4MZFVwX",
+       "side": "long",
+       "size": "929.32",
+       "sizeUsdDelta": "929317300",
+       "sizeTokenAmount": "1961305",
+       "totalFees": "1115839",
+       "totalFeesUsd": "1.12",
+       "tpslRequests": [],
+       "updatedTime": 1796782969,
+       "value": "8.05"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "ApopMfANKSNJth7QWi9qfhizfXoHLJGec4FSpSxVrqhH": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "3WoKdwwVRYfQ7KWhxJ17opFGamXpZDcgsMZ9Jj1TDdCJ"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "BQoRvg7VLruCBs42G5Sarg6GqojWCNkb7c16ht1pEndT"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "8D1PTnoNWHHoWZqe4qZwykKTUWqxzLbjCFVi4YCAuTho"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "aWXh3HwUAda165F3yD49vnM2Pyng4oGiGHfFkAKY3mT"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "uEwRSeiXQCCTNUeXMLfe3dWXPDBmX7GBY3Chv6yXSny"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "9FvWPaq177nXch8fEbdzWfwJTCyYYE81UNJq3MpJZYy8"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "ANtHcbfdFujnYiY2TbDgX51r5JtgS6kNAcTPaKUeBcSY"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "3baFCDEsAM9xGj1amUE6hiat1KpYhWMXgGHyZXk6Ub3Z"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "EmX9S1F5R5hj94TsvfjVmVrh4enwY22w5CEB3H2HAaBn"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:25:57 GMT",
+    "readMs": 1796783158173,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479227052
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99CR+Gp6k3XTVsbvzlPCTIsMZudW9/z/M34VgxwADc4XaD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6bbCFGsAAAAA8+sUawAAAAAB5l2EAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABpm/hAAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99CR+Gp6k3XTVsbvzlPCTIsMZudW9/z/M34VgxwADc4XaD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabbEcl2oAAAAA0DaZagAAAAAC9gLiBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAClh1MOAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99CR+Gp6k3XTVsbvzlPCTIsMZudW9/z/M34VgxwADc4XaD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535+LqkpIZCJswCJITcgoHhoWj1z06AU/GuUGbZFqiLnfn4DfA2gAAAAAH+IDaAAAAAAB4GC6YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABh7SkgAAAAAAAAAAAAAAAAAAAAAAAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99CR+Gp6k3XTVsbvzlPCTIsMZudW9/z/M34VgxwADc4XaD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535/e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabf5TvmcAAAAAbWq+ZwAAAAACiPXxlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2sioIAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null,
+       {
+        "data": [
+         "qryP5HpA99CR+Gp6k3XTVsbvzlPCTIsMZudW9/z/M34VgxwADc4XaD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPk67GGsAAAAATrsYawAAAAABZ1aGCQsAAAAsXaA6AAAAAHKS7gIAAAAAAAAAAAAAAACYoXw2AAAAAAAAAAAAAAAABqkfAAAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99CR+Gp6k3XTVsbvzlPCTIsMZudW9/z/M34VgxwADc4XaD4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj7e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabZxSF2sAAAAAc1QXawAAAAACLlS96goAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABHnUkPAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:25:57 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "872",
+       "borrowFeesUsd": "0.00",
+       "closeFees": "590153",
+       "closeFeesUsd": "0.59",
+       "collateral": "49.19",
+       "collateralUsd": "49189490",
+       "collateralMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "createdTime": 1796782926,
+       "entryPrice": "47404.44",
+       "leverage": "19.99",
+       "liquidationPrice": "45161.77",
+       "marketMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "markPrice": "47372.22",
+       "openFees": "590153",
+       "openFeesUsd": "0.59",
+       "pnlAfterFees": "-1849641",
+       "pnlAfterFeesUsd": "-1.85",
+       "pnlBeforeFees": "-668463",
+       "pnlBeforeFeesUsd": "-0.67",
+       "pnlChangePctAfterFees": "-3.76",
+       "pnlChangePctBeforeFees": "-1.36",
+       "positionPubkey": "ANtHcbfdFujnYiY2TbDgX51r5JtgS6kNAcTPaKUeBcSY",
+       "side": "long",
+       "size": "983.59",
+       "sizeUsdDelta": "983588140",
+       "sizeTokenAmount": "2074886",
+       "totalFees": "1181178",
+       "totalFeesUsd": "1.18",
+       "tpslRequests": [],
+       "updatedTime": 1796782926,
+       "value": "47.34"
+      }
+     ],
+     "count": 1
+    }
+   }
+  },
+  "5tW54mXQxtM7vGc91HrDeDtWkxJeH2uM4yAviqZnMZCN": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "9AZJKMQvNEquZM9c3MS67G4JwmxqSuDEoBLpiepqYxXN"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "CGac8ibe6CEjXPxe6HusS4682EMewK2wVGaswrL7Rbsy"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "Ftnb4HqKKsY2jLkuWf3WyQhDyWpwTXj8PCHvYdtfnHQb"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "3CCxhkqBVk7nYFaNvo5bQ9bi9hk5adadUt5mA8DiLYMr"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "6YpBgLJbWSRPmrE7tp9bs4FmddJ5przd3TzujuW1NTXQ"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "GMerX8ExYkeHdg9UX5zEocPKPAYhfX7s8Xjs57fnWjwQ"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "FNX23aR4y8PspNy3tsjrNnUdf7U1Nw3xo9yReVadYRDE"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "2d2tUEB2A5jg7DXptpwkXJvTMsyS11Q8sqwcip73rzMe"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "ERGa3rQw22h1M9AWsPjYUc8eGUzyzJk42DA8B7cmrEc1"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:26:01 GMT",
+    "readMs": 1796783162055,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479227070
+      },
+      "value": [
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+lnWV3YRsAH8miW8q7TG6e1X9EszBWOCwB6nY/oRraf6d5dFmsAAAAA0mgYawAAAAABMOuVAwAAAACR0ESbAAAAAGMYNAUAAAAAoMrrAgAAAADx7gZBAAAAAAAAAAAAAAAAEPAhFQoAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+ne6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabZWNFWsAAAAAMN0WawAAAAACe5euAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABi0UgPAAAAAAAAAAAAAAAAAAAAAAAAAAD1AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038Z1ld2EbAB/JolvKu0xuntV/RLMwVjgsAep2P6Ea2n+k6V+LLytAog1AjzKtK2HvSdk6PwTLWjphmCesTS9eG+YIfAGcAAAAAujIAZwAAAAAC8GeOCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADOLTYIAAAAAAAAAAAAAAAAAAAAAAAAAAD6AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535+LqkpIZCJswCJITcgoHhoWj1z06AU/GuUGbZFqiLnfny7UFmsAAAAA1FwYawAAAAABBBDeVQAAAADalit9AQAAAPUqMxEAAAAAAAAAAAAAAACz2S0sAAAAAAAAAAAAAAAA7HV1GgAAAAD+AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi535/e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabQvtFWsAAAAABDoWawAAAAACF6F9VQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADXakcPAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038i6pKSGQibMAiSE3IKB4aFo9c9OgFPxrlBm2Raoi53586V+LLytAog1AjzKtK2HvSdk6PwTLWjphmCesTS9eG+d8z7GYAAAAAWU/sZgAAAAACB+jskAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABeyPgHAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj5BTYFIavE+buyeLVvPRZEy46RmRwm2bTjQZHeRJMbOPvdwGGsAAAAAWagYawAAAAAB1A3xCwsAAACeHjF2AAAAAB261QIAAAAAAAAAAAAAAADRWHw2AAAAAAAAAAAAAAAA58U/AAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj7e6As0E6LTEIBia5JsOK80vtGG2zaOl386v0vVRUSabW+jLmgAAAAANG4zaAAAAAACTjw59BkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQx6AJAAAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       },
+       {
+        "data": [
+         "qryP5HpA99BIoD0WHbiSdQ3ZHjogUnG80B/22EXjbgUS9fOskZjDgz4eJHPHNAZU64cpADUVHEAr0OPJfLQkSIbnIDSzC038QU2BSGrxPm7sni1bz0WRMuOkZkcJtm040GR3kSTGzj46V+LLytAog1AjzKtK2HvSdk6PwTLWjphmCesTS9eG+c7CvGYAAAAAKtC8ZgAAAAACET0Syw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbr3MHAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAA",
+         "base64"
+        ],
+        "executable": false,
+        "lamports": 2394240,
+        "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+        "rentEpoch": 18446744073709552000,
+        "space": 216
+       }
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:26:01 GMT",
+    "body": {
+     "dataList": [
+      {
+       "borrowFees": "38733",
+       "borrowFeesUsd": "0.04",
+       "closeFees": "1189759",
+       "closeFeesUsd": "1.19",
+       "collateral": "47.56",
+       "collateralUsd": "47561245",
+       "collateralMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "createdTime": 1796763895,
+       "entryPrice": "47444.99",
+       "leverage": "41.69",
+       "liquidationPrice": "46436.03",
+       "marketMint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "markPrice": "47371.70",
+       "openFees": "1189759",
+       "openFeesUsd": "1.19",
+       "pnlAfterFees": "-5481185",
+       "pnlAfterFeesUsd": "-5.48",
+       "pnlBeforeFees": "-3062934",
+       "pnlBeforeFeesUsd": "-3.06",
+       "pnlChangePctAfterFees": "-11.52",
+       "pnlChangePctBeforeFees": "-6.44",
+       "positionPubkey": "FNX23aR4y8PspNy3tsjrNnUdf7U1Nw3xo9yReVadYRDE",
+       "side": "long",
+       "size": "1982.93",
+       "sizeUsdDelta": "1982930590",
+       "sizeTokenAmount": "4179431",
+       "totalFees": "2418251",
+       "totalFeesUsd": "2.42",
+       "tpslRequests": [],
+       "updatedTime": 1796778073,
+       "value": "42.08"
+      },
+      {
+       "borrowFees": "219988",
+       "borrowFeesUsd": "0.22",
+       "closeFees": "1562987",
+       "closeFeesUsd": "1.56",
+       "collateral": "87.30",
+       "collateralUsd": "87300195",
+       "collateralMint": "So11111111111111111111111111111111111111112",
+       "createdTime": 1796627934,
+       "entryPrice": "60.16",
+       "leverage": "29.83",
+       "liquidationPrice": "58.31",
+       "marketMint": "So11111111111111111111111111111111111111112",
+       "markPrice": "59.61",
+       "openFees": "1562987",
+       "openFeesUsd": "1.56",
+       "pnlAfterFees": "-26806335",
+       "pnlAfterFeesUsd": "-26.81",
+       "pnlBeforeFees": "-23460373",
+       "pnlBeforeFeesUsd": "-23.46",
+       "pnlChangePctAfterFees": "-30.71",
+       "pnlChangePctBeforeFees": "-26.87",
+       "positionPubkey": "9AZJKMQvNEquZM9c3MS67G4JwmxqSuDEoBLpiepqYxXN",
+       "side": "long",
+       "size": "2604.98",
+       "sizeUsdDelta": "2604978321",
+       "sizeTokenAmount": "43303197398",
+       "totalFees": "3345962",
+       "totalFeesUsd": "3.35",
+       "tpslRequests": [],
+       "updatedTime": 1796761810,
+       "value": "60.49"
+      },
+      {
+       "borrowFees": "560034",
+       "borrowFeesUsd": "0.56",
+       "closeFees": "3836986",
+       "closeFeesUsd": "3.84",
+       "collateral": "288.57",
+       "collateralUsd": "288566005",
+       "collateralMint": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+       "createdTime": 1796658222,
+       "entryPrice": "1440.62",
+       "leverage": "22.16",
+       "liquidationPrice": "1379.63",
+       "marketMint": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+       "markPrice": "1425.64",
+       "openFees": "3836986",
+       "openFeesUsd": "3.84",
+       "pnlAfterFees": "-74693156",
+       "pnlAfterFeesUsd": "-74.69",
+       "pnlBeforeFees": "-66459150",
+       "pnlBeforeFeesUsd": "-66.46",
+       "pnlChangePctAfterFees": "-25.88",
+       "pnlChangePctBeforeFees": "-23.03",
+       "positionPubkey": "3CCxhkqBVk7nYFaNvo5bQ9bi9hk5adadUt5mA8DiLYMr",
+       "side": "long",
+       "size": "6394.98",
+       "sizeUsdDelta": "6394975962",
+       "sizeTokenAmount": "443905521",
+       "totalFees": "8234006",
+       "totalFeesUsd": "8.23",
+       "tpslRequests": [],
+       "updatedTime": 1796758740,
+       "value": "213.87"
+      }
+     ],
+     "count": 3
+    }
+   }
+  },
+  "11111111111111111111111111111112": {
+   "pdas": [
+    {
+     "symbol": "SOL",
+     "side": "long",
+     "collateral": "SOL",
+     "key": "J41ouCvC3CPe2VhsK4vUown5XLRicXvXLseimUZRZDxT"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "9oToWHu1jhi8ScZqx2Y9wCYnsiQdsYUwarUpFE6V8Hsc"
+    },
+    {
+     "symbol": "SOL",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "yM54ZGo36SAcusmJ7Duo1SYjSpohFJLkS5mZPpTU77h"
+    },
+    {
+     "symbol": "ETH",
+     "side": "long",
+     "collateral": "ETH",
+     "key": "7iG5fYYmiBLh6TVevH8RqX2om5tAD4pjfqT8xaJk4Xj1"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "9TdmdjNtSDRtiPtdwnZLVBZ3YLSubxnC7xmYUbLomVt5"
+    },
+    {
+     "symbol": "ETH",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "31573Y94GfrDC4PLV6QP7FgcTLrpcTgnQ4bsqq2XQ6Ng"
+    },
+    {
+     "symbol": "BTC",
+     "side": "long",
+     "collateral": "BTC",
+     "key": "CcvAU8or1PHdXwwbTNCQjxLwskowN1aKYFK2eZMstpzc"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDC",
+     "key": "J9dm3m6vCahCXPjHouwFFE6m1REJ678imL6zjW3oXxkA"
+    },
+    {
+     "symbol": "BTC",
+     "side": "short",
+     "collateral": "USDT",
+     "key": "BjnsFUbcTF1T1APPjV7nFFKbBKkUycKu6rVxuzPSCoPv"
+    }
+   ],
+   "positions": {
+    "date": "Wed, 09 Dec 2026 02:26:05 GMT",
+    "readMs": 1796783165896,
+    "body": {
+     "jsonrpc": "2.0",
+     "result": {
+      "context": {
+       "apiVersion": "4.5.0-rc.1",
+       "slot": 479227088
+      },
+      "value": [
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null
+      ]
+     },
+     "id": 1
+    }
+   },
+   "api": {
+    "date": "Wed, 09 Dec 2026 02:26:05 GMT",
+    "body": {
+     "dataList": [],
+     "count": 0
+    }
+   }
+  }
+ },
+ "custodies": {
+  "keys": {
+   "SOL": "7xS2gz2bTp3fwCC7knJvUWTEU9Tycczu6VhJYKgi1wdz",
+   "ETH": "AQCGyheWPLeo6Qp9WpYS9m3Qj479t7R636N9ey1rEjEn",
+   "BTC": "5Pv3gM9JrFFH883SWAhvJC9RPYmo8UNxuFtv5bMMALkm",
+   "USDC": "G18jKKXQwBbrHeiK3C9MRXhkHsLHf7XgCSisykV46EZa",
+   "USDT": "4vkNeXiYEUizLdrpdPS1eC2mccyM4NUPRtERrk6ZETkk"
+  },
+  "read": {
+   "date": "Wed, 09 Dec 2026 02:25:27 GMT",
+   "readMs": 1796783128003,
+   "body": {
+    "jsonrpc": "2.0",
+    "result": {
+     "context": {
+      "apiVersion": "4.5.0-rc.1",
+      "slot": 479226909
+     },
+     "value": [
+      {
+       "data": [
+        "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",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 14810884,
+       "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+       "rentEpoch": 18446744073709552000,
+       "space": 2000
+      },
+      {
+       "data": [
+        "AbgwUV2DP5E+HiRzxzQGVOuHKQA1FRxAK9DjyXy0JEiG5yA0swtN/GblGIoTCKHbkLbTHz+9yow98meMgRLf3T0ZLFo8xFeonrjO2Qasm5+riN6oSrfs4kwIWogRTaNRDaKMCmdgj/cIACz60nevyqhnx9f+JuDVHciZEBM1h5q2PCqoSHYxcTW7AjIAAAAAAAAABQAAAADA0NM1pRoAAAAAAAAAAAAAAAAAAAAAAEBLTAAAAAAAANADYe0oAAAAMJES1R8AAAEBAQEBAQEgAwAAAAAAAAAAAAAAAAAAwU1xWPcCAAAIO9raPAAAAKWhezD9AgAAIOWcCkMBAAAHrEdXAAAAAIYmLywAAAAAAAAAAAAAAACluRhrAAAAAAAAAAAAAAAA/vsGAAAAAAAAAAYAAAAAAAAAAEDlnDASAABCdS+811oarY1XoKDmPREAI9xGVhgTeuyyfrwIcnllWegDAAAAAAAAECcAAAAAAAD8CAAAAAAAAAAIry8AAAAAiXRhA5MoTnWMArUEttSgbmYbj3HKa1bRYIWhYiWPkWQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHC6xGv/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7uRhrAAAAAAEAAAAAAAAAzcysPwCIUmp0AAAAZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkp7O24A0AAAAAAAAAAKW5GGsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwdQAAAAAAAAAA6HZIFwAAAJwoCwAAAAAAsbMYawAAAAAQDgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 14810882,
+       "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+       "rentEpoch": 18446744073709552000,
+       "space": 2000
+      },
+      {
+       "data": [
+        "AbgwUV2DP5E+HiRzxzQGVOuHKQA1FRxAK9DjyXy0JEiG5yA0swtN/CM86kdNbLUT2tQhyC5oH4DtdRJFXfuR/Gg2O5nZFWWC2jcCcjQR+ANKokiwE+ex+qKw/x50avLC5D/u4OuuFnIIADWnDBEWL79aDn99L5bhn5ewIkahVofuZyeUiXRI5ljeAjIAAAAAAAAABQAAAACAoadrSjUAAAAAAAAAAAAAAAAAAAAAAEBLTAAAAAAAALBbTDZEAAAAID2IeS0AAAEBAQEBAQEUBQAAAAAAAKIIBwAAAAAA6RkpnyEAAACw3rFaBQAAAMl77SUyBwAARsFfoPcFAAAHKg5qCwAAAIGkfDYAAAAAAAAAAAAAAAARvBhrAAAAAAAAAAAAAAAA//sGAAAAAAAAAAYAAAAAAAAAAEDlnDASAAAwuFTQIB3U0ywzo7uFiwMSyj3Cf9+KtFCAvAP8g6ZduOgDAAAAAAAAECcAAAAAAADQBwAAAAAAAAAIry8AAAAACl6zRkI2SE1ACNXX0fOmPWBzPo1Yam19S6VM4xcwtzsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADJeSA3/////AAAAAAAAAABMdT6lAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARvBhrAAAAAAEAAAAAAAAAAACgPwDMe5+uAAAAZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkp7O24A0AAAAAAAAAABG8GGsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwdQAAAAAAAAAApJPWAAAAAIcXPwEAAAAAoa8YawAAAAAQDgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 14810882,
+       "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+       "rentEpoch": 18446744073709552000,
+       "space": 2000
+      },
+      {
+       "data": [
+        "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",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 14810883,
+       "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+       "rentEpoch": 18446744073709552000,
+       "space": 2000
+      },
+      {
+       "data": [
+        "AbgwUV2DP5E+HiRzxzQGVOuHKQA1FRxAK9DjyXy0JEiG5yA0swtN/M4BDmCv7bInF71jGS9UFFo/llozu4LSxwKess4eIIJk6JgA0uT3NhiMjel3llLo9gCRj/ly2yDzijaaXsE0ND4GAQQ2t96h5tZVbYXnmBZjzM7xYjTWNUE2mgvOrdtaYOdIAjIAAAAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBLTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8npl0AAAAAAAAAAAAAAACMaRZrAAAAAAAAAAAAAAAA/f8GAAAAAAAAAAYAAAAAAAAAAAAAAAAAAACJsdFnynAhdyfD38ovJhJjdvXnqb1LyEdciZX6ahDAH+gDAAAAAAAA8EkCAAAAAADoAwAAAAAAAAAIry8AAAAA2ij/9jKYpQ5Pk8MBxu6qZNbtPTxQGYHnKP4Afa6PuhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABkp7O24A0AAAAAAAAAAIxpFmsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQDgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 14810880,
+       "owner": "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu",
+       "rentEpoch": 18446744073709552000,
+       "space": 2000
+      }
+     ]
+    },
+    "id": 1
+   }
+  }
+ },
+ "oracles": {
+  "keys": [
+   "FYq2BWQ1V5P1WFBqr3qB2Kb5yHVvSv7upzKodgQE5zXh",
+   "AFZnHPzy4mvVCffrVwhewHbFc93uTHvDSFrVH7GtfXF1",
+   "hUqAT1KQ7eW1i6Csp9CXYtpPfSAvi835V7wKi5fRfmC"
+  ],
+  "read": {
+   "date": "Wed, 09 Dec 2026 02:25:29 GMT",
+   "readMs": 1796783129477,
+   "body": {
+    "jsonrpc": "2.0",
+    "result": {
+     "context": {
+      "apiVersion": "4.5.0-rc.1",
+      "slot": 479226916
+     },
+     "value": [
+      {
+       "data": [
+        "cPmL2dfQ+TYGm4hX/quBhPtof2NGGMA12sQ53BrrO1WYoPAAAAAAAR/sLLsLr3Buj2m6ijXaJvdjb0fCdwMdjD4EVhCS2Uxh14eIYpRiM2eyDxzjPmQUT7bmgXSSNQq052YoArZj2ndgMUcENA3t3zcf1CRyFI8kjp0abRpesqw6zYt/1dayQ+8Ni2/aLOukHaFdQJXR2jkqDS+O0MbHvA9M+sjCgLVti7koYwEAAAD4GLwYawAAAAAKAAAAPAAAADIAAAAAAAAA/IboR9lSSglzasVzQkk9ORTb2pq/Sk8MtVA+X2yjjU9Nepr4+b69q5E3yiLAsXMKLu7xrnKtleGWQkfsp/ahgpTAXR4sKmIGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 3633134,
+       "owner": "DoVEsk76QybCEHQGzkvYPWLQu9gzNoZZZt3TPiL597e",
+       "rentEpoch": 18446744073709552000,
+       "space": 394
+      },
+      {
+       "data": [
+        "cPmL2dfQ+TZm5RiKEwih25C20x8/vcqMPfJnjIES3909GSxaPMRXqEJ1L7zXWhqtjVegoOY9EQAj3EZWGBN67LJ+vAhyeWVZmhExwrLhHQIOsoD7LNGFU2SFWhzN1K1ePu819me7osss+tJ3r8qoZ8fX/ibg1R3ImRATNYeatjwqqEh2MXE1u/9hSRqTERLd8b2BR80bZBN1959YJRJtZlSAh0Y0/QrOHWcvLCEAAAD4GLwYawAAAAAKAAAAPAAAADIAAAAAAAAA/3zQ7RAYmliEiM+AkzwcBIv5TNfP+9hPYMmRLEDH/w4a84/21ktG5vfl5qsiqkGQ62F7QflLGk0K94+xAN5o7O3AXR4sKmIGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 3633130,
+       "owner": "DoVEsk76QybCEHQGzkvYPWLQu9gzNoZZZt3TPiL597e",
+       "rentEpoch": 18446744073709552000,
+       "space": 394
+      },
+      {
+       "data": [
+        "cPmL2dfQ+TYjPOpHTWy1E9rUIcguaB+A7XUSRV37kfxoNjuZ2RVlgjC4VNAgHdTTLDOju4WLAxLKPcJ/34q0UIC8A/yDpl24hxERWzm+y6cuy7/sGHV0zl13J3OHoAdprRuoCpdpszA1pwwRFi+/Wg5/fS+W4Z+XsCJGoVaH7mcnlIl0SOZY3uYt9si0qF/hpn20TcEt5dszD3rGa3LcZYr+3w9KQVtDOFMDdE4EAAD4GLwYawAAAAAKAAAAPAAAADIAAAAAAAAA+9433wOIw27ZPZ4iZN+pJvkct7gpaqbGDi5eYVanjU4jWh73o5yainchqciTZYdVWjV9fsrLSeYMoAd97z2gO/XAXR4sKmIGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "base64"
+       ],
+       "executable": false,
+       "lamports": 3633130,
+       "owner": "DoVEsk76QybCEHQGzkvYPWLQu9gzNoZZZt3TPiL597e",
+       "rentEpoch": 18446744073709552000,
+       "space": 394
+      }
+     ]
+    },
+    "id": 1
+   }
+  }
+ }
+}

@@ -23,12 +23,21 @@ export const VENUES = Object.freeze({
   PACIFICA_ENABLED: false,
   /** Pacifica's public REST API (mainnet). GET, JSON, no key. */
   PACIFICA_API_URL: "https://api.pacifica.fi",
+  /**
+   * Read Jupiter Perps positions (the JLP pool's SOL, ETH and BTC markets) in the paste flow, read-only: straight from
+   * the position accounts over Solana RPC, with our liquidation price worked out the way Jupiter's own code does. Off:
+   * nothing about Jupiter shows, and its route answers 404. The keeper never reads Jupiter.
+   */
+  JUPITER_ENABLED: false,
+  /** Solana mainnet RPC for Jupiter's accounts (public endpoint; getMultipleAccounts only). */
+  JUPITER_RPC_URL: "https://api.mainnet-beta.solana.com",
 });
 
 /** The switches `venuesOn` reads (tests pass their own; one left out is off). */
 export interface VenueFlags {
   HYPERLIQUID_ENABLED?: boolean;
   PACIFICA_ENABLED?: boolean;
+  JUPITER_ENABLED?: boolean;
 }
 
 /** What the page says beside a Hyperliquid position, wherever one is shown. */
@@ -42,3 +51,9 @@ export const PACIFICA_LABEL = "Pacifica mainnet, read-only; cover on Solana devn
 
 /** Said in place of a quote on a Pacifica position: the keeper does not sample Pacifica's price. */
 export const PACIFICA_COVER_HOLD = "Cover for Pacifica positions is not on sale on this page yet.";
+
+/** What the page says beside a Jupiter Perps position, wherever one is shown. */
+export const JUPITER_LABEL = "Jupiter Perps on Solana mainnet, read-only; cover on Solana devnet, test money";
+
+/** Said in place of a quote on a Jupiter position: the keeper does not sample Jupiter's oracle. */
+export const JUPITER_COVER_HOLD = "Cover for Jupiter positions is not on sale on this page yet.";

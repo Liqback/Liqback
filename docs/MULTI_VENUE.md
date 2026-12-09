@@ -1,8 +1,9 @@
-# Multi-venue: the venue layer, Hyperliquid and Pacifica
+# Multi-venue: the venue layer, Hyperliquid, Pacifica and Jupiter
 
-Branch `claude/multi-venue`, Dec 8 2026. Everything here is behind `VENUES.HYPERLIQUID_ENABLED` or
-`VENUES.PACIFICA_ENABLED` in `src/config/venues.ts`, both **off**. With them off the site behaves exactly as before: the
-Phoenix position route goes through the venue layer but makes the same cached read, and no other venue shows.
+Branch `claude/multi-venue`, Dec 8 2026. Everything here is behind `VENUES.HYPERLIQUID_ENABLED`,
+`VENUES.PACIFICA_ENABLED` or `VENUES.JUPITER_ENABLED` in `src/config/venues.ts`, all **off**. With them off the site
+behaves exactly as before: the Phoenix position route goes through the venue layer but makes the same cached read, and
+no other venue shows.
 
 The venue research (status, APIs, liquidation formulas, price history, rate limits, terms, recommended order) is in
 `E:\Claude\scratch\liqback-venues\VENUES.md`, outside the repo.
@@ -20,6 +21,7 @@ The venue research (status, APIs, liquidation formulas, price history, rate limi
 | `GET /api/venues/hyperliquid/position?user=0x…` | `src/app/api/venues/hyperliquid/position/route.ts` | 404 while off |
 | Paste flow: a "Venue" picker (Phoenix, Hyperliquid), a 0x address is read on Hyperliquid, the venue on every position | `ProtectView`, `PositionCard`, `CoverCard` | shows only with the switch on |
 | Pacifica, read-only: adapter, `GET /api/venues/pacifica/position?account=…`, picker entry and label | `src/lib/venues/pacifica.ts`, its route | behind `VENUES.PACIFICA_ENABLED` (off); section 8 |
+| Jupiter Perps (JLP: SOL, ETH, BTC), read-only: position PDAs over RPC, our liquidation price, the oracle with its on-chain time, `GET /api/venues/jupiter/position?wallet=…`, picker entry and label | `src/lib/venues/jupiter.ts`, its route | behind `VENUES.JUPITER_ENABLED` (off); section 9 |
 | Keeper side of Hyperliquid pools: mark sampling, touch rule and receipt, gaps, resolution, pulls, risk state, open path, cross-check | `keeper/hl-watch.ts`, `keeper/hl-risk.ts`, `src/lib/venues/hl-touch.ts`, branches in `keeper/core.ts`, `resolver.ts` | **built**, behind the switch (section 4) |
 | `/proof`: every resolved Hyperliquid pool and its cross-check, disagreements first | `src/app/proof/HlCrossCheck.tsx` | renders only when the keeper has a Hyperliquid pool |
 | `POST /api/cover/quote` and `/api/cover/market` with `venue: "hyperliquid"` and a 0x account | `src/lib/server/schemas.ts`, the quote route | refused while off, as any 0x account was before |
@@ -285,3 +287,78 @@ re-read Dec 9 2026):
   - ask Pacifica.
 
   Nothing here gets around a block: the reads come from wherever the server runs, under its own IP.
+
+## 9. Jupiter Perps (read-only, built behind its own switch)
+
+This is the second Solana venue. It is behind `VENUES.JUPITER_ENABLED`, which is **off**. With the switch off the
+picker offers Phoenix only, `/api/venues/jupiter/position` answers 404, and nothing reads Jupiter. Only the JLP pool's
+SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
+
+**What is built:**
+
+| Piece | Where |
+|---|---|
+| Adapter, straight from the accounts over Solana RPC: position PDAs, custodies, the dovesAg oracle; our liquidation price | `src/lib/venues/jupiter.ts` |
+| `GET /api/venues/jupiter/position?wallet=<Solana wallet>`, answering like the Phoenix route | `src/app/api/venues/jupiter/position/route.ts` |
+| Picker entry "Jupiter"; the label "Jupiter Perps on Solana mainnet, read-only; cover on Solana devnet, test money"; in place of a quote, "Cover for Jupiter positions is not on sale on this page yet." | `src/config/venues.ts`, `src/lib/venues/meta.ts` |
+| Recorded accounts, Jupiter's own figures beside them, and tests | `tests/fixtures/jupiter/positions.json`, `tests/jupiter.test.ts` |
+
+**How it reads:**
+
+- **Positions.** A wallet has nine possible position accounts: SOL, ETH and BTC long, with the asset as collateral,
+  and short, with USDC or USDT. Each sits at the PDA
+  `["position", wallet, pool, custody, collateral custody, [1] long | [2] short]`. All nine are read in one
+  `getMultipleAccounts`.
+  - The derivation is checked against Jupiter: every position its API lists for a recorded wallet is among the nine.
+  - A closed position stays on chain with size 0 and is left out. One recorded wallet holds five accounts, one of
+    them open.
+- **IDL drift.** On chain a Position account is 216 bytes. The community IDL says 210, and a `dataSize: 210` filter
+  finds nothing. The fields read all end by byte 210, and each account's 8-byte discriminator is checked, so a
+  different account never decodes.
+- **The price Jupiter liquidates on is its oracle.** Each market's custody names a dovesAg price feed. The feed holds
+  the price and the on-chain time it was written, about 1 s old when read. A position's mark and oracle are both
+  that price.
+- **Liquidation price: ours, by Jupiter's reference method.** Jupiter publishes no figure on chain. The method uses:
+  - the close fee: base plus a price-impact fee;
+  - the borrow fee accrued since the position's snapshot;
+  - size / max leverage (500x).
+
+  On all twelve open positions in the recording, ours agrees with the figure Jupiter's own app shows (its positions
+  API, which rounds to the cent) within 0.01% (`LIQ_AGREE_REL`, the same bound Hyperliquid's check uses).
+  - Coverage: twelve positions in nine wallets: seven on SOL (longs with SOL collateral, shorts with USDC), four BTC
+    longs and one ETH long.
+  - The largest gap is 1.2 cents, on a BTC long at $45,161.77. On BTC and ETH ours runs a fraction of a cent low,
+    consistent with the app accruing borrow fees to a later time than the custody's last on-chain update.
+  - The figure moves as borrow fees accrue.
+  - The page says the figure is ours. Under a Jupiter position the card reads "The liquidation price is worked out
+    from Jupiter's accounts the way its own code does, and can differ from its app by a cent." The other venues show
+    the venue's own figure and say so (`VENUE_META.liqSource`, `venuePriceNote`).
+- **Leverage** is Jupiter's own measure, size over collateral in USD. Unrealised PnL is worked out from the entry and
+  the oracle.
+- **No price history.** Jupiter publishes no oracle-price history (`candleBasis: "none"`; `candles` answers an empty
+  list). A Jupiter pool could not be checked after the fact. Its touch would have to rest on samples the keeper takes
+  of the oracle itself, as Hyperliquid's rests on the keeper's mark samples (§4).
+  - `readJupiterOracles` returns what such a sample would record: the value, Jupiter's on-chain time, the oracle
+    account, and the slot.
+  - Nothing samples it yet. The keeper never reads Jupiter (a test fails if any `keeper/*.ts` names it), and no pool
+    can settle on it.
+- **Liquidation tape: not built.** Liquidations are on-chain events (`LiquidateFullPositionEvent`), read through the
+  event authority's signatures.
+- **RPC.** The read uses the public endpoint `api.mainnet-beta.solana.com`, as the Wick Tape's trader search does.
+  - Each read is one `getMultipleAccounts` for the wallet, plus two for the custodies and oracles (2 s cache).
+  - The public endpoint is rate-limited and not meant for production. Before the switch goes on, a dedicated mainnet
+    RPC should replace it (`VENUES.JUPITER_RPC_URL`).
+
+**Terms note** (re-read Dec 9 2026):
+
+- **At runtime the site reads no Jupiter service.** It reads the Perpetuals program's accounts from a Solana RPC
+  node. Jupiter's Terms of Use (Block Raccoon S.A.) govern its website interface ("the Interface"). Its prohibited
+  localities, which include the US, are where it "does not interact with digital wallets". They bear on trading
+  through jup.ag, not on reading public chain state.
+- **The recorded fixture** includes one answer from `perps-api.jup.ag/v1/positions`, an undocumented Jupiter host,
+  for the cross-check.
+  - Jupiter's SDK & API License grants use "for any informational, comparison, or testing purpose" and bars
+    distributing the API itself, which this does not do.
+  - Nothing at runtime calls it.
+- **Naming.** The page says "Jupiter Perps … read-only", so nothing suggests the cover is Jupiter's product. The
+  licence's naming clause (§2.3) concerns its swap APIs, which are not used.

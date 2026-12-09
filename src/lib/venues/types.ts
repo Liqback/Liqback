@@ -28,9 +28,11 @@ export interface VenueTick {
 
 /**
  * Which price a venue's public candles follow. A touch checked on "mark" candles is checked on the price the venue
- * liquidates on (Phoenix). On "trade" candles it is not (Hyperliquid): the checker needs a band (./hyperliquid-check).
+ * liquidates on (Phoenix, Pacifica). On "trade" candles it is not (Hyperliquid): the checker needs a band
+ * (./hyperliquid-check). "none": the venue publishes no history of the price it liquidates on (Jupiter's oracle), so
+ * `candles` answers an empty list and only the keeper's own samples could judge a touch.
  */
-export type CandleBasis = "mark" | "trade";
+export type CandleBasis = "mark" | "trade" | "none";
 
 /** One 1-minute candle, the same shape for every venue. */
 export interface VenueCandle {

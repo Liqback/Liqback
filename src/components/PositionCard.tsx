@@ -9,7 +9,7 @@ import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, real
 import type { RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym, VenueId } from "@/lib/types";
-import { positionVenue, VENUE_META } from "@/lib/venues/meta";
+import { positionVenue, VENUE_META, venuePriceNote } from "@/lib/venues/meta";
 import { CalmNotice } from "./CalmNotice";
 import { InfoTip } from "./InfoTip";
 import { PriceChart, type WickView } from "./PriceChart";
@@ -290,8 +290,7 @@ export function PositionCard(p: Props) {
           // The chart draws the site's own price history, which is Phoenix's: not this position's prices.
           <div className="flex min-h-[300px] flex-1 items-center justify-center" data-part="venue-no-chart">
             <span className="mono max-w-[44ch] px-4 text-center text-[12px] text-ink-3">
-              No chart for {VENUE_META[positionVenue(pos)].name} positions yet: the chart draws Phoenix prices. Mark, entry and liquidation above are{" "}
-              {VENUE_META[positionVenue(pos)].name}&apos;s own, read every 10 seconds.
+              No chart for {VENUE_META[positionVenue(pos)].name} positions yet: the chart draws Phoenix prices. {venuePriceNote(positionVenue(pos))}
             </span>
           </div>
         ) : pos ? (

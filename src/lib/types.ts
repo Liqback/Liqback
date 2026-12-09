@@ -17,20 +17,20 @@ export const dirForSide = (side: Side): Dir => (side === "long" ? "DN" : "UP");
 export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
 
 /** A perp venue Liqback can read. Phoenix is the original one; a position or pool that names no venue is Phoenix's. */
-export type VenueId = "phoenix" | "hyperliquid" | "pacifica";
+export type VenueId = "phoenix" | "hyperliquid" | "pacifica" | "jupiter";
 
 /**
- * A venue a cover pool can settle on: one whose price the keeper samples. Pacifica is read-only (positions shown, no
- * cover sold), so no pool name, store entry or memo can name it.
+ * A venue a cover pool can settle on: one whose price the keeper samples. Pacifica and Jupiter are read-only (positions
+ * shown, no cover sold), so no pool name, store entry or memo can name them.
  */
 export type PoolVenueId = "phoenix" | "hyperliquid";
 
 export interface PerpPosition {
   id: string;
-  source: "phoenix-live" | "hyperliquid-live" | "pacifica-live" | "simulated";
+  source: "phoenix-live" | "hyperliquid-live" | "pacifica-live" | "jupiter-live" | "simulated";
   /** Where the position lives. Absent on everything read before venues existed: Phoenix. */
   venue?: VenueId;
-  /** Mainnet pubkey (Phoenix, Pacifica), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
+  /** Mainnet pubkey (Phoenix, Pacifica, Jupiter), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
   authority: string;
   symbol: Sym;
   side: Side;
