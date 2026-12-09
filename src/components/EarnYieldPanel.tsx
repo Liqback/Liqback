@@ -28,6 +28,9 @@ import {
 import {
   AMOUNT_CHIPS,
   EXAMPLE_AMOUNT,
+  MAX_CHIP_TITLE,
+  SAFE_FULL_FACE,
+  SAFE_FULL_PICK,
   SOL_FEE_RESERVE,
   amountText,
   checkTrancheAmount,
@@ -37,6 +40,7 @@ import {
   fmtCents,
   fmtSharePct,
   parseAmount,
+  safeIsFull,
   safeRoomFromState,
   shownMessage,
   trancheKeyLabel,
@@ -215,10 +219,12 @@ function PanelBody({ bt }: { bt: Backtest }) {
     el.scrollIntoView({ block: "center", behavior: "smooth" });
     el.focus({ preventScroll: true });
   };
+  // Safe with no room says so on its face, before anyone types an amount; its key then takes the reader to Boost.
+  const safeFull = typeof book === "object" && safeIsFull(safeRoomFromState(book));
   return (
     <>
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <TrancheCard bt={bt} tranche="safe" onPick={pick} />
+        <TrancheCard bt={bt} tranche="safe" onPick={pick} full={safeFull} />
         <TrancheCard bt={bt} tranche="boost" onPick={pick} />
       </div>
 
@@ -274,7 +280,7 @@ function SheetRow({ label, sub, value, tone }: { label: string; sub?: string; va
   );
 }
 
-function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; onPick: (t: Tranche) => void }) {
+function TrancheCard({ bt, tranche, onPick, full = false }: { bt: Backtest; tranche: Tranche; onPick: (t: Tranche) => void; full?: boolean }) {
   const f = trancheFigures(bt, tranche);
   const stress = estimateYear(bt, { amount: STRESS_EXAMPLE_USD, tranche, scenario: "stress" });
   const safe = tranche === "safe";
@@ -293,6 +299,11 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
         <p className="mt-3 text-[15px] leading-snug text-ink" data-part="tranche-line">
           {firstSentence(copy)}
         </p>
+        {full && (
+          <p className="mono mt-2 text-[13px] font-bold text-ink" data-part="tranche-full">
+            {SAFE_FULL_FACE}
+          </p>
+        )}
 
         <div className="mt-4 flex items-end justify-between gap-3 rounded-[10px] border-[1.5px] border-ink px-3 py-3" data-part="tranche-estimate">
           <span className="label">Backtest est.</span>
@@ -332,10 +343,17 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
 
       <div className="mt-auto pt-4 sm:px-3">
         {/* Not a deposit: it picks this tranche in the form below and moves there (§8.2). The orange primary
-            key, the same as "Try it now" and "Activate Liqback"; always live, so it has no disabled or busy look. */}
-        <button type="button" className="key key-primary w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
-          Deposit in {trancheName(tranche)}
-        </button>
+            key, the same as "Try it now" and "Activate Liqback"; always live, so it has no disabled or busy look.
+            A full Safe's key is the outline one and picks Boost instead: a deposit in Safe would go nowhere. */}
+        {full ? (
+          <button type="button" className="key key-outline w-full py-3 text-[14px]" onClick={() => onPick("boost")} data-part="tranche-pick" data-full="true">
+            {SAFE_FULL_PICK}
+          </button>
+        ) : (
+          <button type="button" className="key key-primary w-full py-3 text-[14px]" onClick={() => onPick(tranche)} data-part="tranche-pick">
+            Deposit in {trancheName(tranche)}
+          </button>
+        )}
       </div>
     </Card>
   );
@@ -384,7 +402,16 @@ function DepositForm({
   const est = useMemo(() => estimateYear(bt, { amount, tranche, scenario, view: DEVNET_VIEW }), [bt, amount, tranche, scenario]);
 
   type ChipValue = number | "max" | "none";
-  const chipOptions: { value: ChipValue; label: string; disabled?: boolean; title?: string }[] = [
+  // Said on hover and to a screen reader even while the chip is shut (a disabled key's title alone often isn't shown).
+  const maxTitle =
+    max == null
+      ? safe && balanceUsdc != null
+        ? "Safe's room has not been read yet"
+        : "The wallet's balance has not been read yet"
+      : safe
+        ? MAX_CHIP_TITLE
+        : "Your balance";
+  const chipOptions: { value: ChipValue; label: string; disabled?: boolean; title?: string; description?: string }[] = [
     ...AMOUNT_CHIPS.map((c) => {
       const over = balanceUsdc != null && c > balanceUsdc;
       return { value: c as ChipValue, label: `$${c}`, disabled: over, title: over ? "More than your balance" : undefined };
@@ -393,14 +420,8 @@ function DepositForm({
       value: "max",
       label: "Max",
       disabled: max == null || max <= 0,
-      title:
-        max == null
-          ? tranche === "safe" && balanceUsdc != null
-            ? "Safe's room has not been read yet"
-            : "The wallet's balance has not been read yet"
-          : tranche === "safe"
-            ? "Your balance, or Safe's room if that is less"
-            : "Your balance",
+      title: maxTitle,
+      description: maxTitle,
     },
   ];
   const chipValue: ChipValue =

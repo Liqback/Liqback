@@ -42,7 +42,10 @@ import {
 } from "@/lib/yield/backtest";
 import {
   BALANCE_UNREAD_TEXT,
+  MAX_CHIP_TITLE,
   NO_FUNDS_TEXT,
+  SAFE_FULL_FACE,
+  SAFE_FULL_PICK,
   SAFE_FULL_TEXT,
   SOL_FEE_RESERVE,
   amountText,
@@ -54,6 +57,7 @@ import {
   fmtAmountUsd,
   fmtSharePct,
   parseAmount,
+  safeIsFull,
   safeRoomFromState,
   shownMessage,
   trancheKeyLabel,
@@ -61,7 +65,8 @@ import {
   trancheSharePct,
   type ParsedAmount,
 } from "@/lib/yield/deposit-amount";
-import { fmtEpochClose, parseYieldState } from "@/lib/yield/house-book";
+import { SWRConfig } from "swr";
+import { YIELD_STATE_PATH, fmtEpochClose, parseYieldState } from "@/lib/yield/house-book";
 import { RISK } from "@/lib/risk/config";
 import { KAPPA, LP_FEE_SHARE, MIN_DEPOSIT_USDC, SAFE_DEPOSIT_MIN_BOOST_RATIO } from "@/lib/yield/params";
 import { initialBook, safeDepositRoom } from "@/lib/yield/waterfall";
@@ -650,6 +655,53 @@ describe("Safe's room and Max come from the ledger (§8.1)", () => {
     expect(floorCents(safeDepositRoom(book))).toBe(16_762.48);
     // A book that says Safe deposits are shut has no room, whatever the NAVs.
     expect(safeRoomFromState({ ...more, safeDepositsOpen: false })).toBe(0);
+  });
+
+  it("FINDINGS #17: a full Safe says so on its card before any amount, and its key goes to Boost", () => {
+    // The same test as the form's safe-full message; an unread book is not full.
+    expect(safeIsFull(0)).toBe(true);
+    expect(safeIsFull(-1)).toBe(true);
+    expect(safeIsFull(0.01)).toBe(false);
+    expect(safeIsFull(null)).toBe(false);
+    expect(SAFE_FULL_FACE).toBe("Full right now · $0 room");
+    expect(SAFE_FULL_PICK).toBe("Safe is full — see Boost");
+    expect(MAX_CHIP_TITLE).toBe("Max is your balance or the room left, whichever is smaller.");
+
+    const render = (state: YieldState) =>
+      renderToStaticMarkup(createElement(SWRConfig, { value: { fallback: { [YIELD_STATE_PATH]: state }, provider: () => new Map() } }, createElement(EarnYieldPanel)));
+    const card = (html: string, t: Tranche) => {
+      const from = html.indexOf(`data-part="tranche-${t}"`);
+      return html.slice(from, html.indexOf('data-part="tranche-pick"', from) + 400);
+    };
+
+    // The live 2:1 book: Safe has no room.
+    const full = render(LIVE);
+    const safe = card(full, "safe");
+    expect(safe).toContain(`data-part="tranche-full">${SAFE_FULL_FACE}<`);
+    expect(safe).toMatch(new RegExp(`<button type="button" class="key key-outline[^"]*" data-part="tranche-pick" data-full="true">${SAFE_FULL_PICK}<`));
+    expect(safe).not.toContain(">Deposit in Safe<");
+    // Boost is untouched: its orange key, no full line.
+    const boost = card(full, "boost");
+    expect(boost).toContain(">Deposit in Boost<");
+    expect(boost).not.toContain('data-part="tranche-full"');
+
+    // Room in Safe: the card is as it was.
+    const open = render({ ...LIVE, boost: { ...LIVE.boost, nav: 30_000, principal: 30_000, shares: 30_000 } });
+    expect(card(open, "safe")).toContain(">Deposit in Safe<");
+    expect(open).not.toContain('data-part="tranche-full"');
+  });
+
+  it("the Max chip says what Max is, on hover and to a screen reader, even while it is shut", () => {
+    const src = read("src/components/EarnYieldPanel.tsx");
+    expect(src).toContain("? MAX_CHIP_TITLE");
+    expect(src).toMatch(/title: maxTitle,\s+description: maxTitle,/);
+    // On the page (no wallet read here): the chip is shut, and its title and its description say why.
+    const html = renderToStaticMarkup(createElement(EarnYieldPanel));
+    const max = html.match(/<button[^>]*>Max<\/button>/)?.[0] ?? "";
+    expect(max).toContain("disabled");
+    expect(max).toContain(`title="The wallet&#x27;s balance has not been read yet"`);
+    const id = max.match(/aria-describedby="([^"]+)"/)?.[1] ?? "none";
+    expect(html).toContain(`<span id="${id}" hidden="">The wallet&#x27;s balance has not been read yet</span>`);
   });
 
   it("Max is the balance (and for Safe its room), down to the cent; no dollar held back for a tranche", () => {

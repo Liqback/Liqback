@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 
 /** Instrument card with the four corner "+" registration marks. */
 export function Card({
@@ -48,28 +48,40 @@ export function Pills<T extends string | number>({
   disabled,
   className = "",
 }: {
-  options: { value: T; label: string; disabled?: boolean; title?: string }[];
+  options: { value: T; label: string; disabled?: boolean; title?: string; description?: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   disabled?: boolean;
   className?: string;
 }) {
+  const uid = useId();
   return (
     <div className={`pill-group ${className}`.trim()} role="group" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          className="pill"
-          aria-pressed={o.value === value}
-          disabled={disabled || o.disabled}
-          title={o.title}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
+      {options.map((o, i) => {
+        // A description is read out with the pill, even while it is shut (where a title's tooltip may not show).
+        const descId = o.description ? `${uid}-d${i}` : undefined;
+        return (
+          <Fragment key={String(o.value)}>
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={o.value === value}
+              disabled={disabled || o.disabled}
+              title={o.title}
+              aria-describedby={descId}
+              onClick={() => onChange(o.value)}
+            >
+              {o.label}
+            </button>
+            {descId && (
+              <span id={descId} hidden>
+                {o.description}
+              </span>
+            )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
