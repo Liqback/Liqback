@@ -1,3 +1,5 @@
+import { moreWalletsCatalogOn } from "./config";
+
 /**
  * The wallets the picker names when they are not installed: where to get each one, how a phone opens
  * Liqback inside its in-app browser (only where the wallet documents a link for it), and how to put it on
@@ -10,9 +12,18 @@
  *  - Backpack: Developer Mode, then Add Network (support.backpack.exchange "add developer testnets"); browse link docs.backpack.app/deeplinks/other-methods/browse.
  *  - Coinbase Wallet: its supported-networks page lists Solana mainnet only, no Solana devnet, and documents no
  *    browse link any more. It is listed so the picker can say so; if it is installed, the devnet check refuses it plainly.
+ *
+ * Behind MORE_WALLETS.CATALOG (off), checked Dec 9, 2026 and not yet tried with the real extensions:
+ *  - Jupiter Wallet: Solana-only extension (jup.ag/wallet, docs.jup.ag "What is Jupiter Wallet?"); its settings
+ *    list no devnet or testnet switch, and Jupiter documents no in-app-browser link.
+ *  - OKX Wallet: download page web3.okx.com/download; documents a provider-level changeNetwork({ genesisHash }) but
+ *    no Solana devnet setting for users. Its universal link is left out until it is tried on a phone.
+ *  Both keep `devnet: null` until a hands-on test shows each one signs a devnet transaction.
  */
 export interface CatalogWallet {
   name: string;
+  /** Other names the wallet may register under with Wallet Standard, matched like `name` (case-insensitive). */
+  alsoNamed?: readonly string[];
   /** The wallet's own download page. */
   getUrl: string;
   /** Open `pageUrl` in the wallet app's own browser, where the wallet is injected. Null: no documented link. */
@@ -50,10 +61,38 @@ export const WALLET_CATALOG: readonly CatalogWallet[] = Object.freeze([
   },
 ]);
 
+/**
+ * Phase A of the more-wallets handoff: listed only while MORE_WALLETS.CATALOG is on. The names they register
+ * under are not confirmed yet: "Jupiter" is a guess at Jupiter Wallet's, which the hands-on test settles.
+ */
+export const MORE_CATALOG: readonly CatalogWallet[] = Object.freeze([
+  {
+    name: "Jupiter Wallet",
+    alsoNamed: ["Jupiter"],
+    getUrl: "https://jup.ag/wallet",
+    browse: null,
+    devnet: null,
+  },
+  {
+    name: "OKX Wallet",
+    getUrl: "https://web3.okx.com/download",
+    browse: null,
+    devnet: null,
+  },
+]);
+
+/** The catalog the picker uses: the four, then the Phase A rows when their flag is on. */
+export function walletCatalog(more: boolean = moreWalletsCatalogOn()): readonly CatalogWallet[] {
+  return more ? [...WALLET_CATALOG, ...MORE_CATALOG] : WALLET_CATALOG;
+}
+
+const key = (name: string) => name.trim().toLowerCase();
+const names = (w: CatalogWallet) => [w.name, ...(w.alsoNamed ?? [])].map(key);
+
 /** The catalog entry for a wallet name as a wallet registers it ("Coinbase Wallet", "Phantom", …), or null. */
-export function catalogEntry(name: string): CatalogWallet | null {
-  const key = name.trim().toLowerCase();
-  return WALLET_CATALOG.find((w) => w.name.toLowerCase() === key) ?? null;
+export function catalogEntry(name: string, catalog: readonly CatalogWallet[] = walletCatalog()): CatalogWallet | null {
+  const k = key(name);
+  return catalog.find((w) => names(w).includes(k)) ?? null;
 }
 
 export interface WalletToGet {
@@ -68,9 +107,14 @@ export interface WalletToGet {
  * What the picker lists under "Get a wallet": every catalog wallet that is not installed, in catalog order.
  * On a phone each also gets its in-app-browser link (when it has one), so the page opens with the wallet in it.
  */
-export function walletsToGet(installed: readonly string[], touch: boolean, page: { href: string; origin: string }): WalletToGet[] {
-  const have = new Set(installed.map((n) => n.trim().toLowerCase()));
-  return WALLET_CATALOG.filter((w) => !have.has(w.name.toLowerCase())).map((w) => ({
+export function walletsToGet(
+  installed: readonly string[],
+  touch: boolean,
+  page: { href: string; origin: string },
+  catalog: readonly CatalogWallet[] = walletCatalog(),
+): WalletToGet[] {
+  const have = new Set(installed.map(key));
+  return catalog.filter((w) => !names(w).some((n) => have.has(n))).map((w) => ({
     name: w.name,
     getUrl: w.getUrl,
     openUrl: touch && w.browse ? w.browse(page.href, page.origin) : null,

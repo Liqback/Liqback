@@ -7,7 +7,7 @@ import { neverSent, transportErrorCopy } from "@/lib/engine/guards";
 import { DEVNET_CHAIN, networkProblem, type WalletAccount } from "@/lib/wallet-core";
 import { connectWallet, signChecked } from "@/lib/wallet-sign";
 import { injectedProviders, isSolanaWallet, solanaWallets, standardHandle, watchWallets, type WalletsApi } from "@/lib/wallet-standard";
-import { catalogEntry, walletsToGet, WALLET_CATALOG } from "@/lib/wallet-catalog";
+import { catalogEntry, MORE_CATALOG, walletCatalog, walletsToGet, WALLET_CATALOG } from "@/lib/wallet-catalog";
 
 const BLOCKHASH = "11111111111111111111111111111111";
 const ALL_CHAINS = ["solana:mainnet", "solana:devnet", "solana:testnet"];
@@ -338,6 +338,58 @@ describe("the wallets to get", () => {
     expect(catalogEntry("coinbase wallet")?.devnet).toBeNull();
     expect(catalogEntry("Phantom")?.devnet).toMatch(/Testnet Mode/);
     expect(catalogEntry("Unknown")).toBeNull();
+  });
+});
+
+describe("the wallets to get, with MORE_WALLETS.CATALOG on (Phase A)", () => {
+  const page = { href: "https://liqback.fun/cover?x=1", origin: "https://liqback.fun" };
+  const more = walletCatalog(true);
+  it("with the flag off (as built), the catalog is the four and nothing else", () => {
+    expect(walletCatalog()).toBe(WALLET_CATALOG);
+    expect(walletCatalog(false)).toBe(WALLET_CATALOG);
+    expect(walletsToGet([], false, page).map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet"]);
+    expect(catalogEntry("OKX Wallet")).toBeNull();
+    expect(catalogEntry("Jupiter Wallet")).toBeNull();
+  });
+  it("adds Jupiter Wallet and OKX Wallet after the four, with their own download pages and no devnet claim", () => {
+    expect(more.map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet", "Jupiter Wallet", "OKX Wallet"]);
+    expect(Object.isFrozen(MORE_CATALOG)).toBe(true);
+    const got = walletsToGet([], true, page, more);
+    expect(got.slice(4)).toEqual([
+      expect.objectContaining({ name: "Jupiter Wallet", getUrl: "https://jup.ag/wallet", openUrl: null, devnet: null }),
+      expect.objectContaining({ name: "OKX Wallet", getUrl: "https://web3.okx.com/download", openUrl: null, devnet: null }),
+    ]);
+    // The four keep their phone links exactly as before.
+    expect(got.slice(0, 4).map((w) => w.openUrl === null)).toEqual([false, false, false, true]);
+  });
+  it("an installed wallet leaves the list under its own name or the name it registers under", () => {
+    expect(walletsToGet(["okx wallet", "Jupiter"], false, page, more).map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet"]);
+    expect(walletsToGet(["Jupiter Wallet"], false, page, more).map((w) => w.name)).not.toContain("Jupiter Wallet");
+    expect(catalogEntry("jupiter", more)?.name).toBe("Jupiter Wallet");
+    expect(catalogEntry(" OKX Wallet ", more)?.getUrl).toBe("https://web3.okx.com/download");
+  });
+  it("mock Jupiter and OKX wallets are discovered, connect on devnet and sign through the same checks", async () => {
+    for (const name of ["Jupiter Wallet", "OKX Wallet"]) {
+      const m = mockWallet({ name });
+      const { api } = walletsApi([m.wallet]);
+      const [h] = solanaWallets(api, null);
+      expect([h.name, h.kind]).toEqual([name, "standard"]);
+      const out = await connectWallet(h);
+      expect(out.ok).toBe(true);
+      if (!out.ok) continue;
+      const tx = cover(m.key());
+      const signed = await signChecked(h, out.account, m.key(), [tx]);
+      expect(signed).toHaveLength(1);
+      expect(m.ctl.inputs.every((i) => i.chain === DEVNET_CHAIN)).toBe(true);
+      // A wallet that changes what it signs is refused, whatever its name.
+      m.ctl.sign = "tamper";
+      await expect(signChecked(h, out.account, m.key(), [cover(m.key())])).rejects.toThrow(/changed the transaction/);
+    }
+  });
+  it("a mock OKX Wallet that reports Solana mainnet only is refused at connect, like Coinbase Wallet", async () => {
+    const out = await connectWallet(standardHandle(mockWallet({ name: "OKX Wallet", chains: ["solana:mainnet"] }).wallet));
+    expect(out).toMatchObject({ ok: false, reason: "network" });
+    expect(out.ok ? "" : out.message).toMatch(/^OKX Wallet reports Solana mainnet, not devnet\./);
   });
 });
 
