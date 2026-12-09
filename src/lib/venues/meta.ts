@@ -135,10 +135,12 @@ export function positionsUrl(venue: VenueId, account: string): string {
 }
 
 /**
- * A position's source as a cover receipt records it. Cover is sold on Phoenix positions and the simulated one only:
- * the keeper records touches from Phoenix prices. Any other venue's position throws before anything is bought.
+ * A position's source as a cover receipt records it. Cover is sold on Phoenix positions and the simulated one, and on
+ * Hyperliquid positions with VENUES.HYPERLIQUID_ENABLED on (their pools settle on Hyperliquid's mark). Any other
+ * venue's position throws before anything is bought.
  */
-export function receiptSource(source: PerpPosition["source"]): "phoenix-live" | "simulated" {
+export function receiptSource(source: PerpPosition["source"], flags: VenueFlags = VENUES): "phoenix-live" | "hyperliquid-live" | "simulated" {
   if (source === "phoenix-live" || source === "simulated") return source;
+  if (source === "hyperliquid-live" && flags.HYPERLIQUID_ENABLED) return source;
   throw new Error("Cover is not sold on this venue's positions yet.");
 }

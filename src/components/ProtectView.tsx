@@ -15,7 +15,8 @@ import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
-import { positionsUrl, positionVenue, VENUE_META, venueOfAccount, venuesOn } from "@/lib/venues/meta";
+import { isEvmAddress, positionsUrl, positionVenue, VENUE_META, venueOfAccount, venuesOn } from "@/lib/venues/meta";
+import { hlTick, saleVenue } from "@/lib/venues/hl-sale";
 import type { VenueId } from "@/lib/types";
 import { CoverCard } from "./CoverCard";
 import { GuardianPanel } from "./GuardianPanel";
@@ -196,8 +197,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       return;
     }
     setMode("live");
-    // Cover is sold on Phoenix positions only, so a policy's position is read on Phoenix.
-    setVenue("phoenix");
+    // A policy's position is read on the venue it was bought on: Hyperliquid's for a "hyperliquid-live" receipt.
+    setVenue(policy.positionSource === "hyperliquid-live" ? "hyperliquid" : "phoenix");
     if (policy.positionAuthority) {
       setAuthority(policy.positionAuthority);
       if (policy.positionId) setSelectedId(policy.positionId);
@@ -209,8 +210,9 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       return policyPosition({
         policy,
         // Only a read of the policy's own wallet can say its position is gone.
-        live: policy.positionAuthority && policy.positionAuthority === authority && mode !== "demo" ? livePositions : null,
-        tick: prices[policy.symbol],
+        live: policy.positionAuthority && policy.positionAuthority === authority.trim().toLowerCase() && mode !== "demo" ? livePositions : null,
+        // Its own venue's price: Hyperliquid's mark as the keeper last read it, for a Hyperliquid policy.
+        tick: policy.positionSource === "hyperliquid-live" ? hlTick(keeper, policy.symbol) : prices[policy.symbol],
         anchor,
       });
     }
@@ -218,7 +220,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     const lp = livePositions?.find((x) => x.id === selectedId) ?? null;
     // The site's live prices are Phoenix's: another venue's position keeps the marks its own read gave.
     return lp ? (positionVenue(lp) === "phoenix" ? withTick(lp, prices[lp.symbol]) : lp) : null;
-  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority, demoSide]);
+  }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority, demoSide, keeper]);
 
   useEffect(() => {
     if (position) setHistorySymbol(position.symbol);
@@ -230,7 +232,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const liveTriggers = position != null && position.source !== "simulated";
   // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4.5): the asset's mode on /state. In SURGE a live position is
   // sold 1-hour cover only, with its trigger at least 4% from the price; the window picked comes back after.
-  const liveMode = position && liveTriggers ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
+  // Phoenix's modes only: a Hyperliquid position answers to Hyperliquid's risk view, which has none.
+  const liveMode = position && liveTriggers && positionVenue(position) === "phoenix" ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
   const saleDuration = modeDuration(duration, liveMode);
   const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE && modeLiqOk(liqDist, liveMode);
   const moveChoices = useMemo(
@@ -249,9 +252,9 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     return usable(d) ? d : (moveChoices[moveChoices.length - 1] ?? "liq");
   }, [position?.id, position?.side, position?.markPrice, position?.liqPrice, triggerPick, liqAvailable, moveChoices]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cover is sold on Phoenix positions only: the keeper records touches from Phoenix prices. Another venue's
-  // position is shown, and the cover card says why it has no quote (VENUES, docs/MULTI_VENUE.md).
-  const offVenue = position != null && positionVenue(position) !== "phoenix";
+  // Cover is sold on Phoenix positions, and on Hyperliquid's with VENUES.HYPERLIQUID_ENABLED on (its pools settle on
+  // Hyperliquid's mark). Any other venue's position is shown, and the cover card says why it has no quote.
+  const offVenue = position != null && saleVenue(position) == null;
   const coverPosition = offVenue ? null : position;
   const cover = useCover(policy ? null : coverPosition, saleDuration, coverPct, trigger);
 
@@ -669,7 +672,20 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       )}
 
       {/* "Try a real trader" is read like a pasted wallet, so Guardian treats it as live (still only with its toggle on). */}
-      <GuardianPanel mode={mode === "demo" ? "demo" : "live"} authority={mode !== "demo" && venue === "phoenix" && isSolanaAddress(authority) ? authority : null} />
+      <GuardianPanel
+        mode={mode === "demo" ? "demo" : "live"}
+        venue={venue === "hyperliquid" ? "hyperliquid" : "phoenix"}
+        authority={
+          mode === "demo"
+            ? null
+            : venue === "phoenix" && isSolanaAddress(authority)
+              ? authority
+              : // Guardian watches a Hyperliquid account only where its cover is sold (VENUES.HYPERLIQUID_ENABLED).
+                venue === "hyperliquid" && venues.includes("hyperliquid") && saleVenue({ source: "hyperliquid-live" }) && isEvmAddress(authority)
+                ? authority.trim().toLowerCase()
+                : null
+        }
+      />
       <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />
     </div>
   );

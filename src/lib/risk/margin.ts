@@ -49,7 +49,10 @@ export function verifyMargin(a: {
   payoutUsdc: number;
   /** The keeper's per-cover cap when it is lower than the rule's. */
   maxPayoutUsdc?: number;
+  /** The venue the positions were read from, for the refusal words (default "Phoenix"; "Hyperliquid" for its positions). */
+  venueName?: string;
 }): MarginCheck {
+  const venue = a.venueName ?? "Phoenix";
   const onAsset = a.positions.filter((p) => p.symbol === a.symbol && usable(p.sizeBase));
   const pos = onAsset.find((p) => p.side === a.side);
   if (!pos) {
@@ -57,16 +60,16 @@ export function verifyMargin(a: {
       return {
         ok: false,
         code: "side",
-        error: `Phoenix shows a ${onAsset[0].side} ${a.symbol} position, not a ${a.side}. Cover has to protect the side the position is on.`,
+        error: `${venue} shows a ${onAsset[0].side} ${a.symbol} position, not a ${a.side}. Cover has to protect the side the position is on.`,
       };
     }
-    return { ok: false, code: "no-position", error: `Phoenix shows no open ${a.symbol} ${a.side} position for this account, so there is nothing to cover.` };
+    return { ok: false, code: "no-position", error: `${venue} shows no open ${a.symbol} ${a.side} position for this account, so there is nothing to cover.` };
   }
   if (!usable(pos.liqPrice)) {
     return {
       ok: false,
       code: "no-liq",
-      error: "Phoenix reports no liquidation price for this position, so Liqback cannot verify it and sells no cover for it.",
+      error: `${venue} reports no liquidation price for this position, so Liqback cannot verify it and sells no cover for it.`,
     };
   }
   if (!(pos.collateralUsd >= RISK.MIN_COLLATERAL_USD)) {
@@ -97,7 +100,7 @@ export function verifyMargin(a: {
       ok: false,
       code: "over-margin",
       error: marginCap
-        ? `Cover is capped at your verified Phoenix margin: ${fmtUsd(cap)} for this position, and this asks for ${fmtUsd(ask)}. Pick a smaller cover size.`
+        ? `Cover is capped at your verified ${venue} margin: ${fmtUsd(cap)} for this position, and this asks for ${fmtUsd(ask)}. Pick a smaller cover size.`
         : `Cover is capped at ${fmtUsd(cap, 0)} per policy, and this asks for ${fmtUsd(ask)}.`,
     };
   }

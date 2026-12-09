@@ -87,7 +87,7 @@ export async function issueQuote(input: CoverQuoteInput, deps: IssueDeps): Promi
   if (read.stale) {
     return { status: 429, body: { ok: false, code: "busy", error: `${venueName} did not answer just now, so the position cannot be checked. Try again in a few seconds.`, retryAfter: 5 } };
   }
-  const m = verifyMargin({ positions: read.positions, symbol: input.symbol, side: input.side, payoutUsdc: input.payoutUsdc, maxPayoutUsdc: deps.maxPayoutUsdc });
+  const m = verifyMargin({ positions: read.positions, symbol: input.symbol, side: input.side, payoutUsdc: input.payoutUsdc, maxPayoutUsdc: deps.maxPayoutUsdc, venueName });
   if (!m.ok) return refuse(m.error);
   return sign({ payoutUsdc: m.payoutUsdc, capUsdc: m.capUsdc, collateralUsd: m.collateralUsd, exempt: null });
 }

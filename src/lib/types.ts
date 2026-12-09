@@ -241,6 +241,25 @@ export interface AssetRisk {
   mode?: AssetMode | null;
 }
 
+/**
+ * One asset as Hyperliquid cover sees it (keeper/hl-risk.ts): the volatility its pools are seeded and floored with,
+ * the keeper's own refusal while it holds (a move crisis, a volatility crisis, volatility not yet measured), and the
+ * last Hyperliquid mark and oracle the keeper read, with their age.
+ */
+export interface HlAssetRisk {
+  /** max(base σ, 1.25 × 15-minute realized σ on Hyperliquid's mark), annualised. */
+  sigmaEff: number;
+  realizedSigma: number | null;
+  /** The keeper's refusal for new Hyperliquid cover on this asset, word for word; null while it sells. */
+  block: string | null;
+  /** The last read (null before the first): Hyperliquid's mark and oracle, and its server time (unix s, or null). */
+  mark: number | null;
+  oracle: number | null;
+  hlTs: number | null;
+  /** Seconds since the keeper read that price; null before the first read. */
+  feedAgeSecs: number | null;
+}
+
 /** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */
 export type Regime = "NORMAL" | "ELEVATED" | "CRISIS";
 
@@ -430,6 +449,11 @@ export interface KeeperState {
   error?: string;
   /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
   risk?: Partial<Record<Sym, AssetRisk>>;
+  /**
+   * Hyperliquid's own risk view per asset (keeper/hl-risk.ts `hlRiskView`): what a Hyperliquid cover is priced and
+   * held on, never Phoenix's. Present only while the keeper runs with VENUES.HYPERLIQUID_ENABLED on.
+   */
+  hlRisk?: Partial<Record<Sym, HlAssetRisk>>;
   /** The worst regime over the three assets; null when none is measured. Absent on older keepers. */
   regime?: Regime | null;
   /** Seed deployed against the global seed cap; null when the keeper's balance is not known. */
@@ -512,9 +536,10 @@ export interface PolicyReceipt {
   strike: number;
   endTs: number;
   demo: boolean;
-  positionSource: "phoenix-live" | "simulated";
+  /** "hyperliquid-live" only for cover bought with VENUES.HYPERLIQUID_ENABLED on (src/lib/venues/hl-sale.ts). */
+  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated";
   /**
-   * For a Phoenix position: the mainnet wallet it was read from, its id in that wallet, and its size.
+   * For a Phoenix position (or a Hyperliquid one: its 0x account in lower case): the mainnet wallet it was read from, its id in that wallet, and its size.
    * Public addresses only; kept in this browser so the policy can be shown beside its own position
    * again after a reload. Absent on receipts written before 2026-12-04 and on simulated positions, except
    * `positionId` on a Guardian simulation's receipt (from 2026-12-06): its own id, so its cover is its alone.

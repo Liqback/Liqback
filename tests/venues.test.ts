@@ -27,6 +27,7 @@ import { getVenue, hyperliquidVenue, phoenixVenue } from "../src/lib/venues/inde
 import { isEvmAddress, positionsUrl, positionVenue, receiptSource, VENUE_META, venueOfAccount, venuesOn } from "../src/lib/venues/meta";
 import { decodeVenueMarketName, encodeVenueMarketName, poolVenueName, VENUE_PREFIX } from "../src/lib/venues/pool-name";
 import { liqRead } from "../src/lib/venues/types";
+import { saleVenue } from "../src/lib/venues/hl-sale";
 
 const fx = <T,>(name: string): T => JSON.parse(readFileSync(join(__dirname, "fixtures", "hyperliquid", name), "utf8")) as T;
 type Recorded = { user: string; response: HlClearinghouseState };
@@ -407,21 +408,34 @@ describe("the independent check of a Hyperliquid pool (trade candles, with a ban
   });
 });
 
-describe("a Hyperliquid position is never sold cover by the page", () => {
+describe("with the switch off, a Hyperliquid position is never sold cover by the page", () => {
   const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8").replace(/\s+/g, " ");
-  it("the cover card gets no position for it, and says why", () => {
+  it("the venue that sells a position's cover: Phoenix's own, Hyperliquid's only with the switch on, no other", () => {
+    expect(VENUES.HYPERLIQUID_ENABLED).toBe(false);
+    expect(saleVenue({ source: "hyperliquid-live" })).toBeNull();
+    expect(saleVenue({ source: "hyperliquid-live" }, { HYPERLIQUID_ENABLED: true })).toBe("hyperliquid");
+    expect(saleVenue({ source: "phoenix-live" })).toBe("phoenix");
+    expect(saleVenue({ source: "simulated" })).toBe("phoenix");
+    for (const source of ["pacifica-live", "jupiter-live"] as const) {
+      expect(saleVenue({ source }, { HYPERLIQUID_ENABLED: true, PACIFICA_ENABLED: true, JUPITER_ENABLED: true })).toBeNull();
+    }
+    expect(() => receiptSource("hyperliquid-live")).toThrow("Cover is not sold on this venue's positions yet.");
+    expect(receiptSource("hyperliquid-live", { HYPERLIQUID_ENABLED: true })).toBe("hyperliquid-live");
+  });
+
+  it("the cover card gets no position for a venue that sells none, and says why", () => {
     const view = read("src/components/ProtectView.tsx");
-    expect(view).toContain('const offVenue = position != null && positionVenue(position) !== "phoenix";');
+    expect(view).toContain("const offVenue = position != null && saleVenue(position) == null;");
     expect(view).toContain("const cover = useCover(policy ? null : coverPosition, saleDuration, coverPct, trigger);");
     expect(view).toContain("venueHold={offVenue && position ? VENUE_META[positionVenue(position)].coverHold : null}");
     expect(VENUE_META.hyperliquid.coverHold).toBe(HYPERLIQUID_COVER_HOLD);
-    // Guardian buys on Phoenix positions only.
-    expect(view).toContain('venue === "phoenix" && isSolanaAddress(authority) ? authority : null');
+    // Guardian watches a Hyperliquid account only where its cover is sold.
+    expect(view).toContain('venue === "hyperliquid" && venues.includes("hyperliquid") && saleVenue({ source: "hyperliquid-live" }) && isEvmAddress(authority)');
   });
 
-  it("both purchase paths refuse any other venue before buying", () => {
-    expect(read("src/lib/use-cover.ts")).toContain('if (position.source !== "phoenix-live" && position.source !== "simulated") return null;');
-    expect(read("src/lib/guardian/buy.ts")).toContain('if (position.source !== "phoenix-live" && position.source !== "simulated") return { ok: false,');
+  it("both purchase paths refuse a venue that sells no cover before buying", () => {
+    expect(read("src/lib/use-cover.ts")).toContain("if (!venue) return null;");
+    expect(read("src/lib/guardian/buy.ts")).toContain(`if (!venue) return { ok: false, reason: "Cover is not sold on this venue's positions yet." };`);
   });
 
   it("every Hyperliquid position carries the honest label", () => {

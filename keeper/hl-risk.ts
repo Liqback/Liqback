@@ -14,7 +14,7 @@
  */
 import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { nextVolMark, volLevel, type VolMark } from "../src/lib/risk/regime";
-import { SYMBOLS, type Sym } from "../src/lib/types";
+import { SYMBOLS, type HlAssetRisk, type Sym } from "../src/lib/types";
 import type { HlMarkTick } from "../src/lib/venues/hyperliquid";
 import {
   CRISIS_CALM_SECS,
@@ -111,6 +111,29 @@ export function hlRiskBlock(sym: Sym, nowMs: number = Date.now()): string | null
     return `Cover on ${sym} (Hyperliquid) opens once the keeper has measured its volatility${left != null ? ` (about ${left} min)` : ""}.`;
   }
   return null;
+}
+
+/**
+ * Hyperliquid's risk view per asset for /state (`hlRisk`): the σ its pools are seeded and floored with, the keeper's
+ * own refusal word for word, and the last mark and oracle it read. The page prices and holds Hyperliquid cover on
+ * these, never on Phoenix's `risk`. `ticks` is the last read in hand (keeper/hl-watch.ts `hlMarksCached`).
+ */
+export function hlRiskView(ticks: Partial<Record<Sym, HlMarkTick>>, nowMs: number = Date.now()): Partial<Record<Sym, HlAssetRisk>> {
+  const out: Partial<Record<Sym, HlAssetRisk>> = {};
+  for (const sym of SYMBOLS) {
+    const t = ticks[sym];
+    const realized = realizedSigma(hlLogFor(sym), nowMs);
+    out[sym] = {
+      sigmaEff: sigmaEffective(sym, realized),
+      realizedSigma: realized,
+      block: hlRiskBlock(sym, nowMs),
+      mark: t && t.mark > 0 ? t.mark : null,
+      oracle: t && t.oracle > 0 ? t.oracle : null,
+      hlTs: t?.hlTs ?? null,
+      feedAgeSecs: t ? Math.max(0, Math.floor((nowMs - t.readMs) / 1000)) : null,
+    };
+  }
+  return out;
 }
 
 /** Why a Hyperliquid price cannot be sold on, or null. */

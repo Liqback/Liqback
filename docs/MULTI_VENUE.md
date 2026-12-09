@@ -25,12 +25,14 @@ The venue research (status, APIs, liquidation formulas, price history, rate limi
 | Keeper side of Hyperliquid pools: mark sampling, touch rule and receipt, gaps, resolution, pulls, risk state, open path, cross-check | `keeper/hl-watch.ts`, `keeper/hl-risk.ts`, `src/lib/venues/hl-touch.ts`, branches in `keeper/core.ts`, `resolver.ts` | **built**, behind the switch (section 4) |
 | `/proof`: every resolved Hyperliquid pool and its cross-check, disagreements first | `src/app/proof/HlCrossCheck.tsx` | renders only when the keeper has a Hyperliquid pool |
 | `POST /api/cover/quote` and `/api/cover/market` with `venue: "hyperliquid"` and a 0x account | `src/lib/server/schemas.ts`, the quote route | refused while off, as any 0x account was before |
+| The page's side of Hyperliquid cover: the cover card's quote and Activate, the receipt, Guardian, the policy page | `src/lib/venues/hl-sale.ts`, `use-cover.ts`, `guardian/buy.ts`, `ProtectView`, `CoverCard`, the policy page; `/state` `hlRisk` | **built**, behind the same switch (section 4b) |
 
 With the switch on, a Hyperliquid position is shown with the label "Hyperliquid mainnet, read-only; cover on Solana
-devnet, test money", and the cover card says, in place of a quote, that cover is not on sale on this page yet. The
-keeper and the API can sell it (section 4), but the page does not ask: wiring the cover card, the receipt
-(`PolicyReceipt.positionSource`) and Guardian to a Hyperliquid position is the step left. Both purchase paths (`useCover.activate`, `guardianBuy`) refuse a non-Phoenix position before
-anything is sent, and a cover receipt can only record a Phoenix or simulated position (`receiptSource`).
+devnet, test money": the position is only read, and the cover is bought on Solana devnet with test money. The cover
+card quotes it and Activate buys it, Guardian can buy it, and the receipt records it (section 4b). With the switch off,
+both purchase paths (`useCover.activate`, `guardianBuy`) refuse a Hyperliquid position before anything is sent, and a
+receipt can record only a Phoenix or simulated position (`receiptSource`). Pacifica and Jupiter positions are never
+sold cover: the card says so in place of a quote.
 
 The position chart is hidden for a Hyperliquid position: it draws the site's own price history, which is Phoenix's.
 
@@ -156,9 +158,46 @@ skips it. A Phoenix pool never goes through any of this, and nothing here reads 
 9. **Rate limits.** Covered in step 2. Position reads are cached as Phoenix's are (5 s fresh, 2 min stale), and both
    the open path and the quote refuse a stale copy.
 
-**Not built:** the page's side. The cover card still says cover is not on sale for a Hyperliquid position. Selling
-from the page needs `useCover`, the receipt (`PolicyReceipt.positionSource`) and Guardian to accept a Hyperliquid
-position and pass `venue` with the request.
+## 4b. The page's side of Hyperliquid cover (built, behind the same switch)
+
+One switch, `VENUES.HYPERLIQUID_ENABLED`: on, a Hyperliquid position is both read and sold cover; off, neither. The
+steps are Activate's and Guardian's own. What differs by venue is in `src/lib/venues/hl-sale.ts`, which both read.
+
+1. **Which positions.** `saleVenue(position)` is "phoenix" for a Phoenix or simulated position, and "hyperliquid" for
+   a Hyperliquid one only with the switch on. Any other venue gets null: the card holds, and both purchase paths
+   refuse.
+2. **What is sent.** The lookup, the signed quote and the sale carry `venue: "hyperliquid"` and the 0x account in
+   lower case (`saleAuthority`). The keeper reads the position from Hyperliquid itself, re-checks the margin on its
+   own read, and matches only `ABG-HL:` pools. The page refuses a pool the keeper names on another venue's price
+   (`market.venue`), before anything is signed.
+3. **The price, holds and floor.** A Hyperliquid cover is checked on Hyperliquid's figures, never Phoenix's. `/state`
+   now carries `hlRisk` per asset, only with the switch on, from the keeper's last read in hand (a page load never
+   calls Hyperliquid). It holds σ, the keeper's refusal word for word, and the last mark and oracle with their age.
+   - No quote or sale on a Hyperliquid price older than 10 s, or from a keeper that sends no `hlRisk`.
+   - The keeper's own hold: a move or volatility crisis on Hyperliquid, or volatility still being measured.
+   - No 24-hour window (the keeper refuses it).
+   - Phoenix's regime, RISK_MODES_V2 modes, busy-side surcharge and "open assets" line do not apply.
+   - The model floor reads Hyperliquid's mark and oracle and Hyperliquid's σ, with no busy-side or mode multiplier:
+     the same inputs the keeper seeds a Hyperliquid pool with.
+   - The margin check's refusals name Hyperliquid (`verifyMargin` `venueName`). This also corrects the quote
+     route's words from section 4.
+4. **The receipt.** `positionSource: "hyperliquid-live"`, and `positionAuthority` is the 0x account. Reopened, the
+   policy is read on Hyperliquid and its position is drawn on Hyperliquid's price from `/state`: the live read while
+   Hyperliquid lists it, the record after ("Hyperliquid · as covered"). It covers that Hyperliquid position only,
+   never a Phoenix one with the same id.
+5. **Words.**
+   - Armed: "The keeper is watching Hyperliquid's mark."
+   - Under the policy: the pool "resolves from the keeper's recorded Hyperliquid mark samples only, and /proof checks
+     each result against Hyperliquid's trades".
+   - The policy page (`/cover/<pool>`) states Hyperliquid's touch rule in place of Phoenix's, and its sample count
+     says "Hyperliquid mark".
+   - My policies tags the pool "· Hyperliquid".
+6. **Guardian.** It watches a Hyperliquid account read on Hyperliquid's route, with the switch on. It skips a
+   position while Hyperliquid's price is stale or the keeper holds the asset. `guardianBuy` refuses on those again
+   itself, because the model floor applies no floor without a price.
+
+Defaults, owner can change: these are the keeper's (section 4), and the page follows them. Live cover only; no 24-hour
+window; no modes or busy-side surcharge.
 
 ## 5. The cross-check (built)
 
@@ -191,9 +230,23 @@ trade candles over a week and take the widest minute-level gap between them.
   touch found in a gap, NO and YES resolutions, a hold, the cross-check stored with each pool, and the risk state.
   Phoenix's watcher, guard and verifier list never take a Hyperliquid pool, and a Hyperliquid pool reads no Phoenix
   price (any other host fails the test).
+- `tests/hl-buy.test.ts`: the page's side on a recorded Hyperliquid position.
+  - Which venue sells, and the account sent.
+  - The price, holds, σ and floor inputs, against a keeper where Phoenix is in SURGE with a busy side.
+  - Guardian's buy end to end against stubbed keeper routes and a stubbed pool and swap: what it asks, the receipt it
+    writes, a Phoenix pool refused, no request on a stale price or a hold, and the floor reading Hyperliquid's mark
+    and not Phoenix's.
+  - The receipt rebuilt on Hyperliquid's price, and the policy's words.
+- `tests/hl-keeper.test.ts` also checks `hlRiskView` on the recorded mark read.
 - Not checked:
   - any live Hyperliquid read through the site or the keeper (the switch is off; live app pages are not opened; no
     keeper was run);
+  - a devnet purchase on a Hyperliquid position. No local keeper runs, and the faucet is blocked, so no swap was
+    sent. The screenshots use stubbed keeper answers and a receipt in the shape `activate()` writes. The
+    keeper's "no pool yet" answer was computed with its own `chooseStrike` and `openingPriceBps` on the recorded
+    Hyperliquid tick, and the receipt was priced with the same `quoteCover` the card shows. The receipt has no buy
+    signature and its pool is not on chain, so its card reads "signature not returned by the RPC" and "Cover
+    value now: unavailable";
   - the open path end to end (no pool was opened, nothing was signed);
   - the band's size (a starting figure).
 

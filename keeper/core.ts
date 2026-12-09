@@ -144,8 +144,8 @@ import { VENUES } from "../src/config/venues";
 import { decodeVenueMarketName, encodeVenueMarketName } from "../src/lib/venues/pool-name";
 import { isEvmAddress } from "../src/lib/venues/meta";
 import { readHyperliquidPositions } from "../src/lib/venues/hyperliquid";
-import { crossCheckHlPools, guardHlPools, hlMarksNow, isHlPool, sampleHlMarkets } from "./hl-watch";
-import { hlFeedBlock, hlRiskBlock, hlSigmaEff, noteHlPrices } from "./hl-risk";
+import { crossCheckHlPools, guardHlPools, hlMarksCached, hlMarksNow, isHlPool, sampleHlMarkets } from "./hl-watch";
+import { hlFeedBlock, hlRiskBlock, hlRiskView, hlSigmaEff, noteHlPrices } from "./hl-risk";
 
 const DISCOVER_EVERY_MS = 60_000;
 const FAUCET_EVERY_MS = 61 * 60_000;
@@ -876,6 +876,8 @@ export async function getState(): Promise<KeeperState> {
     ...(d.solMoves ? { solSpend: solSpend(d.solMoves, now, { gapAt: d.solMovesGapAt, behind: d.solMovesBehind }) } : {}),
     error: rt.lastError ? redactError(rt.lastError) : undefined,
     risk,
+    // Hyperliquid cover's own risk view (VENUES.HYPERLIQUID_ENABLED, off): absent with the switch off.
+    ...(VENUES.HYPERLIQUID_ENABLED ? { hlRisk: hlRiskView(hlMarksCached()) } : {}),
     // P0-3: the regime (worst asset; per asset in `risk`), seed against its cap, and what is paused.
     regime: worstRegime(Object.values(regimes).map((v) => v?.regime)),
     utilization: utilizationOf(deployedNow(b)),

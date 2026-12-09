@@ -59,6 +59,9 @@ const gm = globalThis as unknown as {
 };
 const marks = (gm.__liqbackHlMarks ??= { at: 0, data: null, inflight: null });
 
+/** The last read in hand, without reading again (for /state: a page load never calls Hyperliquid). */
+export const hlMarksCached = (): Partial<Record<Sym, HlMarkTick>> => marks.data ?? {};
+
 /**
  * Hyperliquid's mark, oracle and server time for SOL, BTC and ETH: one `metaAndAssetCtxs` read (weight 20 of the
  * 1,200 a minute Hyperliquid allows per IP), shared by every caller within `maxAgeMs`. The keeper's pass reads it once

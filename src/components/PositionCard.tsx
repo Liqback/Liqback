@@ -175,7 +175,7 @@ export function PositionCard(p: Props) {
               </>
             ) : pos?.recorded ? (
               // Not a live read: the position as the policy's receipt recorded it.
-              <span className="badge" data-part="position-recorded">Phoenix · as covered</span>
+              <span className="badge" data-part="position-recorded">{VENUE_META[positionVenue(pos)].name} · as covered</span>
             ) : pos && offVenue ? (
               <span className="badge badge-green" data-part="venue-badge">
                 {VENUE_META[positionVenue(pos)].name} · Mainnet read
@@ -268,7 +268,7 @@ export function PositionCard(p: Props) {
       {pos?.recorded && (
         <p role="status" className="mx-3 mt-4 rounded-lg border-[1.5px] border-ink/25 px-3 py-2 text-[12.5px] leading-snug text-ink-2" data-part="position-note">
           {pos.recorded === "gone"
-            ? "Phoenix no longer lists this position: it was closed or liquidated after the cover was bought. Size, entry, margin and liquidation line are shown as they stood at purchase; prices are live."
+            ? `${VENUE_META[positionVenue(pos)].name} no longer lists this position: it was closed or liquidated after the cover was bought. Size, entry, margin and liquidation line are shown as they stood at purchase; prices are live.`
             : "Shown as it stood when the cover was bought: size, entry, margin and liquidation line. Prices are live."}
         </p>
       )}

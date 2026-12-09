@@ -17,10 +17,13 @@ import { STATUS_LABEL } from "@/lib/engine/policy";
 import { fmtCountdown, fmtCstDateTime, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { useMarket } from "@/lib/use-market";
 import { usePolicy } from "@/lib/use-policy";
+import { HL_TOUCH_RULE } from "@/lib/policy-face";
 
 const SOURCE_LABEL: Record<string, string> = {
   "phoenix-mark": "Phoenix mark price",
   "phoenix-oracle": "Phoenix oracle price",
+  "hyperliquid-mark": "Hyperliquid mark price",
+  "hyperliquid-trade": "Hyperliquid trade candles (a gap in the samples)",
   pyth: "Pyth Hermes",
   "demo-sim": "Wick simulator (not a real price)",
 };
@@ -209,8 +212,14 @@ export default function PolicyPage() {
                 <Stat label="Direction" value={dir === "DN" ? "Down barrier" : "Up barrier"} sub={dir === "DN" ? "protects longs" : "protects shorts"} />
                 <Stat label="Path min" value={market?.minPx != null ? fmtPrice(symbol, market.minPx, 2) : "—"} />
                 <Stat label="Path max" value={market?.maxPx != null ? fmtPrice(symbol, market.maxPx, 2) : "—"} />
-                <Stat label="Samples" value={market ? String(market.samples) : "—"} sub="mark + oracle" />
+                <Stat label="Samples" value={market ? String(market.samples) : "—"} sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : "mark + oracle"} />
               </div>
+              {market?.venue === "hyperliquid" ? (
+                // A Hyperliquid pool (VENUES.HYPERLIQUID_ENABLED): keeper/hl-watch.ts, docs/MULTI_VENUE.md §4.
+                <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3" data-part="touch-rule-hl">
+                  {HL_TOUCH_RULE}
+                </p>
+              ) : (
               <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">
                 Touch rule: a down barrier is touched when the Phoenix mark (the price Phoenix liquidates on), or two of
                 mark, oracle and Pyth within 0.3% of each other, is at or below the strike in two samples at least 2 seconds
@@ -220,6 +229,7 @@ export default function PolicyPage() {
                   <span data-part="pyth-off"> Pyth is off on this beta, so here a touch is the Phoenix mark at or through the strike, in two samples.</span>
                 )}
               </p>
+              )}
               <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
                 <TxLink href={solscanAccount(pda)}>market account on Solscan ↗</TxLink>
                 {market && <TxLink href={predictMarketUrl(market.marketId)}>open in Predict reference app ↗</TxLink>}

@@ -296,7 +296,8 @@ describe("the status strip: each asset's cover right now", () => {
     expect(unmeasuredLiveRefusal("BTC", { regime: null }, until)).toBe(measuringWords("BTC"));
     expect(measuringWords("BTC")).not.toMatch(/error|failed|unavailable|paused|circuit breaker/i);
     expect(unmeasuredLiveRefusal("ETH", { regime: "NORMAL" }, until)).toBeNull();
-    expect(read("src/lib/use-cover.ts")).toMatch(/position && !demo && regime === null\s+\? unmeasuredLiveRefusal\(/);
+    // `!hl`: a Hyperliquid position answers to the keeper's Hyperliquid view instead (src/lib/venues/hl-sale.ts).
+    expect(read("src/lib/use-cover.ts")).toMatch(/position && !demo && !hl && regime === null\s+\? unmeasuredLiveRefusal\(/);
   });
 
   it("shows the risk mode where the keeper publishes one, else the volatility regime", () => {

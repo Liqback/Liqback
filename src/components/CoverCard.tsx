@@ -24,7 +24,7 @@ import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
 import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
-import { keeperWatchLine, POLICY_STEPS, policySteps, WICK_TOOL_LABEL, WICK_TOOL_TITLE } from "@/lib/policy-face";
+import { keeperWatchLine, POLICY_STEPS, policySteps, policyVenue, realPoolLine, WICK_TOOL_LABEL, WICK_TOOL_TITLE } from "@/lib/policy-face";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
 import { BREAKER_SANDBOX, regimeChips, SANDBOX_HREF } from "@/lib/risk/breaker";
@@ -1013,11 +1013,12 @@ function PolicyPanel({
         {v.status === "active" &&
           (n2 ? (
             <p className="text-[13.5px] leading-snug text-ink-2" data-part="keeper-watch">
-              {keeperWatchLine(Boolean(keeper?.pythEnabled))}
+              {keeperWatchLine(Boolean(keeper?.pythEnabled), policyVenue(policy))}
             </p>
           ) : (
             <p className="text-[13.5px] leading-snug text-ink-2">
-              Armed. The keeper is watching Phoenix mark and oracle{keeper?.pythEnabled ? " and Pyth" : ""}. If{" "}
+              Armed. The keeper is watching{" "}
+              {policyVenue(policy) === "hyperliquid" ? "Hyperliquid's mark" : `Phoenix mark and oracle${keeper?.pythEnabled ? " and Pyth" : ""}`}. If{" "}
               {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
             </p>
           ))}
@@ -1115,8 +1116,8 @@ function PolicyPanel({
           </button>
         )}
         {v.status === "active" && !policy.demo && position && (
-          <p className="text-[12px] leading-snug text-ink-3">
-            This is a real pool: it resolves from recorded Phoenix prices only. There is no simulator on it.
+          <p className="text-[12px] leading-snug text-ink-3" data-part="real-pool">
+            {realPoolLine(policyVenue(policy))}
           </p>
         )}
       </div>

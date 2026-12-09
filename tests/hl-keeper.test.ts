@@ -94,7 +94,7 @@ const { resolveIfDue } = await import("@keeper/resolver");
 const { sampleOpenMarkets } = await import("@keeper/watcher");
 const { guardOpenPools } = await import("@keeper/pull");
 const { poolsToVerify } = await import("@keeper/verifier");
-const { hlLogFor, hlRiskBlock, noteHlPrices } = await import("@keeper/hl-risk");
+const { hlLogFor, hlRiskBlock, hlRiskView, noteHlPrices } = await import("@keeper/hl-risk");
 
 const PDA = new PublicKey(new Uint8Array(32).fill(9)).toBase58();
 const K = 59.8;
@@ -268,5 +268,17 @@ describe("Hyperliquid's own risk state (per venue and symbol)", () => {
     noteHlPrices({ SOL: base }, t0);
     noteHlPrices({ SOL: { ...base, mark: 57, oracle: 57, readMs: t0 + 60_000 } }, t0 + 60_000);
     expect(hlRiskBlock("SOL", t0 + 61_000)).toMatch(/^Cover on SOL \(Hyperliquid\) is paused: its price moved 5\.\d% within 5 minutes/);
+  });
+
+  it("/state's hlRisk: Hyperliquid's mark and oracle from the read in hand, its age, σ, and the keeper's refusal word for word", () => {
+    const ticks = parseHlMarks(READ.body, READ.date, READ.readMs);
+    const now = READ.readMs + 3_400;
+    const view = hlRiskView(ticks, now);
+    for (const sym of ["SOL", "BTC", "ETH"] as const) {
+      expect(view[sym]).toMatchObject({ mark: ticks[sym]!.mark, oracle: ticks[sym]!.oracle, hlTs: ticks[sym]!.hlTs, feedAgeSecs: 3, block: hlRiskBlock(sym, now) });
+      expect(view[sym]!.sigmaEff).toBeGreaterThan(0);
+    }
+    // Before the first read: no price and no age, so the page sells nothing on it.
+    expect(hlRiskView({}, now).BTC).toMatchObject({ mark: null, oracle: null, hlTs: null, feedAgeSecs: null });
   });
 });
