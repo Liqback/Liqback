@@ -18,7 +18,7 @@ import type { StandardConnectFeature, StandardDisconnectFeature, StandardEventsF
 import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import { VersionedTransaction, type PublicKey } from "@solana/web3.js";
 import { SOLFLARE_ICON } from "./solflare-icon";
-import { asAddress, DEVNET_CHAIN, type AnyTx, type WalletAccount, type WalletHandle } from "./wallet-core";
+import { asAddress, DEVNET_CHAIN, MAINNET_CHAIN, type AnyTx, type WalletAccount, type WalletHandle } from "./wallet-core";
 import { wireBytes } from "./wallet-sign";
 
 // Connecting and signing travel with discovery: use-wallet.ts gets them from this module's on-demand import.
@@ -114,6 +114,10 @@ export interface InjectedProvider {
   on?(event: string, cb: (...args: unknown[]) => void): void;
   off?(event: string, cb: (...args: unknown[]) => void): void;
   removeListener?(event: string, cb: (...args: unknown[]) => void): void;
+  /** Some providers name their current network: a `{ genesisHash }` answer, or a cluster field. Not every wallet has these. */
+  getNetwork?(): Promise<unknown>;
+  cluster?: unknown;
+  network?: unknown;
 }
 
 /** The injected providers on this window, by wallet name (only the ones that say which wallet they are). */
@@ -126,7 +130,37 @@ export function injectedProviders(win: unknown): { name: string; icon: string | 
   return out;
 }
 
-/** One injected provider as a `WalletHandle`. It names no chains, so it is taken at its word, as before. */
+/** Solana's genesis hashes: the one way a wallet can name its cluster beyond doubt. */
+const GENESIS: Record<string, string> = {
+  "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d": MAINNET_CHAIN,
+  EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG: DEVNET_CHAIN,
+  "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY": "solana:testnet",
+};
+
+/**
+ * The chain a wallet names for its current network, however it names it: a genesis hash (bare, or as
+ * `{ genesisHash }`), a cluster word ("devnet", "mainnet-beta"), a Wallet Standard chain ("solana:devnet"),
+ * or an object with a `cluster` / `network` field. Null when it is none of these.
+ */
+export function chainFromCluster(value: unknown): string | null {
+  if (typeof value === "object" && value !== null) {
+    const o = value as { genesisHash?: unknown; cluster?: unknown; network?: unknown; chain?: unknown };
+    return chainFromCluster(o.genesisHash ?? o.chain ?? o.cluster ?? o.network ?? null);
+  }
+  if (typeof value !== "string") return null;
+  const v = value.trim();
+  if (GENESIS[v]) return GENESIS[v];
+  const word = v.toLowerCase();
+  if (word === "solana:devnet" || word === "devnet") return DEVNET_CHAIN;
+  if (word === "solana:mainnet" || word === "mainnet" || word === "mainnet-beta") return MAINNET_CHAIN;
+  if (word === "solana:testnet" || word === "testnet") return "solana:testnet";
+  return null;
+}
+
+/**
+ * One injected provider as a `WalletHandle`. It lists no chains; where it names its current network
+ * (`getNetwork()`, or a `cluster` / `network` field), that is checked. Otherwise it is taken at its word.
+ */
 export function injectedHandle(name: string, icon: string | null, p: InjectedProvider): WalletHandle {
   const known = handles.get(p);
   if (known) return known;
@@ -147,6 +181,18 @@ export function injectedHandle(name: string, icon: string | null, p: InjectedPro
       return { address: asAddress(p.publicKey) ?? "", chains: null };
     },
     disconnect: () => p.disconnect(),
+    async network() {
+      let named: unknown = null;
+      if (typeof p.getNetwork === "function") {
+        try {
+          named = await p.getNetwork();
+        } catch {
+          named = null;
+        }
+      }
+      const chain = chainFromCluster(named) ?? chainFromCluster(p.cluster ?? p.network ?? null);
+      return chain ? [chain] : null;
+    },
     async signTransactions(txs: AnyTx[]) {
       if (txs.length === 1) return [await p.signTransaction(txs[0])];
       const signed = await p.signAllTransactions(txs);

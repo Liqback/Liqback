@@ -304,7 +304,7 @@ describe("network mismatch: devnet only", () => {
     const m = mockWallet({ name: "Coinbase Wallet", chains: ["solana:mainnet"] });
     const out = await connectWallet(standardHandle(m.wallet));
     expect(out).toMatchObject({ ok: false, reason: "network" });
-    expect(out.ok ? "" : out.message).toMatch(/^Coinbase Wallet is on Solana mainnet\. Liqback runs on devnet only/);
+    expect(out.ok ? "" : out.message).toMatch(/^Coinbase Wallet reports Solana mainnet, not devnet\. Liqback runs on devnet only/);
   });
   it("a wallet switched to mainnet after connecting is said to be on mainnet, and is asked to sign nothing", async () => {
     const m = mockWallet({ name: "Phantom" });
@@ -313,8 +313,8 @@ describe("network mismatch: devnet only", () => {
     h.onChange((a) => (latest = a));
     m.switchChains(["solana:mainnet"]);
     expect(latest).not.toBeNull();
-    expect(networkProblem(h.name, latest!.chains)).toMatch(/^Phantom is on Solana mainnet\./);
-    await expect(signChecked(h, latest!, m.key(), [cover(m.key())])).rejects.toThrow(/^Phantom is on Solana mainnet\..*Nothing was sent\.$/);
+    expect(networkProblem(h.name, latest!.chains)).toMatch(/^Phantom reports Solana mainnet, not devnet\./);
+    await expect(signChecked(h, latest!, m.key(), [cover(m.key())])).rejects.toThrow(/^Phantom reports Solana mainnet, not devnet\..*Nothing was sent\.$/);
     expect(m.ctl.signCalls).toBe(0);
   });
 });
@@ -338,5 +338,40 @@ describe("the wallets to get", () => {
     expect(catalogEntry("coinbase wallet")?.devnet).toBeNull();
     expect(catalogEntry("Phantom")?.devnet).toMatch(/Testnet Mode/);
     expect(catalogEntry("Unknown")).toBeNull();
+  });
+});
+
+describe("an injected provider that names its network", () => {
+  const provider = (extra: Record<string, unknown>) => {
+    const key = Keypair.generate().publicKey;
+    return {
+      isSolflare: true,
+      publicKey: key,
+      isConnected: false,
+      connect: async () => true,
+      disconnect: async () => undefined,
+      signTransaction: async (t: unknown) => t,
+      signAllTransactions: async (t: unknown) => t,
+      ...extra,
+    };
+  };
+  const handleFor = (p: object) => solanaWallets(walletsApi([]).api, { solflare: p })[0];
+  it("is refused when getNetwork() gives the mainnet genesis hash", async () => {
+    const h = handleFor(provider({ getNetwork: async () => ({ genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }) }));
+    expect(h.kind).toBe("injected");
+    expect(await h.network?.()).toEqual(["solana:mainnet"]);
+    expect(await connectWallet(h)).toMatchObject({ ok: false, reason: "network" });
+  });
+  it("connects when it names devnet, by genesis hash or by a cluster field", async () => {
+    const byHash = handleFor(provider({ getNetwork: async () => ({ genesisHash: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" }) }));
+    expect(await connectWallet(byHash)).toMatchObject({ ok: true });
+    const byField = handleFor(provider({ cluster: "devnet" }));
+    expect(await byField.network?.()).toEqual([DEVNET_CHAIN]);
+  });
+  it("names nothing when it has neither, or when asking fails: it is then taken at its word", async () => {
+    expect(await handleFor(provider({})).network?.()).toBeNull();
+    const failing = handleFor(provider({ getNetwork: async () => Promise.reject(new Error("locked")) }));
+    expect(await failing.network?.()).toBeNull();
+    expect(await connectWallet(failing)).toMatchObject({ ok: true });
   });
 });

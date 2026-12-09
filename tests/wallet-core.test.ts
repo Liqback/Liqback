@@ -3,6 +3,7 @@ import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, T
 import { errorText, neverSent, transportErrorCopy } from "@/lib/engine/guards";
 import {
   asAddress,
+  connectGate,
   DEVNET_CHAIN,
   LAST_WALLET_KEY,
   LAST_WALLET_NAME_KEY,
@@ -13,6 +14,7 @@ import {
   type WalletAccount,
   type WalletHandle,
 } from "@/lib/wallet-core";
+import { chainFromCluster } from "@/lib/wallet-standard";
 import { adoptSigned, connectWallet, messageBytes, needsSignature, signChecked, signedBy, userRejected, walletError } from "@/lib/wallet-sign";
 
 const BLOCKHASH = "11111111111111111111111111111111";
@@ -89,9 +91,9 @@ describe("the network check: devnet only", () => {
   });
   it("says plainly when a wallet is on mainnet, and that nothing was sent", () => {
     const m = networkProblem("Coinbase Wallet", ["solana:mainnet"]);
-    expect(m).toBe("Coinbase Wallet is on Solana mainnet. Liqback runs on devnet only: switch Coinbase Wallet to Devnet, or use the test wallet. Nothing was sent.");
+    expect(m).toBe("Coinbase Wallet reports Solana mainnet, not devnet. Liqback runs on devnet only: switch Coinbase Wallet to Devnet, or use the test wallet. Nothing was sent.");
     expect(neverSent(m!)).toBe(true);
-    expect(networkProblem("Odd", ["solana:testnet"])).toMatch(/^Odd is on a network other than Solana devnet\./);
+    expect(networkProblem("Odd", ["solana:testnet"])).toMatch(/^Odd reports a network other than Solana devnet\./);
   });
 });
 
@@ -128,7 +130,7 @@ describe("connectWallet", () => {
     expect(out).toEqual({
       ok: false,
       reason: "network",
-      message: "Coinbase Wallet is on Solana mainnet. Liqback runs on devnet only: switch Coinbase Wallet to Devnet, or use the test wallet. Nothing was connected.",
+      message: "Coinbase Wallet reports Solana mainnet, not devnet. Liqback runs on devnet only: switch Coinbase Wallet to Devnet, or use the test wallet. Nothing was connected.",
     });
   });
   it("stops waiting when the wallet never answers, and a late approval still connects", async () => {
@@ -243,7 +245,7 @@ describe("signChecked: the one way a connected wallet signs", () => {
       asked += 1;
       return txs;
     });
-    await expect(signChecked(w, account(OWNER, ["solana:mainnet"]), owner.publicKey, [legacyTx(owner.publicKey)])).rejects.toThrow(/^Phantom is on Solana mainnet\./);
+    await expect(signChecked(w, account(OWNER, ["solana:mainnet"]), owner.publicKey, [legacyTx(owner.publicKey)])).rejects.toThrow(/^Phantom reports Solana mainnet, not devnet\./);
     expect(asked).toBe(0);
   });
   it("measures the transaction before the wallet sees it: a change made in place is caught", async () => {
@@ -297,5 +299,95 @@ describe("small pieces", () => {
     expect(needsWalletReconnect({ ...base, policyWallet: burner })).toBe(false);
     expect(needsWalletReconnect({ ...base, policyWallet: undefined })).toBe(false);
     expect(needsWalletReconnect({ ...base, activeWallet: mine })).toBe(false);
+  });
+});
+
+describe("a late yes connects only while that wallet is still the user's choice", () => {
+  it("lets the wallet the user is waiting on connect, including after asking it again", () => {
+    const gate = connectGate();
+    expect(gate.idle()).toBe(true);
+    expect(gate.mayAdopt("Phantom")).toBe(false);
+    gate.begin("Phantom");
+    expect(gate.idle()).toBe(false);
+    expect(gate.mayAdopt("Phantom")).toBe(true);
+    expect(gate.mayAdopt("phantom ")).toBe(true);
+    gate.begin("Phantom");
+    expect(gate.mayAdopt("Phantom")).toBe(true);
+  });
+  it("ignores the first wallet's yes once the user has picked another wallet", () => {
+    const gate = connectGate();
+    gate.begin("Phantom");
+    gate.begin("Backpack");
+    expect(gate.mayAdopt("Phantom")).toBe(false);
+    expect(gate.mayAdopt("Backpack")).toBe(true);
+  });
+  it("ignores it once the user chose the test wallet, disconnected, or another wallet connected", () => {
+    const gate = connectGate();
+    gate.begin("Phantom");
+    gate.cancel();
+    expect(gate.mayAdopt("Phantom")).toBe(false);
+    expect(gate.idle()).toBe(true);
+  });
+  it("the hook adopts a late or slow yes only through the gate, and the picker's test wallet cancels it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const hook = readFileSync("src/lib/use-wallet.ts", "utf8");
+    expect(hook).toMatch(/onLate:\s*\(account\)\s*=>\s*\{\s*if \(inFlightCount\("tx:"\) === 0 && gate\.mayAdopt\(h\.name\)\) adopt\(h, account\);/);
+    expect(hook).toMatch(/if \(outcome\.ok\) \{\s*\/\/[^\n]*\s*if \(!gate\.mayAdopt\(h\.name\)\) return false;\s*adopt\(h, outcome\.account\);/);
+    expect(hook).toMatch(/const cancelPending = useCallback\(\(\) => \{\s*attempt\.current \+= 1;\s*gate\.cancel\(\);/);
+    expect(hook).toMatch(/const disconnect = useCallback\(async \(\) => \{\s*attempt\.current \+= 1;\s*gate\.cancel\(\);/);
+    const picker = readFileSync("src/components/WalletPicker.tsx", "utf8");
+    expect(picker).toMatch(/const useTestWallet = \(\) => \{\s*\/\/[^\n]*\s*cancelPending\(\);/);
+  });
+  it("a late yes from a wallet the user moved away from is dropped; one from the wallet still chosen is kept", async () => {
+    // The same wiring as the hook: connectWallet's onLate goes through the gate.
+    const gate = connectGate();
+    const adopted: string[] = [];
+    let approve: (a: WalletAccount) => void = () => undefined;
+    const slow = fakeWallet(() => new Promise<WalletAccount>((r) => (approve = r)), "Phantom");
+    gate.begin("Phantom");
+    const first = connectWallet(slow, { waitMs: 5, onLate: (a) => gate.mayAdopt("Phantom") && adopted.push(`Phantom ${a.address}`) });
+    expect(await first).toMatchObject({ ok: false, reason: "no-answer" });
+    gate.begin("Backpack"); // the user moved on
+    approve(account());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(adopted).toEqual([]);
+
+    let approveAgain: (a: WalletAccount) => void = () => undefined;
+    const slowAgain = fakeWallet(() => new Promise<WalletAccount>((r) => (approveAgain = r)), "Phantom");
+    gate.begin("Phantom");
+    expect(await connectWallet(slowAgain, { waitMs: 5, onLate: (a) => gate.mayAdopt("Phantom") && adopted.push(`Phantom ${a.address}`) })).toMatchObject({ ok: false });
+    approveAgain(account());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(adopted).toEqual([`Phantom ${OWNER}`]);
+  });
+});
+
+describe("the network a wallet names for itself", () => {
+  it("reads genesis hashes, cluster words, chains and { genesisHash } answers", () => {
+    expect(chainFromCluster("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG")).toBe(DEVNET_CHAIN);
+    expect(chainFromCluster({ genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" })).toBe("solana:mainnet");
+    expect(chainFromCluster("mainnet-beta")).toBe("solana:mainnet");
+    expect(chainFromCluster("Devnet")).toBe(DEVNET_CHAIN);
+    expect(chainFromCluster({ cluster: "testnet" })).toBe("solana:testnet");
+    expect(chainFromCluster("solana:devnet")).toBe(DEVNET_CHAIN);
+    expect(chainFromCluster("localnet")).toBeNull();
+    expect(chainFromCluster(undefined)).toBeNull();
+    expect(chainFromCluster(42)).toBeNull();
+  });
+  it("a wallet that names mainnet is refused even when its account lists every chain", async () => {
+    const w = { ...fakeWallet(async () => account(OWNER, [DEVNET_CHAIN, "solana:mainnet"]), "Solflare"), network: async () => ["solana:mainnet"] };
+    expect(await connectWallet(w)).toMatchObject({ ok: false, reason: "network", message: expect.stringMatching(/^Solflare reports Solana mainnet, not devnet\..*Nothing was connected\.$/) });
+    const signer = { name: "Solflare", signTransactions: async <T,>(t: T[]) => t, network: async () => ["solana:mainnet"] };
+    await expect(signChecked(signer, account(OWNER, null), owner.publicKey, [legacyTx(owner.publicKey)])).rejects.toThrow(/^Solflare reports Solana mainnet, not devnet\./);
+  });
+  it("a wallet that names devnet connects even when its account lists no chains; one that cannot say is taken at its word", async () => {
+    const devnet = { ...fakeWallet(async () => account(OWNER, null), "Solflare"), network: async () => [DEVNET_CHAIN] };
+    expect(await connectWallet(devnet)).toMatchObject({ ok: true });
+    const broken = { ...fakeWallet(async () => account(OWNER, null), "Solflare"), network: async () => Promise.reject(new Error("no")) };
+    expect(await connectWallet(broken)).toMatchObject({ ok: true });
+  });
+  it("the refusal says what the wallet reports, not that Liqback knows its network", () => {
+    expect(networkProblem("Phantom", ["solana:mainnet"])).toMatch(/^Phantom reports Solana mainnet, not devnet\./);
+    expect(networkProblem("Phantom", ["solana:mainnet"])).not.toMatch(/ is on /);
   });
 });

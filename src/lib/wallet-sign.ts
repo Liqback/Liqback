@@ -14,6 +14,15 @@ import { asAddress, networkProblem, type AnyTx, type WalletAccount, type WalletH
 /** How long a connection request waits for the wallet before the app stops waiting. */
 export const CONNECT_WAIT_MS = 90_000;
 
+/** The network a wallet names for itself right now, where it exposes one; null when it does not say (or fails to). */
+async function reportedNetwork(w: Pick<WalletHandle, "network">): Promise<string[] | null> {
+  try {
+    return (await w.network?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
 /** The user said no in the wallet (as a thrown Error, a `{ code: 4001 }` object, or a message). */
@@ -52,7 +61,7 @@ export type ConnectOutcome =
  * connects through `onLate`. An account that does not sign for devnet never connects.
  */
 export async function connectWallet(
-  w: Pick<WalletHandle, "name" | "connect">,
+  w: Pick<WalletHandle, "name" | "connect" | "network">,
   opts: { waitMs?: number; onLate?: (account: WalletAccount) => void } = {},
 ): Promise<ConnectOutcome> {
   const cancelled: ConnectOutcome = { ok: false, reason: "cancelled", message: `Connection was cancelled in ${w.name}.` };
@@ -62,7 +71,7 @@ export async function connectWallet(
       if (!account) return cancelled;
       const address = asAddress(account.address);
       if (!address) return { ok: false, reason: "failed", message: `${w.name} did not return an address. Unlock it and try again.` };
-      const wrongNet = networkProblem(w.name, account.chains);
+      const wrongNet = networkProblem(w.name, (await reportedNetwork(w)) ?? account.chains);
       if (wrongNet) return { ok: false, reason: "network", message: wrongNet.replace("Nothing was sent.", "Nothing was connected.") };
       return { ok: true, account: { address, chains: account.chains } };
     } catch (e) {
@@ -181,12 +190,13 @@ export function adoptSigned<T extends AnyTx>(original: T, expected: Uint8Array, 
  * on mainnet), then the wallet, then what it returned. Used for one transaction and for several.
  */
 export async function signChecked<T extends AnyTx>(
-  w: Pick<WalletHandle, "name" | "signTransactions">,
+  w: Pick<WalletHandle, "name" | "signTransactions" | "network">,
   account: WalletAccount,
   owner: PublicKey,
   txs: T[],
 ): Promise<T[]> {
-  const wrongNet = networkProblem(w.name, account.chains);
+  // The network the wallet names now, where it names one; else the chains its account listed.
+  const wrongNet = networkProblem(w.name, (await reportedNetwork(w)) ?? account.chains);
   if (wrongNet) throw new Error(wrongNet);
   // Taken before the wallet sees them: an injected wallet is handed our own objects, and could change them in place.
   const expected = txs.map((tx) => {
