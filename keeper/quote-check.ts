@@ -18,6 +18,7 @@
  * Block E's per-wallet caps (keeper/sales.ts) sit at the same boundary; `claims.payoutRaw` is the
  * verified size of the sale when a size is wanted there.
  */
+import { ANY_POSITION } from "../src/config/any-position";
 import { RISK } from "../src/lib/risk/config";
 import { verifyQuote, type QuoteClaims } from "../src/lib/server/quote-token";
 import type { DurationPreset, Side, Sym } from "../src/lib/types";
@@ -32,6 +33,8 @@ export interface SaleAsk {
   demo: boolean;
   movePct?: number;
   authority?: string;
+  /** A position the trader typed in (Any position mode, src/config/any-position.ts): no account. */
+  declared?: boolean;
   findOnly?: boolean;
   buyer?: string;
   quote?: string;
@@ -54,9 +57,18 @@ export function checkSaleQuote(req: SaleAsk, secret: string, now: number, maxPay
     c.duration === req.duration &&
     c.demo === req.demo &&
     c.trigger === (req.movePct ?? "liq") &&
-    (req.demo ? c.exempt === "demo" : c.exempt == null && c.authority != null && c.authority === req.authority);
+    (req.demo
+      ? c.exempt === "demo"
+      : req.declared
+        ? // Any position mode: only while it is on, and only on a quote the site signed for a typed-in position.
+          ANY_POSITION.ENABLED && c.exempt === "declared" && c.authority == null && req.authority == null
+        : c.exempt == null && c.authority != null && c.authority === req.authority);
   if (!sameSale) return { ok: false, error: `This quote is for a different cover or wallet. ${AGAIN}` };
-  const cap = Math.min(RISK.MAX_PAYOUT_PER_COVER_USDC, maxPayoutUsdc > 0 ? maxPayoutUsdc : Infinity);
+  const cap = Math.min(
+    RISK.MAX_PAYOUT_PER_COVER_USDC,
+    maxPayoutUsdc > 0 ? maxPayoutUsdc : Infinity,
+    c.exempt === "declared" ? ANY_POSITION.MAX_PAYOUT_USDC : Infinity,
+  );
   if (!(c.payoutRaw > 0) || c.payoutRaw / 1_000_000 > cap * (1 + RISK.QUOTE_OVERFILL)) {
     return { ok: false, error: `This quote is over the ${cap} USDC cap per policy. ${AGAIN}` };
   }

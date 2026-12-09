@@ -27,10 +27,11 @@ export type PoolVenueId = "phoenix" | "hyperliquid";
 
 export interface PerpPosition {
   id: string;
-  source: "phoenix-live" | "hyperliquid-live" | "pacifica-live" | "jupiter-live" | "simulated";
-  /** Where the position lives. Absent on everything read before venues existed: Phoenix. */
+  /** "declared": typed in by the trader in Any position mode (src/config/any-position.ts); nothing about it was read. */
+  source: "phoenix-live" | "hyperliquid-live" | "pacifica-live" | "jupiter-live" | "simulated" | "declared";
+  /** Where the position lives. Absent on everything read before venues existed, and on a typed-in one: Phoenix (its cover pays on Phoenix's price). */
   venue?: VenueId;
-  /** Mainnet pubkey (Phoenix, Pacifica, Jupiter), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
+  /** Mainnet pubkey (Phoenix, Pacifica, Jupiter), lower-case 0x address (Hyperliquid), "demo" for the simulated preset, or "declared" for a typed-in position. */
   authority: string;
   symbol: Sym;
   side: Side;
@@ -494,7 +495,7 @@ export type SignedQuoteResponse =
       capUsdc: number;
       /** The verified margin it was checked against; null for the simulated preset. */
       collateralUsd: number | null;
-      exempt: "demo" | null;
+      exempt: "demo" | "declared" | null;
       exp: number;
     }
   | { ok: false; code: "refused" | "busy" | "unconfigured" | "rate-limited" | "error"; error: string; retryAfter?: number };
@@ -536,8 +537,11 @@ export interface PolicyReceipt {
   strike: number;
   endTs: number;
   demo: boolean;
-  /** "hyperliquid-live" only for cover bought with VENUES.HYPERLIQUID_ENABLED on (src/lib/venues/hl-sale.ts). */
-  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated";
+  /**
+   * "hyperliquid-live" only for cover bought with VENUES.HYPERLIQUID_ENABLED on (src/lib/venues/hl-sale.ts).
+   * "declared": a position typed in by the trader (Any position mode); nothing about it was read or checked.
+   */
+  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated" | "declared";
   /**
    * For a Phoenix position (or a Hyperliquid one: its 0x account in lower case): the mainnet wallet it was read from, its id in that wallet, and its size.
    * Public addresses only; kept in this browser so the policy can be shown beside its own position

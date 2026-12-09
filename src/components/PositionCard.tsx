@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import Link from "next/link";
+import { ANY_POSITION } from "@/config/any-position";
+import type { AnyCheck, AnyPositionDraft } from "@/lib/any-position";
 import { useApp } from "@/lib/app-context";
 import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
 import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, realTraderWhy, TIPS } from "@/lib/cover-face";
@@ -10,6 +12,7 @@ import type { RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym, VenueId } from "@/lib/types";
 import { positionVenue, VENUE_META, venuePriceNote } from "@/lib/venues/meta";
+import { AnyPositionForm } from "./AnyPosition";
 import { CalmNotice } from "./CalmNotice";
 import { InfoTip } from "./InfoTip";
 import { PriceChart, type WickView } from "./PriceChart";
@@ -67,6 +70,10 @@ interface Props {
   /** Venues the paste flow offers; a picker shows only when there is more than one. */
   venues?: VenueId[];
   onVenue?: (v: VenueId) => void;
+  /** Any position mode (src/config/any-position.ts): the position last typed in, its check, and putting a new one on the card. */
+  anyApplied?: AnyPositionDraft | null;
+  anyCheck?: AnyCheck | null;
+  onAnyApply?: (d: AnyPositionDraft) => void;
 }
 
 /** The demo position's label by its headline. */
@@ -88,7 +95,7 @@ function useNarrow(): boolean {
 }
 
 export function PositionCard(p: Props) {
-  const { history, walletKind, burner, external, feed, refreshPrices } = useApp();
+  const { history, walletKind, burner, external, feed, refreshPrices, prices } = useApp();
   // Health of the feed this card is drawn from: the selected position's symbol, or SOL for the demo.
   const health = feed[p.position?.symbol ?? "SOL"];
   const feedNote: { title: string; body: string } | null =
@@ -173,6 +180,11 @@ export function PositionCard(p: Props) {
                   </InfoTip>
                 )}
               </>
+            ) : pos?.source === "declared" ? (
+              // Any position mode: typed in by the trader, nothing read from a venue.
+              <span className="badge" data-part="declared-label">
+                Typed in · not read from a venue
+              </span>
             ) : pos?.recorded ? (
               // Not a live read: the position as the policy's receipt recorded it.
               <span className="badge" data-part="position-recorded">{VENUE_META[positionVenue(pos)].name} · as covered</span>
@@ -196,7 +208,7 @@ export function PositionCard(p: Props) {
           <h2 className="font-display mt-2 text-[26px] font-bold leading-none tracking-tight text-ink">
             {pos
               ? // On shared collateral a position has no leverage of its own: the account's is on the badge.
-                `${cross ? "" : `${fmtLeverage(pos.leverage)} `}${sideLabel(pos.side)} ${pos.symbol}`
+                `${cross || !(pos.leverage > 0) ? "" : `${fmtLeverage(pos.leverage)} `}${sideLabel(pos.side)} ${pos.symbol}`
               : p.mode === "demo"
                 ? demoName
                 : p.mode === "real" && p.realBusy
@@ -204,7 +216,9 @@ export function PositionCard(p: Props) {
                   : "No position selected"}
           </h2>
         </div>
-        {pos && <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>}
+        {pos && pos.source !== "declared" && (
+          <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>
+        )}
       </header>
 
       {offVenue && pos && (
@@ -213,7 +227,22 @@ export function PositionCard(p: Props) {
         </p>
       )}
 
-      {pos && (
+      {pos?.source === "declared" && (
+        // Typed in: only the Phoenix price is read. No profit and loss: the venue's own price is not known here.
+        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3 sm:grid-cols-4" data-part="declared-stats">
+          <Stat label="Phoenix mark" value={fmtPrice(pos.symbol, pos.markPrice)} sub="what the cover pays on" />
+          <Stat label="Entry" value={pos.entryPrice > 0 ? fmtPrice(pos.symbol, pos.entryPrice) : "not given"} sub="typed in" />
+          <Stat
+            label="Liq price"
+            tone="red"
+            value={fmtPrice(pos.symbol, pos.liqPrice)}
+            sub={pos.distanceToLiqPct == null ? "typed in" : pos.distanceToLiqPct <= 0 ? "reached on Phoenix" : `${fmtPct(pos.distanceToLiqPct, 2)} from Phoenix mark`}
+          />
+          <Stat label="Margin" value={fmtUsd(pos.collateralUsd)} sub="typed in" />
+        </div>
+      )}
+
+      {pos && pos.source !== "declared" && (
         <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3 sm:grid-cols-4">
           <Stat label="Mark" value={fmtPrice(pos.symbol, pos.markPrice)} sub={`oracle ${fmtPrice(pos.symbol, pos.oraclePrice)}`} />
           <Stat label="Entry" value={fmtPrice(pos.symbol, pos.entryPrice)} sub={`${fmtNum(pos.sizeBase, pos.sizeBase < 1 ? 4 : 2)} ${pos.symbol}`} />
@@ -265,7 +294,7 @@ export function PositionCard(p: Props) {
         </p>
       )}
 
-      {pos?.recorded && (
+      {pos?.recorded && pos.source !== "declared" && (
         <p role="status" className="mx-3 mt-4 rounded-lg border-[1.5px] border-ink/25 px-3 py-2 text-[12.5px] leading-snug text-ink-2" data-part="position-note">
           {pos.recorded === "gone"
             ? `${VENUE_META[positionVenue(pos)].name} no longer lists this position: it was closed or liquidated after the cover was bought. Size, entry, margin and liquidation line are shown as they stood at purchase; prices are live.`
@@ -317,7 +346,9 @@ export function PositionCard(p: Props) {
                   ? p.realBusy
                     ? "Reading a public Phoenix trader's open position from mainnet…"
                     : "Reading Phoenix…"
-                  : p.mode !== "demo"
+                  : p.mode === "any"
+                    ? "Type your position in below. The chart draws the Phoenix price the cover pays on."
+                    : p.mode !== "demo"
                     ? multiVenue
                       ? `Paste a ${venueName} address, or switch back to the demo position.`
                       : "Paste a Phoenix wallet, or switch back to the demo position."
@@ -363,9 +394,29 @@ export function PositionCard(p: Props) {
           >
             Try a real trader
           </button>
-          <button type="button" className="pill" aria-pressed={p.mode === "live"} disabled={p.sourceLocked} onClick={() => p.onMode("live")}>
+          {/* With more than one venue on, Any position is an entry in the venue picker below "Paste wallet". */}
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={p.mode === "live" || (multiVenue && p.mode === "any")}
+            disabled={p.sourceLocked}
+            onClick={() => p.onMode("live")}
+          >
             {multiVenue ? "Paste wallet" : "Paste Phoenix wallet"}
           </button>
+          {ANY_POSITION.ENABLED && !multiVenue && (
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={p.mode === "any"}
+              disabled={p.sourceLocked}
+              onClick={() => p.onMode("any")}
+              data-part="any-position-pill"
+              title="For a perp on any venue: type your position in. The cover pays on the Phoenix price."
+            >
+              Any position
+            </button>
+          )}
         </div>
         {/* GUIDE_AND_TOUR_SPEC §3.3: Replay, next to the real traders, so it is not buried. */}
         <Link
@@ -426,20 +477,37 @@ export function PositionCard(p: Props) {
             </p>
           ))}
 
-        {p.mode === "live" && !p.sourceLocked && multiVenue && p.onVenue && (
+        {/* The venue picker. With Any position mode on, its last entry is "Any position": the typed-in form. */}
+        {(p.mode === "live" || p.mode === "any") && !p.sourceLocked && multiVenue && p.onVenue && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="label">Venue</span>
             <div className="pill-group" role="group" aria-label="Venue">
               {(p.venues ?? []).map((v) => (
-                <button key={v} type="button" className="pill" aria-pressed={venue === v} onClick={() => p.onVenue?.(v)}>
+                <button key={v} type="button" className="pill" aria-pressed={p.mode === "live" && venue === v} onClick={() => p.onVenue?.(v)}>
                   {VENUE_META[v].name}
                 </button>
               ))}
+              {ANY_POSITION.ENABLED && (
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={p.mode === "any"}
+                  onClick={() => p.onMode("any")}
+                  data-part="any-position-venue"
+                  title="For a perp on any venue: type your position in. The cover pays on the Phoenix price."
+                >
+                  Any position
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {p.mode !== "demo" && !p.sourceLocked && !(p.mode === "real" && p.realBusy) && (
+        {p.mode === "any" && !p.sourceLocked && p.onAnyApply && (
+          <AnyPositionForm applied={p.anyApplied ?? null} check={p.anyCheck ?? null} marks={{ SOL: prices.SOL?.mark, BTC: prices.BTC?.mark, ETH: prices.ETH?.mark }} onApply={p.onAnyApply} />
+        )}
+
+        {p.mode !== "demo" && p.mode !== "any" && !p.sourceLocked && !(p.mode === "real" && p.realBusy) && (
           <div>
             <form
               className="flex gap-2"

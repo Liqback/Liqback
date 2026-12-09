@@ -13,6 +13,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { ANY_POSITION } from "../src/config/any-position";
 import { openingPriceBps } from "../src/lib/engine/model-floor";
 import { seedFloorNow, seedFloorRuleFrom, type SeedFloorRule } from "../src/lib/risk/seed-floor";
 import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, sandboxReusable, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
@@ -959,6 +960,11 @@ export interface CoverMarketRequest {
   authority?: string;
   /** The venue of the position (absent: Phoenix). "hyperliquid" only with VENUES.HYPERLIQUID_ENABLED on. */
   venue?: "phoenix" | "hyperliquid";
+  /**
+   * A position the trader typed in (Any position mode, src/config/any-position.ts): there is no account to
+   * read, so a sale on a quote signed for it uses `liqPrice` as typed. Refused while the mode is off.
+   */
+  declared?: boolean;
   /** A sale: the wallet about to buy (checked against the per-wallet sale caps, ./sales), and the signed quote for it (./quote-check). */
   buyer?: string;
   quote?: string;
@@ -1094,7 +1100,7 @@ async function createPool(
   demo: boolean,
   /** The price the pool is opened on: placed and checked against the mark, priced at the feed nearest the trigger. */
   tick: { mark: number; oracle: number },
-  opts: { seedUsdc?: number; standing?: boolean; venue?: "hyperliquid" } = {},
+  opts: { seedUsdc?: number; standing?: boolean; venue?: "hyperliquid"; declared?: boolean } = {},
 ): Promise<StoredMarket> {
   const spot = tick.mark;
   const hl = opts.venue === "hyperliquid";
@@ -1213,6 +1219,7 @@ async function createPool(
     seedUsdc: seed,
     ...(opts.standing ? { standing: true } : {}),
     ...(hl ? { venue: "hyperliquid" as const } : {}),
+    ...(opts.declared ? { declaredOpen: true as const } : {}),
     openDistPct: openDistancePct(spot, strike) ?? undefined,
     minPx: null,
     maxPx: null,
@@ -1223,6 +1230,10 @@ async function createPool(
   flushStore(true);
   return stored;
 }
+
+/** Said when typed-in asks already hold their share of open pools (ANY_POSITION.MAX_OPEN_POOLS). */
+export const DECLARED_POOLS_FULL =
+  "Too many open pools for typed-in positions right now. Cover on an open pool near your line can still be bought; try again in a minute.";
 
 /**
  * The liquidation price the keeper itself trusts for a live position: Phoenix's, read now (or at
@@ -1326,7 +1337,11 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   // A lookup spends nothing and may use the page's figure. Opening a pool for a live position uses
   // Phoenix's (the simulated demo position has no Phoenix account; its pools are badged demo).
   let liqPrice = req.liqPrice ?? null;
-  if (!req.findOnly && !demo) {
+  // Any position mode: a typed-in position has no account to read. Its sale stands on the quote the site signed
+  // for it (checkSaleQuote above took it only with the mode on and the quote marked "declared"), and the payout
+  // is held to that mode's cap. The strike rules below still decide whether the typed line can be covered.
+  const declaredSale = !req.findOnly && !demo && req.declared === true && sale.claims?.exempt === "declared";
+  if (!req.findOnly && !demo && !declaredSale) {
     const v = await verifiedLiq(req);
     if (!v.ok) return { ...v.res, spot } as CoverMarketResponse;
     liqPrice = v.liqPrice;
@@ -1402,6 +1417,11 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   if (openCount >= env.maxOpenMarkets) {
     return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot, retryAfter: 60 };
   }
+  // Any position mode: typed-in asks open at most ANY_POSITION.MAX_OPEN_POOLS live pools between them, so they
+  // never crowd Phoenix covers out of the shared cap above. Joining an open pool (above) is not limited here.
+  if (declaredSale && unresolved.filter((m) => m.declaredOpen && !m.demo).length >= ANY_POSITION.MAX_OPEN_POOLS) {
+    return { ok: false, code: "busy", error: DECLARED_POOLS_FULL, strike: choice.strike, spot, retryAfter: 60 };
+  }
 
   const key = `${req.symbol}:${req.side}:${choice.strike}:${req.duration}:${demo ? "D" : "R"}`;
   let pending = rt.creating.get(key);
@@ -1423,7 +1443,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
         retryAfter: slot.retryAfter,
       };
     }
-    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, tick)
+    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, tick, declaredSale ? { declared: true } : {})
       .catch((e: unknown) => {
         // No pool was opened: hand the slot back.
         forgetEvent(loadStore().rate, limits, now);

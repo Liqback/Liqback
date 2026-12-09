@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
+import { ANY_POSITION } from "@/config/any-position";
 import { useApp } from "./app-context";
 import { coverBase, type CoverBaseKind } from "./engine/cover-base";
 import { errorText, feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
@@ -120,8 +121,12 @@ export function useCover(
 
   const demo = position?.source === "simulated";
   // The venue whose pools sell this cover: Phoenix, or Hyperliquid (VENUES.HYPERLIQUID_ENABLED, off). Null: none.
+  // A typed-in position (Any position mode) is sold on Phoenix pools: its cover pays on Phoenix's price.
   const venue = position ? saleVenue(position) : null;
   const hl = venue === "hyperliquid";
+  /** Any position mode: typed in, nothing read. Liquidation cover only, at the mode's own cap (src/config/any-position.ts). */
+  const declared = position?.source === "declared";
+  // A typed-in position has no account (saleAuthority gives none for it).
   const posAccount = position && !demo ? saleAuthority(position) : null;
   const liq = position?.liqPrice ?? null;
   const movePct = trigger === "liq" ? null : trigger;
@@ -140,9 +145,12 @@ export function useCover(
             ...(posAccount ? { authority: posAccount } : {}),
             // A Hyperliquid position is matched only to Hyperliquid pools, settled on Hyperliquid's mark.
             ...(hl ? { venue: "hyperliquid" as const } : {}),
+            // A typed-in position names no account: the keeper takes its liquidation price as typed, on a quote
+            // signed for a typed-in position only (keeper/quote-check.ts).
+            ...(declared ? { declared: true as const } : {}),
           }
         : null,
-    [position?.symbol, position?.side, posAccount, hl, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
+    [position?.symbol, position?.side, posAccount, hl, liq, movePct, duration, demo, declared], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes. On a
   // position that shares its collateral (cross margin) there is no margin of its own to replace:
@@ -215,7 +223,10 @@ export function useCover(
   );
 
   // SURGE: one live cover pays at most a third of the usual cap (the keeper refuses more).
-  const maxPayoutUsdc = modePayoutCap(keeper?.maxPayoutUsdc ?? 500, assetMode, demo);
+  const maxPayoutUsdc = Math.min(
+    modePayoutCap(keeper?.maxPayoutUsdc ?? 500, assetMode, demo),
+    declared ? ANY_POSITION.MAX_PAYOUT_USDC : Infinity,
+  );
   const notFound = lookup && !lookup.ok && lookup.code === "not-found" ? lookup : null;
   const seed = indicativeSeed({
     notFound,
@@ -371,6 +382,7 @@ export function useCover(
         demo: lookupBody.demo,
         ...(lookupBody.authority ? { authority: lookupBody.authority } : {}),
         ...(lookupBody.venue ? { venue: lookupBody.venue } : {}),
+        ...(lookupBody.declared ? { declared: true } : {}),
         pool: pool?.pda ?? null,
         strike,
         payoutUsdc: Number(target.toFixed(6)),

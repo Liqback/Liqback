@@ -79,6 +79,12 @@ export interface StoredMarket extends KeeperMarket {
   hlCross?: HlCrossState;
   /** Hyperliquid pools only (./hl-watch): which part of the window the keeper sampled, and the gaps in it. */
   hlCover?: HlCover;
+  /**
+   * Opened for a typed-in position's sale (Any position mode, src/config/any-position.ts): such pools have their
+   * own small open-pool cap (ANY_POSITION.MAX_OPEN_POOLS, ./core), so they never take the room Phoenix covers
+   * need. Store-only: `/state` never shows it. Lost with the keeper's disk; the total open-pool cap still holds.
+   */
+  declaredOpen?: true;
 }
 
 export interface StoredPull extends PoolPull {

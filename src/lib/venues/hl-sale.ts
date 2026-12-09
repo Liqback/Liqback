@@ -28,9 +28,12 @@ export const HL_SALE_STALE_SECS = 10;
 /** The keeper's words for a 24-hour window on a Hyperliquid position (keeper/core.ts `findOrCreateHlMarket`). */
 export const HL_NO_DAY_COVER = "24-hour cover is not offered on Hyperliquid positions yet. Pick a shorter window.";
 
-/** The venue whose pools sell cover on this position, or null when the page sells none for it. */
+/**
+ * The venue whose pools sell cover on this position, or null when the page sells none for it. A typed-in position
+ * (Any position mode, src/config/any-position.ts) is sold on Phoenix pools: its cover pays on Phoenix's price.
+ */
 export function saleVenue(p: Pick<PerpPosition, "source">, flags: VenueFlags = VENUES): PoolVenueId | null {
-  if (p.source === "phoenix-live" || p.source === "simulated") return "phoenix";
+  if (p.source === "phoenix-live" || p.source === "simulated" || p.source === "declared") return "phoenix";
   if (p.source === "hyperliquid-live" && flags.HYPERLIQUID_ENABLED) return "hyperliquid";
   return null;
 }

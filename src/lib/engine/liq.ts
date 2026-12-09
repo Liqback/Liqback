@@ -56,7 +56,7 @@ export function anchorIsStale(anchor: DemoAnchor | null, mark: number, nowSecs: 
  * Null for a live Phoenix position, and for receipts written before the entry was recorded.
  */
 export function policyAnchor(
-  policy: { positionSource: "phoenix-live" | "hyperliquid-live" | "simulated"; entryPrice?: number; createdAt: number } | null,
+  policy: { positionSource: "phoenix-live" | "hyperliquid-live" | "simulated" | "declared"; entryPrice?: number; createdAt: number } | null,
 ): DemoAnchor | null {
   if (!policy || policy.positionSource !== "simulated") return null;
   const entry = policy.entryPrice;
@@ -67,7 +67,7 @@ export function policyAnchor(
 /** What a receipt records about the position its cover was bought for. */
 export interface PolicyPositionRecord {
   id: string;
-  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated";
+  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated" | "declared";
   positionAuthority?: string;
   positionId?: string;
   sizeBase?: number;
@@ -98,7 +98,8 @@ export function recordedPosition(
   recorded: "gone" | "as-bought",
 ): PerpPosition | null {
   // A live position on its own venue: Phoenix's, or Hyperliquid's (its tick is then Hyperliquid's, from the caller).
-  if (policy.positionSource === "simulated" || !tick) return null;
+  // A typed-in position (Any position mode) was never read, so there is no record of a read to show: null, as before.
+  if (policy.positionSource === "simulated" || policy.positionSource === "declared" || !tick) return null;
   const entry = policy.entryPrice;
   if (entry == null || !Number.isFinite(entry) || !(entry > 0)) return null;
   const sizeBase =

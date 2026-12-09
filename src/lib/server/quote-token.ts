@@ -38,8 +38,11 @@ export interface QuoteClaims {
   payoutRaw: number;
   /** The verified Phoenix margin the payout was checked against (USD); null when exempt. */
   collateralUsd: number | null;
-  /** Why the margin check did not apply: the simulated preset and its sandbox pools. */
-  exempt: "demo" | null;
+  /**
+   * Why the margin check did not apply: the simulated preset and its sandbox pools ("demo"), or a position the
+   * trader typed in (Any position mode, src/config/any-position.ts: "declared", with no account and a lower cap).
+   */
+  exempt: "demo" | "declared" | null;
   /** Unix seconds. */
   iat: number;
   exp: number;

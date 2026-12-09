@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ANY_POSITION } from "@/config/any-position";
 import { isSolanaAddress } from "../engine/guards";
 import { MOVE_OPTIONS } from "../engine/strikes";
 import { VENUES } from "../../config/venues";
@@ -47,13 +48,28 @@ export const coverMarketSchema = z
     /** The Phoenix trader account of a live position: the keeper reads the position from Phoenix itself. A 0x account for Hyperliquid. */
     authority: account.optional(),
     venue,
+    /**
+     * A position the trader typed in (Any position mode, src/config/any-position.ts): no account to read, so the
+     * keeper takes `liqPrice` as typed. Refused while the mode is off, and with `authority` or `demo`.
+     */
+    declared: z.literal(true).optional(),
     /** A sale: the wallet about to buy (bound into the signed quote, and checked against the keeper's per-wallet sale caps). */
     buyer: address.optional(),
     /** A sale: the signed quote from /api/cover/quote (src/lib/server/quote-token.ts). */
     quote: z.string().max(2048).optional(),
   })
   .refine((v) => v.liqPrice != null || v.movePct != null, { message: "liqPrice or movePct is required" })
-  .refine(venueFits, { message: "venue and account do not match" });
+  .refine(venueFits, { message: "venue and account do not match" })
+  .refine((v) => !v.declared || declaredAllowed(v), { message: "a typed-in position is not covered here" });
+
+/**
+ * A typed-in position (`declared`) is taken only with Any position mode on, for liquidation cover on a live
+ * pool, with no account: it is neither the simulated preset nor a Phoenix position. Its cover pays on Phoenix's
+ * price, so it names no other venue (claude/multi-venue's `venue`).
+ */
+function declaredAllowed(v: { demo?: boolean; authority?: string; liqPrice?: number | null; movePct?: number; venue?: "phoenix" | "hyperliquid" }): boolean {
+  return ANY_POSITION.ENABLED && !v.demo && v.authority == null && v.liqPrice != null && v.movePct == null && (v.venue == null || v.venue === "phoenix");
+}
 
 /**
  * POST /api/cover/quote: the server reads the position from Phoenix itself and signs a quote bound
@@ -73,13 +89,18 @@ export const coverQuoteSchema = z
     demo: z.boolean().default(false),
     authority: account.optional(),
     venue,
+    /** A position the trader typed in (Any position mode): no account, so no margin check; held to ANY_POSITION.MAX_PAYOUT_USDC. */
+    declared: z.literal(true).optional(),
     /** The pool the page found (null: the keeper opens one at `strike`). */
     pool: address.nullable().optional(),
     strike: z.number().positive().finite(),
     payoutUsdc: z.number().positive().finite().max(1_000_000),
   })
-  .refine((v) => v.demo || v.authority != null, { message: "authority is required for a live position" })
-  .refine(venueFits, { message: "venue and account do not match" });
+  .refine((v) => v.demo || v.authority != null || v.declared === true, { message: "authority is required for a live position" })
+  .refine(venueFits, { message: "venue and account do not match" })
+  .refine((v) => !v.declared || (ANY_POSITION.ENABLED && !v.demo && v.authority == null && v.movePct == null && (v.venue == null || v.venue === "phoenix")), {
+    message: "a typed-in position is not covered here",
+  });
 
 export const simWickSchema = z.object({
   market: address,
