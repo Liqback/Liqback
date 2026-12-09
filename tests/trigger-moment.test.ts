@@ -247,14 +247,16 @@ describe("other covers", () => {
     const [x] = feedTouches([live], [ev({ market: "PoolL", wallet: "Outside" })], { mine: new Set(), keeper: KEEPER });
     const html = renderToStaticMarkup(createElement(FeedToast, { item: x, now: NOW, onClose: () => {} }));
     expect(html).toContain("SOL long cover touched · $40.00 payout locked · 12s ago");
-    expect(html).toContain("Live pool · Live rule · Outside wallet · Devnet test funds");
+    expect(html.replace(/<[^>]+>/g, "")).toContain("Live pool · Live rule · Outside wallet · Devnet test funds");
     expect(html).toContain("Proof memo ↗");
     expect(html).toContain("Turn off these toasts");
     const [sb] = feedTouches([judge], [ev({ market: "PoolJ", wallet: "Judge", excluded: "demo", yes: 25 })], { mine: new Set(), keeper: KEEPER });
     const sandboxHtml = renderToStaticMarkup(createElement(FeedToast, { item: sb, now: NOW, onClose: () => {} }));
     expect(sandboxHtml).toContain('data-kind="sandbox"');
     expect(sandboxHtml).toContain("Sandbox: SOL short cover touched · $25.00 payout locked · just now");
-    expect(sandboxHtml).toContain("Sandbox pool · Simulated wick · Outside wallet · Devnet test funds");
+    expect(sandboxHtml.replace(/<[^>]+>/g, "")).toContain("Sandbox pool · Simulated wick · Outside wallet · Devnet test funds");
+    // Each label stays on one line: a narrow toast wraps at the dots, never inside "Outside wallet".
+    expect(sandboxHtml).toContain('<span class="whitespace-nowrap">Outside wallet</span>');
   });
 
   it("the footer row has both settings, and says zero live-pool touches when there are none", () => {

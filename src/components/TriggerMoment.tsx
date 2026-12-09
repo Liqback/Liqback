@@ -184,7 +184,7 @@ export function Moment({ trigger: t, now, muted, onClose }: { trigger: OwnTrigge
 }
 
 /** Short phrases joined by " · ", each kept on one line: a narrow card wraps at the dots, never inside a phrase. */
-function Phrases({ parts }: { parts: string[] }) {
+export function Phrases({ parts }: { parts: string[] }) {
   return (
     <>
       {parts.map((x, i) => (
@@ -358,7 +358,7 @@ export function FeedToast({ item, now, onClose }: { item: FeedTouch; now: number
             {feedLine(item, now)}
           </p>
           <p className="mono mt-0.5 text-[10.5px] uppercase tracking-wide text-ink-2" data-part="feed-labels">
-            {item.labels.join(" · ")}
+            <Phrases parts={item.labels} />
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[12px]">
             <ProofLink sig={item.memoSig} short />

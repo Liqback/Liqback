@@ -6,7 +6,7 @@ import { useAppMaybe } from "@/lib/app-context";
 import { solscanTx } from "@/lib/config";
 import { feedLine, feedTouches } from "@/lib/trigger/moment";
 import { setAlertPrefs, useAlertPrefs } from "@/lib/trigger/store";
-import { SoundSwitch } from "./TriggerMoment";
+import { Phrases, SoundSwitch } from "./TriggerMoment";
 
 /**
  * The footer's "Touch alerts" row: the two settings (the trigger sound, the toasts of other covers' touches) and a compact list of
@@ -59,7 +59,7 @@ export function TouchAlerts() {
             {listed.map((t) => (
               <li key={t.pda} data-kind={t.kind}>
                 <span className="text-ink-2">{feedLine(t, now)}</span>
-                <span className="mono ml-1.5 text-[10.5px] uppercase tracking-wide">{t.labels.join(" · ")}</span>
+                <span className="mono ml-1.5 text-[10.5px] uppercase tracking-wide"><Phrases parts={t.labels} /></span>
                 {t.memoSig && (
                   <a href={solscanTx(t.memoSig)} target="_blank" rel="noreferrer" className="ml-1.5 underline underline-offset-2">
                     memo ↗
