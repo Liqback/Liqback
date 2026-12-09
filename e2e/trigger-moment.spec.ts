@@ -237,11 +237,13 @@ test.describe("trigger moment", () => {
     // From 1024px up it sits bottom-right, 24px in; a phone keeps it under the tabs.
     await expect(stack).toHaveAttribute("data-place", wide ? "bottom" : "top");
     if (wide) {
-      const inset = await toast.evaluate((t) => {
-        const r = t.getBoundingClientRect();
-        return { right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) };
-      });
-      expect(inset).toEqual({ right: 24, bottom: 24 });
+      // Polled: the toast slides in from 14px to the right.
+      const inset = () =>
+        toast.evaluate((t) => {
+          const r = t.getBoundingClientRect();
+          return { right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) };
+        });
+      await expect.poll(inset).toEqual({ right: 24, bottom: 24 });
     }
     // The shot once the cover card has its price.
     await expect(page.locator("#cover-quote")).toContainText("You pay", { timeout: 45_000 });
