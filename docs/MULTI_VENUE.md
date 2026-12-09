@@ -121,3 +121,26 @@ would link each Hyperliquid pool's window to the same `candleSnapshot` request a
   Hyperliquid's own figures, pool-name and memo compatibility, the checker, the switch, the purchase refusals.
 - Not checked: any live Hyperliquid read through the site (the switch is off, and live app pages are not opened), the
   websocket sampler (not built), the band's size (a starting figure).
+
+## 7. From the venue research (VENUES.md), and what it changes here
+
+The full survey, with a source for each claim, is in the hand-over (`E:\Claude\scratch\liqback-venues\VENUES.md`).
+These points bear on the code and the plan above:
+
+- **Candle reach**: `candleSnapshot` serves only the latest 5,000 candles, so 1-minute candles reach back about 3.5
+  days, and an older window answers `[]`, not an error. The checker must run within that time of a pool's end, or the
+  keeper must store the candles it used; otherwise a later check can only say "unknown".
+- **Null liquidation price**: `liquidationPx` was null on 78 of 177 positions seen, all longs with no positive
+  liquidation price. Treat null as "not coverable" when cover is sold.
+- **Per-position max leverage**: `position.maxLeverage` can differ from the asset's universe figure (an HLP account showed
+  50 for BTC against 40). `computeHlLiq` uses the universe tiers, so for such an account our check may disagree with
+  Hyperliquid's figure, which is the one shown. Using the position's own figure for the first tier is a small follow-up.
+- **HIP-3 dexes**: `clearinghouseState` without `dex` returns the main dex only. That is what is read today; HIP-3 coins
+  (`xyz:…`) are priced by their deployer, not the validator mark, and are out of scope.
+- **Websocket cap**: user-specific subscriptions are capped at 10 unique users per IP. The keeper's mark sampler needs
+  only `activeAssetCtx` per coin, which is not user-specific.
+- **Pump.fun**: its perps are Hyperliquid positions on the main dex, held under a 0x address Pump.fun creates for the user
+  (not their Solana wallet). The adapter here already reads them if the user pastes that 0x address.
+- **Terms**: the only Hyperliquid terms found cover its web interface (excludes US and Ontario persons); no API or data
+  terms were found. Phoenix's terms (§7.5(c), updated 2026-11-23) bar automated access without written consent, which
+  bears on the keeper and checker that run today.
