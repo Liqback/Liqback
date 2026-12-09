@@ -70,7 +70,9 @@ export function WalletPill() {
   const label = labels[burner.status];
   // The key's name: what it is, then the words it shows (a phone shows only the figure, which this contains). Its
   // text alone read "GeYi…kjdE0.00 mUSDC" to a screen reader, run together and never saying "wallet".
-  const keyName = `Wallet ${addr ? shortAddr(addr) : label} ${burner.balances ? `${fmtNum(burner.balances.usdc, 2)} mUSDC` : label}`;
+  // Before the address and balance load both parts are the status label: it is said once ("Wallet Burner", not "Wallet Burner Burner").
+  const keyParts = [addr ? shortAddr(addr) : label, burner.balances ? `${fmtNum(burner.balances.usdc, 2)} mUSDC` : label];
+  const keyName = `Wallet ${keyParts[0] === keyParts[1] ? keyParts[0] : keyParts.join(" ")}`;
 
   const copy = async (text: string, what: string) => {
     try {
