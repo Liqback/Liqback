@@ -168,7 +168,7 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     // Opening another closes the first: one tip at a time.
     const math = infoTip(page, "tip-math");
     await expect(math.key).toContainText("See the math");
-    await expect(math.key).toHaveAccessibleName("More about the math");
+    await expect(math.key).toHaveAccessibleName("See the math");
     // From the keyboard, so the tap outside is not what closed the first one.
     await math.key.focus();
     await page.keyboard.press("Enter");

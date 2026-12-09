@@ -1,6 +1,7 @@
 "use client";
 
 import { useApp } from "@/lib/app-context";
+import { useScrollFocus } from "@/lib/use-scroll-focus";
 import { RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
 import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
 import { assetStripStatus, tape24h, type StripTone } from "@/lib/home/strip";
@@ -41,10 +42,16 @@ export function StatusStrip() {
   // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
   const status = keeperStatus(keeper, keeperUnreachable);
   const liq = tape24h(keeper?.tape, now, !keeper && !keeperUnreachable);
+  // On a phone the row scrolls sideways: then it is a tab stop of its own (lib/use-scroll-focus).
+  const row = useScrollFocus<HTMLDivElement>();
 
   return (
     <div className="border-b border-line bg-bone" data-part="control-strip">
-      <div className="scroll-x mono strip-fade mx-auto flex max-w-[1240px] items-center gap-x-6 py-1 pl-4 pr-8 text-[11px] font-medium uppercase leading-[16px] tracking-[0.06em] text-ink-2 sm:gap-x-7 sm:px-6">
+      <div
+        ref={row}
+        role="group"
+        aria-label="Keeper and market status"
+        className="scroll-x mono strip-fade mx-auto flex max-w-[1240px] items-center gap-x-6 py-1 pl-4 pr-8 text-[11px] font-medium uppercase leading-[16px] tracking-[0.06em] text-ink-2 sm:gap-x-7 sm:px-6">
         {/* A phone's first screen of the row: the label and the keeper, 27px short of the row, so the next
             asset's name (and no part of its status word) shows under the fade. From `sm` up this wrapper is
             not a box (`contents`). */}

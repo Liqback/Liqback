@@ -11,6 +11,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PublicStats } from "@keeper/stats";
 import { DemoTag, fmtLag, poolLabel, ProofLinks } from "@/components/ProofStrip";
+import { ScrollArea } from "@/components/ScrollArea";
 import { Skeleton } from "@/components/Skeleton";
 import { fmtBases, SIM_DATA, SIM_DOC, SIM_GRID, SIM_LABEL, SIM_RULE_SETS, SIM_RUNS_PER_RULE_SET, simHeadline, simLiveToday, simScopeNote } from "@/config/proof";
 import { solscanAccount, solscanTx } from "@/lib/config";
@@ -443,7 +444,7 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
             {SIM_GRID.tiers.length} LP book sizes ({SIM_GRID.tiers.map((t) => fmtUsd(t.capitalUsd, 0)).join(" and ")}) × {SIM_GRID.flows.length} buyer
             flows × {SIM_GRID.seeds} random seeds. Periods: {SIM_GRID.periods.join("; ")}. Flows: {SIM_GRID.flows.join(", ")}.
           </p>
-          <div className="mt-4 overflow-x-auto">
+          <ScrollArea label="Simulated results by rule set" className="mt-4">
             <table className="mono w-full min-w-[760px] border-collapse text-left text-[12px]" data-part="proof-sim-table">
               <thead>
                 <tr className="border-b border-ink/25 text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
@@ -481,7 +482,7 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollArea>
           <p className="mt-3 max-w-[92ch] text-[13.5px] leading-relaxed text-ink-2" data-part="proof-sim-caveat">
             {SIM_LABEL}, not a promise: demand was assumed, and LP books did lose money in the worst runs. &quot;Underfunded&quot; here is a simulated
             pool whose claims were larger than its own vault; &quot;loss beyond seed&quot; is an LP losing more than it put in. Neither happened in any

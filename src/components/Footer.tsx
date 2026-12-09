@@ -5,6 +5,10 @@ import { BRAND_NAME, X_HANDLE, X_URL } from "@/lib/brand";
 import { TRUST_NOTE, TRUST_ROW_LABEL } from "@/lib/folds";
 import { SponsorStrip } from "./SponsorStrip";
 
+/** The strip's text links: at least 44px a side to tap on a phone and a tablet, like the X link beside them; their own line from `lg`. */
+const FOOT_LINK =
+  "mono inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange lg:min-h-0 lg:min-w-0";
+
 /**
  * Every page's footer. The sponsor strip shows once per page: here, unless the page already carries it (the home
  * page has it under the hero, so it passes `sponsors={false}`).
@@ -55,7 +59,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
             <Link
               href="/proof"
               data-part="proof-footer-link"
-              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+              className={FOOT_LINK}
             >
               PROOF
             </Link>
@@ -63,31 +67,31 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
             <Link
               href="/stats"
               data-part="stats-footer-link"
-              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+              className={FOOT_LINK}
             >
               ON-CHAIN STATS
             </Link>
-            <Link href="/safety" data-part="safety-link" className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange">
+            <Link href="/safety" data-part="safety-link" className={FOOT_LINK}>
               SOLVENCY LEDGER
             </Link>
             <Link
               href="/replay"
               data-part="replay-footer-link"
-              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+              className={FOOT_LINK}
             >
               REPLAY
             </Link>
             <Link
               href="/embed/docs"
               data-part="embed-footer-link"
-              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+              className={FOOT_LINK}
             >
               EMBED
             </Link>
             <Link
               href="/guide"
               data-part="guide-footer-link"
-              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+              className={FOOT_LINK}
             >
               GUIDE
             </Link>
@@ -95,7 +99,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
             <Link
               href="/guide#judges"
               data-part="judges-footer-link"
-              className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+              className={FOOT_LINK}
             >
               JUDGING? START HERE
             </Link>
@@ -105,7 +109,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
                 target="_blank"
                 rel="noopener noreferrer"
                 data-part="source-link"
-                className="mono text-[10.5px] tracking-[0.08em] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange"
+                className={FOOT_LINK}
               >
                 {new URL(source).hostname === "github.com" ? "SOURCE ON GITHUB ↗" : "SOURCE ↗"}
               </a>
@@ -115,7 +119,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
               href={X_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`${BRAND_NAME} on X (${X_HANDLE})`}
+              aria-label={`${BRAND_NAME} on X: ${X_HANDLE}`}
               data-part="x-link"
               className="mono inline-flex min-h-[44px] items-center gap-1.5 text-[10.5px] tracking-[0.08em] text-ink-2 hover:text-orange lg:min-h-0"
             >

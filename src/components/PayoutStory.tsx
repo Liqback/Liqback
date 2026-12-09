@@ -231,16 +231,19 @@ export function PayoutStory({ className = "" }: { className?: string }) {
                 </div>
                 <p className="mt-2.5 text-[17px] font-medium leading-[1.4] text-ink">{b.line}</p>
                 {b.note && <p className="mt-1 text-[13px] leading-snug text-ink-2">{b.note}</p>}
-                <dl className="mono mt-4 rounded-xl border border-dashed border-edge-soft px-4 pb-1.5 pt-3.5 text-[12px]">
+                {/* The ticket: its heading and link sit around the list, not in it (a <dl> holds only terms). */}
+                <div className="mono mt-4 rounded-xl border border-dashed border-edge-soft px-4 pb-1.5 pt-3.5 text-[12px]">
                   <div className="pb-2 font-bold uppercase tracking-[0.08em] text-ink-2">
                     {b.ticket} <span className="font-medium text-ink-3">· example</span>
                   </div>
-                  {b.rows.map((r) => (
-                    <div key={r.label} className="flex justify-between gap-4 border-t border-line py-2">
-                      <dt className="text-ink-2">{r.label}</dt>
-                      <dd className="text-right font-bold text-ink">{r.value}</dd>
-                    </div>
-                  ))}
+                  <dl>
+                    {b.rows.map((r) => (
+                      <div key={r.label} className="flex justify-between gap-4 border-t border-line py-2">
+                        <dt className="text-ink-2">{r.label}</dt>
+                        <dd className="text-right font-bold text-ink">{r.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
                   {b.step === 3 && (
                     // The example has no transactions of its own. This goes to a pool the keeper really settled
                     // (the one the proof strip links), or to /stats while there is none to name.
@@ -254,7 +257,7 @@ export function PayoutStory({ className = "" }: { className?: string }) {
                       </Link>
                     </div>
                   )}
-                </dl>
+                </div>
               </div>
             );
           })}

@@ -81,7 +81,8 @@ const openRow = async (row: Locator) => {
   if (!(await row.evaluate((d) => (d as HTMLDetailsElement).open))) await row.locator("summary").first().click();
   await expect(row).toHaveAttribute("open", "");
 };
-const tipKey = (page: Page, topic: string) => page.getByRole("button", { name: `More about ${topic}` });
+// A tip key with words of its own is named by them ("How these numbers work"); getByRole's name ignores case.
+const tipKey = (page: Page, topic: string) => page.getByRole("button", { name: topic });
 const tipPanel = (page: Page) => page.locator("[data-part='info-tip-panel']");
 /** §2.4 E10's summary figures, $43.2k: written out here so the row is held to the spec, not to itself. */
 const bookUsd = (v: number) =>

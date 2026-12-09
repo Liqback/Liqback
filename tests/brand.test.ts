@@ -102,7 +102,7 @@ describe("Liqback for Phoenix branding (P0-7)", () => {
     const footer = renderToStaticMarkup(createElement(Footer));
     const link = footer.match(/<a [^>]*data-part="x-link"[^>]*>[^]*?<\/a>/)?.[0] ?? "";
     expect(link).toContain(
-      '<a href="https://x.com/LiqbackTrade" target="_blank" rel="noopener noreferrer" aria-label="Liqback on X (@LiqbackTrade)" data-part="x-link"',
+      '<a href="https://x.com/LiqbackTrade" target="_blank" rel="noopener noreferrer" aria-label="Liqback on X: @LiqbackTrade" data-part="x-link"',
     );
     expect(link).toMatch(/class="mono inline-flex min-h-\[44px\] items-center [^"]*text-\[10\.5px\] tracking-\[0\.08em\] text-ink-2 hover:text-orange lg:min-h-0"/);
     // The logo: 24-unit box, drawn in currentColor at 16px, the ink colour and never the accent.

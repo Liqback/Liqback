@@ -96,19 +96,21 @@ export function InfoTip({
         ref={key}
         type="button"
         className="hit inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2 hover:text-ink"
-        aria-label={`More about ${topic}`}
+        // A key with words of its own ("See the math") is named by them, so the name a speech user reads off
+        // the screen is the one that works (WCAG 2.5.3); a bare "i" is "More about {topic}".
+        aria-label={label ?? `More about ${topic}`}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
         data-part="info-tip-key"
       >
         {label && <span className="underline decoration-ink/30 underline-offset-2">{label}</span>}
+        {/* The "i" is drawn by CSS, not written in the page: as text it became part of the key's visible words
+            ("See the math i"), which then no longer matched the key's name. */}
         <span
           aria-hidden
-          className="mono inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-current text-[11px] font-bold leading-none"
-        >
-          i
-        </span>
+          className="mono inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-current text-[11px] font-bold leading-none before:content-['i']"
+        />
       </button>
       {open && (
         <span

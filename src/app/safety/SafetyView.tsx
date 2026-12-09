@@ -779,6 +779,9 @@ export function SafetyView({ report, loading, failed, shock = null, onShock, now
           </ul>
         )}
       </Card>
+      {/* While the first read is out, the ledger, the keeper and the crash test are not drawn yet: keep a screen's height
+          for them, so what is below (the backtest box, the footer) does not jump down by a whole page when they arrive. */}
+      {state === "loading" && <div aria-hidden className="min-h-[100svh]" data-part="safety-loading-space" />}
       {report && <KeeperPanel r={report} />}
       {report && <CrisisLogPanel log={report.crisisLog ?? null} now={now} />}
       {report && <RiskModesPanel r={report} />}

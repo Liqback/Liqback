@@ -307,7 +307,7 @@ function TrancheCard({ bt, tranche, onPick }: { bt: Backtest; tranche: Tranche; 
 
         {/* §2.4 E3: the rest of the card, one tap away. */}
         <details className="group border-t border-ink/15" data-part="tranche-details">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 py-2.5 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 py-2.5 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
             Details
             <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
           </summary>
@@ -462,27 +462,28 @@ function DepositForm({
               {safe ? EARN_COPY.maxLossSafe : EARN_COPY.maxLossBoost}
             </dd>
           </div>
-          <dd className="mono mt-3 flex flex-col gap-1 text-[12.5px] leading-snug text-ink-2">
-            {share != null && <span data-part="deposit-share">Your share of {trancheName(tranche)}: {fmtSharePct(share)}</span>}
-            {typeof price === "number" && price > 0 && (
-              <span data-part="deposit-shares">
-                You&apos;d get {fmtNum(amount / price, 2)} shares at ${price.toFixed(4)}
-              </span>
-            )}
-            {typeof price === "number" && price > 0 && priceNote && <span data-part="deposit-price-note">{priceNote}</span>}
-            <span data-part="deposit-start">
-              Starts at the next close · {state ? fmtEpochClose(state.nextCloseTs) : "6 PM CST"}
-            </span>
-            {showRoom && <span data-part="deposit-room">Room in Safe right now: ${fmtCents(room)}</span>}
-          </dd>
         </dl>
+        {/* Detail lines with no term of their own, so under the list rather than in it (a <dl> holds terms and their values). */}
+        <div className="mono mt-3 flex flex-col gap-1 text-[12.5px] leading-snug text-ink-2">
+          {share != null && <span data-part="deposit-share">Your share of {trancheName(tranche)}: {fmtSharePct(share)}</span>}
+          {typeof price === "number" && price > 0 && (
+            <span data-part="deposit-shares">
+              You&apos;d get {fmtNum(amount / price, 2)} shares at ${price.toFixed(4)}
+            </span>
+          )}
+          {typeof price === "number" && price > 0 && priceNote && <span data-part="deposit-price-note">{priceNote}</span>}
+          <span data-part="deposit-start">
+            Starts at the next close · {state ? fmtEpochClose(state.nextCloseTs) : "6 PM CST"}
+          </span>
+          {showRoom && <span data-part="deposit-room">Room in Safe right now: ${fmtCents(room)}</span>}
+        </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2">
           <select
               aria-label="Scenario"
               value={scenario}
               onChange={(e) => setScenario(e.target.value as Scenario)}
-              className="cursor-pointer rounded-md border border-ink/30 bg-card px-2 py-1 text-[12.5px] font-semibold text-ink"
+              className="min-h-[44px] cursor-pointer rounded-md border border-ink/30 bg-card px-2 py-1 text-[12.5px] font-semibold text-ink lg:min-h-0"
               data-part="deposit-scenario"
             >
               {SCENARIOS.map((s) => (

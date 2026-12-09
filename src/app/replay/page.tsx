@@ -16,7 +16,9 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <TopBar />
-      <main className="mx-auto max-w-[1240px] px-4 sm:px-6">
+      {/* At least a screen tall: the footer starts below the fold, so the sponsor line growing when the keeper answers
+          (and the replay's rows arriving) moves nothing on screen. */}
+      <main className="mx-auto min-h-[100svh] max-w-[1240px] px-4 sm:px-6">
         <ReplayView initialWallet={wallet} />
       </main>
       <Footer />

@@ -870,7 +870,7 @@ describe("the Earn declutter (§2.4 E1–E11)", () => {
   it("E6: one muted line on the face; the rest, with the data file, behind 'How these numbers work'", () => {
     const form = html.slice(html.indexOf('data-part="deposit-form"'));
     expect(form).toContain(`data-part="estimates-line">${EARN_COPY.faceLine}<`);
-    expect(html).toContain('aria-label="More about how these numbers work"');
+    expect(html).toContain('aria-label="How these numbers work"');
     const tip = infoTips().find((t) => t.includes('title="How these numbers work"')) ?? "";
     expect(tip).toContain('href="/yield/backtest.json"');
     expect(tip).toContain("{EARN_COPY.disclaimer}");
@@ -880,7 +880,7 @@ describe("the Earn declutter (§2.4 E1–E11)", () => {
   it("E8: the split card is gone; its rule is behind 'How Safe and Boost share', with the guide's link", () => {
     expect(html).not.toContain('data-part="split"');
     expect(html).not.toContain("Paid in order, lost in reverse");
-    expect(html).toContain('aria-label="More about how Safe and Boost share"');
+    expect(html).toContain('aria-label="How Safe and Boost share"');
     const tip = infoTips().find((t) => t.includes('title="How Safe and Boost share"')) ?? "";
     expect(tip).toMatch(/data-part="split-rule">\s+\{EARN_COPY\.split\}/);
     expect(tip).toContain('href="/guide#earn"');

@@ -249,8 +249,8 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     await expect(x).toHaveAttribute("href", "https://x.com/LiqbackTrade");
     await expect(x).toHaveAttribute("target", "_blank");
     await expect(x).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(x).toHaveAttribute("aria-label", `Liqback on X (${X_HANDLE})`);
-    await expect(footer.getByRole("link", { name: `Liqback on X (${X_HANDLE})` })).toHaveCount(1);
+    await expect(x).toHaveAttribute("aria-label", `Liqback on X: ${X_HANDLE}`);
+    await expect(footer.getByRole("link", { name: `Liqback on X: ${X_HANDLE}` })).toHaveCount(1);
     await expect(x).toHaveText(X_HANDLE);
     const logo = x.locator("[data-part='x-logo']");
     const box = (await logo.boundingBox())!;

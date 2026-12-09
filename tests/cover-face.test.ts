@@ -242,7 +242,7 @@ describe("§4.7: the one info component", () => {
   const tip = read("src/components/InfoTip.tsx");
 
   it("a named key that says whether it is open; its body is in the page only while open", () => {
-    expect(tip).toContain("aria-label={`More about ${topic}`}");
+    expect(tip).toContain("aria-label={label ?? `More about ${topic}`}");
     expect(tip).toContain("aria-expanded={open}");
     expect(tip).toContain("{open && ( <span id={id} role=\"note\" aria-label={title}");
   });
