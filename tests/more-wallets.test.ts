@@ -25,7 +25,7 @@ describe("wallet logos", () => {
   const read = (p: string) => readFileSync(join(root, p), "utf8");
   const page = { href: "https://liqback.fun/", origin: "https://liqback.fun" };
 
-  it("every catalog wallet with a mark points at a file in /public; Coinbase and OKX keep their initial", () => {
+  it("every catalog wallet with a mark points at a file in /public; Coinbase, OKX and Trust keep their initial", () => {
     const icons = Object.fromEntries(walletCatalog(true).map((w) => [w.name, w.icon]));
     expect(icons).toEqual({
       Phantom: "/brand/wallets/phantom.svg",
@@ -34,6 +34,8 @@ describe("wallet logos", () => {
       "Coinbase Wallet": null,
       "Jupiter Wallet": "/brand/wallets/jupiter.svg",
       "OKX Wallet": null,
+      "Trust Wallet": null,
+      "Bitget Wallet": "/brand/wallets/bitget.svg",
     });
     for (const icon of Object.values(icons)) {
       if (icon === null) continue;
@@ -49,6 +51,7 @@ describe("wallet logos", () => {
       ["public/brand/wallets/phantom.svg", 1305, 'fill="#AB9FF2"'],
       ["public/brand/wallets/backpack.svg", 1359, 'fill="#E33E3F"'],
       ["public/brand/wallets/jupiter.svg", 3909, 'stop-color="#00B6E7"'],
+      ["public/brand/wallets/bitget.svg", 855, 'fill="#00F0FF"'],
     ];
     for (const [path, bytes, colour] of files) {
       const svg = read(path).replace(/\r\n/g, "\n");
@@ -75,6 +78,7 @@ describe("wallet logos", () => {
       ["public/brand/wallets/phantom.svg", "Phantom"],
       ["public/brand/wallets/backpack.svg", "Backpack"],
       ["public/brand/wallets/jupiter.svg", "Jupiter"],
+      ["public/brand/wallets/bitget.svg", "Bitget Wallet"],
     ]) {
       expect(notice).toContain(file);
       expect(notice).toContain(`the mark belongs to ${owner} and is shown only to identify the wallet`);

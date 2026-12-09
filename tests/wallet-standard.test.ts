@@ -351,25 +351,27 @@ describe("the wallets to get, with MORE_WALLETS.CATALOG on (Phase A)", () => {
     expect(catalogEntry("OKX Wallet")).toBeNull();
     expect(catalogEntry("Jupiter Wallet")).toBeNull();
   });
-  it("adds Jupiter Wallet and OKX Wallet after the four, with their own download pages and no devnet claim", () => {
-    expect(more.map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet", "Jupiter Wallet", "OKX Wallet"]);
+  it("adds Jupiter, OKX, Trust and Bitget Wallet after the four, with their own download pages and no devnet claim", () => {
+    expect(more.map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet", "Jupiter Wallet", "OKX Wallet", "Trust Wallet", "Bitget Wallet"]);
     expect(Object.isFrozen(MORE_CATALOG)).toBe(true);
     const got = walletsToGet([], true, page, more);
     expect(got.slice(4)).toEqual([
       expect.objectContaining({ name: "Jupiter Wallet", getUrl: "https://jup.ag/wallet", openUrl: null, devnet: null }),
       expect.objectContaining({ name: "OKX Wallet", getUrl: "https://web3.okx.com/download", openUrl: null, devnet: null }),
+      expect.objectContaining({ name: "Trust Wallet", getUrl: "https://trustwallet.com/download", openUrl: null, devnet: null }),
+      expect.objectContaining({ name: "Bitget Wallet", getUrl: "https://web3.bitget.com/en/wallet-download", openUrl: null, devnet: null }),
     ]);
     // The four keep their phone links exactly as before.
     expect(got.slice(0, 4).map((w) => w.openUrl === null)).toEqual([false, false, false, true]);
   });
   it("an installed wallet leaves the list under its own name or the name it registers under", () => {
-    expect(walletsToGet(["okx wallet", "Jupiter"], false, page, more).map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet"]);
+    expect(walletsToGet(["okx wallet", "Jupiter", "Trust", "Bitget Wallet"], false, page, more).map((w) => w.name)).toEqual(["Phantom", "Solflare", "Backpack", "Coinbase Wallet"]);
     expect(walletsToGet(["Jupiter Wallet"], false, page, more).map((w) => w.name)).not.toContain("Jupiter Wallet");
     expect(catalogEntry("jupiter", more)?.name).toBe("Jupiter Wallet");
     expect(catalogEntry(" OKX Wallet ", more)?.getUrl).toBe("https://web3.okx.com/download");
   });
   it("mock Jupiter and OKX wallets are discovered, connect on devnet and sign through the same checks", async () => {
-    for (const name of ["Jupiter Wallet", "OKX Wallet"]) {
+    for (const name of ["Jupiter Wallet", "OKX Wallet", "Trust Wallet", "Bitget Wallet"]) {
       const m = mockWallet({ name });
       const { api } = walletsApi([m.wallet]);
       const [h] = solanaWallets(api, null);

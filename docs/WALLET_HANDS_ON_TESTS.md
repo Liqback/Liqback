@@ -124,13 +124,13 @@ What the results decide (handoff §4 Phase C):
   Wallet: Solana mainnet only, can't sign on devnet. Use the test wallet."
 - Either way, `networkProblem()` does not change for other wallets.
 
-## Phase A: Jupiter Wallet and OKX Wallet
+## Phase A: Jupiter Wallet, OKX Wallet, Trust Wallet and Bitget Wallet
 
 Same ground rules: one fresh profile per wallet, a throwaway account in each.
 
 1. Install the extension and run **step 1** above. Write down the exact `name` and `chains`. The catalog matches by
-   name. Jupiter Wallet is listed as "Jupiter Wallet", with "Jupiter" also accepted, but its registered name is not
-   confirmed yet.
+   name. Jupiter Wallet is listed as "Jupiter Wallet" (with "Jupiter" also accepted) and Trust Wallet as "Trust
+   Wallet" (with "Trust"), but neither registered name is confirmed yet.
 2. Build locally with the rows on (the flag only works in a build with no hosted keeper):
    `NEXT_PUBLIC_MORE_WALLETS_CATALOG=1 NEXT_PUBLIC_KEEPER_URL= npm run build && npm start`.
 3. Open the picker. The wallet should be under "In this browser" with its own name. Connect, buy the cheapest cover,

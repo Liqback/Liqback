@@ -19,11 +19,14 @@ import { SOLFLARE_ICON } from "./solflare-icon";
  *    list no devnet or testnet switch, and Jupiter documents no in-app-browser link.
  *  - OKX Wallet: download page web3.okx.com/download; documents a provider-level changeNetwork({ genesisHash }) but
  *    no Solana devnet setting for users. Its universal link is left out until it is tried on a phone.
+ *  - Trust Wallet: download page trustwallet.com/download; no Solana devnet setting documented.
+ *  - Bitget Wallet: download page web3.bitget.com/en/wallet-download; no Solana devnet setting documented.
  *  Both keep `devnet: null` until a hands-on test shows each one signs a devnet transaction.
  *
  * Icons: each wallet's own mark, copied unmodified from its brand page into public/brand/wallets/ and credited in
- * NOTICE.md, served from this site only (img-src is 'self'). Coinbase's press kit has only the Coinbase wordmark and
- * OKX publishes no brand assets, so those two keep their initial.
+ * NOTICE.md, served from this site only (img-src is 'self'). Coinbase's press kit has only the Coinbase wordmark, OKX
+ * publishes no brand assets, and Trust's press kit has its shield only beside the wordmark, so those three keep
+ * their initial.
  */
 export interface CatalogWallet {
   name: string;
@@ -74,7 +77,7 @@ export const WALLET_CATALOG: readonly CatalogWallet[] = Object.freeze([
 
 /**
  * Phase A of the more-wallets handoff: listed only while MORE_WALLETS.CATALOG is on. The names they register
- * under are not confirmed yet: "Jupiter" is a guess at Jupiter Wallet's, which the hands-on test settles.
+ * under are not confirmed yet: "Jupiter" and "Trust" are guesses, which the hands-on test settles.
  */
 export const MORE_CATALOG: readonly CatalogWallet[] = Object.freeze([
   {
@@ -91,6 +94,21 @@ export const MORE_CATALOG: readonly CatalogWallet[] = Object.freeze([
     browse: null,
     devnet: null,
     icon: null,
+  },
+  {
+    name: "Trust Wallet",
+    alsoNamed: ["Trust"],
+    getUrl: "https://trustwallet.com/download",
+    browse: null,
+    devnet: null,
+    icon: null,
+  },
+  {
+    name: "Bitget Wallet",
+    getUrl: "https://web3.bitget.com/en/wallet-download",
+    browse: null,
+    devnet: null,
+    icon: "/brand/wallets/bitget.svg",
   },
 ]);
 

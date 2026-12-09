@@ -19,3 +19,6 @@ Not covered by the MIT license in [LICENSE](LICENSE), each keeping its own terms
 - public/brand/wallets/jupiter.svg — Jupiter's logo (logo-bright.svg from the
   brand kit at docs.jup.ag/user-docs/more/brand-kit), unmodified; the mark
   belongs to Jupiter and is shown only to identify the wallet.
+- public/brand/wallets/bitget.svg — Bitget Wallet's logomark
+  (Bitget-Wallet-Logomark.svg from web3.bitget.com/brand-kit), unmodified; the
+  mark belongs to Bitget Wallet and is shown only to identify the wallet.
