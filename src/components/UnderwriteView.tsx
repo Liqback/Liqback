@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -9,7 +9,7 @@ import { AccountLayout, getAssociatedTokenAddressSync } from "@solana/spl-token"
 import type { LpPositionAccount, MarketAccount } from "@pm-amm/sdk";
 import { i80f48ToNumber, simulateLpDeposit } from "@pm-amm/sdk/math";
 import { useApp } from "@/lib/app-context";
-import { DEVNET_USDC_MINT, EARN_YIELD_SUBTITLE, solscanTx } from "@/lib/config";
+import { DEVNET_USDC_MINT, EARN_YIELD_SUBTITLE, poolBackingOn, solscanTx } from "@/lib/config";
 import { NO_DEMO_POOL, keeperCannotOpenPool } from "@/lib/engine/keeper-status";
 import { DEMO_PRESET, liqPriceIsolated } from "@/lib/engine/liq";
 import { lpClaimState, type LpClaimState } from "@/lib/engine/lp-claim";
@@ -22,10 +22,23 @@ import { friendlyError } from "@/lib/use-cover";
 import { fetchPool } from "@/lib/use-market";
 import { AMOUNT_CHIPS, checkPoolAmount, directPoolMax, fmtAmountUsd, fmtSharePct, shownMessage } from "@/lib/yield/deposit-amount";
 import { LP_FEE_SHARE } from "@/lib/yield/params";
+import { shouldFollowOut } from "@/lib/yield/pool-backing";
+import type { SafetyReport } from "@/lib/safety/report";
+import type { LedgerPool } from "@/lib/safety/ledger";
+import { SAFETY_CACHE_SECS } from "@/config/safety";
 import { AmountInput, AmountLine, EarnYieldPanel, useAmountField } from "./EarnYieldPanel";
 import { FundingNotice } from "./FundingNotice";
+import { BACKING_TITLE, BackingIntro, BackingView, FOLLOWED, backingFor, lpSharesIn, type BackingCard } from "./PoolBacking";
 import { PolicyFeed } from "./PolicyFeed";
 import { Card, Pills, TxLink } from "./ui";
+
+/** /api/safety, as /safety reads it: the same figures on both pages (EARN_POOL_BACKING only). */
+const safetyFetcher = async (url: string): Promise<SafetyReport> => {
+  const r = await fetch(url, { cache: "no-store" });
+  const body = (await r.json()) as SafetyReport | { ok: false };
+  if (!r.ok || !body || body.ok !== true) throw new Error(`safety ${r.status}`);
+  return body;
+};
 
 /** A quick amount under the pool deposit field; "none" when the field holds something else. */
 type PoolChip = number | "max" | "none";
@@ -81,6 +94,14 @@ export function UnderwriteView() {
   const client = burner.client;
   const owner = burner.publicKey;
   const wallet = owner?.toBase58() ?? null;
+  // EARN_POOL_BACKING (off): the pool section opens as its own step, with each pool's real state from /api/safety.
+  const backing = poolBackingOn();
+  const { data: safety, error: safetyError } = useSWR<SafetyReport>(backing ? "/api/safety" : null, safetyFetcher, {
+    refreshInterval: SAFETY_CACHE_SECS * 1000,
+    revalidateOnFocus: false,
+    keepPreviousData: true,
+  });
+  const ledgerByPda = useMemo(() => new Map<string, LedgerPool>((safety?.pools ?? []).map((p) => [p.pda, p])), [safety]);
 
   // Pools this wallet has a position in. Found two ways: once per visit the chain is asked for every
   // LP position the wallet owns (one call, whatever the number of pools, however old), and every
@@ -274,8 +295,8 @@ export function UnderwriteView() {
       return sig;
     });
 
-  const withdraw = (pda: string) =>
-    run(pda, WITHDRAWN, async () => {
+  const withdraw = (pda: string, label: string = WITHDRAWN) =>
+    run(pda, label, async () => {
       const k = new PublicKey(pda);
       const lp = await client!.fetchLpPosition(k, owner!);
       if (!lp) throw new Error("No liquidity position in this pool.");
@@ -311,6 +332,27 @@ export function UnderwriteView() {
       },
       { measure: true },
     );
+
+  // With backing on the section is a step of its own, not an Advanced fold: it starts open (the visitor can still fold it).
+  useEffect(() => {
+    if (!backing) return;
+    const el = document.querySelector<HTMLDetailsElement>("details[data-part='direct-pools']");
+    if (el) {
+      el.open = true;
+      el.dataset.backing = "on";
+    }
+  }, [backing]);
+  // EARN_POOL_BACKING: follow the keeper out. When the keeper pulls its own liquidity from a pool this wallet backs
+  // (or records a touch), the page withdraws the wallet's too, once per pool per visit. Only while the page is open:
+  // the copy says so. A failed try leaves its error and the Withdraw key on the card.
+  const followed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!backing || busy !== null || burner.status !== "ready") return;
+    const r = rows.find((x) => !followed.current.has(x.market.pda) && shouldFollowOut(x.market, lpSharesIn(x.lp), now));
+    if (!r) return;
+    followed.current.add(r.market.pda);
+    void withdraw(r.market.pda, FOLLOWED);
+  });
 
   const openDemoPool = async () => {
     const sol = prices.SOL;
@@ -374,7 +416,7 @@ export function UnderwriteView() {
       <details className="group mt-12 rounded-[12px] border-[1.5px] border-ink" data-part="direct-pools">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[10px] bg-card px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
           <h2 className="font-display min-w-0 text-[17px] font-bold leading-snug sm:text-[20px]">
-            Advanced: back one pool directly (no tranche, pro-rata)
+            {backing ? BACKING_TITLE : "Advanced: back one pool directly (no tranche, pro-rata)"}
           </h2>
           <span className="flex shrink-0 items-center gap-2">
             {yours > 0 && (
@@ -386,6 +428,8 @@ export function UnderwriteView() {
           </span>
         </summary>
         <div className="border-t-[1.5px] border-ink px-4 pb-6 pt-5 sm:px-6">
+          {backing && <BackingIntro ledger={safety ? safety.pools : null} read={Boolean(safety) || Boolean(safetyError)} />}
+          {!backing && (
           <p className="max-w-[72ch] text-[15px] leading-relaxed text-ink-2" data-part="direct-pool-copy">
             Fund one Predict pm-AMM cover pool yourself, pro-rata with everyone else in it: no Safe or Boost, no seniority and no
             withdrawal queue. Liquidity-release yield is an estimate — not swap-fee APR. Direct pool LPs get no creator-fee
@@ -394,6 +438,7 @@ export function UnderwriteView() {
             liquidity release (dC<sub>t</sub>) and from premiums on pools that expire untouched. If a pool is touched, its
             collateral pays the policyholders.
           </p>
+          )}
 
           <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="lg:col-span-8">
@@ -435,7 +480,17 @@ export function UnderwriteView() {
               )}
               <FundingNotice part="earn-funding" className="mb-4" />
 
-              {openRows.length === 0 ? (
+              {openRows.length === 0 && backing ? (
+                <Card className="p-6 sm:p-8">
+                  <div className="px-3" data-part="backing-empty">
+                    <h2 className="font-display text-[22px] font-bold">No open pools right now.</h2>
+                    <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-ink-2">
+                      Live cover pools open when a trader arms a position, and the keeper keeps 24-hour pools open when it can. Sandbox pools
+                      are not offered here: their wick can be simulated. Check back in a few minutes.
+                    </p>
+                  </div>
+                </Card>
+              ) : openRows.length === 0 ? (
                 <Card className="p-6 sm:p-8">
                   <div className="px-3">
                     <h2 className="font-display text-[22px] font-bold">No open pools right now.</h2>
@@ -464,22 +519,37 @@ export function UnderwriteView() {
                 </Card>
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {openRows.map((r) => (
-                    <PoolCard
-                      key={r.market.pda}
-                      row={r}
-                      now={now}
-                      amount={amount}
-                      amountTyped={typed.kind === "number"}
-                      amountOk={check.ok}
-                      stats={eventsByMarket.get(r.market.pda) ?? { policies: 0, outstanding: 0 }}
-                      busy={busy}
-                      note={note?.pda === r.market.pda ? note : null}
-                      ready={burner.status === "ready"}
-                      onDeposit={() => void deposit(r.market.pda)}
-                      onWithdraw={() => void withdraw(r.market.pda)}
-                    />
-                  ))}
+                  {(backing ? [...openRows].sort((a, b) => Number(a.market.demo) - Number(b.market.demo)) : openRows).map((r) => {
+                    const card = backing
+                      ? backingFor({
+                          market: r.market,
+                          regime: keeper?.risk?.[r.market.symbol]?.regime,
+                          ledger: ledgerByPda.get(r.market.pda) ?? null,
+                          lp: r.lp,
+                          amountUsd: amount,
+                          now,
+                        })
+                      : null;
+                    // With backing on, a deposit must also fit the pool's rules and caps (src/lib/yield/pool-backing.ts).
+                    const fits = card == null || (card.block == null && card.room != null && amount <= card.room);
+                    return (
+                      <PoolCard
+                        key={r.market.pda}
+                        row={r}
+                        now={now}
+                        amount={amount}
+                        amountTyped={typed.kind === "number"}
+                        amountOk={check.ok && fits}
+                        stats={eventsByMarket.get(r.market.pda) ?? { policies: 0, outstanding: 0 }}
+                        busy={busy}
+                        note={note?.pda === r.market.pda ? note : null}
+                        ready={burner.status === "ready"}
+                        backing={card}
+                        onDeposit={() => void deposit(r.market.pda)}
+                        onWithdraw={() => void withdraw(r.market.pda)}
+                      />
+                    );
+                  })}
                 </div>
               )}
 
@@ -617,6 +687,7 @@ function PoolCard({
   busy,
   note,
   ready,
+  backing,
   onDeposit,
   onWithdraw,
 }: {
@@ -632,6 +703,8 @@ function PoolCard({
   busy: string | null;
   note: Note | null;
   ready: boolean;
+  /** EARN_POOL_BACKING on: the pool's rules and risk view; null with it off (the card as it was). */
+  backing: BackingCard | null;
   onDeposit: () => void;
   onWithdraw: () => void;
 }) {
@@ -640,7 +713,8 @@ function PoolCard({
   const s = account ? marketState(account, now) : null;
 
   const est = useMemo(() => {
-    if (!account || !s || s.lEff <= 0 || amount <= 0) return null;
+    // With backing on there is no modelled yield on the card: the pool's real premiums and results stand instead.
+    if (backing || !account || !s || s.lEff <= 0 || amount <= 0) return null;
     const sim = simulateLpDeposit(
       amount * 1_000_000,
       Math.min(0.9999, Math.max(0.0001, s.price)),
@@ -690,6 +764,16 @@ function PoolCard({
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
+        {backing ? (
+          // No modelled yield with backing on: the premiums the pool has really taken in, from its vault.
+          <div>
+            <dt className="label">Premiums in</dt>
+            <dd className="mono mt-1 text-[20px] font-bold leading-none text-ink" data-part="backing-premiums">
+              {backing.ledger?.premiumsUsd != null ? fmtUsd(backing.ledger.premiumsUsd) : "—"}
+            </dd>
+            <dd className="mono mt-1 text-[10.5px] text-ink-3">vault less LP deposits</dd>
+          </div>
+        ) : (
         <div>
           <dt className="label flex items-center gap-1.5">
             Est. yield <span className="badge badge-muted !px-1.5 !py-0.5 !text-[9px]">Estimate</span>
@@ -708,6 +792,7 @@ function PoolCard({
             </>
           )}
         </div>
+        )}
         <div>
           <dt className="label">Touch price</dt>
           <dd className="mono mt-1 text-[20px] font-bold leading-none text-ink">{s ? fmtPct(s.price * 100, 1) : "—"}</dd>
@@ -735,6 +820,8 @@ function PoolCard({
         </div>
       </div>
 
+      {backing && <BackingView card={backing} amountUsd={amount} />}
+
       <div className="mt-auto pt-5">
         {est && !touched && !closed && (
           <p className="mono mb-2 text-[11.5px] text-ink-2" data-part="pool-share">
@@ -751,7 +838,7 @@ function PoolCard({
             {isBusy("Deposit confirmed") ? "Depositing…" : amountTyped ? `Deposit ${fmtAmountUsd(amount)} USDC` : "Enter an amount"}
           </button>
           <button type="button" className="key key-outline px-4 py-3 text-[14px]" onClick={onWithdraw} disabled={!lp || busy !== null || left <= 0}>
-            {isBusy("Withdrawn to wallet") ? "…" : "Withdraw"}
+            {isBusy("Withdrawn to wallet") || isBusy(FOLLOWED) ? "…" : "Withdraw"}
           </button>
         </div>
       </div>
