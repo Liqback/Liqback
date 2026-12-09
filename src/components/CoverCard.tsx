@@ -112,6 +112,8 @@ interface Props {
   /** The demo position's side, while the demo position is on screen and may be changed; null otherwise (§1.1 row 5). */
   demoSide?: Side | null;
   onDemoSide?: (s: Side) => void;
+  /** Set (with `position` null) when the position on screen is on a venue cover is not sold on: said in place of a quote. */
+  venueHold?: string | null;
 }
 
 /** FINAL_SWEEP J3: the sandbox's badge while it runs during a circuit breaker. */
@@ -457,6 +459,21 @@ function QuotePanel(p: Props & AdjustState) {
       {after}
     </div>
   );
+
+  // A position on a venue cover is not sold on (src/config/venues.ts): why, and nothing to pick, price or activate.
+  if (!position && p.venueHold) {
+    return (
+      <>
+        <header className="flex items-start justify-between gap-3 px-3">
+          <h2 className="font-display text-[26px] font-bold leading-none tracking-tight">Crash cover</h2>
+        </header>
+        <p className="mt-5 px-3 text-[14px] leading-snug text-ink-2" data-part="venue-hold">
+          {p.venueHold}
+        </p>
+        <div aria-hidden className="flex-1" />
+      </>
+    );
+  }
 
   return (
     <>

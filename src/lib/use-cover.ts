@@ -27,6 +27,7 @@ import type {
   PolicyReceipt,
   SignedQuoteResponse,
 } from "./types";
+import { receiptSource } from "@/lib/venues/meta";
 
 export type ActivateStage = "idle" | "opening" | "quoting" | "signing" | "confirming";
 
@@ -323,6 +324,8 @@ export function useCover(
 
   const activate = useCallback(async (): Promise<PolicyReceipt | null> => {
     if (busy.current || !position || !lookupBody) return null;
+    // Cover is sold on Phoenix and simulated positions only (src/config/venues.ts): nothing is bought for another venue.
+    if (position.source !== "phoenix-live" && position.source !== "simulated") return null;
     if (!client || !burner.publicKey) {
       setError("The wallet is still loading.");
       return null;
@@ -475,7 +478,7 @@ export function useCover(
         strike: market.strike,
         endTs: market.endTs,
         demo: market.demo,
-        positionSource: position.source,
+        positionSource: receiptSource(position.source),
         ...(position.source === "phoenix-live"
           ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }
           : {}),

@@ -21,6 +21,7 @@ import { landingNow, quoteCover } from "@/lib/engine/quote";
 import { saleQuote } from "@/lib/engine/sale-quote";
 import type { CoverMarketResponse, KeeperState, PerpPosition, PolicyReceipt, PriceTick, SignedQuoteResponse, Sym } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
+import { receiptSource } from "@/lib/venues/meta";
 
 export interface BuyDeps {
   client: PmAmmClient;
@@ -44,6 +45,8 @@ const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
 
 export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<BuyResult> {
   if (position.liqPrice == null || !Number.isFinite(position.liqPrice)) return { ok: false, reason: "This position has no liquidation price." };
+  // Cover is sold on Phoenix and simulated positions only (src/config/venues.ts): nothing is bought for another venue.
+  if (position.source !== "phoenix-live" && position.source !== "simulated") return { ok: false, reason: "Cover is not sold on this venue's positions yet." };
   const demo = position.source === "simulated";
   const authority = !demo && isSolanaAddress(position.authority) ? position.authority : null;
   const lookup = {
@@ -154,7 +157,7 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       strike: market.strike,
       endTs: market.endTs,
       demo: market.demo,
-      positionSource: position.source,
+      positionSource: receiptSource(position.source),
       // A Phoenix position's wallet, id and size; a simulation's own id, so its cover never reads as another's.
       ...(position.source === "phoenix-live"
         ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }

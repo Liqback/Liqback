@@ -1,0 +1,71 @@
+{
+  "_note": "RECORDED from POST https://api.hyperliquid.xyz/info {\"type\":\"clearinghouseState\",\"user\":\"0xa27aebdfb08e887db868dfcc85642dbef0d91d4e\"} on 2026-12-08 ~18:50 CST, unedited. The address is a public trader taken from that minute's recentTrades for SOL/BTC: isolated 2x BTC and SOL longs on one account.",
+  "user": "0xa27aebdfb08e887db868dfcc85642dbef0d91d4e",
+  "response": {
+    "marginSummary": {
+      "accountValue": "1253.719161",
+      "totalNtlPos": "2489.55481",
+      "totalRawUsd": "-1235.835649",
+      "totalMarginUsed": "1253.719161"
+    },
+    "crossMarginSummary": {
+      "accountValue": "0.0",
+      "totalNtlPos": "0.0",
+      "totalRawUsd": "0.0",
+      "totalMarginUsed": "0.0"
+    },
+    "crossMaintenanceMarginUsed": "0.0",
+    "withdrawable": "0.0",
+    "assetPositions": [
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "BTC",
+          "szi": "0.02104",
+          "leverage": {
+            "type": "isolated",
+            "value": 2,
+            "rawUsd": "-494.455397"
+          },
+          "entryPx": "47216.7",
+          "positionValue": "999.0844",
+          "unrealizedPnl": "5.643722",
+          "returnOnEquity": "0.0113619708",
+          "liquidationPx": "23798.2094142561",
+          "marginUsed": "504.629003",
+          "maxLeverage": 40,
+          "cumFunding": {
+            "allTime": "-0.219611",
+            "sinceOpen": "0.024888",
+            "sinceChange": "0.0"
+          }
+        }
+      },
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "SOL",
+          "szi": "24.83",
+          "leverage": {
+            "type": "isolated",
+            "value": 2,
+            "rawUsd": "-741.380252"
+          },
+          "entryPx": "59.994",
+          "positionValue": "1490.47041",
+          "unrealizedPnl": "0.818946",
+          "returnOnEquity": "0.0010995136",
+          "liquidationPx": "30.6238422091",
+          "marginUsed": "749.090158",
+          "maxLeverage": 20,
+          "cumFunding": {
+            "allTime": "0.426629",
+            "sinceOpen": "0.003427",
+            "sinceChange": "0.0"
+          }
+        }
+      }
+    ],
+    "time": 1796777448552
+  }
+}

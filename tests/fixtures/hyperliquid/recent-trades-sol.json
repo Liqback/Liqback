@@ -1,0 +1,83 @@
+{
+  "_note": "RECORDED from POST https://api.hyperliquid.xyz/info {\"type\":\"recentTrades\",\"coin\":\"SOL\"} on 2026-12-08 ~18:50 CST. Trimmed to the first 6 rows; values unedited.",
+  "response": [
+    {
+      "coin": "SOL",
+      "side": "A",
+      "px": "60.06",
+      "sz": "5.73",
+      "time": 1796777372788,
+      "hash": "0xca3e6d9a3e6763f6cbb8044a8c474c020732007fd96a82c86e0718ecfd6b3de1",
+      "tid": 717913802711682,
+      "users": [
+        "0x7d65ea6c187d6219ab6a1335cd2fe09f12e818fa",
+        "0xa27aebdfb08e887db868dfcc85642dbef0d91d4e"
+      ]
+    },
+    {
+      "coin": "SOL",
+      "side": "A",
+      "px": "60.06",
+      "sz": "19.1",
+      "time": 1796777372788,
+      "hash": "0xca3e6d9a3e6763f6cbb8044a8c474c020732007fd96a82c86e0718ecfd6b3de1",
+      "tid": 508755592252032,
+      "users": [
+        "0x7d65ea6c187d6219ab6a1335cd2fe09f12e818fa",
+        "0xa27aebdfb08e887db868dfcc85642dbef0d91d4e"
+      ]
+    },
+    {
+      "coin": "SOL",
+      "side": "A",
+      "px": "60.06",
+      "sz": "0.42",
+      "time": 1796777372196,
+      "hash": "0x19dac0b610e9ac471b54044a8c47440204c2009babeccb19bda36c08cfed8631",
+      "tid": 640760917653893,
+      "users": [
+        "0x7d65ea6c187d6219ab6a1335cd2fe09f12e818fa",
+        "0x8db803c75e4533ad09d5c05e768c8b795adc68da"
+      ]
+    },
+    {
+      "coin": "SOL",
+      "side": "A",
+      "px": "60.086",
+      "sz": "1.28",
+      "time": 1796777369854,
+      "hash": "0xf6a8ca8aba4a4cc3f822044a8c47210203b70070554d6b969a7175dd794e26ae",
+      "tid": 75562762878813,
+      "users": [
+        "0xb4d6fe0f1504a55c65a986ef55b9148a6f0dae7a",
+        "0x03449eade411f84543752ba4352f48243bd743ce"
+      ]
+    },
+    {
+      "coin": "SOL",
+      "side": "A",
+      "px": "60.112",
+      "sz": "29.47",
+      "time": 1796777364956,
+      "hash": "0xab7b2d7f4891c31bacf4044a8c46df0201ae0064e394e1ed4f43d8d207959d06",
+      "tid": 803103180645858,
+      "users": [
+        "0x83dcf33ba6716ee8fcc04729480991cf15e0e316",
+        "0x1db0a25e24de6a69f466fd04a9963c41fe60182e"
+      ]
+    },
+    {
+      "coin": "SOL",
+      "side": "A",
+      "px": "60.112",
+      "sz": "66.83",
+      "time": 1796777364956,
+      "hash": "0x45d44049157f3e24474d044a8c46df0201ac002eb0725cf6e99ceb9bd473180e",
+      "tid": 619862132936906,
+      "users": [
+        "0x83dcf33ba6716ee8fcc04729480991cf15e0e316",
+        "0xf5d81a135f756ca16544e53c20fc20643ec3ad53"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "_note": "RECORDED from POST https://api.hyperliquid.xyz/info {\"type\":\"clearinghouseState\",\"user\":\"0x98cfe73b64cbd4dc013a2d6e61e6a2488c40b3af\"} on 2026-12-08 ~18:50 CST, unedited. The address is a public trader taken from that minute's recentTrades for SOL/BTC: cross margin: BTC, ETH and SOL shorts sharing one account value.",
+  "user": "0x98cfe73b64cbd4dc013a2d6e61e6a2488c40b3af",
+  "response": {
+    "marginSummary": {
+      "accountValue": "89984.117624",
+      "totalNtlPos": "1054851.6381000001",
+      "totalRawUsd": "1144835.755724",
+      "totalMarginUsed": "29011.458952"
+    },
+    "crossMarginSummary": {
+      "accountValue": "89984.117624",
+      "totalNtlPos": "1054851.6381000001",
+      "totalRawUsd": "1144835.755724",
+      "totalMarginUsed": "29011.458952"
+    },
+    "crossMaintenanceMarginUsed": "14505.729476",
+    "withdrawable": "0.0",
+    "assetPositions": [
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "BTC",
+          "szi": "-19.27065",
+          "leverage": {
+            "type": "cross",
+            "value": 40
+          },
+          "entryPx": "47354.0",
+          "positionValue": "914854.8381000001",
+          "unrealizedPnl": "-2311.82281",
+          "returnOnEquity": "-0.101335401",
+          "liquidationPx": "51342.3986370625",
+          "marginUsed": "22871.370952",
+          "maxLeverage": 40,
+          "cumFunding": {
+            "allTime": "-24.702503",
+            "sinceOpen": "-3.568046",
+            "sinceChange": "0.0"
+          }
+        }
+      },
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "ETH",
+          "szi": "-60.0",
+          "leverage": {
+            "type": "cross",
+            "value": 25
+          },
+          "entryPx": "1426.89",
+          "positionValue": "85975.2",
+          "unrealizedPnl": "-361.63377",
+          "returnOnEquity": "-0.1056006034",
+          "liquidationPx": "2666.2269958824",
+          "marginUsed": "3439.008",
+          "maxLeverage": 25,
+          "cumFunding": {
+            "allTime": "-486.683824",
+            "sinceOpen": "-0.893387",
+            "sinceChange": "0.0"
+          }
+        }
+      },
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "SOL",
+          "szi": "-900.0",
+          "leverage": {
+            "type": "cross",
+            "value": 20
+          },
+          "entryPx": "59.7545",
+          "positionValue": "54021.6",
+          "unrealizedPnl": "-242.48924",
+          "returnOnEquity": "-0.0901797135",
+          "liquidationPx": "141.8433909463",
+          "marginUsed": "2701.08",
+          "maxLeverage": 20,
+          "cumFunding": {
+            "allTime": "-0.103788",
+            "sinceOpen": "-0.103788",
+            "sinceChange": "0.0"
+          }
+        }
+      }
+    ],
+    "time": 1796777457338
+  }
+}

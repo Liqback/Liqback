@@ -15,6 +15,9 @@ import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
+import { HYPERLIQUID_COVER_HOLD } from "@/config/venues";
+import { positionsUrl, positionVenue, VENUE_META, venueOfAccount, venuesOn } from "@/lib/venues/meta";
+import type { VenueId } from "@/lib/types";
 import { CoverCard } from "./CoverCard";
 import { GuardianPanel } from "./GuardianPanel";
 import { MyPolicies } from "./MyPolicies";
@@ -77,6 +80,11 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   /** Where the real trader on the card came from (the route's `source`), so the card says the true thing. */
   const [realSource, setRealSource] = useState<RealTraderSource>("list");
   const [authority, setAuthority] = useState("");
+  /** The venue the pasted address is read on. Phoenix unless another venue is switched on and picked (src/config/venues.ts). */
+  const [venue, setVenue] = useState<VenueId>("phoenix");
+  const venues = useMemo(() => venuesOn(), []);
+  /** The address in the field is one this venue reads. */
+  const isAccount = VENUE_META[venue].isAccount;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [duration, setDuration] = useState<DurationPreset>("5m");
   const [coverPct, setCoverPct] = useState<CoverPct>(100);
@@ -141,7 +149,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     mutate: readLiveAgain,
   } = useSWR<LiveRead>(
     // A malformed address never leaves the browser.
-    mode !== "demo" && isSolanaAddress(authority) ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
+    mode !== "demo" && isAccount(authority) ? positionsUrl(venue, authority) : null,
     (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveRead>),
     { refreshInterval: READ_EVERY_MS, keepPreviousData: true },
   );
@@ -153,10 +161,10 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const livePositions = useMemo(
     // The answer in hand must be for the wallet now asked about: the previous wallet's answer stays
     // in hand while the next one loads.
-    () => (isSolanaAddress(authority) ? positionsInHand(live, authority, kept, Date.now()) : null),
-    [live, authority, kept],
+    () => (isAccount(authority) ? positionsInHand(live, authority, kept, Date.now()) : null),
+    [live, authority, kept, isAccount],
   );
-  const liveWaiting = isSolanaAddress(authority) && isRetrying(live, authority);
+  const liveWaiting = isAccount(authority) && isRetrying(live, authority);
   // "Phoenix is busy" is answered by asking again in a few seconds: not in ten, and not by the
   // visitor. A timer of our own, because SWR's polling takes its interval when the wallet is first
   // asked about and after each poll of its own: a first read that was turned away would still wait
@@ -189,6 +197,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       return;
     }
     setMode("live");
+    // Cover is sold on Phoenix positions only, so a policy's position is read on Phoenix.
+    setVenue("phoenix");
     if (policy.positionAuthority) {
       setAuthority(policy.positionAuthority);
       if (policy.positionId) setSelectedId(policy.positionId);
@@ -207,7 +217,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     }
     if (mode === "demo") return sol && anchor ? demoPosition(anchor, sol.mark, sol.oracle, demoSide) : null;
     const lp = livePositions?.find((x) => x.id === selectedId) ?? null;
-    return lp ? withTick(lp, prices[lp.symbol]) : null;
+    // The site's live prices are Phoenix's: another venue's position keeps the marks its own read gave.
+    return lp ? (positionVenue(lp) === "phoenix" ? withTick(lp, prices[lp.symbol]) : lp) : null;
   }, [mode, sol, anchor, policy, livePositions, selectedId, prices, authority, demoSide]);
 
   useEffect(() => {
@@ -239,7 +250,11 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     return usable(d) ? d : (moveChoices[moveChoices.length - 1] ?? "liq");
   }, [position?.id, position?.side, position?.markPrice, position?.liqPrice, triggerPick, liqAvailable, moveChoices]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cover = useCover(policy ? null : position, saleDuration, coverPct, trigger);
+  // Cover is sold on Phoenix positions only: the keeper records touches from Phoenix prices. Another venue's
+  // position is shown, and the cover card says why it has no quote (VENUES, docs/MULTI_VENUE.md).
+  const offVenue = position != null && positionVenue(position) !== "phoenix";
+  const coverPosition = offVenue ? null : position;
+  const cover = useCover(policy ? null : coverPosition, saleDuration, coverPct, trigger);
 
   const setCurrent = useCallback((id: string | null) => {
     setCurrentId(id);
@@ -371,6 +386,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       if (ask !== realAsk.current) return;
       if (body?.ok && body.authority && isSolanaAddress(body.authority)) {
         setRealSource(body.source === "recent" ? "recent" : "list");
+        setVenue("phoenix");
         setAuthority(body.authority);
         if (body.positionId) setSelectedId(body.positionId);
         return;
@@ -404,11 +420,23 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const onAuthority = useCallback(
     (a: string) => {
       if (!leavePolicy()) return;
-      setAuthority(a);
+      // With more than one venue on, an address is read where it belongs (a 0x address on Hyperliquid).
+      const at = venues.length > 1 ? venueOfAccount(a, venues) : null;
+      if (at && at !== venue) setVenue(at);
+      setAuthority(at ? VENUE_META[at].normalize(a) : a);
       // A wallet typed over the real trader's is the visitor's own lookup.
       if (mode === "real" && a !== authority) setMode("live");
     },
-    [leavePolicy, mode, authority],
+    [leavePolicy, mode, authority, venues, venue],
+  );
+  const onVenue = useCallback(
+    (v: VenueId) => {
+      if (v === venue || !leavePolicy()) return;
+      setVenue(v);
+      // An address of the other venue is not carried over.
+      if (!VENUE_META[v].isAccount(authority)) setAuthority("");
+    },
+    [venue, leavePolicy, authority],
   );
   const onDemoSide = useCallback(
     (s: Side) => {
@@ -551,16 +579,21 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
             sourceLocked={sourceLocked}
             authority={authority}
             onAuthority={onAuthority}
+            venue={venue}
+            venues={venues}
+            onVenue={onVenue}
             livePositions={livePositions}
             liveError={
-              authority && !isSolanaAddress(authority)
-                ? "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader."
+              authority && !isAccount(authority)
+                ? venue === "phoenix"
+                  ? "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader."
+                  : VENUE_META[venue].badAddress
                 : live && !live.ok && !liveWaiting
                   ? (live.error ?? "Could not read Phoenix.")
                   : null
             }
             // Said only while there is nothing to show: with the last read still up, the wait is not news.
-            liveNote={liveWaiting && !livePositions ? (live?.error ?? "Phoenix is busy. Reading again in a few seconds.") : null}
+            liveNote={liveWaiting && !livePositions ? (live?.error ?? `${VENUE_META[venue].name} is busy. Reading again in a few seconds.`) : null}
             liveLoading={liveLoading}
             onSelect={onSelect}
           />
@@ -568,7 +601,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
         <div className="flex min-w-0 lg:col-start-2 lg:row-start-1">
           <div className="flex w-full flex-col" id="cover-quote" data-tour="cover">
             <CoverCard
-              position={position}
+              position={coverPosition}
+              venueHold={offVenue ? HYPERLIQUID_COVER_HOLD : null}
               cover={cover}
               duration={saleDuration}
               onDuration={setDuration}
@@ -635,7 +669,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       )}
 
       {/* "Try a real trader" is read like a pasted wallet, so Guardian treats it as live (still only with its toggle on). */}
-      <GuardianPanel mode={mode === "demo" ? "demo" : "live"} authority={mode !== "demo" && isSolanaAddress(authority) ? authority : null} />
+      <GuardianPanel mode={mode === "demo" ? "demo" : "live"} authority={mode !== "demo" && venue === "phoenix" && isSolanaAddress(authority) ? authority : null} />
       <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />
     </div>
   );

@@ -16,10 +16,15 @@ export type CoverPct = 50 | 80 | 100;
 export const dirForSide = (side: Side): Dir => (side === "long" ? "DN" : "UP");
 export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
 
+/** A perp venue Liqback can read. Phoenix is the original one; a position or pool that names no venue is Phoenix's. */
+export type VenueId = "phoenix" | "hyperliquid";
+
 export interface PerpPosition {
   id: string;
-  source: "phoenix-live" | "simulated";
-  /** Mainnet pubkey, or "demo" for the simulated preset. */
+  source: "phoenix-live" | "hyperliquid-live" | "simulated";
+  /** Where the position lives. Absent on everything read before venues existed: Phoenix. */
+  venue?: VenueId;
+  /** Mainnet pubkey (Phoenix), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
   authority: string;
   symbol: Sym;
   side: Side;
@@ -66,7 +71,7 @@ export interface PriceTick {
   ts: number;
 }
 
-export type PriceSource = "phoenix-mark" | "phoenix-oracle" | "pyth" | "demo-sim";
+export type PriceSource = "phoenix-mark" | "phoenix-oracle" | "pyth" | "demo-sim" | "hyperliquid-mark" | "hyperliquid-oracle";
 
 /**
  * Which live touch rule fired: "mark" when the Phoenix mark (what Phoenix liquidates on) held at or through K,
