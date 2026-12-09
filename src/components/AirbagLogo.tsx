@@ -25,7 +25,9 @@ export function AirbagLogo({
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
     >
       {title && <title>{title}</title>}
-      <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} />
+      {/* The attribute is the brand's orange (what the server sends and what any copy of the SVG keeps); the style
+          follows the page's accent, which is that same orange unless the visitor picked their own (lib/accent.ts). */}
+      <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} style={{ fill: `var(--orange, ${LOGO_ORANGE})` }} />
       {/* The Return arrow: down the right side, then back to the left */}
       <path d={LOGO_MARK_PATH} fill="#FFFFFF" />
     </svg>

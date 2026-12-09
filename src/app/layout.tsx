@@ -6,6 +6,7 @@ import { SEARCH_INDEXING } from "@/config/launch";
 import { PAGE_TITLE, SITE_URL, X_HANDLE } from "@/lib/brand";
 import { BRAND } from "@/lib/config";
 import { inter, jetbrainsMono, spaceGrotesk } from "@/lib/fonts";
+import { ACCENT_BOOT } from "@/lib/accent";
 import { SITE_DESCRIPTION, siteJsonLd } from "@/lib/seo";
 import { DEFAULT_THEME, THEME_BOOT, THEME_COLOR } from "@/lib/theme";
 
@@ -45,10 +46,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // Dark from the server. suppressHydrationWarning: THEME_BOOT takes data-theme off <html> before React
-    // hydrates when the visitor chose light.
+    // hydrates when the visitor chose light, and ACCENT_BOOT may set the accent's variables on its style.
     <html lang="en" data-theme={DEFAULT_THEME} className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        {/* After the theme: a visitor's own accent (lib/accent.ts), on <html> before the first paint. The server
+            always sends rescue orange. */}
+        <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT }} />
       </head>
       <body>
         <JsonLd data={siteJsonLd()} />

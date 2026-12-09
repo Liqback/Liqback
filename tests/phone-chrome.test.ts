@@ -24,7 +24,12 @@ describe("the header on a phone", () => {
     expect(bar).toContain("max-sm:h-9 max-sm:min-w-0 max-sm:flex-wrap max-sm:content-start max-sm:overflow-hidden");
     // One tour key at every width, in the bar (it used to float at the end of the phone's nav row).
     expect(count(bar, "<TourButton")).toBe(1);
-    expect(bar).toContain("<TourButton /> <ThemeToggle /> <WalletPill /> </div>");
+    // The colour key sits beside the theme switch from `sm` up and is not drawn on a phone (its panel is in the
+    // wallet menu there), so the phone's row is still tour, theme, wallet.
+    expect(bar).toContain("<TourButton /> <ThemeToggle /> <AccentPicker /> <WalletPill /> </div>");
+    const accent = read("src/components/AccentPicker.tsx");
+    expect(accent).toContain('<div ref={box} className="relative max-sm:hidden" data-part="accent-picker">');
+    expect(read("src/components/WalletPill.tsx")).toContain('<AccentPanel part="wallet-accent" className="mt-3 border-t border-line pt-3 sm:hidden" />');
     // 10px between the tour key and the theme switch, both 36px (tests/header-keys.test.ts), so their 44px places
     // to tap do not overlap.
     expect(bar).toContain('<div className="flex items-center gap-2.5 min-[380px]:max-sm:shrink-0 sm:gap-2">');

@@ -77,6 +77,10 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
             >
               ON-CHAIN STATS
             </Link>
+            {/* Outside wallets ranked from chain, under the same rule as /stats. Footer only: no top-nav item. */}
+            <Link href="/leaderboard" data-part="leaderboard-footer-link" className={FOOT_LINK}>
+              LEADERBOARD
+            </Link>
             <Link href="/safety" data-part="safety-link" className={FOOT_LINK}>
               SOLVENCY LEDGER
             </Link>

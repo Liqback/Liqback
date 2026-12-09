@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { useTxBusy } from "@/lib/in-flight";
+import { AccentPicker } from "./AccentPicker";
 import { AirbagLockup } from "./AirbagLogo";
 import { CircuitBreakerBanner } from "./CircuitBreaker";
 import { StatusStrip } from "./StatusStrip";
@@ -111,6 +112,7 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
             )}
             <TourButton />
             <ThemeToggle />
+            <AccentPicker />
             <WalletPill />
           </div>
         </div>

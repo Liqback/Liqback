@@ -77,6 +77,19 @@
   --ink-2: var(--on-orange);
   --ink-3: var(--on-orange);
 }
+/* A visitor's own accent (lib/accent.ts) sets --on-orange on <html> to the ink or white that reads on it, in
+   either theme. With the default accent --on-orange is the paper's jet ink, so these change nothing. */
+:root:not([data-theme="dark"]) :is(.bg-orange, .key-primary, .badge-orange, .pill[aria-pressed="true"], .pill[aria-selected="true"], .step-pill[aria-pressed="true"]) {
+  --ink: var(--on-orange);
+  --ink-2: var(--on-orange);
+  --ink-3: var(--on-orange);
+}
+/* In the control room a pressed pill is bone, not the accent: its ink stays jet whatever the accent. */
+[data-theme="dark"] :is(.pill[aria-pressed="true"], .pill[aria-selected="true"]) {
+  --ink: #111111;
+  --ink-2: #111111;
+  --ink-3: #111111;
+}
 
 @theme inline {
   --color-bone: var(--bone);

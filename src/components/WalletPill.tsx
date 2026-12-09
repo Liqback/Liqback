@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Coins, Copy, KeyRound, LogOut, RefreshCw, RotateCcw, Wallet } from "lucide-react";
+import { ChevronDown, Coins, Copy, KeyRound, LogOut, RefreshCw, RotateCcw, UserRound, Wallet } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { solscanAccount } from "@/lib/config";
 import { fmtNum, shortAddr } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { BALANCE_UNAVAILABLE_LABEL } from "@/lib/funding";
+import { AccentPanel } from "./AccentPicker";
 import { FundingNotice } from "./FundingNotice";
 import { TestFundsOffer, TestFundsToast } from "./TestFundsOffer";
 
@@ -156,6 +158,17 @@ export function WalletPill() {
                 <Copy size={14} aria-hidden /> Copy address
               </button>
             )}
+            {/* This wallet's public page: its covers from chain, and an optional signed name (the test wallet or a connected wallet). */}
+            {addr && (
+              <Link
+                href={`/profile/${addr}`}
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone"
+                data-part="wallet-profile-link"
+              >
+                <UserRound size={14} aria-hidden /> Your profile
+              </Link>
+            )}
             <button type="button" className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone" onClick={() => void burner.refresh()}>
               <RefreshCw size={14} aria-hidden /> Refresh balances
             </button>
@@ -240,6 +253,8 @@ export function WalletPill() {
               : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Liqback's own test funds when the faucet is busy). Test funds only — never send real assets here."}
           </p>
           {note && <p className="mono mt-2 text-[11px] text-green">{note}</p>}
+          {/* A phone's header has no room for the colour key beside the theme switch: the same panel is here. */}
+          <AccentPanel part="wallet-accent" className="mt-3 border-t border-line pt-3 sm:hidden" />
         </div>
       )}
       <TestFundsToast />

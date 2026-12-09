@@ -21,6 +21,7 @@ import type { CrisisMark, ModeMark } from "./halt";
 import type { VolMark } from "../src/lib/risk/regime";
 import type { ModeDay } from "./modes";
 import type { KillStore } from "./kill";
+import type { StoredProfile } from "./profiles";
 import type { RateLog, SaleRecord } from "./limits";
 import type { RecycleBook } from "./recycle";
 import type { TapeJobState } from "./tape";
@@ -143,6 +144,8 @@ export interface StoreData {
    * `volMarks`, `modes`); only other venues' go here. Absent until VENUES.HYPERLIQUID_ENABLED has run (./hl-risk).
    */
   venueRisk?: { hyperliquid?: HlRiskStore };
+  /** Opt-in wallet profiles: a signed display name and colour per wallet (./profiles). Absent until the first. */
+  profiles?: Record<string, StoredProfile>;
   /** Kill switch and the daily loss stop's book samples (./kill). */
   kill?: KillStore;
   /** Sales let through for a named buyer, for the per-wallet caps (./sales). */
@@ -165,7 +168,7 @@ const empty = (): StoreData => ({
   rate: {},
 });
 
-const MAX_EVENTS = 2000;
+export const MAX_EVENTS = 2000;
 /** Pools the store keeps before it moves settled ones to the archive (see `archiveOverflow`). */
 export const MAX_MARKETS = 400;
 

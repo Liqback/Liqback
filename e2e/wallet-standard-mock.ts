@@ -1,3 +1,4 @@
+import { createPrivateKey, sign as edSign } from "node:crypto";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import type { Page } from "@playwright/test";
 
@@ -18,7 +19,7 @@ export interface MockStandardWallet {
   setConnect: (mode: MockConnect) => Promise<void>;
   setSign: (mode: MockSign) => Promise<void>;
   /** Connect prompts (windows the user would see) and sign requests, as counted in the page. */
-  calls: () => Promise<{ prompts: number; silent: number; sign: number; chains: string[] }>;
+  calls: () => Promise<{ prompts: number; silent: number; sign: number; chains: string[]; messages: number }>;
 }
 
 interface PageConfig {
@@ -35,10 +36,10 @@ interface PageConfig {
 function inject(cfg: PageConfig): void {
   type Account = { address: string; publicKey: Uint8Array; chains: string[]; features: string[] };
   type Listener = (p: { accounts?: Account[]; chains?: string[] }) => void;
-  const w = window as unknown as { __mockWalletSign: (b64: string) => Promise<string>; __mockStandard?: unknown };
-  const ctl = { connect: cfg.connect, sign: cfg.sign, prompts: 0, silent: 0, signCalls: 0, signChains: [] as string[] };
+  const w = window as unknown as { __mockWalletSign: (b64: string) => Promise<string>; __mockWalletSignMessage: (b64: string) => Promise<string>; __mockStandard?: unknown };
+  const ctl = { connect: cfg.connect, sign: cfg.sign, prompts: 0, silent: 0, signCalls: 0, signChains: [] as string[], messageCalls: 0 };
   const listeners = new Set<Listener>();
-  const account: Account = { address: cfg.address, publicKey: Uint8Array.from(cfg.publicKey), chains: cfg.chains, features: ["solana:signTransaction"] };
+  const account: Account = { address: cfg.address, publicKey: Uint8Array.from(cfg.publicKey), chains: cfg.chains, features: ["solana:signTransaction", "solana:signMessage"] };
   let accounts: Account[] = [];
   let trusted = cfg.trusted;
   const emit = (p: { accounts?: Account[] }) => listeners.forEach((l) => l(p));
@@ -104,6 +105,16 @@ function inject(cfg: PageConfig): void {
           return out;
         },
       },
+      "solana:signMessage": {
+        version: "1.0.0",
+        async signMessage(...inputs: { message: Uint8Array }[]) {
+          ctl.messageCalls += 1;
+          if (ctl.sign === "reject") throw { code: 4001, message: "User rejected the request." };
+          const out = [];
+          for (const i of inputs) out.push({ signedMessage: i.message, signature: fromB64(await w.__mockWalletSignMessage(toB64(i.message))) });
+          return out;
+        },
+      },
     },
   };
 
@@ -125,6 +136,13 @@ export async function installStandardWallet(
     tx.sign([key]);
     return Buffer.from(tx.serialize()).toString("base64");
   });
+  // The same key signs plain messages (a profile name): Ed25519 over the bytes, as a wallet's signMessage does.
+  const b64url = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+  const privateKey = createPrivateKey({
+    key: { kty: "OKP", crv: "Ed25519", d: b64url(key.secretKey.slice(0, 32)), x: b64url(key.publicKey.toBytes()) },
+    format: "jwk",
+  });
+  await page.exposeFunction("__mockWalletSignMessage", (b64: string): string => edSign(null, Buffer.from(b64, "base64"), privateKey).toString("base64"));
   const cfg: PageConfig = {
     name: opts.name ?? "Mock Wallet",
     address: key.publicKey.toBase58(),
@@ -135,7 +153,7 @@ export async function installStandardWallet(
     sign: opts.sign ?? "approve",
   };
   await page.addInitScript(inject, cfg);
-  type Ctl = { connect: MockConnect; sign: MockSign; prompts: number; silent: number; signCalls: number; signChains: string[] };
+  type Ctl = { connect: MockConnect; sign: MockSign; prompts: number; silent: number; signCalls: number; signChains: string[]; messageCalls: number };
   type Win = { __mockStandard: Ctl };
   return {
     name: cfg.name,
@@ -151,7 +169,7 @@ export async function installStandardWallet(
     calls: () =>
       page.evaluate(() => {
         const c = (window as unknown as Win).__mockStandard;
-        return { prompts: c.prompts, silent: c.silent, sign: c.signCalls, chains: c.signChains };
+        return { prompts: c.prompts, silent: c.silent, sign: c.signCalls, chains: c.signChains, messages: c.messageCalls };
       }),
   };
 }
