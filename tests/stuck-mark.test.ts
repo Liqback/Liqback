@@ -283,3 +283,12 @@ describe("the named state: refusal words, /state's crisis, the chips, /health an
     expect(phoenixPriceLine({ SOL: STUCK, BTC: null, ETH: null })).toMatch(/^SOL not updating since .+ \(mark 85\.92, oracle 87\.1, 1\.36% apart\) · BTC, ETH updating$/);
   });
 });
+
+describe("the public rules list names the stuck-mark rule with these thresholds", () => {
+  it("reads exactly", async () => {
+    const { RISK_RULE_LINES } = await import("../src/lib/risk/panel");
+    expect(RISK_RULE_LINES).toContain(
+      "A Phoenix price that stops updating pauses new cover on that asset: its mark unchanged for 60 s while Phoenix's oracle or Pyth moved over 0.25%, or over 1% from the nearer of them for 120 s. Meanwhile the mark does not count towards a touch, and a pool whose window overlaps the stuck time, or 10 or more frozen minutes in Phoenix's candles, is held for review instead of settling NO. Cover resumes after 30 readings in a row with the mark moving and within 0.25% of them.",
+    );
+  });
+});

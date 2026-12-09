@@ -42,6 +42,8 @@ export const STUCK_RECOVER_GAP = 0.0025;
 export const STUCK_RECOVER_READINGS = 30;
 /** Readings further apart than this are not consecutive (the keeper slept): the clocks start again. */
 export const STUCK_READING_GAP_MS = 90_000;
+/** The resolver holds a NO when Phoenix's candles show the mark frozen this many minutes or more inside the window. */
+export const STUCK_CANDLE_FREEZE_MINS = 10;
 
 /** One price sample as the detector reads it. `pyth` only when it counts (fresh, tight): see `pythUsable`. */
 export interface StuckReading {

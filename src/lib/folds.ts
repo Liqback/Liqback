@@ -10,7 +10,7 @@ import { DECLUTTER_N2 } from "@/lib/config";
 export const GUARDIAN_ROW_LABEL = "Guardian — automatic cover";
 export const guardianRowNote = (on: boolean) => (on ? "On" : "Off");
 
-/** RR1, §4.1: `Safety rules (7) · max payout $500 per cover`. The count is the number of rule lines inside. */
+/** RR1, §4.1: `Safety rules (8) · max payout $500 per cover`. The count is the number of rule lines inside. */
 export const rulesRowLabel = (count: number) => `Safety rules (${count})`;
 /** What the guide calls that section, so its pointer matches the row a reader will look for. */
 export const RULES_SECTION_NAME = DECLUTTER_N2 ? "Safety rules" : "Risk Rules";

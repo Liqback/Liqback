@@ -11,6 +11,7 @@ import { SYMBOLS, type KeeperState, type Regime, type Sym } from "../types";
 import { CRISIS_CLEAR_SECS, RISK } from "./config";
 import { andList } from "./breaker";
 import { regimeRefusal, SETTLE_AS_USUAL, worstRegime } from "./regime";
+import { STUCK_CANDLE_FREEZE_MINS, STUCK_FLAT_MOVE, STUCK_FLAT_SECS, STUCK_GAP, STUCK_GAP_SECS, STUCK_RECOVER_GAP, STUCK_RECOVER_READINGS } from "./stuck-mark";
 
 export const UNAVAILABLE = "unavailable";
 export const NOT_MEASURED = "not measured";
@@ -30,12 +31,16 @@ export interface RiskRulesView {
   rules: string[];
 }
 
+/** A fraction as a percent for a rule line: 0.0025 -> 0.25. */
+const pctOf = (f: number): number => Number((f * 100).toFixed(4));
+
 /** Sale rules that are enforced today. A rule is added here only when its code ships. */
 export const RISK_RULE_LINES: readonly string[] = [
   `Cover pays at most your verified Phoenix margin and ${fmtUsd(RISK.MAX_PAYOUT_PER_COVER_USDC, 0)} per policy, checked by the server against Phoenix itself. The simulated preset is exempt.`,
   `No cover for a position within ${RISK.MIN_POS_DIST_TO_LIQ_PCT}% of its liquidation price, or without one.`,
   `No sale once a pool is touched, within ${RISK.HALT_ZONE_PCT}% of its trigger (its halt zone), or in the last minute before it ends. A live 5-minute trigger sits at least ${RISK.LIVE_5M_MIN_STRIKE_PCT}% away.`,
   `No sale on a price older than ${RISK.STALE_SALES_SECS} s; older than ${RISK.STALE_CRISIS_SECS} s, the asset is in CRISIS and sells nothing until the price is fresh.`,
+  `A Phoenix price that stops updating pauses new cover on that asset: its mark unchanged for ${STUCK_FLAT_SECS} s while Phoenix's oracle or Pyth moved over ${pctOf(STUCK_FLAT_MOVE)}%, or over ${pctOf(STUCK_GAP)}% from the nearer of them for ${STUCK_GAP_SECS} s. Meanwhile the mark does not count towards a touch, and a pool whose window overlaps the stuck time, or ${STUCK_CANDLE_FREEZE_MINS} or more frozen minutes in Phoenix's candles, is held for review instead of settling NO. Cover resumes after ${STUCK_RECOVER_READINGS} readings in a row with the mark moving and within ${pctOf(STUCK_RECOVER_GAP)}% of them.`,
   `CRISIS when volatility passes ${RISK.CRISIS_X}x its usual level or the price ranges ${RISK.CRISIS_MOVE_5M_PCT}% in 5 minutes or ${RISK.CRISIS_MOVE_60M_PCT}% in an hour: new cover on that asset pauses, the keeper withdraws its liquidity from its pools there, and sales resume after ${Math.round(CRISIS_CLEAR_SECS / 60)} calm minutes. Covers already bought keep tracking and settle as usual.`,
   `Live 24h cover is paused while volatility is elevated, and open 24h pools hold at most ${RISK.MAX_24H_SEED_FRAC * 100}% of the keeper's capital.`,
   `Live pools are priced at ${RISK.PRICE_MULT}x the model's touch odds, more on the side buyers are crowding into or the price is moving toward (the busy-side surcharge).`,

@@ -53,7 +53,7 @@ test.describe("risk rules (P0-3)", () => {
     const last = await keeperState(page);
     await page.goto("/");
     await expect(panel(page)).toBeVisible();
-    // DECLUTTER_SPEC RR1: the panel is a row, "Safety rules (7) · max payout …"; its numbers and rules are inside.
+    // DECLUTTER_SPEC RR1: the panel is a row, "Safety rules (8) · max payout …"; its numbers and rules are inside.
     await openFold(panel(page));
     await expect.poll(() => last() != null, { timeout: 30_000, message: "the keeper state was read" }).toBe(true);
     await expect(row(page, "max-payout")).not.toHaveText("reading…", { timeout: 15_000 });
@@ -91,7 +91,7 @@ test.describe("risk rules (P0-3)", () => {
     await page.route("**/api/keeper/state", (route) => route.fulfill({ status: 502, json: { ok: false, error: "keeper unreachable" } }));
     await page.goto("/");
     await expect(panel(page)).toBeVisible();
-    // DECLUTTER_SPEC RR1: the panel is a row, "Safety rules (7) · max payout …"; its numbers and rules are inside.
+    // DECLUTTER_SPEC RR1: the panel is a row, "Safety rules (8) · max payout …"; its numbers and rules are inside.
     await openFold(panel(page));
     for (const key of ["max-payout", "seed", "utilization", "regime", "pause"]) {
       await expect(row(page, key)).toHaveText("unavailable", { timeout: 20_000 });

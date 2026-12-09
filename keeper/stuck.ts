@@ -17,7 +17,7 @@
  */
 import { pythUsable } from "../src/lib/engine/barrier";
 import type { ServerTick } from "../src/lib/adapters/price";
-import { freshTracker, stepStuckMark, stuckTracker, STUCK_RECOVER_READINGS, type StuckTracker } from "../src/lib/risk/stuck-mark";
+import { freshTracker, stepStuckMark, STUCK_CANDLE_FREEZE_MINS, stuckTracker, STUCK_RECOVER_READINGS, type StuckTracker } from "../src/lib/risk/stuck-mark";
 import type { MarkStuck, Sym } from "../src/lib/types";
 import type { MarkCandle } from "./coverage";
 import { loadStore, markDirty, type StuckMarkRecord } from "./store";
@@ -31,7 +31,7 @@ export const STUCK_KEEP_SECS = 30 * 24 * 3600;
  * Phoenix opened); shorter runs are common in quiet minutes (1–9 minutes: ~1,500–1,650 a year per asset) and
  * are left to the live rules.
  */
-export const CANDLE_FREEZE_MINS = 10;
+export const CANDLE_FREEZE_MINS = STUCK_CANDLE_FREEZE_MINS;
 
 const g = globalThis as unknown as { __airbagStuck?: Partial<Record<Sym, StuckTracker>> };
 const trackers = (g.__airbagStuck ??= {});
