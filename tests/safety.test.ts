@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import fx from "./fixtures/safety/pools.json";
 import { BACKTEST, CRASH_LABEL, DUST_CAUSE, DUST_MAX_RAW, REGIME_RULES_SHIPPED, SHOCK_SECS, SHOCKS } from "@/config/safety";
 import { crashTest, touchTime, type CrashPool } from "@/lib/safety/crash";
-import { backingStatus, fmtGap, keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type LedgerPool, type PoolMeta, type PoolRead } from "@/lib/safety/ledger";
+import { backedLine, backingStatus, fmtGap, keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type LedgerPool, type PoolMeta, type PoolRead } from "@/lib/safety/ledger";
 import { buildSafetyReport, type SafetySources } from "@/lib/safety/report";
 import {
   addSolSample,
@@ -25,7 +25,7 @@ import {
   type SolSample,
 } from "@/lib/safety/runway";
 import type { AssetMode, KeeperMarket, KeeperState, Sym } from "@/lib/types";
-import { capsNote, crashPools, fmtEnds, lateBuys, modeNowLine, modeShareLine, runwayLine, SafetyView, solOutLine } from "@/app/safety/SafetyView";
+import { capsNote, crashPools, fmtEnds, haltLine, lateBuys, modeNowLine, modeShareLine, runwayLine, SafetyView, solOutLine } from "@/app/safety/SafetyView";
 
 type Key = (typeof fx.pools)[number]["key"];
 const NOW = fx.now;
@@ -173,8 +173,19 @@ describe("ledger: badge (never green by default)", () => {
   it("rounding dust (0.000119) reads BACKED · ROUNDING DUST with the exact gap and the cause, not UNDERFUNDED and not FULLY BACKED", () => {
     const r = ledgerBadge([...BACKED.map(pool), pool("dust")], ok);
     expect(r.badge).toBe("BACKED · ROUNDING DUST");
-    expect(r.reason).toBe(`All 6 open pools hold the mUSDC their token holders would be paid, except 0.000119 mUSDC of rounding dust in 1 pool: ${DUST_CAUSE}`);
+    expect(r.reason).toBe(`All 6 open pools hold the mUSDC their YES and NO holders would be paid, except 0.000119 mUSDC of rounding dust in 1 pool: ${DUST_CAUSE}`);
     expect(DUST_CAUSE).toBe("pm-AMM's withdraw rounding left an LP a few micro-tokens the vault never held.");
+    // One pool is "the one open pool", never "All 1 open pool".
+    expect(ledgerBadge([pool("dust")], ok).reason).toMatch(/^The one open pool holds the mUSDC its YES and NO holders would be paid, except /);
+  });
+  it("the FULLY BACKED reason is worded for 0, 1 and N pools", () => {
+    expect(backedLine(0)).toBe("No cover pool is open right now, so nothing is owed.");
+    expect(backedLine(1)).toBe("The one open pool holds at least the mUSDC its YES and NO holders would be paid, whichever way it settles.");
+    expect(backedLine(6)).toBe("All 6 open pools hold at least the mUSDC their YES and NO holders would be paid, whichever way they settle.");
+    expect(ledgerBadge([], ok)).toEqual({ badge: "NO OPEN POOLS", reason: backedLine(0) });
+    expect(ledgerBadge([pool(BACKED[0])], ok)).toEqual({ badge: "FULLY BACKED", reason: backedLine(1) });
+    expect(ledgerBadge(BACKED.map(pool), ok).reason).toBe(backedLine(BACKED.length));
+    for (const n of [0, 1, 2, 6]) expect(backedLine(n)).not.toMatch(/All 1 |\btoken/);
   });
   it("at the dust line: 0.0099 short is BACKED · ROUNDING DUST, 0.01 short is UNDERFUNDED", () => {
     const dust = ledgerBadge([...BACKED.map(pool), shortBy(9_900)], ok);
@@ -803,7 +814,28 @@ describe("/safety: the keeper's runway and its late buys", () => {
     const h = renderToStaticMarkup(createElement(SafetyView, { report: r, now: NOW }));
     expect(h).toContain('data-part="safety-runway">about 3.5 days to the 1 SOL reserve · early estimate, 2.050 SOL/day over 5 h<');
     expect(h).toContain('data-part="safety-late-buys">0 by outside wallets on live pools · 1 on sandbox pools or by our test wallets (information)<');
-    expect(h).toContain("none (keeper health green)");
+    expect(h).toContain('data-part="safety-halt">None<');
+    expect(h).not.toContain("none (keeper health green)");
+    // The page's headline asks the reader to check each pool, not to crash one.
+    expect(h).toContain("Every cover is its own funded pool. Check each one on chain.");
+    expect(h).not.toContain("crash it");
+  });
+
+  it("the halt reason answers whether new cover is halted: None, a pause's words, or the kill switch", () => {
+    const k = (health: string | null, haltReason: string | null, killSwitch: boolean | null = false) => ({ health, haltReason, killSwitch });
+    expect(haltLine(k("green", null))).toBe("None");
+    // A red alert is not a halt: "None", with the alert after it so it is not hidden.
+    expect(haltLine(k("red", "No pool is open."))).toBe("None (keeper alert: No pool is open.)");
+    expect(haltLine(k("red", null))).toBe("None");
+    // A pause is a halt of new cover: its own words.
+    const pause = "Safety pause: new cover is paused on SOL because the market moved too fast.";
+    expect(haltLine(k("amber", pause))).toBe(pause);
+    expect(haltLine(k("red", "No pool is open."), "safety-pause")).toBe("Safety pause (keeper alert: No pool is open.)");
+    // The kill switch halts: said as the keeper says it, also from an older keeper that sends no killSwitch.
+    const kill = "The kill switch is on: no new pools and no sales. Resolution and claims still run.";
+    expect(haltLine(k("red", kill, true))).toBe(kill);
+    expect(haltLine(k("red", kill, null))).toBe(kill);
+    expect(haltLine(k(null, null))).toBe("unavailable");
   });
 });
 
