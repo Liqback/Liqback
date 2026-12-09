@@ -148,6 +148,30 @@ export const poolBackingOn = (
   },
 ): boolean => EARN_POOL_BACKING || (env.flag === "1" && !(env.keeperUrl ?? "").trim());
 
+/**
+ * More wallet connections (LIQBACK_MORE_WALLETS_HANDOFF §6), one flag per phase, all off: with every flag off the
+ * wallet picker works as it did at 91f4201. They stay off through judging (Dec 15); only the owner turns one on.
+ *  - CATALOG: Phase A, Jupiter Wallet and OKX Wallet under "Get a wallet". Neither documents Solana devnet, so a
+ *    hands-on extension test comes before this goes on.
+ *  - MWA: Phase B, Solana Mobile Wallet Adapter on Android Chrome. Not built yet; the flag holds its place.
+ *  - COINBASE: Phase C, only if a hands-on test shows Coinbase Wallet signs a devnet transaction. Not built yet.
+ */
+export const MORE_WALLETS = Object.freeze({
+  CATALOG: false,
+  MWA: false,
+  COINBASE: false,
+});
+/**
+ * The CATALOG flag, or a local test build's `NEXT_PUBLIC_MORE_WALLETS_CATALOG=1`, honoured (as with pool backing)
+ * only in a build with no hosted keeper: a stray variable on Vercel cannot list the new rows there.
+ */
+export const moreWalletsCatalogOn = (
+  env: { flag?: string; keeperUrl?: string } = {
+    flag: process.env.NEXT_PUBLIC_MORE_WALLETS_CATALOG,
+    keeperUrl: process.env.NEXT_PUBLIC_KEEPER_URL,
+  },
+): boolean => MORE_WALLETS.CATALOG || (env.flag === "1" && !(env.keeperUrl ?? "").trim());
+
 export const solscanTx = (sig: string) => `https://solscan.io/tx/${sig}?cluster=devnet`;
 export const solscanAccount = (addr: string) =>
   `https://solscan.io/account/${addr}?cluster=devnet`;
