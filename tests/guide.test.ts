@@ -183,7 +183,8 @@ describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
     expect(guide.JUDGES_LINK).toBe("Judging? Your 60-second path →");
     const page = read("src/app/guide/page.tsx");
     const header = page.slice(page.indexOf('data-part="guide-header"'), page.indexOf("</header>"));
-    expect(header).toMatch(/<a href="#judges" className=\{LINK\} data-part="guide-judges-link">\s+\{JUDGES_LINK\}\s+<\/a>/);
+    // 44px tall to tap below `lg` (TAP, the a11y pass's tap height), as the guide's other links in its header.
+    expect(header).toMatch(/<a href="#judges" className=\{`\$\{LINK\} \$\{TAP\}`\} data-part="guide-judges-link">\s+\{JUDGES_LINK\}\s+<\/a>/);
     expect(page).not.toContain("Judge quick-start ↓");
   });
 

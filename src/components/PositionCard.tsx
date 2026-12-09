@@ -605,7 +605,7 @@ export function PositionCard(p: Props) {
                           {saleVenue(lp) == null ? (
                             // Cover is not sold on this venue (its switch is off): the line only, no cover offer.
                             hasLiq ? (
-                              `liq ${fmtPrice(lp.symbol, lp.liqPrice)} (${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 1)} away)`
+                              `liq ${fmtPrice(lp.symbol, lp.liqPrice)} (${(distPct ?? 0) > 100 ? "100%+" : fmtPct(distPct, 1)} away)`
                             ) : (
                               "no liq price"
                             )

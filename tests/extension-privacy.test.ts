@@ -114,7 +114,9 @@ describe("what the policy says matches the extension", () => {
     expect(bg).toMatch(/if \(before !== after\) refresh\(true\);/);
     // The popup, the card on Phoenix and the alarm all go through the gap.
     expect(bg).toMatch(/if \(a\.name === ALARM\) refresh\(\);/);
-    expect(bg).toContain("refresh(false).then(reply");
+    // The popup's read, and the card's read when it asks for a fresh one: both refresh(false), through the gap.
+    expect(bg).toContain('if (msg.type === "liqback-watch") work = refresh(false);');
+    expect(bg).toContain("(msg.fresh ? refresh(false).catch(() => null) : Promise.resolve()).then(() => cardFor(msg.path))");
     expect(bg).toMatch(/if \(!force && previous && previous\.wallet === wallet && now - previous\.at < REFRESH\.minGapMs\) return previous;/);
     // With no address (after Forget) nothing is fetched.
     expect(bg).toMatch(/if \(!wallet\) \{\s+watch = buildWatch\(\{ wallet: "", at: now \}\);/);
