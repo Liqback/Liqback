@@ -140,6 +140,39 @@ describe("a gap in the keeper's samples, judged from the recorded SOL trade cand
   });
 });
 
+describe("a touch in a gap needs confirming (security review M2)", () => {
+  // Synthetic minutes around K 60 (band 0.5%: a minute is "through" with a low under 59.7).
+  const row = (minute: number, low: number) => ({ time: at(minute) * 1000, open: 60.2, high: 60.3, low, close: 60.2, basis: "trade" as const });
+  const calm = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => row(from + i, 60.1));
+
+  it("one print through K is not a touch: the gap stays open and says why", () => {
+    const rows = [...calm(0, 3), row(3, 59.5), ...calm(4, 8)];
+    const v = judgeGapFromTrades("DN", 60, at(1), at(7), rows);
+    expect(v.kind).toBe("open");
+    expect(v.reason).toMatch(/neither the next minute nor the keeper's next mark sample confirms it: one minute is not a touch/);
+  });
+
+  it("the same print with the keeper's next sample at or through K is a touch", () => {
+    const rows = [...calm(0, 3), row(3, 59.5), ...calm(4, 8)];
+    expect(judgeGapFromTrades("DN", 60, at(1), at(7), rows, HL_TRADE_BAND_REL, undefined, 59.95)).toMatchObject({ kind: "touch", minute: at(3), price: 59.5 });
+    expect(judgeGapFromTrades("DN", 60, at(1), at(7), rows, HL_TRADE_BAND_REL, undefined, 60.05).kind).toBe("open");
+  });
+
+  it("two minutes in a row through K are a touch on their own", () => {
+    const rows = [...calm(0, 3), row(3, 59.5), row(4, 59.6), ...calm(5, 8)];
+    const v = judgeGapFromTrades("DN", 60, at(1), at(7), rows);
+    expect(v).toMatchObject({ kind: "touch", minute: at(3), price: 59.5 });
+    // Two minutes through K that are not next to each other are not a pair.
+    const apart = [...calm(0, 3), row(3, 59.5), row(4, 60.1), row(5, 59.6), ...calm(6, 8)];
+    expect(judgeGapFromTrades("DN", 60, at(1), at(7), apart).kind).toBe("open");
+  });
+
+  it("candles of another kind never settle a gap", () => {
+    const rows = calm(0, 8).map((c) => ({ ...c, basis: "mark" as const }));
+    expect(judgeGapFromTrades("DN", 60, at(1), at(7), rows as never).kind).toBe("open");
+  });
+});
+
 describe("the cross-check of a resolved Hyperliquid pool against the recorded SOL trades", () => {
   const window = { dir: "DN" as const, createdAt: at(5) + 7, endTs: at(5) + 7 + 325 };
 

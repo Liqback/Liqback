@@ -18,14 +18,19 @@ const evmAddress = z
 /** A live position's account on its venue: base58 for Phoenix, 0x for Hyperliquid (matched to `venue` by `venueFits`). */
 const account = z.union([address, evmAddress]);
 /** The venue of a live position (absent: Phoenix). */
-const venue = z.enum(["phoenix", "hyperliquid"]).optional();
+const venue = z.enum(["phoenix", "hyperliquid", "jupiter"]).optional();
 /**
  * A Hyperliquid request only with VENUES.HYPERLIQUID_ENABLED on, and only with a 0x account; a Phoenix one only with a
  * base58 account (which can never start "0x": base58 has no 0). With the switch off this refuses every 0x account, as
  * the base58 rule did before.
  */
-const venueFits = (v: { venue?: "phoenix" | "hyperliquid"; authority?: string }): boolean =>
-  v.venue === "hyperliquid" ? VENUES.HYPERLIQUID_ENABLED && (v.authority == null || v.authority.startsWith("0x")) : v.authority == null || !v.authority.startsWith("0x");
+const venueFits = (v: { venue?: "phoenix" | "hyperliquid" | "jupiter"; authority?: string }): boolean =>
+  v.venue === "hyperliquid"
+    ? VENUES.HYPERLIQUID_ENABLED && (v.authority == null || v.authority.startsWith("0x"))
+    : v.venue === "jupiter"
+      ? // A Jupiter position's account is a Solana wallet, as Phoenix's.
+        VENUES.JUPITER_ENABLED && (v.authority == null || !v.authority.startsWith("0x"))
+      : v.authority == null || !v.authority.startsWith("0x");
 
 export const coverMarketSchema = z
   .object({
@@ -67,7 +72,7 @@ export const coverMarketSchema = z
  * pool, with no account: it is neither the simulated preset nor a Phoenix position. Its cover pays on Phoenix's
  * price, so it names no other venue (claude/multi-venue's `venue`).
  */
-function declaredAllowed(v: { demo?: boolean; authority?: string; liqPrice?: number | null; movePct?: number; venue?: "phoenix" | "hyperliquid" }): boolean {
+function declaredAllowed(v: { demo?: boolean; authority?: string; liqPrice?: number | null; movePct?: number; venue?: "phoenix" | "hyperliquid" | "jupiter" }): boolean {
   return ANY_POSITION.ENABLED && !v.demo && v.authority == null && v.liqPrice != null && v.movePct == null && (v.venue == null || v.venue === "phoenix");
 }
 

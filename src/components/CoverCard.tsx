@@ -1141,7 +1141,11 @@ function PolicyPanel({
           ) : (
             <p className="text-[13.5px] leading-snug text-ink-2">
               Armed. The keeper is watching{" "}
-              {policyVenue(policy) === "hyperliquid" ? "Hyperliquid's mark" : `Phoenix mark and oracle${keeper?.pythEnabled ? " and Pyth" : ""}`}. If{" "}
+              {policyVenue(policy) === "hyperliquid"
+                ? "Hyperliquid's mark"
+                : policyVenue(policy) === "jupiter"
+                  ? "Jupiter's oracle"
+                  : `Phoenix mark and oracle${keeper?.pythEnabled ? " and Pyth" : ""}`}. If{" "}
               {policy.symbol} touches <span className="mono text-ink">{fmtPrice(policy.symbol, policy.strike)}</span>, your payout locks.
             </p>
           ))}

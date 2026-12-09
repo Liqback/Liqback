@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { VENUES } from "@/config/venues";
+import { callerFromRequest } from "@/lib/server/request";
+import { takeVenueReadSlot, venueReadRefusal } from "@/lib/server/venue-limit";
 import { readHyperliquidPositions } from "@/lib/venues/hyperliquid";
 import { isEvmAddress } from "@/lib/venues/meta";
 
@@ -13,6 +15,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   if (!VENUES.HYPERLIQUID_ENABLED) return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 });
+  // 30 reads a minute per network, every venue together (src/lib/server/venue-limit.ts).
+  const slot = takeVenueReadSlot(callerFromRequest(req));
+  if (!slot.ok) return venueReadRefusal(slot.retryAfter);
   const raw = new URL(req.url).searchParams.get("user")?.trim() ?? "";
   if (!isEvmAddress(raw)) {
     return NextResponse.json({ ok: false, error: "Enter a valid Hyperliquid address (0x and 40 hex characters)." }, { status: 400 });

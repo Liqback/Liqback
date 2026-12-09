@@ -25,7 +25,8 @@
  * custody's last on-chain update. The figure moves as borrow fees accrue.
  *
  * History: none. Jupiter publishes no oracle-price history, so a touch can only be judged from samples a keeper takes
- * of this oracle itself (`readJupiterOracles`: value, on-chain time, account, slot). Nothing does so yet.
+ * of this oracle itself: value, on-chain time, account, slot. The keeper does so with VENUES.JUPITER_ENABLED on
+ * (keeper/jup-watch.ts), and settles `ABG-JP:` pools on those reads (docs/MULTI_VENUE.md §9b).
  */
 import { PublicKey } from "@solana/web3.js";
 import { VENUES } from "../../config/venues";
@@ -317,7 +318,7 @@ export async function readJupiterMarkets(rpcUrl?: string): Promise<{ custodies: 
   return { custodies, oracles };
 }
 
-/** Jupiter's oracle for SOL, ETH and BTC, as a keeper sample would record it. Nothing samples it yet. */
+/** Jupiter's oracle for SOL, ETH and BTC, as a keeper sample records it (the keeper's own read, keeper/jup-watch.ts, keeps the custodies a minute). */
 export async function readJupiterOracles(rpcUrl?: string): Promise<Partial<Record<Sym, JupOracleTick>>> {
   return (await readJupiterMarkets(rpcUrl)).oracles;
 }

@@ -361,6 +361,21 @@ describe("report: the /api/safety answer", () => {
     expect(r.badge).toBe("FULLY BACKED");
   });
 
+  it("counts every venue's open pools: ABG-HL and ABG-JP as well as ABG (security review M3)", async () => {
+    const before = (await buildSafetyReport(sources(BACKED))).pools.map((p) => p.pda);
+    expect(before.length).toBeGreaterThan(1);
+    const s = sources(BACKED);
+    const st = (await s.state())!;
+    const [a, b] = st.markets.filter((m) => before.includes(m.pda));
+    a.name = a.name.replace(/^ABG:/, "ABG-HL:");
+    b.name = b.name.replace(/^ABG:/, "ABG-JP:");
+    expect(a.name.startsWith("ABG-HL:") && b.name.startsWith("ABG-JP:")).toBe(true);
+    expect((await buildSafetyReport(s)).pools.map((p) => p.pda).sort()).toEqual([...before].sort());
+    // Not every name that starts with ABG: only a venue's prefix.
+    a.name = a.name.replace(/^ABG-HL:/, "ABG-XX:");
+    expect((await buildSafetyReport(s)).pools.map((p) => p.pda)).not.toContain(a.pda);
+  });
+
   it("an unconfirmed backing rule is UNKNOWN", async () => {
     expect((await buildSafetyReport(sources(BACKED, { ruleConfirmed: false }))).badge).toBe("UNKNOWN");
   });

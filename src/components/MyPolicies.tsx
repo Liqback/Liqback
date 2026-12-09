@@ -10,7 +10,7 @@ import { fmtAgo, fmtCountdown, fmtPrice, fmtUsd } from "@/lib/format";
 import { WalletReconnect } from "./WalletReconnect";
 import type { PolicyReceipt, PolicyStatus } from "@/lib/types";
 import { usePolicy } from "@/lib/use-policy";
-import { venuesOn } from "@/lib/venues/meta";
+import { VENUE_META, venuesOn } from "@/lib/venues/meta";
 import { policyVenue } from "@/lib/policy-face";
 
 const SHORT_STATUS: Record<PolicyStatus, string> = {
@@ -71,7 +71,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
             {triggerLabel(policy)}
             {policy.demo ? " · simulated" : ""}
             {/* With more than one venue on, each pool says whose price it follows. */}
-            {venuesOn().length > 1 ? (policyVenue(policy) === "hyperliquid" ? " · Hyperliquid" : " · Phoenix") : ""}
+            {venuesOn().length > 1 ? ` · ${VENUE_META[policyVenue(policy)].name}` : ""}
           </span>
         </div>
         <div className="mono mt-0.5 text-[11.5px] text-ink-2">

@@ -14,12 +14,16 @@ import { expectedOutcomeFromTrades, HL_TRADE_BAND_REL } from "../src/lib/venues/
 import {
   computeHlLiq,
   fetchHlCandles,
+  HL_BACKOFF_DEFAULT_SECS,
+  HL_BACKOFF_MAX_SECS,
+  hlBackoffSecs,
   hlLiqRead,
   parseCandles,
   parseClearinghouse,
   parseMarkets,
   parseTicks,
   readHyperliquidPositions,
+  resetHlBackoff,
   type HlClearinghouseState,
   type HlMetaAndAssetCtxs,
 } from "../src/lib/venues/hyperliquid";
@@ -44,6 +48,7 @@ const ACCOUNTS = [ISOLATED, ISOLATED_TWO, CROSS, NO_LIQ, EMPTY];
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  resetHlBackoff();
 });
 
 describe("the switch", () => {
@@ -329,8 +334,27 @@ describe("Hyperliquid read on the server (cached, never throws)", () => {
   it("429 is busy (with its wait), anything else a plain failure", async () => {
     globalThis.fetch = vi.fn(async () => new Response("slow down", { status: 429, headers: { "retry-after": "3" } })) as typeof fetch;
     expect(await readHyperliquidPositions("0x0000000000000000000000000000000000000001")).toEqual({ ok: false, busy: true, retryAfterSecs: 3 });
-    globalThis.fetch = vi.fn(async () => new Response("down", { status: 502 })) as typeof fetch;
+    // Until the wait is over, nothing asks Hyperliquid again (security review L2).
+    const asked = vi.fn(async () => new Response("down", { status: 502 }));
+    globalThis.fetch = asked as typeof fetch;
+    expect(await readHyperliquidPositions("0x0000000000000000000000000000000000000003")).toEqual({ ok: false, busy: true, retryAfterSecs: 3 });
+    expect(asked).not.toHaveBeenCalled();
+    expect(hlBackoffSecs()).toBeGreaterThan(0);
+    resetHlBackoff();
     expect(await readHyperliquidPositions("0x0000000000000000000000000000000000000002")).toEqual({ ok: false, busy: false });
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 429 without retry-after waits the default, and no wait is longer than a minute", async () => {
+    resetHlBackoff();
+    globalThis.fetch = vi.fn(async () => new Response("slow down", { status: 429 })) as typeof fetch;
+    await readHyperliquidPositions("0x0000000000000000000000000000000000000004");
+    expect(hlBackoffSecs()).toBe(HL_BACKOFF_DEFAULT_SECS);
+    resetHlBackoff();
+    globalThis.fetch = vi.fn(async () => new Response("slow down", { status: 429, headers: { "retry-after": "3600" } })) as typeof fetch;
+    await readHyperliquidPositions("0x0000000000000000000000000000000000000005");
+    expect(hlBackoffSecs()).toBe(HL_BACKOFF_MAX_SECS);
+    resetHlBackoff();
   });
 
   it("the venue reads lower-case addresses and has no market-wide liquidation feed", async () => {
@@ -410,15 +434,15 @@ describe("the independent check of a Hyperliquid pool (trade candles, with a ban
 
 describe("with the switch off, a Hyperliquid position is never sold cover by the page", () => {
   const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8").replace(/\s+/g, " ");
-  it("the venue that sells a position's cover: Phoenix's own, Hyperliquid's only with the switch on, no other", () => {
+  it("the venue that sells a position's cover: Phoenix's own, Hyperliquid's and Jupiter's only with their switch on, no other", () => {
     expect(VENUES.HYPERLIQUID_ENABLED).toBe(false);
     expect(saleVenue({ source: "hyperliquid-live" })).toBeNull();
     expect(saleVenue({ source: "hyperliquid-live" }, { HYPERLIQUID_ENABLED: true })).toBe("hyperliquid");
     expect(saleVenue({ source: "phoenix-live" })).toBe("phoenix");
     expect(saleVenue({ source: "simulated" })).toBe("phoenix");
-    for (const source of ["pacifica-live", "jupiter-live"] as const) {
-      expect(saleVenue({ source }, { HYPERLIQUID_ENABLED: true, PACIFICA_ENABLED: true, JUPITER_ENABLED: true })).toBeNull();
-    }
+    expect(saleVenue({ source: "pacifica-live" }, { HYPERLIQUID_ENABLED: true, PACIFICA_ENABLED: true, JUPITER_ENABLED: true })).toBeNull();
+    expect(saleVenue({ source: "jupiter-live" }, { HYPERLIQUID_ENABLED: true, PACIFICA_ENABLED: true })).toBeNull();
+    expect(saleVenue({ source: "jupiter-live" }, { JUPITER_ENABLED: true })).toBe("jupiter");
     expect(() => receiptSource("hyperliquid-live")).toThrow("Cover is not sold on this venue's positions yet.");
     expect(receiptSource("hyperliquid-live", { HYPERLIQUID_ENABLED: true })).toBe("hyperliquid-live");
   });
@@ -459,22 +483,44 @@ describe("with the switch off, the keeper and the API take no Hyperliquid reques
     const quote = { buyer: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5", symbol: "SOL", side: "long", duration: "1h", strike: 55, payoutUsdc: 10 };
     expect(coverQuoteSchema.safeParse({ ...quote, venue: "hyperliquid", authority: HL_USER }).success).toBe(false);
     expect(coverQuoteSchema.safeParse({ ...quote, authority: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5" }).success).toBe(true);
+    // A Jupiter request too, while VENUES.JUPITER_ENABLED is off.
+    expect(coverMarketSchema.safeParse({ ...live, venue: "jupiter", authority: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5" }).success).toBe(false);
+    expect(coverQuoteSchema.safeParse({ ...quote, venue: "jupiter", authority: "CEepXMbRYRhAGjpKbedkH7zqSTY9TXaEMcL1YePHULU5" }).success).toBe(false);
   });
 
-  it("the keeper adopts no ABG-HL pool and opens none, and its pass reads no Hyperliquid price", () => {
+  it("the keeper opens no ABG-HL pool, and reads Hyperliquid only for one of its own still open", () => {
     const core = read("keeper/core.ts");
-    expect(core).toContain("const venued = !phoenix && VENUES.HYPERLIQUID_ENABLED ? decodeVenueMarketName(name) : null;");
-    expect(core).toContain('if (!VENUES.HYPERLIQUID_ENABLED) return { ok: false, code: "unconfigured", error: "Hyperliquid cover is switched off on this deployment." };');
-    expect(core).toContain('if (hl && (!VENUES.HYPERLIQUID_ENABLED || demo)) throw new Error("Hyperliquid cover is switched off on this deployment.");');
-    expect(core).toContain("if (VENUES.HYPERLIQUID_ENABLED) { try { const hl = await hlMarksNow(0);");
-    expect(core).toContain("if (VENUES.HYPERLIQUID_ENABLED) { const hl = await crossCheckHlPools(markets, now);");
+    // Its own ABG-HL pools are adopted and guarded either way (security review L3): the switch stops new pools only.
+    expect(core).toContain("const venued = phoenix ? null : decodeVenueMarketName(name);");
+    // The open path refuses on the venue's own switch (`on`): Hyperliquid's is VENUES.HYPERLIQUID_ENABLED.
+    expect(core).toContain('if (!v.on()) return { ok: false, code: "unconfigured", error: `${v.name} cover is switched off on this deployment.` };');
+    expect(core).toContain('venue: "hyperliquid", name: "Hyperliquid", on: () => VENUES.HYPERLIQUID_ENABLED,');
+    expect(core).toContain('if (venue === "hyperliquid" && (!VENUES.HYPERLIQUID_ENABLED || demo)) throw new Error("Hyperliquid cover is switched off on this deployment.");');
+    expect(core).toContain('if (VENUES.HYPERLIQUID_ENABLED || openOn(markets, "hyperliquid")) { try { const hl = await hlMarksNow(0);');
+    expect(core).toContain('if (VENUES.HYPERLIQUID_ENABLED || markets.some((m) => m.venue === "hyperliquid")) { const hl = await crossCheckHlPools(markets, now);');
+    expect(core).toContain('const openOn = (markets: StoredMarket[], venue: "hyperliquid" | "jupiter"): boolean => markets.some((m) => m.venue === venue && !m.resolved);');
     expect(VENUES.HYPERLIQUID_ENABLED).toBe(false);
+  });
+
+  it("every Phoenix protection step runs before any venue read in the pass (security review M1)", () => {
+    const core = read("keeper/core.ts");
+    const at = (s: string) => {
+      const i = core.indexOf(s);
+      expect(i, s).toBeGreaterThan(-1);
+      return i;
+    };
+    const venue = at('if (VENUES.HYPERLIQUID_ENABLED || openOn(markets, "hyperliquid")) {');
+    expect(at('if (VENUES.JUPITER_ENABLED || openOn(markets, "jupiter")) {')).toBeGreaterThan(venue);
+    for (const phoenixStep of ["await sampleOpenMarkets(markets, now);", "await guardOpenPools(markets, ticks, now);", "await killTick(markets, now);", "await pullUnsoldSandbox(markets, now);"]) {
+      expect(at(phoenixStep)).toBeLessThan(venue);
+    }
   });
 
   it("Phoenix pools never meet a Hyperliquid one: the watcher, the guard, the verifier and the pool match are per venue", () => {
     expect(read("keeper/watcher.ts")).toContain('const open = markets.filter((m) => !m.resolved && nowSecs < m.endTs && (m.venue ?? "phoenix") === "phoenix");');
     expect(read("keeper/pull.ts")).toContain('if ((m.venue ?? "phoenix") !== "phoenix") continue;');
-    expect(read("keeper/core.ts")).toContain("const pools = poolsToVerify(markets.filter((m) => !isHlPool(m)), now);");
+    expect(read("keeper/core.ts")).toContain("const pools = poolsToVerify(markets.filter((m) => !isVenuePool(m)), now);");
+    expect(read("keeper/hl-watch.ts")).toContain('export const isVenuePool = (m: Pick<StoredMarket, "venue">): boolean => m.venue === "hyperliquid" || m.venue === "jupiter";');
     expect(read("keeper/core.ts")).toContain('mayWrite(m) && (m.venue ?? "phoenix") === venue).map((m) => ({');
     expect(read("keeper/resolver.ts")).toContain('if (m.venue === "hyperliquid") { const hl = await weighHlWindow(m, nowSecs);');
   });

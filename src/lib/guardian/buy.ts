@@ -22,7 +22,7 @@ import { saleQuote } from "@/lib/engine/sale-quote";
 import type { CoverMarketResponse, KeeperState, PerpPosition, PolicyReceipt, PriceTick, SignedQuoteResponse, Sym } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
 import { receiptSource } from "@/lib/venues/meta";
-import { floorInputs, hlFeedBlocker, hlSaleHold, saleAuthority, saleVenue } from "@/lib/venues/hl-sale";
+import { floorInputs, hlFeedBlocker, hlSaleHold, saleAuthority, saleVenue, type SampledVenue } from "@/lib/venues/hl-sale";
 
 export interface BuyDeps {
   client: PmAmmClient;
@@ -31,7 +31,7 @@ export interface BuyDeps {
   balanceUsd: number | null;
   maxPayoutUsdc: number;
   /** The keeper state (its σ_eff for the model floor) and the live prices, as Activate reads them. */
-  keeper: Pick<KeeperState, "risk" | "hlRisk"> | null | undefined;
+  keeper: Pick<KeeperState, "risk" | "hlRisk" | "jupRisk"> | null | undefined;
   prices: Partial<Record<Sym, PriceTick>>;
   /** Guardian's own caps, applied to the fresh premium before anything is signed (null: go ahead). */
   premiumCheck: (premiumUsd: number) => string | null;
@@ -50,9 +50,9 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
   // (src/lib/venues/hl-sale.ts): nothing is bought for any other venue.
   const venue = saleVenue(position);
   if (!venue) return { ok: false, reason: "Cover is not sold on this venue's positions yet." };
-  const hl = venue === "hyperliquid";
-  // A Hyperliquid cover needs Hyperliquid's price fresh (the model floor applies none without it) and the keeper selling.
-  const hlHeld = hl ? (hlFeedBlocker(d.keeper, position.symbol) ?? hlSaleHold(d.keeper, position.symbol, GUARDIAN.DURATION)) : null;
+  const sampled: SampledVenue | null = venue === "hyperliquid" || venue === "jupiter" ? venue : null;
+  // A Hyperliquid or Jupiter cover needs that venue's price fresh (the model floor applies none without it) and the keeper selling.
+  const hlHeld = sampled ? (hlFeedBlocker(d.keeper, position.symbol, sampled) ?? hlSaleHold(d.keeper, position.symbol, GUARDIAN.DURATION, sampled)) : null;
   if (hlHeld) return { ok: false, reason: hlHeld };
   const demo = position.source === "simulated";
   const authority = demo ? null : saleAuthority(position);
@@ -65,7 +65,7 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
     // A live position names its account on its venue: the keeper reads it from that venue itself.
     ...(authority ? { authority } : {}),
     // A Hyperliquid position is matched only to Hyperliquid pools, settled on Hyperliquid's mark.
-    ...(hl ? { venue: "hyperliquid" as const } : {}),
+    ...(sampled ? { venue: sampled } : {}),
   };
   try {
     const base = coverBase(position, null);
@@ -86,7 +86,7 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       duration: GUARDIAN.DURATION,
       demo,
       ...(authority ? { authority } : {}),
-      ...(hl ? { venue: "hyperliquid" as const } : {}),
+      ...(sampled ? { venue: sampled } : {}),
       pool,
       strike,
       payoutUsdc: Number(target.toFixed(6)),

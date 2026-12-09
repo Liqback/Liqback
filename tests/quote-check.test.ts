@@ -45,6 +45,22 @@ const ask = (over: Partial<SaleAsk> = {}): SaleAsk => ({
   ...over,
 });
 
+describe("the quote names the venue its account was read on (security review L1)", () => {
+  it("a quote for one venue never buys cover on another", () => {
+    const jq = signQuote(claims({ venue: "jupiter" }), SECRET);
+    expect(checkSaleQuote(ask({ quote: jq, venue: "jupiter" }), SECRET, NOW).ok).toBe(true);
+    expect(checkSaleQuote(ask({ quote: jq }), SECRET, NOW).ok).toBe(false);
+    expect(checkSaleQuote(ask({ quote: jq, venue: "hyperliquid" }), SECRET, NOW).ok).toBe(false);
+    expect(checkSaleQuote(ask({ quote: jq, venue: "phoenix" }), SECRET, NOW).ok).toBe(false);
+  });
+
+  it("a quote signed before the field is a Phoenix quote", () => {
+    expect(claims().venue).toBeUndefined();
+    expect(checkSaleQuote(ask({ venue: "phoenix" }), SECRET, NOW).ok).toBe(true);
+    expect(checkSaleQuote(ask({ venue: "jupiter" }), SECRET, NOW)).toMatchObject({ ok: false, error: expect.stringMatching(/different cover or wallet/) });
+  });
+});
+
 describe("A2: the sale needs a signed quote", () => {
   it("a valid quote for this sale passes and hands back its claims", () => {
     const r = checkSaleQuote(ask(), SECRET, NOW);

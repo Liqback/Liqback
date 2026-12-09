@@ -275,7 +275,26 @@ export class HyperliquidHttpError extends Error {
   }
 }
 
-export async function hlInfo<T>(body: Record<string, unknown>, baseUrl: string = VENUES.HYPERLIQUID_API_URL, timeoutMs = 8000): Promise<T> {
+/**
+ * Hyperliquid's 429 says how long to wait (`retry-after`, in seconds); until then nothing in this process asks it again
+ * (security review L2). A 429 without the header waits HL_BACKOFF_DEFAULT_SECS; no wait is longer than
+ * HL_BACKOFF_MAX_SECS. A refused read is a missed sample to the keeper: the gap it leaves is judged from candles.
+ */
+export const HL_BACKOFF_DEFAULT_SECS = 5;
+export const HL_BACKOFF_MAX_SECS = 60;
+const backoff = { until: 0 };
+
+/** Seconds left before Hyperliquid may be asked again (0: now). */
+export const hlBackoffSecs = (now: number = Date.now()): number => Math.max(0, Math.ceil((backoff.until - now) / 1000));
+
+/** Tests only: forget a 429's wait. */
+export function resetHlBackoff(): void {
+  backoff.until = 0;
+}
+
+async function hlPost(body: Record<string, unknown>, baseUrl: string, timeoutMs: number): Promise<Response> {
+  const wait = hlBackoffSecs();
+  if (wait > 0) throw new HyperliquidHttpError(429, wait);
   const res = await fetch(`${baseUrl}/info`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -283,7 +302,16 @@ export async function hlInfo<T>(body: Record<string, unknown>, baseUrl: string =
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new HyperliquidHttpError(res.status, Number(res.headers.get("retry-after")) || undefined);
+  if (!res.ok) {
+    const after = Number(res.headers.get("retry-after")) || undefined;
+    if (res.status === 429) backoff.until = Date.now() + Math.min(after ?? HL_BACKOFF_DEFAULT_SECS, HL_BACKOFF_MAX_SECS) * 1000;
+    throw new HyperliquidHttpError(res.status, after);
+  }
+  return res;
+}
+
+export async function hlInfo<T>(body: Record<string, unknown>, baseUrl: string = VENUES.HYPERLIQUID_API_URL, timeoutMs = 8000): Promise<T> {
+  const res = await hlPost(body, baseUrl, timeoutMs);
   return (await res.json()) as T;
 }
 
@@ -295,14 +323,16 @@ export const HL_CANDLE_ENDPOINT = "hl/info:candleSnapshot";
 export const HL_SERVER_SKEW_MS = 15_000;
 
 /**
- * One keeper sample of Hyperliquid's mark. Hyperliquid's info API stamps no time on the mark, so `hlTs` is its server
- * clock: the HTTP Date header of the answer the mark came in (whole seconds). Null when the answer had none.
+ * One keeper sample of Hyperliquid's mark. Hyperliquid's info API stamps no time on the mark, so `hlTs` is the time its
+ * server sent the answer the mark came in: the HTTP Date header, whole seconds. That is a RESPONSE time. It shows the
+ * answer is fresh (within HL_SERVER_SKEW_MS of our clock), not when Hyperliquid computed the mark, and nobody else can
+ * read it back later. Null when the answer had none.
  */
 export interface HlMarkTick {
   symbol: Sym;
   mark: number;
   oracle: number;
-  /** Hyperliquid's server time for the answer, unix seconds, or null. */
+  /** When Hyperliquid's server sent the answer (its Date header), unix seconds, or null. */
   hlTs: number | null;
   /** Our clock when the answer arrived, unix ms. */
   readMs: number;
@@ -329,14 +359,7 @@ export const hlMarkUsable = (t: HlMarkTick | null | undefined): t is HlMarkTick 
 
 /** The keeper's mark read: SOL, BTC and ETH in one request (weight 20 of Hyperliquid's 1,200 a minute per IP). */
 export async function readHlMarks(baseUrl: string = VENUES.HYPERLIQUID_API_URL, timeoutMs = 4000): Promise<Partial<Record<Sym, HlMarkTick>>> {
-  const res = await fetch(`${baseUrl}/info`, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ type: "metaAndAssetCtxs" }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw new HyperliquidHttpError(res.status, Number(res.headers.get("retry-after")) || undefined);
+  const res = await hlPost({ type: "metaAndAssetCtxs" }, baseUrl, timeoutMs);
   const body = (await res.json()) as HlMetaAndAssetCtxs;
   return parseHlMarks(body, res.headers.get("date"), Date.now());
 }

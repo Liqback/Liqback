@@ -16,7 +16,7 @@ The venue research (status, APIs, liquidation formulas, price history, rate limi
 | Phoenix as the first venue: wraps `readTraderPositions`, `getTick`, `fetchCandleWindow` (mark candles), the Wick Tape's fills parser | `src/lib/venues/phoenix.ts` | done; `/api/phoenix/position` reads through it |
 | Hyperliquid adapter: positions, marks, trade candles, our liquidation price beside Hyperliquid's | `src/lib/venues/hyperliquid.ts` | done, read-only, unit-tested on recorded answers |
 | Registry (`getVenue`, off venues return null) and browser-side metadata (names, address formats) | `src/lib/venues/index.ts`, `meta.ts` | done |
-| Pool names with a venue tag | `src/lib/venues/pool-name.ts` | done; the keeper opens and adopts `ABG-HL:` pools only with the switch on |
+| Pool names with a venue tag | `src/lib/venues/pool-name.ts` | done; the keeper opens `ABG-HL:` pools only with the switch on, and guards its own open ones either way |
 | Independent check from Hyperliquid trade candles: a gap in the keeper's samples, and the cross-check of a resolved pool | `src/lib/venues/hyperliquid-check.ts` | done; wired into the keeper (section 5) |
 | `GET /api/venues/hyperliquid/position?user=0x…` | `src/app/api/venues/hyperliquid/position/route.ts` | 404 while off |
 | Paste flow: a "Venue" picker (Phoenix, Hyperliquid), a 0x address is read on Hyperliquid, the venue on every position | `ProtectView`, `PositionCard`, `CoverCard` | shows only with the switch on |
@@ -26,13 +26,15 @@ The venue research (status, APIs, liquidation formulas, price history, rate limi
 | `/proof`: every resolved Hyperliquid pool and its cross-check, disagreements first | `src/app/proof/HlCrossCheck.tsx` | renders only when the keeper has a Hyperliquid pool |
 | `POST /api/cover/quote` and `/api/cover/market` with `venue: "hyperliquid"` and a 0x account | `src/lib/server/schemas.ts`, the quote route | refused while off, as any 0x account was before |
 | The page's side of Hyperliquid cover: the cover card's quote and Activate, the receipt, Guardian, the policy page | `src/lib/venues/hl-sale.ts`, `use-cover.ts`, `guardian/buy.ts`, `ProtectView`, `CoverCard`, the policy page; `/state` `hlRisk` | **built**, behind the same switch (section 4b) |
+| Keeper side of Jupiter pools (`ABG-JP:`): sampling the dovesAg oracle, the same touch rule with slots in the receipt, gaps from Pyth (key needed), resolution, pulls, risk state, open path, cross-check | `keeper/jup-watch.ts`, the shared code in `keeper/hl-watch.ts` and `hl-risk.ts`, `src/lib/venues/jupiter-check.ts`, `pyth-candles.ts` | **built**, behind `VENUES.JUPITER_ENABLED` (section 9b) |
+| The page's side of Jupiter cover: quote, Activate, receipt, Guardian, policy page, `/proof`; `/state` `jupRisk` | the same files as Hyperliquid's, by venue | **built**, behind the same switch (section 9b) |
 
 With the switch on, a Hyperliquid position is shown with the label "Hyperliquid mainnet, read-only; cover on Solana
 devnet, test money": the position is only read, and the cover is bought on Solana devnet with test money. The cover
 card quotes it and Activate buys it, Guardian can buy it, and the receipt records it (section 4b). With the switch off,
 both purchase paths (`useCover.activate`, `guardianBuy`) refuse a Hyperliquid position before anything is sent, and a
-receipt can record only a Phoenix or simulated position (`receiptSource`). Pacifica and Jupiter positions are never
-sold cover: the card says so in place of a quote.
+receipt can record only a Phoenix or simulated position (`receiptSource`). Jupiter works the same way behind its own
+switch (section 9b). Pacifica positions are never sold cover: the card says so in place of a quote.
 
 The position chart is hidden for a Hyperliquid position: it draws the site's own price history, which is Phoenix's.
 
@@ -84,10 +86,11 @@ Hyperliquid's mark price as the keeper samples it. Every sample that decides a t
 receipt. The checker re-derives each resolution from public Hyperliquid trade candles within a 0.5% band and shows
 every disagreement on `/proof`.
 
-Everything below runs only with `VENUES.HYPERLIQUID_ENABLED` on, and only on pools with `venue: "hyperliquid"`. Such a
-pool exists only when the switch is on: `discover` adopts an `ABG-HL:` name, or the open path creates one. With the
-switch off, every `ABG-HL:` name fails both decoders and is skipped, exactly as a keeper built before the venue layer
-skips it. A Phoenix pool never goes through any of this, and nothing here reads a Phoenix price.
+Everything below runs with `VENUES.HYPERLIQUID_ENABLED` on, and only on pools with `venue: "hyperliquid"`. Such a pool
+is opened only with the switch on. With it off, the keeper still adopts any `ABG-HL:` pool of its own, and samples,
+guards, resolves and cross-checks it until it ends (security review L3, §4c): the switch stops new pools, never the
+guard on open ones. With none open, the keeper takes no Hyperliquid request. A keeper built before the venue layer
+skips every `ABG-HL:` name. A Phoenix pool never goes through any of this, and nothing here reads a Phoenix price.
 
 1. **Store.** `StoredMarket.venue` (absent means Phoenix), `hlCross` (an open cross) and `hlCover` (which part of the
    window was sampled, and the gaps in it). `/state` shows `venue` and `crossCheck` on Hyperliquid pools only, so a
@@ -97,7 +100,12 @@ skips it. A Phoenix pool never goes through any of this, and nothing here reads 
    not, so volatility is measured before cover is sold.
    - **REST, not the websocket.** The plan preferred the websocket, but `activeAssetCtx` carries no time at all, and the
      receipt must name Hyperliquid's time. Hyperliquid's info API stamps no time on the mark either, so the time used
-     is Hyperliquid's server clock: the HTTP `Date` header of the answer, in whole seconds.
+     is the HTTP `Date` header of the answer, in whole seconds. That is a **response time**: it shows the answer was
+     fresh when it left Hyperliquid, not when Hyperliquid computed the mark, and nobody can read it back later. It
+     proves less than Phoenix's or Jupiter's own price times do.
+   - **A 429 is honoured.** Hyperliquid's `retry-after` (default 5 s, at most 60 s) holds every Hyperliquid request in
+     the process until it has passed (`hlBackoffSecs` in `src/lib/venues/hyperliquid.ts`). The samples missed meanwhile
+     leave a gap, judged from candles as below.
    - **When a sample counts.** A sample without that header, or with one more than 15 s from our clock (a cached
      answer, a clock fault), is not counted.
    - **Cost.** Weight 20 per pass, about every 2 s, is about 600 of Hyperliquid's 1,200 per minute per IP. The keeper
@@ -105,8 +113,8 @@ skips it. A Phoenix pool never goes through any of this, and nothing here reads 
 3. **Touch rule** (`src/lib/venues/hl-touch.ts` `stepHlMark`). This is Phoenix's arm (a) only: the mark at or
    through K.
    - The mark must stay there in consecutive samples at least 2 s apart on our clock, with no gap over 90 s.
-   - The two deciding samples must fall on different seconds of Hyperliquid's clock, so they are two answers
-     Hyperliquid gave and not one answer read twice.
+   - The two deciding samples must come in answers Hyperliquid sent on different seconds (their Date headers), so they
+     are two answers Hyperliquid gave and not one answer read twice.
    - The oracle is read and recorded, but never decides: Hyperliquid liquidates on its mark.
    - **The receipt** (`ABG-TOUCH/1`, no new version) carries both samples. The first is `px` (value), `ts` (our time)
      and `mts` (Hyperliquid's time). The confirming one is `cpx`, `cts` and `cmts`. `ep=hl/info:metaAndAssetCtxs`
@@ -114,20 +122,27 @@ skips it. A Phoenix pool never goes through any of this, and nothing here reads 
    - `cmts` and `ep` are new optional keys. Old decoders ignore them, and a Phoenix receipt never carries them, so its
      memo text is byte for byte what it was (pinned in `tests/hl-settle.test.ts`).
    - As on Phoenix, the keeper pulls its liquidity first and publishes the receipt after.
-4. **Gaps (default, owner can change: the same rule as Phoenix).** Phoenix fills a gap in the keeper's samples from its
-   1-minute mark candles. Hyperliquid has none, so a stretch of more than 90 s without a sample is judged from its
-   1-minute trade candles with the band (`judgeGapFromTrades`):
-   - A whole minute that traded through K by more than 0.5% is a touch. Its receipt says `src=hyperliquid-trade`,
-     `ep=hl/info:candleSnapshot`, and is stamped at the end of that minute.
+4. **Gaps (tightened by the security review, Dec 8: §4c).** Phoenix fills a gap in the keeper's samples from its
+   1-minute mark candles. Hyperliquid has none, so a stretch of more than 10 s (`HL_GAP_SECS`) without a sample is
+   judged from its 1-minute trade candles with the band (`judgeGapFromTrades`):
+   - A whole minute that traded through K by more than 0.5% is a touch only when something confirms it: the next minute
+     did the same, or the keeper's first sample after the stretch (kept with the gap as `after`) is at or through K.
+     Its receipt says `src=hyperliquid-trade`, `ep=hl/info:candleSnapshot`, and is stamped at the end of that minute.
+     One minute through K with nothing to confirm it leaves the stretch open: a single print is not a touch.
    - A stretch whose every minute stayed more than 0.5% from K is clear.
    - Anything else (a minute within the band, a missing minute, a cross only in an edge minute) stays open. An open
      stretch holds the pool for review at expiry, with an ALERT log line and `resolveHold`. It never resolves NO.
-   - The stretch before the first sample and the one after the last count as gaps too.
+   - The stretch before the first sample (recorded as a gap the moment the first sample comes) and the one after the
+     last count as gaps too.
+   - New gaps are judged together, their candle reads at once, within `HL_CANDLE_BUDGET_MS` (3 s) per pass. A read past
+     the budget leaves its gap open, and the resolver judges it at expiry.
 5. **Resolver.** `weighEvidence` is unchanged up to the chain memo. For a Hyperliquid pool it then calls
    `weighHlWindow` and never reads a Phoenix candle.
    - YES comes from a receipt, or from a trade candle found in a gap.
-   - NO only when the samples covered the window and every gap settled clear. The coverage kept with the pool is the
-     sampled mark low and high.
+   - NO only when the samples covered the window, every gap settled clear, AND the trade candles over the whole window
+     say NO too: every minute there and none within 0.5% of K. Otherwise the pool is held for review. The coverage kept
+     with the pool is the sampled mark low and high.
+   - The resolver reads the window's candles once and judges every gap from that read.
    - Anything else is held for review.
 6. **Open path** (`findOrCreateHlMarket`). The request carries `venue: "hyperliquid"` and a 0x `authority`.
    - It runs the same gates in the same order as the Phoenix path: kill switch, signed quote, sale caps, payout cap,
@@ -158,6 +173,30 @@ skips it. A Phoenix pool never goes through any of this, and nothing here reads 
 9. **Rate limits.** Covered in step 2. Position reads are cached as Phoenix's are (5 s fresh, 2 min stale), and both
    the open path and the quote refuse a stale copy.
 
+## 4c. The security review's fixes (Dec 8 2026), Hyperliquid and Jupiter alike
+
+An independent review of `5673454` found these. Each fix applies to both venues, since Jupiter runs through the same
+code (`keeper/hl-watch.ts` with `JUP_WATCH`).
+
+| Finding | Fix | Pinned in |
+|---|---|---|
+| H1: a hole of 90 s or less was not a gap, so a NO rested on samples alone (a cascade with Hyperliquid timing out for 80 s while the mark sat through K for 30 s paid NO); the first 90 s of a pool were the same | `HL_GAP_SECS` is 10 s; the window's start is a gap from the first sample; no NO unless the candles over the whole window stay more than 0.5% from K | `tests/hl-keeper.test.ts`, `tests/jup-keeper.test.ts` |
+| M1: a slow Hyperliquid API delayed Phoenix's protection | the venue steps run after every Phoenix step of the pass (sample, guard, kill switch, unsold pull); gap candle reads run at once within a 3 s budget | `tests/venues.test.ts` (order), `tests/hl-keeper.test.ts` (budget) |
+| M2: in a gap, one trade print resolved YES | a touch needs two minutes in a row through K, or one and the keeper's next sample at or through K; otherwise the gap stays open | `tests/hl-settle.test.ts`, `tests/jup-keeper.test.ts` |
+| M3: /safety left out ABG-HL pools | it counts every venue's prefix (`VENUE_PREFIX`) | `tests/safety.test.ts` |
+| L1: the signed quote did not name the venue | a `venue` claim, checked by `checkSaleQuote`; a quote without one is a Phoenix quote | `tests/quote-check.test.ts`, `tests/margin.test.ts` |
+| L2: the Date header was described as Hyperliquid's own time; 429s were retried at once | described as a response time (types, comments, §4); `retry-after` honoured | `tests/venues.test.ts`, `tests/hl-buy.test.ts` |
+| L3: turning a switch off with pools open left them unguarded | the keeper adopts, samples, guards and cross-checks its own pools of a venue whatever the switch; the switch stops new pools only | `tests/venues.test.ts`, `tests/jupiter.test.ts` |
+| L4: no rate limit on the venue position routes | 30 reads a minute per network (`netKey`), every venue together (`src/lib/server/venue-limit.ts`) | `tests/venue-limit.test.ts` |
+| L6: "mark samples only" on the policy | the policy line and touch rules say how gaps and NO are decided | `tests/hl-buy.test.ts`, `tests/jup-buy.test.ts` |
+| A screenshot build's switch could be committed | a test fails if any `VENUES` switch is true, or the file says SCREENSHOT | `tests/venues-flags-off.test.ts` |
+
+**What it costs.** A pool whose price came within 0.5% of its strike without touching is now held for review instead
+of resolving NO, and so is every untouched Jupiter pool without a Pyth key. A held pool is checked again every
+`RESOLVE_RECHECK_SECS`, logs an ALERT and shows `resolveHold`; the operator settles it. How often this happens on real
+cover is not measured yet: the switches are off. If it is often, the band (0.5%) is the number to revisit, from the
+keeper's own samples beside the trade candles (§5).
+
 ## 4b. The page's side of Hyperliquid cover (built, behind the same switch)
 
 One switch, `VENUES.HYPERLIQUID_ENABLED`: on, a Hyperliquid position is both read and sold cover; off, neither. The
@@ -187,8 +226,8 @@ steps are Activate's and Guardian's own. What differs by venue is in `src/lib/ve
    never a Phoenix one with the same id.
 5. **Words.**
    - Armed: "The keeper is watching Hyperliquid's mark."
-   - Under the policy: the pool "resolves from the keeper's recorded Hyperliquid mark samples only, and /proof checks
-     each result against Hyperliquid's trades".
+   - Under the policy: the pool "resolves from the keeper's recorded Hyperliquid mark samples, with any stretch the
+     keeper missed judged from Hyperliquid's trade candles, and pays NO only when those trades agree".
    - The policy page (`/cover/<pool>`) states Hyperliquid's touch rule in place of Phoenix's, and its sample count
      says "Hyperliquid mark".
    - My policies tags the pool "· Hyperliquid".
@@ -223,7 +262,7 @@ trade candles over a week and take the widest minute-level gap between them.
 
 - `tests/venues.test.ts` and `tests/venues-route-on.test.ts`: recorded fixtures, the liquidation formula against
   Hyperliquid's own figures, pool-name and memo compatibility, the checker, the switch, the purchase refusals, and
-  with the switch off, no Hyperliquid request taken by the API or the keeper.
+  with the switch off, no Hyperliquid request taken by the API, nor by the keeper unless a pool of its own is open.
 - `tests/hl-settle.test.ts`: the mark read and Hyperliquid's time from a recorded answer and its Date header; the
   touch rule; the receipt's memo text (and a Phoenix memo unchanged); gaps and the cross-check on recorded SOL trades.
 - `tests/hl-keeper.test.ts`: the keeper on recorded answers. It covers sampling to a receipt, a gap settled clear, a
@@ -344,7 +383,8 @@ re-read Dec 9 2026):
 ## 9. Jupiter Perps (read-only, built behind its own switch)
 
 This is the second Solana venue. It is behind `VENUES.JUPITER_ENABLED`, which is **off**. With the switch off the
-picker offers Phoenix only, `/api/venues/jupiter/position` answers 404, and nothing reads Jupiter. Only the JLP pool's
+picker offers Phoenix only, `/api/venues/jupiter/position` answers 404, and nothing reads Jupiter (the keeper's side,
+section 9b, sits behind the same switch). Only the JLP pool's
 SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
 
 **What is built:**
@@ -389,12 +429,8 @@ SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
 - **Leverage** is Jupiter's own measure, size over collateral in USD. Unrealised PnL is worked out from the entry and
   the oracle.
 - **No price history.** Jupiter publishes no oracle-price history (`candleBasis: "none"`; `candles` answers an empty
-  list). A Jupiter pool could not be checked after the fact. Its touch would have to rest on samples the keeper takes
-  of the oracle itself, as Hyperliquid's rests on the keeper's mark samples (§4).
-  - `readJupiterOracles` returns what such a sample would record: the value, Jupiter's on-chain time, the oracle
-    account, and the slot.
-  - Nothing samples it yet. The keeper never reads Jupiter (a test fails if any `keeper/*.ts` names it), and no pool
-    can settle on it.
+  list). So a Jupiter pool's touch rests on reads the keeper takes of the oracle itself, as Hyperliquid's rests on the
+  keeper's mark samples (§4). Section 9b says how, and what that leaves unchecked.
 - **Liquidation tape: not built.** Liquidations are on-chain events (`LiquidateFullPositionEvent`), read through the
   event authority's signatures.
 - **RPC.** The read uses the public endpoint `api.mainnet-beta.solana.com`, as the Wick Tape's trader search does.
@@ -415,6 +451,96 @@ SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
   - Nothing at runtime calls it.
 - **Naming.** The page says "Jupiter Perps … read-only", so nothing suggests the cover is Jupiter's product. The
   licence's naming clause (§2.3) concerns its swap APIs, which are not used.
+
+## 9b. Jupiter cover: the keeper's side and the page's (built, behind the same switch)
+
+Everything here is behind `VENUES.JUPITER_ENABLED` (**off**). Off, the keeper opens no `ABG-JP:` pool and `/state`
+has no `jupRisk`; it reads Jupiter's oracle only while an `ABG-JP:` pool of its own is still open, to guard and resolve
+it (§4c); the API refuses a `venue: "jupiter"`
+request; the page sells nothing on a Jupiter position. Defaults below are mine; the owner can change any of them.
+
+**How a Jupiter pool settles.**
+
+- **The price: Jupiter's dovesAg oracle**, the price Jupiter liquidates on, read by the keeper from the oracle account
+  over Solana RPC about every 2 seconds (`keeper/jup-watch.ts`). One `getMultipleAccounts` on the three oracle
+  accounts per pass; the custodies that name them are read once a minute. Each read checks the oracle's mint is the
+  market's own.
+- **A read counts** only if its oracle was written at most 30 s before it arrived, and not more than 5 s after (our
+  clock against Solana's).
+- **Touch rule: the same as Hyperliquid's** (`keeper/hl-watch.ts` with `JUP_WATCH`). The oracle at or through K in two
+  reads at least 2 s apart on the keeper's clock, with two different on-chain publish times. Two reads of the same
+  publish are one sample.
+- **The receipt** (the touch memo on chain) names both reads: price, publish time (`mts`, `cmts`), the oracle account
+  (`ep=solana:<account>`), and the slot each read was answered at (`slot`, `cslot`, new fields; a Phoenix or
+  Hyperliquid memo is unchanged). `src=jupiter-oracle`.
+- **Gaps.** A stretch of more than 10 s without a read is judged from Pyth's 1-minute candles for the same asset,
+  within the 0.5% band (`src/lib/venues/pyth-candles.ts`, `JUP_PYTH` in `hyperliquid-check.ts`), on Hyperliquid's
+  rules (§4c): a touch there needs two minutes through K, or one and the keeper's next read. A touch found there is
+  `src=jupiter-pyth`, `ep=pyth/v1/real_time/history`.
+  - **Pyth's history now needs a key.** Hermes and the history endpoint answer 401 without one (checked Dec 8). The
+    keeper reads it only with `PYTH_HERMES_API_KEY` set, at `PYTH_HISTORY_URL` (default
+    `https://pyth.dourolabs.app/v1/real_time/history`, TradingView UDF format).
+  - **Without a key a gap stays open**, and at expiry the pool is held for review. It never resolves NO on a stretch
+    nobody read.
+  - **And without a key no Jupiter pool resolves NO at all.** As for Hyperliquid (§4c), a NO needs the candles over the
+    whole window to agree, and without a key they cannot be read: every untouched Jupiter pool is held for review. So a
+    Pyth key on the keeper is a precondition for switching Jupiter on, not an improvement.
+  - **A dedicated Solana RPC first.** The position route and the keeper read Jupiter's accounts over
+    `VENUES.JUPITER_RPC_URL`, today the public mainnet endpoint, which rate-limits hard. Before the switch goes on it
+    needs a dedicated RPC (the routes are limited per network, §4c, but the keeper's oracle reads are not).
+- **Risk state:** Jupiter's own (`venueRiskState("jupiter")` in `keeper/hl-risk.ts`, kept under `venueRisk.jupiter`):
+  the 5-minute move pause, the volatility pause, and no sale until volatility is measured. Phoenix's regime, modes and
+  busy-side multiplier play no part.
+- **Open path:** the same function as Hyperliquid's (`findOrCreateHlMarket` with `JUP_SALE`). Live cover only, no
+  24-hour window. Before a pool is opened the keeper reads the position from Jupiter's accounts itself
+  (`verifiedJupLiq`, refusing a stale copy) and never takes the page's liquidation price.
+
+**What can be checked independently, and what cannot.** Plainly:
+
+- **Can, by anyone, from the chain alone:** that the receipt follows its own rule. Both reads through K, at least 2 s
+  apart, two different publish times, the confirming slot not before the first, an oracle account named.
+  `/proof` checks this for every resolved Jupiter pool (`jupRecordCheck`). For a NO, that the keeper's own recorded
+  low (or high) stayed on the safe side of K.
+- **Can, with a Pyth key:** whether Pyth's 1-minute candles agree with the result, within 0.5%
+  (`jupCrossCheck`). Pyth is a proxy here: Jupiter's dovesAg oracle is Jupiter's own feed, not Pyth's price, so
+  the band is there to absorb the difference, and a disagreement means "look at this pool", not "the keeper lied".
+- **Cannot, as built:** that the oracle account really held those prices at those slots. That needs the account's
+  history. Public RPC keeps only the current state. Two ways to get it, neither built:
+  - an archive node (or a provider's account-history API) read at the two slots;
+  - scanning the oracle's update transactions for the window and decoding the price each one wrote.
+- **Cannot:** anything in a gap when the keeper has no Pyth key. Such a pool is held, never paid NO.
+- **Cannot:** that the keeper read often enough between gaps. The keeper's own `hlCover` record says when it read;
+  nothing outside the keeper confirms it.
+
+So a Jupiter result is checkable to the same standard as a Hyperliquid one only with a Pyth key, and less than
+Phoenix's: Phoenix's candles are the price the pool settles on, Pyth's are not.
+
+**The page's side.** The same files as Hyperliquid's, by venue (`SampledVenue` in `src/lib/venues/hl-sale.ts`):
+
+- the cover card's quote and Activate (`use-cover.ts`) and Guardian (`guardian/buy.ts`, `use-guardian.ts`) read
+  Jupiter's price, holds and σ from `/state` `jupRisk`, never `hlRisk` or Phoenix's;
+- the quote route reads the position from Jupiter's accounts (`readJupiterPositions`) with "Jupiter" in its words;
+- the receipt records `positionSource: "jupiter-live"` and the base58 wallet, and the policy is rebuilt on Jupiter's
+  oracle as the keeper last read it;
+- the policy page states Jupiter's touch rule (`JUP_TOUCH_RULE`), the cover card and armed line say "Jupiter's
+  oracle", and `/proof` lists Jupiter pools in their own panel, with the archive-node limit said in it;
+- the position list shows the cover line for any position whose cover is on sale (`saleVenue`), not Phoenix's only.
+
+**Checked:**
+
+- `tests/jup-keeper.test.ts`: the oracle read on the recorded accounts; the touch with slots and its memo round trip;
+  one publish read twice is one sample; a gap with no key stays open and the pool is held (no request is made); a
+  gap settled from Pyth candles, and a touch found in them; NO and YES resolutions; a pool never read is held; both
+  cross-checks; Jupiter's risk state and `jupRisk`. Phoenix's watcher and verifier never take a Jupiter pool.
+- `tests/jup-buy.test.ts`: the page's side on the recorded 49x SOL long, as `tests/hl-buy.test.ts` does for
+  Hyperliquid, including Guardian's buy end to end against stubbed keeper routes, and a Phoenix or Hyperliquid pool
+  refused.
+- **The Pyth answers in the tests are synthetic**, in Pyth's documented UDF shape. No real Pyth history could be
+  recorded without a key, and this repo never holds one.
+
+**Not checked:** any live read of Jupiter or Pyth through the keeper (no keeper was run, the switch is off); a devnet
+purchase (the faucet is blocked; the screenshots use stubbed keeper answers); the open path end to end; the band's
+size against Jupiter's oracle (Pyth was not readable to compare).
 
 ## 10. Bullet: checked before starting, not built
 

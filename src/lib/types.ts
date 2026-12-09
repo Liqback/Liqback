@@ -20,10 +20,11 @@ export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
 export type VenueId = "phoenix" | "hyperliquid" | "pacifica" | "jupiter";
 
 /**
- * A venue a cover pool can settle on: one whose price the keeper samples. Pacifica and Jupiter are read-only (positions
- * shown, no cover sold), so no pool name, store entry or memo can name them.
+ * A venue a cover pool can settle on: one whose price the keeper samples. Pacifica is read-only (positions shown, no
+ * cover sold), so no pool name, store entry or memo can name it. Hyperliquid and Jupiter pools exist only with their
+ * switches on (src/config/venues.ts).
  */
-export type PoolVenueId = "phoenix" | "hyperliquid";
+export type PoolVenueId = "phoenix" | "hyperliquid" | "jupiter";
 
 export interface PerpPosition {
   id: string;
@@ -86,7 +87,11 @@ export type PriceSource =
   | "hyperliquid-mark"
   | "hyperliquid-oracle"
   /** A Hyperliquid 1-minute TRADE candle, read only to fill a gap in the keeper's mark samples (docs/MULTI_VENUE.md). */
-  | "hyperliquid-trade";
+  | "hyperliquid-trade"
+  /** Jupiter's dovesAg oracle account, the price Jupiter liquidates on, as the keeper samples it over Solana RPC. */
+  | "jupiter-oracle"
+  /** A Pyth 1-minute candle (Pyth Benchmarks), read only to fill a gap in the keeper's Jupiter oracle samples. */
+  | "jupiter-pyth";
 
 /**
  * Which live touch rule fired: "mark" when the Phoenix mark (what Phoenix liquidates on) held at or through K,
@@ -125,12 +130,20 @@ export interface TouchProof {
   /** Pyth's publish_time (unix s) at the first sample, when Pyth counted. */
   pythTs?: number;
   /**
-   * The venue's own time (unix s) for the mark at the CONFIRMING sample. Hyperliquid only: its info API gives no
-   * time with the mark, so this and `markTs` are its server clock (the HTTP Date header of the answer the mark came in).
+   * The venue's time (unix s) for the mark at the CONFIRMING sample. Hyperliquid: its info API gives no time with the
+   * mark, so this and `markTs` are the RESPONSE time of the answer the mark came in (its HTTP Date header): they show the
+   * answer was fresh, not when Hyperliquid computed the mark, and cannot be read back from Hyperliquid later. Jupiter:
+   * the oracle account's on-chain publish time.
    */
   confirmMarkTs?: number;
-  /** Where the deciding prices were read, e.g. "hl/info:metaAndAssetCtxs". Hyperliquid only; Phoenix receipts omit it. */
+  /**
+   * Where the deciding prices were read: "hl/info:metaAndAssetCtxs" on Hyperliquid, "solana:<oracle account>" on
+   * Jupiter. Phoenix receipts omit it.
+   */
   endpoint?: string;
+  /** Jupiter only: the Solana slot each deciding oracle read was answered at (first and confirming sample). */
+  slot?: number;
+  confirmSlot?: number;
 }
 
 export interface KeeperMarket {
@@ -464,6 +477,11 @@ export interface KeeperState {
    * held on, never Phoenix's. Present only while the keeper runs with VENUES.HYPERLIQUID_ENABLED on.
    */
   hlRisk?: Partial<Record<Sym, HlAssetRisk>>;
+  /**
+   * Jupiter's risk view per asset (VENUES.JUPITER_ENABLED on only): the same shape as `hlRisk`, on Jupiter's dovesAg
+   * oracle (`mark` and `oracle` both hold it; `hlTs` is its on-chain publish time). Absent with the switch off.
+   */
+  jupRisk?: Partial<Record<Sym, HlAssetRisk>>;
   /** The worst regime over the three assets; null when none is measured. Absent on older keepers. */
   regime?: Regime | null;
   /** Seed deployed against the global seed cap; null when the keeper's balance is not known. */
@@ -547,10 +565,10 @@ export interface PolicyReceipt {
   endTs: number;
   demo: boolean;
   /**
-   * "hyperliquid-live" only for cover bought with VENUES.HYPERLIQUID_ENABLED on (src/lib/venues/hl-sale.ts).
+   * "hyperliquid-live" and "jupiter-live" only for cover bought with that venue's switch on (src/lib/venues/hl-sale.ts).
    * "declared": a position typed in by the trader (Any position mode); nothing about it was read or checked.
    */
-  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated" | "declared";
+  positionSource: "phoenix-live" | "hyperliquid-live" | "jupiter-live" | "simulated" | "declared";
   /**
    * For a Phoenix position (or a Hyperliquid one: its 0x account in lower case): the mainnet wallet it was read from, its id in that wallet, and its size.
    * Public addresses only; kept in this browser so the policy can be shown beside its own position

@@ -79,11 +79,24 @@ describe("the switch", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("no pool can settle on Jupiter, and the keeper never reads it", () => {
-    expect(Object.keys(VENUE_PREFIX)).toEqual(["phoenix", "hyperliquid"]);
-    for (const f of readdirSync(join(__dirname, "..", "keeper")).filter((n) => n.endsWith(".ts"))) {
-      expect(readFileSync(join(__dirname, "..", "keeper", f), "utf8"), f).not.toMatch(/jupiter/i);
-    }
+  it("the keeper reads Jupiter only behind the switch or for its own open ABG-JP pools, and sells cover only behind the switch", () => {
+    expect(VENUE_PREFIX.jupiter).toBe("ABG-JP");
+    const core = readFileSync(join(__dirname, "..", "keeper", "core.ts"), "utf8").replace(/\s+/g, " ");
+    // The pass and the verifier run with the switch on, or while a pool of the venue is still there (security review
+    // L3: switching off stops new pools, never the guard on open ones). /state's risk view is the switch's alone.
+    expect(core.match(/if \(VENUES\.JUPITER_ENABLED\) \{/g)).toBeNull();
+    expect(core).toContain('if (VENUES.JUPITER_ENABLED || openOn(markets, "jupiter")) {');
+    expect(core).toContain('if (VENUES.JUPITER_ENABLED || markets.some((m) => m.venue === "jupiter")) {');
+    expect(core).toContain("...(VENUES.JUPITER_ENABLED ? { jupRisk: JUP_RISK.riskView(jupTicksCached()) } : {}),");
+    // discover adopts the keeper's own ABG-JP pools either way: they exist, so they are guarded and resolved.
+    expect(core).toContain("const venued = phoenix ? null : decodeVenueMarketName(name);");
+    expect(core).toContain('if (venue === "jupiter" && (!VENUES.JUPITER_ENABLED || demo)) throw new Error("Jupiter cover is switched off on this deployment.");');
+    expect(core).toContain("on: () => VENUES.JUPITER_ENABLED,");
+    // Only these keeper files name Jupiter.
+    const naming = readdirSync(join(__dirname, "..", "keeper"))
+      .filter((n) => n.endsWith(".ts") && /jupiter/i.test(readFileSync(join(__dirname, "..", "keeper", n), "utf8")))
+      .sort();
+    expect(naming).toEqual(["core.ts", "hl-risk.ts", "hl-watch.ts", "jup-watch.ts", "resolver.ts", "store.ts"]);
     expect(() => receiptSource("jupiter-live")).toThrow("Cover is not sold on this venue's positions yet.");
   });
 });

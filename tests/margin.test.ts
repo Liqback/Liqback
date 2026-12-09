@@ -147,8 +147,14 @@ describe("POST /api/cover/quote (issueQuote)", () => {
     const v = verifyQuote(r.body.quote, SECRET, NOW);
     expect(v).toMatchObject({
       ok: true,
-      claims: { buyer: BUYER, authority: TRADER, symbol: "SOL", side: "long", duration: "15m", trigger: "liq", demo: false, pool: null, strike: 82.5, payoutRaw: 150_000_000, collateralUsd: 200, exempt: null },
+      claims: { buyer: BUYER, authority: TRADER, venue: "phoenix", symbol: "SOL", side: "long", duration: "15m", trigger: "liq", demo: false, pool: null, strike: 82.5, payoutRaw: 150_000_000, collateralUsd: 200, exempt: null },
     });
+  });
+
+  it("signs the venue the position was read on, so the keeper can refuse the quote on any other (security review L1)", async () => {
+    const r = await issueQuote(live({ venue: "jupiter" }), deps({ ok: true, positions: [pos()] }, { venueName: "Jupiter" }));
+    if (!r.body.ok) throw new Error("expected a quote");
+    expect(verifyQuote(r.body.quote, SECRET, NOW)).toMatchObject({ ok: true, claims: { venue: "jupiter", authority: TRADER } });
   });
 
   it("refuses a forged margin: the page says $10,000 of margin, Phoenix says $40", async () => {

@@ -143,7 +143,7 @@ export interface StoreData {
    * Risk state kept per venue (docs/MULTI_VENUE.md §4 step 7). Phoenix's stays where it always was (`crisis`,
    * `volMarks`, `modes`); only other venues' go here. Absent until VENUES.HYPERLIQUID_ENABLED has run (./hl-risk).
    */
-  venueRisk?: { hyperliquid?: HlRiskStore };
+  venueRisk?: { hyperliquid?: HlRiskStore; jupiter?: HlRiskStore };
   /** Opt-in wallet profiles: a signed display name and colour per wallet (./profiles). Absent until the first. */
   profiles?: Record<string, StoredProfile>;
   /** Kill switch and the daily loss stop's book samples (./kill). */

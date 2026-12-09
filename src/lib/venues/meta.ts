@@ -139,9 +139,10 @@ export function positionsUrl(venue: VenueId, account: string): string {
  * Hyperliquid positions with VENUES.HYPERLIQUID_ENABLED on (their pools settle on Hyperliquid's mark). Any other
  * venue's position throws before anything is bought.
  */
-export function receiptSource(source: PerpPosition["source"], flags: VenueFlags = VENUES): "phoenix-live" | "hyperliquid-live" | "simulated" | "declared" {
+export function receiptSource(source: PerpPosition["source"], flags: VenueFlags = VENUES): "phoenix-live" | "hyperliquid-live" | "jupiter-live" | "simulated" | "declared" {
   // "declared": a typed-in position (Any position mode), sold on Phoenix pools.
   if (source === "phoenix-live" || source === "simulated" || source === "declared") return source;
   if (source === "hyperliquid-live" && flags.HYPERLIQUID_ENABLED) return source;
+  if (source === "jupiter-live" && flags.JUPITER_ENABLED) return source;
   throw new Error("Cover is not sold on this venue's positions yet.");
 }

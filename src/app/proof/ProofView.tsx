@@ -409,6 +409,7 @@ export function ProofView({ stats, statsFailed, report, reportFailed, state, sta
         </Block>
 
         {state ? <HlCrossCheck markets={state.markets} /> : null}
+        {state ? <HlCrossCheck markets={state.markets} venue="jupiter" /> : null}
       </section>
 
       {/* ---------------------------------------------------------------- SIMULATED */}

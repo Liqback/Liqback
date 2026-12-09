@@ -2,6 +2,7 @@ import { waitWords } from "@keeper/limits";
 import { issueQuote } from "@/lib/server/cover-quote";
 import { readTraderPositions } from "@/lib/server/phoenix-positions";
 import { readHyperliquidPositions } from "@/lib/venues/hyperliquid";
+import { readJupiterPositions } from "@/lib/venues/jupiter";
 import { takeQuoteSlot } from "@/lib/server/quote-limit";
 import { callerFromRequest, jsonAnswer, readJsonBody } from "@/lib/server/request";
 import { coverQuoteSchema } from "@/lib/server/schemas";
@@ -32,10 +33,12 @@ export async function POST(req: Request) {
     const cap = Number(process.env.COVER_MAX_PAYOUT_USDC);
     // A Hyperliquid position (only with VENUES.HYPERLIQUID_ENABLED on: the schema refuses it otherwise) is read from
     // Hyperliquid, so the quote's margin check runs on that venue's own figures.
+    // A Jupiter one (VENUES.JUPITER_ENABLED) from Jupiter's accounts over Solana RPC.
     const hl = parsed.data.venue === "hyperliquid";
+    const jp = parsed.data.venue === "jupiter";
     const r = await issueQuote(parsed.data, {
-      readPositions: hl ? readHyperliquidPositions : readTraderPositions,
-      ...(hl ? { venueName: "Hyperliquid" } : {}),
+      readPositions: hl ? readHyperliquidPositions : jp ? readJupiterPositions : readTraderPositions,
+      ...(hl ? { venueName: "Hyperliquid" } : jp ? { venueName: "Jupiter" } : {}),
       secret: process.env.KEEPER_PROXY_SECRET ?? "",
       now: Math.floor(Date.now() / 1000),
       ...(Number.isFinite(cap) && cap > 0 ? { maxPayoutUsdc: cap } : {}),

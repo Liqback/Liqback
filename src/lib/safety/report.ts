@@ -5,6 +5,7 @@
  */
 import { BACKING_RULE, SAFETY_MAX_POOLS } from "../../config/safety";
 import type { AssetMode, CrisisLogEntry, KeeperState, RiskModeSummary, Sym } from "../types";
+import { VENUE_PREFIX } from "../venues/pool-name";
 import { pulledSummary } from "./crisis-log";
 import { keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type Badge, type LedgerPool, type LedgerTotals, type PoolMeta, type PoolRead, type SideShare } from "./ledger";
 import { runwayDays } from "./runway";
@@ -160,7 +161,8 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
   const spot = spotR.ok ? spotR.v : {};
 
   const open: PoolMeta[] = (listOk ? state!.markets : [])
-    .filter((m) => !m.resolved && typeof m.name === "string" && m.name.startsWith("ABG:"))
+    // Every venue's pools (security review M3): "ABG:" Phoenix, "ABG-HL:" Hyperliquid, "ABG-JP:" Jupiter.
+    .filter((m) => !m.resolved && typeof m.name === "string" && Object.values(VENUE_PREFIX).some((p) => m.name.startsWith(`${p}:`)))
     .sort((a, b) => a.endTs - b.endTs)
     .map((m) => ({
       pda: m.pda,

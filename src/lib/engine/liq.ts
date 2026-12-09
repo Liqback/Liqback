@@ -56,7 +56,7 @@ export function anchorIsStale(anchor: DemoAnchor | null, mark: number, nowSecs: 
  * Null for a live Phoenix position, and for receipts written before the entry was recorded.
  */
 export function policyAnchor(
-  policy: { positionSource: "phoenix-live" | "hyperliquid-live" | "simulated" | "declared"; entryPrice?: number; createdAt: number } | null,
+  policy: { positionSource: "phoenix-live" | "hyperliquid-live" | "jupiter-live" | "simulated" | "declared"; entryPrice?: number; createdAt: number } | null,
 ): DemoAnchor | null {
   if (!policy || policy.positionSource !== "simulated") return null;
   const entry = policy.entryPrice;
@@ -67,7 +67,7 @@ export function policyAnchor(
 /** What a receipt records about the position its cover was bought for. */
 export interface PolicyPositionRecord {
   id: string;
-  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated" | "declared";
+  positionSource: "phoenix-live" | "hyperliquid-live" | "jupiter-live" | "simulated" | "declared";
   positionAuthority?: string;
   positionId?: string;
   sizeBase?: number;
@@ -110,7 +110,7 @@ export function recordedPosition(
   return {
     id: policy.positionId ?? `receipt:${policy.id}`,
     source: policy.positionSource,
-    ...(policy.positionSource === "hyperliquid-live" ? { venue: "hyperliquid" as const } : {}),
+    ...(policy.positionSource === "hyperliquid-live" ? { venue: "hyperliquid" as const } : policy.positionSource === "jupiter-live" ? { venue: "jupiter" as const } : {}),
     authority: policy.positionAuthority ?? "",
     symbol: policy.symbol,
     side: policy.side,

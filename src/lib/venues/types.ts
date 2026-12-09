@@ -32,7 +32,8 @@ export interface VenueTick {
  * (./hyperliquid-check). "none": the venue publishes no history of the price it liquidates on (Jupiter's oracle), so
  * `candles` answers an empty list and only the keeper's own samples could judge a touch.
  */
-export type CandleBasis = "mark" | "trade" | "none";
+/** "pyth": Pyth Benchmarks 1-minute candles, read to check Jupiter pools (src/lib/venues/pyth-candles.ts). */
+export type CandleBasis = "mark" | "trade" | "pyth" | "none";
 
 /** One 1-minute candle, the same shape for every venue. */
 export interface VenueCandle {

@@ -319,7 +319,7 @@ describe("a Hyperliquid policy's position and words", () => {
     expect(keeperWatchLine(true, "hyperliquid")).toBe("The keeper is watching Hyperliquid's mark. Nothing to do for now.");
     expect(keeperWatchLine(true)).toBe("The keeper is watching Phoenix mark and oracle and Pyth. Nothing to do for now.");
     expect(realPoolLine("hyperliquid")).toBe(
-      "This is a real pool: it resolves from the keeper's recorded Hyperliquid mark samples only, and /proof checks each result against Hyperliquid's trades. There is no simulator on it.",
+      "This is a real pool: it resolves from the keeper's recorded Hyperliquid mark samples, with any stretch the keeper missed judged from Hyperliquid's trade candles, and pays NO only when those trades agree. /proof checks each result against Hyperliquid's trades. There is no simulator on it.",
     );
     expect(realPoolLine("phoenix")).toBe("This is a real pool: it resolves from recorded Phoenix prices only. There is no simulator on it.");
   });
@@ -327,12 +327,17 @@ describe("a Hyperliquid policy's position and words", () => {
   it("its policy page states Hyperliquid's touch rule, and the numbers in it are the keeper's own", async () => {
     const page = readFileSync(join(__dirname, "..", "src", "app", "cover", "[market]", "policy-page.tsx"), "utf8").replace(/\s+/g, " ");
     expect(page).toContain('{market?.venue === "hyperliquid" ? ( // A Hyperliquid pool');
-    expect(page).toContain('sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : "mark + oracle"}');
+    expect(page).toContain('sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : market?.venue === "jupiter" ? "Jupiter oracle" : "mark + oracle"}');
     const { HL_GAP_SECS } = await import("../keeper/hl-watch");
-    expect(HL_GAP_SECS).toBe(90);
-    expect(HL_TOUCH_RULE).toContain("more than 90 seconds without samples");
+    const { HL_TRADE_BAND_REL } = await import("../src/lib/venues/hyperliquid-check");
+    expect(HL_GAP_SECS).toBe(10);
+    expect(HL_TOUCH_RULE).toContain(`more than ${HL_GAP_SECS} seconds without samples`);
+    // Every percentage the rule states is the band the keeper uses.
+    expect(HL_TOUCH_RULE.match(/[\d.]+%/g)).toEqual(Array(2).fill(`${(HL_TRADE_BAND_REL * 100).toFixed(1)}%`));
+    expect(HL_TOUCH_RULE).toContain("two minutes through the strike");
+    expect(HL_TOUCH_RULE).toContain("in answers Hyperliquid sent on different seconds");
     expect(HL_TOUCH_RULE).toContain("holds the pool for review instead of paying NO");
-  });
+  }, 30_000); // the first import of keeper/hl-watch builds it cold, which under a full parallel run can pass 5 s
 });
 
 describe("the hero and footer name the venue of the position on screen", () => {

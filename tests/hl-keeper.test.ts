@@ -207,14 +207,60 @@ describe("sampling Hyperliquid's mark for an ABG-HL pool", () => {
 });
 
 describe("resolving an ABG-HL pool on the keeper's mark samples", () => {
-  it("resolves NO when the samples covered the window and none reached K, reading no Phoenix price", async () => {
-    const m = hlPool();
+  it("resolves NO when the samples covered the window, none reached K, and the trades agree, reading no Phoenix price", async () => {
+    // K 59.40: every recorded trade low stays more than 0.5% above it.
+    const m = hlPool({ strike: 59.4 });
     live(m, m.createdAt, m.endTs, () => 59.9);
     const out = await resolveIfDue(m, m.endTs + 130);
     expect(out).toBe("resolved");
     expect(chainMock.sides).toEqual(["no"]);
     expect(m.coverage).toMatchObject({ from: m.createdAt, to: m.endTs, low: 59.9, high: 59.9 });
     expect(requests.filter((u) => !u.startsWith("https://api.hyperliquid.xyz/"))).toEqual([]);
+    expect(requests.length).toBeGreaterThan(0); // the trades were read before the NO
+  });
+
+  it("never resolves NO on the samples alone: trades within the band of K hold the pool (security review H1)", async () => {
+    // Every sample at 59.95, above K 59.80, but the recorded trades came within 0.5% of K.
+    const m = hlPool();
+    live(m, m.createdAt, m.endTs, () => 59.95);
+    expect(m.hlCover?.gaps).toEqual([]);
+    expect(await resolveIfDue(m, m.endTs + 130)).toBe("retry");
+    expect(chainMock.sides).toEqual([]);
+    expect(m.resolveHold?.reason).toMatch(/samples never reached K, but the trade candles do not confirm a NO \(.+\); needs review$/);
+  });
+
+  it("an 80 s hole in the samples is a gap now, and the NO waits on it (security review H1)", async () => {
+    // A cascade: the venue answers nothing for 80 s. Under the old 90 s rule this hole was not a gap at all.
+    const m = hlPool();
+    live(m, m.createdAt, m.createdAt + 40, () => 59.95);
+    live(m, m.createdAt + 120, m.endTs, () => 59.95);
+    expect(m.hlCover?.gaps).toHaveLength(1);
+    expect(m.hlCover?.gaps[0]).toMatchObject({ from: m.createdAt + 38, to: m.createdAt + 120, state: "open", after: 59.95 });
+    expect(await resolveIfDue(m, m.endTs + 130)).toBe("retry");
+    expect(chainMock.sides).toEqual([]);
+  });
+
+  it("covers the window's start: a pool first sampled 60 s after it opened has that minute judged as a gap", async () => {
+    const m = hlPool({ strike: 59.4 });
+    const first = m.createdAt + 60;
+    vi.setSystemTime(first * 1000);
+    await sampleHlMarkets([m], { SOL: tickAt(first, 59.9) }, first);
+    expect(m.hlCover?.gaps).toHaveLength(1);
+    expect(m.hlCover?.gaps[0]).toMatchObject({ from: m.createdAt, to: first, state: "clear", after: 59.9 });
+    expect(HL_GAP_SECS).toBe(10);
+  });
+
+  it("a slow candle read never holds the pass: past the budget the gap stays open for the resolver (security review M1)", async () => {
+    const m = hlPool({ strike: 59.4 });
+    live(m, m.createdAt, m.createdAt + 20, () => 59.9);
+    const back = m.createdAt + 60;
+    vi.setSystemTime(back * 1000);
+    vi.useRealTimers();
+    const started = Date.now();
+    const never = () => new Promise<never>(() => undefined);
+    await sampleHlMarkets([m], { SOL: { ...tickAt(back, 59.9), readMs: Date.now() } }, back, never, undefined, (t): t is HlMarkTick & { hlTs: number } => t != null, 50);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(m.hlCover?.gaps[0]).toMatchObject({ state: "open", reason: "the trade candles could not be read" });
   });
 
   it("resolves YES on the keeper's receipt", async () => {

@@ -5,7 +5,7 @@
  * against the verified margin (src/lib/risk/margin.ts). Pure: no chain, no network.
  *
  *   checkSaleQuote  before anything is looked up or spent: signature, expiry, and that the quote is
- *                   for this sale (buyer, asset, side, window, trigger, account, live or sandbox)
+ *                   for this sale (buyer, asset, side, window, trigger, account, venue, live or sandbox)
  *   quoteFitsPool   once the pool is chosen: the quote names that pool, or its strike (a pool the
  *                   keeper is about to open, or one opened at that strike since the quote)
  *
@@ -21,7 +21,7 @@
 import { ANY_POSITION } from "../src/config/any-position";
 import { RISK } from "../src/lib/risk/config";
 import { verifyQuote, type QuoteClaims } from "../src/lib/server/quote-token";
-import type { DurationPreset, Side, Sym } from "../src/lib/types";
+import type { DurationPreset, PoolVenueId, Side, Sym } from "../src/lib/types";
 
 /** A new pool's strike moves with spot between the page's lookup and the sale: this much is the same pool. */
 export const STRIKE_BIND_TOLERANCE = 0.005;
@@ -35,6 +35,8 @@ export interface SaleAsk {
   authority?: string;
   /** A position the trader typed in (Any position mode, src/config/any-position.ts): no account. */
   declared?: boolean;
+  /** The venue of the position (absent: Phoenix). */
+  venue?: PoolVenueId;
   findOnly?: boolean;
   buyer?: string;
   quote?: string;
@@ -57,6 +59,7 @@ export function checkSaleQuote(req: SaleAsk, secret: string, now: number, maxPay
     c.duration === req.duration &&
     c.demo === req.demo &&
     c.trigger === (req.movePct ?? "liq") &&
+    (c.venue ?? "phoenix") === (req.venue ?? "phoenix") &&
     (req.demo
       ? c.exempt === "demo"
       : req.declared

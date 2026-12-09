@@ -14,6 +14,7 @@ import { liveLiqPct } from "@/lib/portfolio";
 import type { PerpPosition, Side, Sym, VenueId } from "@/lib/types";
 import { positionVenue, VENUE_META, venuePriceNote } from "@/lib/venues/meta";
 import { AnyPositionForm } from "./AnyPosition";
+import { saleVenue } from "@/lib/venues/hl-sale";
 import { CalmNotice } from "./CalmNotice";
 import { InfoTip } from "./InfoTip";
 import { PriceChart, type WickView } from "./PriceChart";
@@ -601,8 +602,8 @@ export function PositionCard(p: Props) {
                         </span>
                         <span className="mono text-[11.5px] text-ink-2">
                           {shares(lp) ? `position ${fmtUsd(lp.notionalUsd)}` : `margin ${fmtUsd(lp.collateralUsd)}`} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
-                          {positionVenue(lp) !== "phoenix" ? (
-                            // Cover is not sold on this venue yet: the line only, no cover offer.
+                          {saleVenue(lp) == null ? (
+                            // Cover is not sold on this venue (its switch is off): the line only, no cover offer.
                             hasLiq ? (
                               `liq ${fmtPrice(lp.symbol, lp.liqPrice)} (${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 1)} away)`
                             ) : (

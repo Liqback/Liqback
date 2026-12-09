@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { VENUES } from "@/config/venues";
+import { callerFromRequest } from "@/lib/server/request";
+import { takeVenueReadSlot, venueReadRefusal } from "@/lib/server/venue-limit";
 import { isSolanaAddress } from "@/lib/engine/guards";
 import { readJupiterPositions } from "@/lib/venues/jupiter";
 
@@ -13,6 +15,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   if (!VENUES.JUPITER_ENABLED) return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 });
+  // 30 reads a minute per network, every venue together (src/lib/server/venue-limit.ts).
+  const slot = takeVenueReadSlot(callerFromRequest(req));
+  if (!slot.ok) return venueReadRefusal(slot.retryAfter);
   const wallet = new URL(req.url).searchParams.get("wallet")?.trim() ?? "";
   if (!isSolanaAddress(wallet)) {
     return NextResponse.json({ ok: false, error: "Enter a valid Solana wallet address (the wallet that holds the Jupiter perp)." }, { status: 400 });
