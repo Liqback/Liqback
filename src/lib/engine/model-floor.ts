@@ -22,8 +22,9 @@
 import { fmtPct, fmtPrice } from "../format";
 import { modePriceMult } from "../risk/modes";
 import { floorMult } from "../risk/pricing";
+import { seedPriceBpsWith, type SeedFloorRule } from "../risk/seed-floor";
 import type { Dir, KeeperMarket, KeeperState, RiskMode, Sym } from "../types";
-import { DEFAULT_VOL, seedPriceBps, touchProbability } from "./barrier";
+import { DEFAULT_VOL, touchProbability } from "./barrier";
 import { UNSOLD_SANDBOX_PULL_SECS } from "./strikes";
 
 /** σ_eff for an asset: what the keeper reports, never under the base σ. */
@@ -75,12 +76,13 @@ export function spotTowardStrike(dir: Dir, tick: { mark: number; oracle: number 
  *
  * Never under the price at the mark: the feed nearest the trigger gives the same odds or higher, and a
  * feed already past the trigger (which would read as farther from it) cannot lower the price.
- * `mult` and the clamp are `seedPriceBps`'s own.
+ * `mult` and the clamp are `seedPriceBps`'s own. `floor` is the seed floor (src/lib/risk/seed-floor.ts):
+ * "fixed", today's 3%, unless the keeper runs with MODEL_SEED_FLOOR on.
  */
-export function openingPriceBps(a: { dir: Dir; tick: { mark: number; oracle: number }; strike: number; sigma: number; secs: number; mult?: number }): number {
-  const atMark = seedPriceBps(a.tick.mark, a.strike, a.sigma, a.secs, a.mult);
+export function openingPriceBps(a: { dir: Dir; tick: { mark: number; oracle: number }; strike: number; sigma: number; secs: number; mult?: number; floor?: SeedFloorRule }): number {
+  const atMark = seedPriceBpsWith(a.floor, a.tick.mark, a.strike, a.sigma, a.secs, a.mult);
   const toward = spotTowardStrike(a.dir, a.tick);
-  return toward == null ? atMark : Math.max(atMark, seedPriceBps(toward, a.strike, a.sigma, a.secs, a.mult));
+  return toward == null ? atMark : Math.max(atMark, seedPriceBpsWith(a.floor, toward, a.strike, a.sigma, a.secs, a.mult));
 }
 
 export const MODEL_FLOOR_TEXT =

@@ -14,6 +14,7 @@ import {
 } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { openingPriceBps } from "../src/lib/engine/model-floor";
+import { seedFloorNow, seedFloorRuleFrom, type SeedFloorRule } from "../src/lib/risk/seed-floor";
 import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, sandboxReusable, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
 import { getTick, pythEnabled } from "../src/lib/adapters/price";
@@ -581,6 +582,15 @@ async function maintainStanding(now: number): Promise<void> {
 }
 
 /**
+ * The seed floor new pools open with: "fixed" (today's 3%) unless MODEL_SEED_FLOOR is "1" or "true", then
+ * "tail" (src/lib/risk/seed-floor.ts), applied only while the asset's regime is NORMAL (`seedFloorNow`).
+ * Read on each use, like RISK_MODES_V2.
+ */
+export function seedFloorRule(): SeedFloorRule {
+  return seedFloorRuleFrom(process.env.MODEL_SEED_FLOOR);
+}
+
+/**
  * The sponsor whose RPC the keeper reads through now, for /health and /state: a name from the host of the
  * chain handle's current URL (it follows `rotateRpc`). Never the URL: a sponsor's URL carries the API key.
  */
@@ -1104,8 +1114,10 @@ async function createPool(
   // is p_model itself). At the spot that floor reads (the feed nearest the trigger, `openingPriceBps`), not
   // the mark alone: until Dec 7 a sandbox pool had no margin over its floor, and one seeded from the mark
   // was refused by its own buyer whenever the oracle sat nearer the trigger.
+  // MODEL_SEED_FLOOR (off by default): the 3% floor on 5m and 15m pools becomes the tail floor read off
+  // real history (src/lib/risk/seed-floor.ts), while the asset's regime is NORMAL. Never above today's price.
   const busy = demo ? 1 : busyFor(symbol, side).mult;
-  const priceBps = openingPriceBps({ dir: dirForSide(side), tick, strike, sigma: sigmaEffFor(symbol), secs: durationSecs, mult: seedMult(demo, busy, modePriceMult(mode, demo)) });
+  const priceBps = openingPriceBps({ dir: dirForSide(side), tick, strike, sigma: sigmaEffFor(symbol), secs: durationSecs, mult: seedMult(demo, busy, modePriceMult(mode, demo)), floor: seedFloorNow(seedFloorRule(), regimeFor(symbol).regime) });
   const endTs = nowSecs() + durationSecs;
   const name = encodeMarketName({ symbol, dir: dirForSide(side), strike, endTs, demo });
 
@@ -1297,6 +1309,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     sigma: sigmaEffFor(req.symbol),
     secs: window + CREATE_PAD_SECS,
     mult: seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult, modePriceMult(mode, demo)),
+    floor: seedFloorNow(seedFloorRule(), regimeFor(req.symbol).regime),
   });
   if (req.findOnly) {
     const b = env.keypair ? await balances() : null;
