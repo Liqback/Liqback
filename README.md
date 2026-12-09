@@ -41,6 +41,17 @@ Stuck, or want the detail? See the [guide](https://liqback.fun/guide), or [`docs
 
 Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [Earn Yield](https://liqback.fun/earn) shows the underwriters' side.
 
+## What's new
+
+**Dec 9 release**
+
+- **Connect your own wallet.** Phantom, Solflare, Backpack and other Solana wallets that support Wallet Standard connect from the wallet picker, beside "Use a test wallet", the no-setup devnet wallet.
+- **Pick the site's colour.** A colour picker changes the site's accent and logo colour, in your browser only. The default stays rescue orange (#FF4D00).
+- **Profiles and a leaderboard.** Each wallet has a public profile at `/profile/<wallet>` with its covers, read from the keeper's index of chain. A wallet that has bought cover can sign to save a name and a colour. The leaderboard at /leaderboard ranks outside wallets from chain by covers bought, then payouts locked and claimed, then total cover; the keeper's wallets, its test wallets and sandbox pools are left out.
+- **Stuck-price guard.** If Phoenix's mark price stops moving while the oracle or Pyth moves, or stays far from both, Liqback pauses new cover on that asset, leaves the stuck mark out of the touch rule, and holds settlement rather than settle a pool as untouched over the stuck stretch. The home page's Safety rules list it, and /safety shows whether each asset's Phoenix price is updating.
+- **Touch alerts.** When your cover's payout locks, a "Payout locked" moment shows the amount and the proof. Touches on outside wallets' covers show as small labelled toasts; sandbox ones start with "Sandbox:". The "Touch toasts" switch under "Touch alerts" in the footer turns them off.
+- **In the code, switched off:** cover on Hyperliquid and Jupiter Perps positions, read-only Pacifica positions, and an "any position" mode. Their switches are off on the public beta; Phoenix is the only venue live.
+
 ## How it works
 
 - **Each cover is its own small market** with one yes-or-no question: will the price touch this line before the window ends? The markets run on [Predict's pm-AMM](https://predict-pm-amm.dev), an on-chain market maker made for prediction markets.
