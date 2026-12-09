@@ -11,7 +11,7 @@
  *          pm-AMM was upgraded, the kill switch is on, or the keeper's SOL lasts under
  *          RUNWAY_PAGE_DAYS to its reserve at the firm burn rate (./runway)
  *   amber  a "warn" alert only (an asset in the CRISIS regime is one; so is a runway under
- *          RUNWAY_WARN_DAYS)
+ *          RUNWAY_WARN_DAYS; so is Phoenix's mark stuck on an asset, "mark-stuck")
  *   green  no alert
  *
  * `mode` (FINAL_SWEEP J1): "safety-pause" when the status is amber only because the safety system
@@ -27,7 +27,8 @@
  */
 import pkg from "../package.json";
 import { measuringWords, regimeRefusal, unmeasuredRefusal, worstRegime, type RegimeView } from "../src/lib/risk/regime";
-import type { AssetMode, KeeperMarket, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
+import type { AssetMode, KeeperMarket, MarkStuck, ModeTrigger, PolicyEvent, Regime, RiskMode, Utilization } from "../src/lib/types";
+import { markStuckWords } from "../src/lib/risk/stuck-mark";
 import { fmtCstClock } from "../src/lib/format";
 import type { RpcSponsor } from "../src/lib/rpc-sponsor";
 import { KEEPER_MIN_SOL } from "./limits";
@@ -125,6 +126,12 @@ export interface KeeperHealth {
   regime: Regime | null;
   /** Each asset's regime; null when the keeper did not report regimes. */
   regimeByAsset: Record<string, Regime | null> | null;
+  /**
+   * Each asset's Phoenix mark: a stuck spell while it is stuck (src/lib/risk/stuck-mark.ts; the "mark-stuck"
+   * state, a warn alert), null while it is trusted. Null when the keeper did not report regimes. Absent from
+   * keepers older than this field.
+   */
+  markStuckByAsset?: Record<string, MarkStuck | null> | null;
   /**
    * RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4.2): each asset's mode, what set it off and when it ends if calm
    * (null: no mode yet, e.g. no price since the keeper started). Absent with the flag off.
@@ -443,6 +450,8 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
       continue;
     }
     if (v?.regime !== "CRISIS") continue;
+    // A stuck Phoenix mark is Phoenix's fault, not the market's: its own alert, which an operator should see.
+    if (v.markStuck) warn("mark-stuck", markStuckWords(sym, v.markStuck));
     crisisAssets.push(sym);
     byDesign("regime", `${sym} is in the CRISIS regime: ${v.reason ?? "market volatility"} New ${sym} cover is paused.`);
   }
@@ -463,6 +472,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
   const red = redTick ? [...pages, ...alerts.filter((a) => a.signal === "heartbeat")] : pages;
   const paused = mode === "safety-pause" ? safetyPauseWords({ crisisAssets, measuring, standing: s }) : pauseReason({ regimes: i.regimes, now: i.now });
   const regimeByAsset = i.regimes ? Object.fromEntries(Object.entries(i.regimes).map(([s, v]) => [s, v?.regime ?? null])) : null;
+  const markStuckByAsset = i.regimes ? Object.fromEntries(Object.entries(i.regimes).map(([s, v]) => [s, v?.markStuck ?? null])) : null;
   return {
     status,
     mode,
@@ -495,6 +505,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     verifier: i.verifier ?? null,
     regime: regimeByAsset ? worstRegime(Object.values(regimeByAsset)) : null,
     regimeByAsset,
+    markStuckByAsset,
     ...(i.modes
       ? { modeByAsset: Object.fromEntries(Object.entries(i.modes).map(([s, m]) => [s, m ? { mode: m.mode, trigger: m.trigger, calmAt: m.calmAt } : null])) }
       : {}),

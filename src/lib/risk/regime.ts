@@ -5,7 +5,8 @@
  *
  * Regime, per asset (REGIME_BACKTEST §5 item 3):
  *   CRISIS    Block C's crisis (a feed ranged ≥ 1.5% within 5 minutes or ≥ 4% within 60,
- *             keeper/halt.ts), or the price older than STALE_CRISIS_SECS, or 15-minute realized σ
+ *             keeper/halt.ts), or the price older than STALE_CRISIS_SECS, or Phoenix's mark stuck
+ *             (./stuck-mark, set by the keeper over the rest), or 15-minute realized σ
  *             over CRISIS_X (2.0) × base σ
  *   ELEVATED  realized σ over ELEVATED_X × base σ: no live 24h cover is sold (§5 item 4)
  *   NORMAL    otherwise, with a fresh price
@@ -24,8 +25,9 @@
  * Sales also stop when the price is older than STALE_SALES_SECS, and in the last LAST_SALE_SECS
  * before a pool's end.
  */
-import type { Regime } from "../types";
+import type { MarkStuck, Regime } from "../types";
 import { CRISIS_CLEAR_SECS, RISK, VOL_WARMUP_SECS } from "./config";
+import { MARK_STUCK_SHORT } from "./stuck-mark";
 
 export type { Regime };
 
@@ -88,6 +90,11 @@ export interface RegimeView {
    * measured by, and the regime is null ("not measured"); null otherwise.
    */
   measuringUntil?: number | null;
+  /**
+   * Set while Phoenix's mark is stuck (./stuck-mark): the regime is CRISIS, as for a stale price, and the
+   * reason says the price isn't updating. Absent otherwise.
+   */
+  markStuck?: MarkStuck | null;
 }
 
 export function regimeOf(a: {
@@ -179,9 +186,14 @@ export function unmeasuredLiveRefusal(symbol: string, view: { regime?: Regime | 
 }
 
 /** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */
-export function regimeRefusal(symbol: string, view: Pick<RegimeView, "regime" | "reason"> | null | undefined): string | null {
+export function regimeRefusal(
+  symbol: string,
+  view: (Pick<RegimeView, "regime" | "reason"> & { markStuck?: MarkStuck | null }) | null | undefined,
+): string | null {
   if (view?.regime !== "CRISIS") return null;
-  return `New ${symbol} cover is paused (market volatility)${view.reason ? `: ${view.reason}` : "."} ${SETTLE_AS_USUAL}`;
+  // A stuck Phoenix mark is not market volatility: the pause says what it is.
+  const cause = view.markStuck ? MARK_STUCK_SHORT : "market volatility";
+  return `New ${symbol} cover is paused (${cause})${view.reason ? `: ${view.reason}` : "."} ${SETTLE_AS_USUAL}`;
 }
 
 /** Why no cover is sold against a price this old (seconds), or null. A missing age is the caller's to handle. */

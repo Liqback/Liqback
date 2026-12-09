@@ -156,7 +156,13 @@ export function useCover(
   // FINAL_SWEEP J3: the keeper's sandbox keeps selling during a circuit breaker (devnet only, /state demoInCrisis).
   const sandboxInCrisis = demo && regime === "CRISIS" && keeper?.demoSimEnabled === true && keeper?.demoInCrisis === true;
   // The circuit breaker's own refusal (CRISIS), apart from the other holds, so the card can tell it apart.
-  const crisisHold = position ? regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) : null;
+  const crisisHold = position
+    ? regimeRefusal(position.symbol, {
+        regime: regime ?? null,
+        reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null,
+        markStuck: keeper?.risk?.[position.symbol]?.markStuck ?? null,
+      })
+    : null;
   // After a keeper restart, while the asset's volatility is measured again: no live cover (the sandbox sells).
   // Any regime the keeper reports as not measured (null) holds, with or without a time, as the keeper's own
   // guard does; a keeper that reports no regime at all (an older one) is not held here.

@@ -120,7 +120,7 @@ export function pauseLine(keeper: Pick<KeeperState, "haltReason" | "risk">): str
   if (paused.length === 0) return halt;
   let rest = halt ?? "";
   for (const s of paused) {
-    const raw = regimeRefusal(s, { regime: "CRISIS", reason: keeper.risk?.[s]?.regimeReason ?? null });
+    const raw = regimeRefusal(s, { regime: "CRISIS", reason: keeper.risk?.[s]?.regimeReason ?? null, markStuck: keeper.risk?.[s]?.markStuck ?? null });
     if (raw) rest = rest.split(raw).join(" ");
   }
   rest = rest.replace(/\s+/g, " ").trim();

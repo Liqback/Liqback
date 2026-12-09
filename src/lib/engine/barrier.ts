@@ -71,6 +71,11 @@ export interface PriceSample {
   pythConf?: number;
   /** Pyth's publish_time for `pyth`, unix ms. Without it a Pyth price cannot be shown to be fresh, so it does not count. */
   pythMs?: number;
+  /**
+   * The keeper holds Phoenix's mark stuck (src/lib/risk/stuck-mark.ts): it does not count, as if Phoenix had
+   * not sent it. Rule (a) cannot fire; rule (b) pairs the oracle and Pyth.
+   */
+  markStuck?: boolean;
 }
 
 export type Feed = { source: PriceSource; price: number };
@@ -89,7 +94,7 @@ export function pythUsable(s: PriceSample, nowMs: number): boolean {
 /** Feeds that count for this sample at `nowMs` (drops a stale or wide Pyth price). */
 export function usableSources(s: PriceSample, nowMs: number): Feed[] {
   const out: Feed[] = [];
-  if (positive(s.mark)) out.push({ source: "phoenix-mark", price: s.mark });
+  if (positive(s.mark) && !s.markStuck) out.push({ source: "phoenix-mark", price: s.mark });
   if (positive(s.oracle)) out.push({ source: "phoenix-oracle", price: s.oracle });
   if (pythUsable(s, nowMs)) out.push({ source: "pyth", price: s.pyth! });
   return out;
@@ -115,6 +120,7 @@ export interface TouchCheck {
  *       the event the cover insures; or
  *   (b) two of mark, oracle and Pyth are at or through K and within 0.3% of each other.
  * A lone oracle or Pyth print through K is not enough: one bad feed must not pay every pool on that side.
+ * A mark the keeper holds stuck (`markStuck`) counts for neither rule: the oracle and Pyth can still agree.
  * Returns null when no feed is usable.
  */
 export function checkTouch(dir: Dir, strike: number, sample: PriceSample, nowMs: number): TouchCheck | null {

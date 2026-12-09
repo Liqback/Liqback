@@ -4,7 +4,7 @@
  * keeper, chain and price reads (src/app/api/safety/route.ts).
  */
 import { BACKING_RULE, SAFETY_MAX_POOLS } from "../../config/safety";
-import type { AssetMode, CrisisLogEntry, KeeperState, RiskModeSummary, Sym } from "../types";
+import { SYMBOLS, type AssetMode, type CrisisLogEntry, type KeeperState, type MarkStuck, type RiskModeSummary, type Sym } from "../types";
 import { pulledSummary } from "./crisis-log";
 import { keeperCapital, ledgerBadge, ledgerPool, ledgerTotals, type Badge, type LedgerPool, type LedgerTotals, type PoolMeta, type PoolRead, type SideShare } from "./ledger";
 import { runwayDays } from "./runway";
@@ -33,6 +33,8 @@ export interface HealthLike {
   /** Outside wallets' buys on live pools after a touch (pages), and sandbox / our test wallets' (information). */
   swapsAfterTouch?: number;
   swapsAfterTouchDemoOrTest?: number;
+  /** Each asset's stuck Phoenix mark, or null while it updates (keeper/health.ts `markStuckByAsset`). */
+  markStuckByAsset?: Record<string, MarkStuck | null> | null;
 }
 
 export interface SafetySources {
@@ -105,6 +107,11 @@ export interface SafetyReport {
     haltReason: string | null;
     health: string | null;
     /**
+     * Each asset's Phoenix mark (keeper /health `markStuckByAsset`): a stuck spell, or null while it updates.
+     * Null where the keeper did not report it.
+     */
+    markStuck: Partial<Record<Sym, MarkStuck | null>> | null;
+    /**
      * Buys that landed after a pool's touch over the last day of touches: by outside wallets on live
      * pools (`live`, red health) and on sandbox pools or by our own test wallets (`demoOrTest`, shown
      * as information). Null where the keeper did not report the figure.
@@ -143,6 +150,14 @@ const settled = <T>(p: Promise<T>): Promise<{ ok: true; v: T } | { ok: false; e:
   );
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+
+/** The keeper's stuck-mark field, per asset; null when the keeper did not report it (an older keeper, no regimes). */
+function markStuckOf(by: HealthLike["markStuckByAsset"]): Partial<Record<Sym, MarkStuck | null>> | null {
+  if (by == null || typeof by !== "object") return null;
+  const out: Partial<Record<Sym, MarkStuck | null>> = {};
+  for (const s of SYMBOLS) if (s in by) out[s] = by[s] && typeof by[s]!.since === "number" ? by[s] : null;
+  return out;
+}
 
 export async function buildSafetyReport(src: SafetySources): Promise<SafetyReport> {
   const errors: string[] = [];
@@ -234,6 +249,7 @@ export async function buildSafetyReport(src: SafetySources): Promise<SafetyRepor
       regime: health?.regime ?? null,
       haltReason: health?.haltReason ?? null,
       health: typeof health?.status === "string" ? health.status : null,
+      markStuck: markStuckOf(health?.markStuckByAsset),
       // A keeper from before the split reports one total and no demo/test figure: neither is shown as a split.
       buysAfterTouch:
         num(health?.swapsAfterTouchDemoOrTest) == null

@@ -20,6 +20,7 @@ import { keeperEnv } from "./env";
 import { resolveFromLogs, resolveSigDue } from "./resolve-log";
 import { refuseForeign } from "./scope";
 import { flushStore, markDirty, type StoredMarket } from "./store";
+import { frozenMarkRun, stuckSpellsOverlapping } from "./stuck";
 import { applyCandles, fetchCandles, type Candle } from "./watcher";
 
 /**
@@ -140,7 +141,8 @@ const minuteIso = (s: number) => new Date(s * 1000).toISOString().slice(11, 16);
  *   1. a keeper-signed touch memo in the market's history (another keeper process, or a lost store);
  *   2. Phoenix 1-minute mark candles for the pool's own window, [createdAt − 60, endTs + 60].
  * YES only from a price inside [createdAt, endTs). NO only when the history was read, every minute that
- * overlaps the window has a final candle and none reaches K. Anything less is `side: null`.
+ * overlaps the window has a final candle, none reaches K, and the mark was not stuck in the window
+ * (`stuckHold`). Anything less is `side: null`.
  *
  * The keeper's sampled path counts through its receipt: `m.touch` is the live touch rule's verdict on those
  * samples. The raw running min/max is NOT read as a verdict of its own. It folds in the lowest (highest) of
@@ -164,13 +166,34 @@ async function weighEvidence(m: StoredMarket, nowSecs: number): Promise<Evidence
   }
   const v = judgeWindow(m, candles, nowSecs);
   if (v.kind === "touch") return { side: "yes", proof: v.proof, via: `the ${minuteIso(v.minute)} UTC mark candle`, candles };
-  if (v.kind === "clear") return { side: "no", coverage: v.coverage, candles };
+  if (v.kind === "clear") {
+    // A frozen mark proves nothing about where the price went: no NO over a stuck spell (./stuck), whether the
+    // keeper saw it live or the candles show it.
+    const held = stuckHold(m, candles, nowSecs);
+    if (held) return { side: null, reason: held };
+    return { side: "no", coverage: v.coverage, candles };
+  }
   if (v.kind === "incomplete") {
     const of = windowMinutes(m.createdAt, m.endTs).length;
     return { side: null, reason: `${v.missing.length} of ${of} minutes missing from Phoenix (first ${minuteIso(v.missing[0])} UTC)` };
   }
   const where = v.edge === "first" ? "before the pool opened" : "after expiry";
   return { side: null, reason: `the ${v.edge} minute (${minuteIso(v.minute)} UTC) reaches K, possibly ${where}; needs review` };
+}
+
+/**
+ * Why a pool with clean candles still may not resolve NO, or null: its window [createdAt, endTs) overlaps a
+ * stuck-mark spell the keeper recorded, or its candles show the mark frozen for CANDLE_FREEZE_MINS or more.
+ */
+export function stuckHold(m: Pick<StoredMarket, "symbol" | "createdAt" | "endTs">, candles: Candle[], nowSecs: number): string | null {
+  const spell = stuckSpellsOverlapping(m.symbol, m.createdAt, m.endTs, nowSecs)[0];
+  if (spell) {
+    const to = spell.endedAt != null ? `${minuteIso(spell.endedAt)} UTC` : "still on";
+    return `Phoenix's ${m.symbol} mark was stuck from ${minuteIso(spell.since)} UTC to ${to}, inside the window (${spell.rule === "flat" ? "unchanged while the other prices moved" : `up to ${spell.maxGapPct}% from them`}); a NO needs review`;
+  }
+  const run = frozenMarkRun(candles, m.createdAt, m.endTs);
+  if (run) return `Phoenix's ${m.symbol} mark did not move for ${run.minutes} minutes from ${minuteIso(run.start)} UTC, inside the window; a NO needs review`;
+  return null;
 }
 
 /** Record a resolution another sender made. The chain is final; a NO there against our receipt is an alert (I3). */

@@ -163,7 +163,7 @@ const crisisPullsSince = (pools: Iterable<CrisisPool>, symbol: Sym, since: numbe
  */
 export function assetCrisisOf(a: {
   symbol: Sym;
-  regime: Pick<RegimeView, "regime" | "feedAgeSecs" | "sigmaRatio">;
+  regime: Pick<RegimeView, "regime" | "feedAgeSecs" | "sigmaRatio" | "markStuck">;
   move: CrisisMark | null;
   vol: VolMark | null;
   pools: Iterable<CrisisPool>;
@@ -172,6 +172,9 @@ export function assetCrisisOf(a: {
 }): AssetCrisis | null {
   if (a.regime.regime !== "CRISIS") return null;
   const parts: { since: number; trigger: CrisisTrigger; resume: number | null }[] = [];
+  // A stuck Phoenix mark (./stuck) first: like a stale price it has no end time, and it is what the pause is about.
+  const stuck = a.regime.markStuck;
+  if (stuck) parts.push({ since: stuck.since, trigger: { kind: "stuck-mark", rule: stuck.rule, gapPct: stuck.gapPct }, resume: null });
   const age = a.regime.feedAgeSecs;
   if (age != null && age > RISK.STALE_CRISIS_SECS) {
     parts.push({ since: a.now - Math.round(age), trigger: { kind: "stale-feed", feedAgeSecs: Math.round(age) }, resume: null });
