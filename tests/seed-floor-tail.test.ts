@@ -332,7 +332,11 @@ describe("the keeper's own sale path with MODEL_SEED_FLOOR", () => {
 
   it("both ways the keeper prices a new pool pass the switch", () => {
     const core = fs.readFileSync(path.join(__dirname, "..", "keeper", "core.ts"), "utf8");
-    expect(core.match(/openingPriceBps\(\{/g)).toHaveLength(2);
-    expect(core.match(/floor: seedFloorNow\(seedFloorRule\(\), regimeFor\((symbol|req\.symbol)\)\.regime\)/g)).toHaveLength(2);
+    // Three with claude/multi-venue: the two Phoenix ways, and the Hyperliquid quote (findOrCreateHlMarket), which
+    // keeps the fixed floor. createPool opens both venues' pools: the switch applies to Phoenix's only.
+    expect(core.match(/openingPriceBps\(\{/g)).toHaveLength(3);
+    expect(core.match(/seedFloorNow\(seedFloorRule\(\), regimeFor\((symbol|req\.symbol)\)\.regime\)/g)).toHaveLength(2);
+    expect(core).toMatch(/floor: seedFloorNow\(seedFloorRule\(\), regimeFor\(req\.symbol\)\.regime\)/);
+    expect(core).toMatch(/const floor = hl \? "fixed" : seedFloorNow\(seedFloorRule\(\), regimeFor\(symbol\)\.regime\);/);
   });
 });
