@@ -1,8 +1,8 @@
-# Multi-venue: the venue layer and Hyperliquid
+# Multi-venue: the venue layer, Hyperliquid and Pacifica
 
-Branch `claude/multi-venue`, Dec 8 2026. Everything here is behind `VENUES.HYPERLIQUID_ENABLED` in
-`src/config/venues.ts`, which is **off**. With it off the site behaves exactly as before: the Phoenix position route
-goes through the venue layer but makes the same cached read, and nothing about Hyperliquid shows.
+Branch `claude/multi-venue`, Dec 8 2026. Everything here is behind `VENUES.HYPERLIQUID_ENABLED` or
+`VENUES.PACIFICA_ENABLED` in `src/config/venues.ts`, both **off**. With them off the site behaves exactly as before: the
+Phoenix position route goes through the venue layer but makes the same cached read, and no other venue shows.
 
 The venue research (status, APIs, liquidation formulas, price history, rate limits, terms, recommended order) is in
 `E:\Claude\scratch\liqback-venues\VENUES.md`, outside the repo.
@@ -19,6 +19,7 @@ The venue research (status, APIs, liquidation formulas, price history, rate limi
 | Independent check from Hyperliquid trade candles: a gap in the keeper's samples, and the cross-check of a resolved pool | `src/lib/venues/hyperliquid-check.ts` | done; wired into the keeper (section 5) |
 | `GET /api/venues/hyperliquid/position?user=0x…` | `src/app/api/venues/hyperliquid/position/route.ts` | 404 while off |
 | Paste flow: a "Venue" picker (Phoenix, Hyperliquid), a 0x address is read on Hyperliquid, the venue on every position | `ProtectView`, `PositionCard`, `CoverCard` | shows only with the switch on |
+| Pacifica, read-only: adapter, `GET /api/venues/pacifica/position?account=…`, picker entry and label | `src/lib/venues/pacifica.ts`, its route | behind `VENUES.PACIFICA_ENABLED` (off); section 8 |
 | Keeper side of Hyperliquid pools: mark sampling, touch rule and receipt, gaps, resolution, pulls, risk state, open path, cross-check | `keeper/hl-watch.ts`, `keeper/hl-risk.ts`, `src/lib/venues/hl-touch.ts`, branches in `keeper/core.ts`, `resolver.ts` | **built**, behind the switch (section 4) |
 | `/proof`: every resolved Hyperliquid pool and its cross-check, disagreements first | `src/app/proof/HlCrossCheck.tsx` | renders only when the keeper has a Hyperliquid pool |
 | `POST /api/cover/quote` and `/api/cover/market` with `venue: "hyperliquid"` and a 0x account | `src/lib/server/schemas.ts`, the quote route | refused while off, as any 0x account was before |
@@ -216,3 +217,71 @@ These points bear on the code and the plan above:
 - **Terms**: the only Hyperliquid terms found cover its web interface (excludes US and Ontario persons); no API or data
   terms were found. Phoenix's terms (§7.5(c), updated 2026-11-23) bar automated access without written consent, which
   bears on the keeper and checker that run today.
+
+## 8. Pacifica (read-only, built behind its own switch)
+
+Owner's priority, Dec 8 2026: "i want mainly solana!". Pacifica is first. It is behind `VENUES.PACIFICA_ENABLED`, which
+is **off**. With the switch off nothing changes: the picker offers Phoenix only, `/api/venues/pacifica/position`
+answers 404, and nothing reads Pacifica.
+
+**What is built:**
+
+| Piece | Where |
+|---|---|
+| Adapter: positions, the account's cross equity, mark and oracle with Pacifica's own time, max leverage, mark candles | `src/lib/venues/pacifica.ts` |
+| `GET /api/venues/pacifica/position?account=<Solana wallet>`, answering like the Phoenix route | `src/app/api/venues/pacifica/position/route.ts` |
+| Picker entry "Pacifica"; the label "Pacifica mainnet, read-only; cover on Solana devnet, test money" on every Pacifica position; in place of a quote, "Cover for Pacifica positions is not on sale on this page yet." | `src/config/venues.ts`, `src/lib/venues/meta.ts` (`label`, `coverHold` per venue) |
+| Recorded answers and tests | `tests/fixtures/pacifica`, `tests/pacifica.test.ts`, `tests/pacifica-route-on.test.ts` |
+
+**How it reads:**
+
+- **Accounts are Solana wallets, like Phoenix's.** The address cannot tell the two venues apart, so the venue
+  picked decides where a wallet is read. A Solana wallet stays on Pacifica while Pacifica is picked, and goes to
+  Phoenix otherwise, as before. A 0x address still goes to Hyperliquid.
+- **Liquidation price.** Liqback uses Pacifica's own figure (`liquidation_price`). A negative one means no positive
+  price liquidates the position, and it is shown as "no liq price".
+  - Ours is not worked out. Pacifica's published formula
+    (`liq = [P − side · margin / size] / (1 − side / max_leverage / 2)`, with margin = cross equity less the other
+    positions' maintenance) missed Pacifica's figure by 1–48% on every SOL, BTC and ETH cross position in six public
+    leaderboard accounts read on 2026-12-09. The cross estimate evidently counts things the docs do not give.
+  - No isolated position was open in the accounts read. The isolated path (its own `margin`) is tested on a
+    constructed position only.
+- **Margin and leverage, as for Phoenix and Hyperliquid:**
+  - Cross positions share `cross_account_equity` (`marginShared`), and the account's leverage counts every symbol it
+    holds at Pacifica's mark.
+  - Pacifica reports no unrealised PnL per position, so it is worked out from the entry and the mark.
+- **Candles follow the mark.** `/kline/mark` gives 1-minute mark-price candles, the price Pacifica liquidates on.
+  - So a Pacifica pool could be checked by the Phoenix checker unchanged (`asCheckerCandles` →
+    `keeper/verifier.ts` `expectedOutcome`), with no band. The tests run it on the recorded hour: NO, YES at 01:38
+    UTC, and unknown on an edge minute.
+  - The recorded trade candles differ from the mark candles in 38 of 60 minutes, so the trade feed must not stand
+    in for the mark.
+- **Liquidation tape: none.** Pacifica has no market-wide liquidation feed. The public `/trades` list (the last 40)
+  marks a liquidation's `cause`, but carries no account and no transaction.
+- **Rate limit.** 1,000 credits a minute per IP, per the `ratelimit-policy` header (the docs say 100). A position read
+  is two requests, plus the shared prices read (2 s cache) and `/info` (1 min cache).
+- **The keeper never reads Pacifica.** No pool can settle on it: the pool-venue type is `phoenix | hyperliquid`, and
+  a test fails if any `keeper/*.ts` names Pacifica. Selling Pacifica cover would need the keeper's side, the way
+  Hyperliquid has it (§4).
+
+**Terms note** (Pacifica Terms of Use, updated June 11, 2026, [app.pacifica.fi/term](https://app.pacifica.fi/term);
+re-read Dec 9 2026):
+
+- **Who.** SkyLake Global Corp, Panama. The terms cover the website, the app **and the API** ("the Interface").
+- **Restricted territories.** The US, Canada, the UK, China, Russia, Ukraine, Cuba, Iran, Venezuela, Syria, North
+  Korea, the Philippines, and any comprehensively sanctioned jurisdiction. The Interface blocks by IP, and users agree
+  not to get around it with VPNs or proxies.
+- **Suspension.** Grounds include "unauthorized access to the API". Every endpoint used here is public and needs no
+  key.
+- **Prohibited uses.** IP infringement, cyberattack, fraud, market manipulation, getting around the geoblocking,
+  exploiting bugs, and reverse engineering the mobile app. No clause bars reading public data, scraping, or showing
+  it elsewhere.
+- **Owner decision before the switch goes on.** The site's server functions run in a US region by default (Vercel;
+  no region is set in this repo), and US persons are a restricted territory. Reading Pacifica's API from there, and
+  showing Pacifica positions to US visitors, may count as use from a restricted territory, even though the API
+  answers. Options:
+  - run the Pacifica route from a non-restricted region;
+  - keep it to non-US visitors;
+  - ask Pacifica.
+
+  Nothing here gets around a block: the reads come from wherever the server runs, under its own IP.

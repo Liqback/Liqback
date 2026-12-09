@@ -16,10 +16,29 @@ export const VENUES = Object.freeze({
   HYPERLIQUID_ENABLED: false,
   /** Hyperliquid's public info API (mainnet). POST, JSON, no key. */
   HYPERLIQUID_API_URL: "https://api.hyperliquid.xyz",
+  /**
+   * Read Pacifica positions in the paste flow (read-only: shown with Pacifica's own liquidation price, no cover sold).
+   * Off: nothing about Pacifica shows, and its route answers 404. The keeper never reads Pacifica.
+   */
+  PACIFICA_ENABLED: false,
+  /** Pacifica's public REST API (mainnet). GET, JSON, no key. */
+  PACIFICA_API_URL: "https://api.pacifica.fi",
 });
+
+/** The switches `venuesOn` reads (tests pass their own; one left out is off). */
+export interface VenueFlags {
+  HYPERLIQUID_ENABLED?: boolean;
+  PACIFICA_ENABLED?: boolean;
+}
 
 /** What the page says beside a Hyperliquid position, wherever one is shown. */
 export const HYPERLIQUID_LABEL = "Hyperliquid mainnet, read-only; cover on Solana devnet, test money";
 
 /** Said in place of a quote on a Hyperliquid position, while the page does not sell cover on one. */
 export const HYPERLIQUID_COVER_HOLD = "Cover for Hyperliquid positions is not on sale on this page yet.";
+
+/** What the page says beside a Pacifica position, wherever one is shown. */
+export const PACIFICA_LABEL = "Pacifica mainnet, read-only; cover on Solana devnet, test money";
+
+/** Said in place of a quote on a Pacifica position: the keeper does not sample Pacifica's price. */
+export const PACIFICA_COVER_HOLD = "Cover for Pacifica positions is not on sale on this page yet.";

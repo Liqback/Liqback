@@ -9,7 +9,6 @@ import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, real
 import type { RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym, VenueId } from "@/lib/types";
-import { HYPERLIQUID_LABEL } from "@/config/venues";
 import { positionVenue, VENUE_META } from "@/lib/venues/meta";
 import { CalmNotice } from "./CalmNotice";
 import { InfoTip } from "./InfoTip";
@@ -208,9 +207,9 @@ export function PositionCard(p: Props) {
         {pos && <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>}
       </header>
 
-      {offVenue && (
+      {offVenue && pos && (
         <p className="mono mx-3 mt-3 text-[11.5px] leading-snug text-ink-2" data-part="venue-label">
-          {HYPERLIQUID_LABEL}
+          {VENUE_META[positionVenue(pos)].label}
         </p>
       )}
 

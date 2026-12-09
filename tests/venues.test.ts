@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { VENUES } from "../src/config/venues";
+import { HYPERLIQUID_COVER_HOLD, HYPERLIQUID_LABEL, VENUES } from "../src/config/venues";
 import { decodeTouchMemo, encodeTouchMemo } from "../src/lib/engine/proof";
 import { decodeMarketName, encodeMarketName } from "../src/lib/market-name";
 import type { PerpPosition } from "../src/lib/types";
@@ -24,7 +24,7 @@ import {
   type HlMetaAndAssetCtxs,
 } from "../src/lib/venues/hyperliquid";
 import { getVenue, hyperliquidVenue, phoenixVenue } from "../src/lib/venues/index";
-import { isEvmAddress, positionsUrl, positionVenue, receiptSource, venueOfAccount, venuesOn } from "../src/lib/venues/meta";
+import { isEvmAddress, positionsUrl, positionVenue, receiptSource, VENUE_META, venueOfAccount, venuesOn } from "../src/lib/venues/meta";
 import { decodeVenueMarketName, encodeVenueMarketName, poolVenueName, VENUE_PREFIX } from "../src/lib/venues/pool-name";
 import { liqRead } from "../src/lib/venues/types";
 
@@ -413,7 +413,8 @@ describe("a Hyperliquid position is never sold cover by the page", () => {
     const view = read("src/components/ProtectView.tsx");
     expect(view).toContain('const offVenue = position != null && positionVenue(position) !== "phoenix";');
     expect(view).toContain("const cover = useCover(policy ? null : coverPosition, saleDuration, coverPct, trigger);");
-    expect(view).toContain("venueHold={offVenue ? HYPERLIQUID_COVER_HOLD : null}");
+    expect(view).toContain("venueHold={offVenue && position ? VENUE_META[positionVenue(position)].coverHold : null}");
+    expect(VENUE_META.hyperliquid.coverHold).toBe(HYPERLIQUID_COVER_HOLD);
     // Guardian buys on Phoenix positions only.
     expect(view).toContain('venue === "phoenix" && isSolanaAddress(authority) ? authority : null');
   });
@@ -425,7 +426,8 @@ describe("a Hyperliquid position is never sold cover by the page", () => {
 
   it("every Hyperliquid position carries the honest label", () => {
     const card = read("src/components/PositionCard.tsx");
-    expect(card).toContain('<p className="mono mx-3 mt-3 text-[11.5px] leading-snug text-ink-2" data-part="venue-label"> {HYPERLIQUID_LABEL} </p>');
+    expect(card).toContain('<p className="mono mx-3 mt-3 text-[11.5px] leading-snug text-ink-2" data-part="venue-label"> {VENUE_META[positionVenue(pos)].label} </p>');
+    expect(VENUE_META.hyperliquid.label).toBe(HYPERLIQUID_LABEL);
     expect(read("src/config/venues.ts")).toContain('"Hyperliquid mainnet, read-only; cover on Solana devnet, test money"');
   });
 });

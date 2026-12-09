@@ -17,14 +17,20 @@ export const dirForSide = (side: Side): Dir => (side === "long" ? "DN" : "UP");
 export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
 
 /** A perp venue Liqback can read. Phoenix is the original one; a position or pool that names no venue is Phoenix's. */
-export type VenueId = "phoenix" | "hyperliquid";
+export type VenueId = "phoenix" | "hyperliquid" | "pacifica";
+
+/**
+ * A venue a cover pool can settle on: one whose price the keeper samples. Pacifica is read-only (positions shown, no
+ * cover sold), so no pool name, store entry or memo can name it.
+ */
+export type PoolVenueId = "phoenix" | "hyperliquid";
 
 export interface PerpPosition {
   id: string;
-  source: "phoenix-live" | "hyperliquid-live" | "simulated";
+  source: "phoenix-live" | "hyperliquid-live" | "pacifica-live" | "simulated";
   /** Where the position lives. Absent on everything read before venues existed: Phoenix. */
   venue?: VenueId;
-  /** Mainnet pubkey (Phoenix), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
+  /** Mainnet pubkey (Phoenix, Pacifica), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
   authority: string;
   symbol: Sym;
   side: Side;
@@ -153,7 +159,7 @@ export interface KeeperMarket {
    */
   pull?: PoolPull;
   /** The venue whose price settles the pool (absent: Phoenix). Set only for an `ABG-HL:` pool, which exists only with VENUES.HYPERLIQUID_ENABLED on. */
-  venue?: VenueId;
+  venue?: PoolVenueId;
   /** Hyperliquid pools: the independent re-derivation from public trade candles once resolved (keeper/hl-watch.ts). Shown on /proof. */
   crossCheck?: CrossCheck;
 }

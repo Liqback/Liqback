@@ -1,0 +1,439 @@
+{
+ "_note": "Recorded from https://api.pacifica.fi (public, no key) on 2026-12-09 ~02:05 UTC; /info and /info/prices trimmed to the symbols this account holds plus SOL, BTC, ETH. The account is a public leaderboard address (privacy_mode false).",
+ "account": "38pciUcubT24UhuqL2MeDjL5kNMdD3nAbBTdyVTHVHgG",
+ "info": {
+  "date": "Wed, 09 Dec 2026 02:08:36 GMT",
+  "readMs": 1796782116303,
+  "body": {
+   "success": true,
+   "data": [
+    {
+     "symbol": "SOL",
+     "tick_size": "0.01",
+     "min_tick": "0",
+     "max_tick": "1000000",
+     "lot_size": "0.01",
+     "max_leverage": 20,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "1000000",
+     "funding_rate": "0.0000125",
+     "next_funding_rate": "0.0000125",
+     "created_at": 1748881333944,
+     "instrument_type": "perpetual",
+     "base_asset": "SOL",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "BTC",
+     "tick_size": "1",
+     "min_tick": "0",
+     "max_tick": "1000000",
+     "lot_size": "0.00001",
+     "max_leverage": 50,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "5000000",
+     "funding_rate": "0.00000137",
+     "next_funding_rate": "-0.0000026",
+     "created_at": 1748881333944,
+     "instrument_type": "perpetual",
+     "base_asset": "BTC",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "ETH",
+     "tick_size": "0.1",
+     "min_tick": "0",
+     "max_tick": "1000000",
+     "lot_size": "0.0001",
+     "max_leverage": 50,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "5000000",
+     "funding_rate": "-0.00000404",
+     "next_funding_rate": "-0.0000136",
+     "created_at": 1748881333944,
+     "instrument_type": "perpetual",
+     "base_asset": "ETH",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "XRP",
+     "tick_size": "0.0001",
+     "min_tick": "0",
+     "max_tick": "1000000",
+     "lot_size": "0.01",
+     "max_leverage": 20,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "1000000",
+     "funding_rate": "-0.00000606",
+     "next_funding_rate": "-0.00000521",
+     "created_at": 1752885334917,
+     "instrument_type": "perpetual",
+     "base_asset": "XRP",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "HYPE",
+     "tick_size": "0.001",
+     "min_tick": "0",
+     "max_tick": "1000000",
+     "lot_size": "0.01",
+     "max_leverage": 20,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "1000000",
+     "funding_rate": "0.0000125",
+     "next_funding_rate": "0.0000125",
+     "created_at": 1752885340917,
+     "instrument_type": "perpetual",
+     "base_asset": "HYPE",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "BNB",
+     "tick_size": "0.01",
+     "min_tick": "0",
+     "max_tick": "10000000",
+     "lot_size": "0.001",
+     "max_leverage": 20,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "1000000",
+     "funding_rate": "0.0000125",
+     "next_funding_rate": "0.0000125",
+     "created_at": 1753836121598,
+     "instrument_type": "perpetual",
+     "base_asset": "BNB",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "PAXG",
+     "tick_size": "0.1",
+     "min_tick": "0",
+     "max_tick": "10000000",
+     "lot_size": "0.001",
+     "max_leverage": 10,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "1000000",
+     "funding_rate": "0.0000125",
+     "next_funding_rate": "0.0000125",
+     "created_at": 1761011734935,
+     "instrument_type": "perpetual",
+     "base_asset": "PAXG",
+     "execution_modes": [
+      "orderbook"
+     ]
+    },
+    {
+     "symbol": "ZEC",
+     "tick_size": "0.01",
+     "min_tick": "0",
+     "max_tick": "10000000",
+     "lot_size": "0.01",
+     "max_leverage": 10,
+     "isolated_only": false,
+     "min_order_size": "10",
+     "max_order_size": "1000000",
+     "funding_rate": "0.0000125",
+     "next_funding_rate": "0.00000035",
+     "created_at": 1761531461413,
+     "instrument_type": "perpetual",
+     "base_asset": "ZEC",
+     "execution_modes": [
+      "orderbook"
+     ]
+    }
+   ],
+   "error": null,
+   "code": null
+  }
+ },
+ "prices": {
+  "date": "Wed, 09 Dec 2026 02:08:37 GMT",
+  "readMs": 1796782116774,
+  "body": {
+   "success": true,
+   "data": [
+    {
+     "funding": "0.0000125",
+     "mark": "3726.3",
+     "mid": "3726.35",
+     "next_funding": "0.0000125",
+     "open_interest": "238.964",
+     "oracle": "3727.909208",
+     "symbol": "PAXG",
+     "timestamp": 1796782115497,
+     "volume_24h": "260606.0332",
+     "yesterday_price": "3766.2"
+    },
+    {
+     "funding": "0.0000125",
+     "mark": "59.39",
+     "mid": "59.3905",
+     "next_funding": "0.0000125",
+     "open_interest": "120717.2",
+     "oracle": "59.420348",
+     "symbol": "HYPE",
+     "timestamp": 1796782115497,
+     "volume_24h": "9812758.98534",
+     "yesterday_price": "58.063"
+    },
+    {
+     "funding": "0.0000125",
+     "mark": "761.643",
+     "mid": "761.485",
+     "next_funding": "0.00000035",
+     "open_interest": "1567.88",
+     "oracle": "761.910589",
+     "symbol": "ZEC",
+     "timestamp": 1796782115497,
+     "volume_24h": "6851421.1246",
+     "yesterday_price": "752.78"
+    },
+    {
+     "funding": "0.0000125",
+     "mark": "59.91",
+     "mid": "59.905",
+     "next_funding": "0.0000125",
+     "open_interest": "167244.04",
+     "oracle": "59.934956",
+     "symbol": "SOL",
+     "timestamp": 1796782115497,
+     "volume_24h": "1939795.173",
+     "yesterday_price": "59.14"
+    },
+    {
+     "funding": "-0.00000404",
+     "mark": "1432.978",
+     "mid": "1432.85",
+     "next_funding": "-0.0000136",
+     "open_interest": "12211.5632",
+     "oracle": "1433.796959",
+     "symbol": "ETH",
+     "timestamp": 1796782115497,
+     "volume_24h": "144440445.73964",
+     "yesterday_price": "1434.3"
+    },
+    {
+     "funding": "-0.00000606",
+     "mark": "0.791476",
+     "mid": "0.79145",
+     "next_funding": "-0.00000521",
+     "open_interest": "306430.4",
+     "oracle": "0.791955",
+     "symbol": "XRP",
+     "timestamp": 1796782115497,
+     "volume_24h": "186932.200336",
+     "yesterday_price": "0.7856"
+    },
+    {
+     "funding": "0.0000125",
+     "mark": "447.554052",
+     "mid": "447.505",
+     "next_funding": "0.0000125",
+     "open_interest": "1216.744",
+     "oracle": "447.667517",
+     "symbol": "BNB",
+     "timestamp": 1796782115497,
+     "volume_24h": "44308.12478",
+     "yesterday_price": "447.17"
+    },
+    {
+     "funding": "0.00000137",
+     "mark": "47631.58",
+     "mid": "47625.5",
+     "next_funding": "-0.0000026",
+     "open_interest": "406.72511",
+     "oracle": "47652.944482",
+     "symbol": "BTC",
+     "timestamp": 1796782115497,
+     "volume_24h": "309099598.36262",
+     "yesterday_price": "47007"
+    }
+   ],
+   "error": null,
+   "code": null
+  }
+ },
+ "positions": {
+  "date": "Wed, 09 Dec 2026 02:08:37 GMT",
+  "readMs": 1796782117346,
+  "body": {
+   "success": true,
+   "data": [
+    {
+     "id": "687839d2-6624-410a-bc1d-fe495758c088",
+     "symbol": "ZEC",
+     "side": "ask",
+     "amount": "19.21",
+     "entry_price": "807.198497",
+     "margin": "0",
+     "funding": "47.422367",
+     "isolated": false,
+     "liquidation_price": "23251.600073",
+     "realized_pnl": "-3519.582665",
+     "created_at": 1780624991717,
+     "updated_at": 1796781620097,
+     "li": 18188282101
+    },
+    {
+     "id": "a8d6a073-77a3-44ab-aed1-0c1a099ae26d",
+     "symbol": "ETH",
+     "side": "ask",
+     "amount": "25.9038",
+     "entry_price": "1361.675688",
+     "margin": "0",
+     "funding": "145.829707",
+     "isolated": false,
+     "liquidation_price": "18785.901972",
+     "realized_pnl": "20716.700885",
+     "created_at": 1779098752270,
+     "updated_at": 1796781608194,
+     "li": 18188266663
+    },
+    {
+     "id": "1d7a6b24-8731-4e93-88f0-0322a3547baf",
+     "symbol": "XRP",
+     "side": "ask",
+     "amount": "6334.14",
+     "entry_price": "0.717421",
+     "margin": "0",
+     "funding": "1.534742",
+     "isolated": false,
+     "liquidation_price": "70.754467",
+     "realized_pnl": "-79.163927",
+     "created_at": 1780414259621,
+     "updated_at": 1796781619696,
+     "li": 18188281242
+    },
+    {
+     "id": "bdc651ee-2cf6-40f5-a379-5c8816e3b08f",
+     "symbol": "BNB",
+     "side": "bid",
+     "amount": "233.658",
+     "entry_price": "681.947086",
+     "margin": "0",
+     "funding": "-4397.630919",
+     "isolated": false,
+     "liquidation_price": "-1535.185383",
+     "realized_pnl": null,
+     "created_at": 1780411578721,
+     "updated_at": 1796781605997,
+     "li": 18188262226
+    },
+    {
+     "id": "cd1931d6-6042-4b7d-b5be-041c810c6cd0",
+     "symbol": "BTC",
+     "side": "bid",
+     "amount": "4.39154",
+     "entry_price": "47316.504708",
+     "margin": "0",
+     "funding": "11.169258",
+     "isolated": false,
+     "liquidation_price": "-56375.627497",
+     "realized_pnl": "451.964853",
+     "created_at": 1779098764770,
+     "updated_at": 1796781606385,
+     "li": 18188262953
+    },
+    {
+     "id": "99e03bb9-9de5-4520-9f7f-57070e6ba253",
+     "symbol": "HYPE",
+     "side": "bid",
+     "amount": "509.08",
+     "entry_price": "61.952659",
+     "margin": "0",
+     "funding": "-7.519667",
+     "isolated": false,
+     "liquidation_price": "-854.434942",
+     "realized_pnl": "-484.982736",
+     "created_at": 1779359637611,
+     "updated_at": 1796781609297,
+     "li": 18188268363
+    },
+    {
+     "id": "571c9190-f7cb-4afe-a456-d1136d4a2fed",
+     "symbol": "SOL",
+     "side": "ask",
+     "amount": "4670.44",
+     "entry_price": "65.55296",
+     "margin": "0",
+     "funding": "4183.750995",
+     "isolated": false,
+     "liquidation_price": "153.36967",
+     "realized_pnl": "125738.471428",
+     "created_at": 1779095531471,
+     "updated_at": 1796781615233,
+     "li": 18188276188
+    },
+    {
+     "id": "42735ca4-bb56-49a3-87c7-b8f11e2276c1",
+     "symbol": "PAXG",
+     "side": "bid",
+     "amount": "4.213",
+     "entry_price": "3785.951079",
+     "margin": "0",
+     "funding": "-151.938088",
+     "isolated": false,
+     "liquidation_price": "-109599.767369",
+     "realized_pnl": null,
+     "created_at": 1780499930416,
+     "updated_at": 1796781613097,
+     "li": 18188274227
+    }
+   ],
+   "error": null,
+   "code": null,
+   "last_order_id": 18188282101
+  }
+ },
+ "accountInfo": {
+  "date": "Wed, 09 Dec 2026 02:08:38 GMT",
+  "readMs": 1796782117582,
+  "body": {
+   "success": true,
+   "data": {
+    "balance": "484300.766765",
+    "fee_level": 2,
+    "maker_fee": "0.00009",
+    "taker_fee": "0.00036",
+    "account_equity": "454274.788925",
+    "cross_account_equity": "454274.788925",
+    "spot_market_value": "0",
+    "spot_collateral": "0",
+    "available_to_spend": "425334.538496",
+    "available_to_withdraw": "384649.742825",
+    "pending_balance": "0",
+    "daily_withdraw_amount_usd": "0",
+    "effective_daily_deposit_limit_usd": "1000000",
+    "effective_daily_withdraw_limit_usd": "500000",
+    "pending_interest": "0",
+    "total_margin_used": "28940.250429",
+    "cross_mmr": "14470.125214",
+    "positions_count": 8,
+    "orders_count": 0,
+    "stop_orders_count": 0,
+    "spot_balances": [],
+    "updated_at": 1796782117669
+   },
+   "error": null,
+   "code": null
+  }
+ }
+}

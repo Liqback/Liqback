@@ -15,7 +15,6 @@ import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
-import { HYPERLIQUID_COVER_HOLD } from "@/config/venues";
 import { positionsUrl, positionVenue, VENUE_META, venueOfAccount, venuesOn } from "@/lib/venues/meta";
 import type { VenueId } from "@/lib/types";
 import { CoverCard } from "./CoverCard";
@@ -420,8 +419,9 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const onAuthority = useCallback(
     (a: string) => {
       if (!leavePolicy()) return;
-      // With more than one venue on, an address is read where it belongs (a 0x address on Hyperliquid).
-      const at = venues.length > 1 ? venueOfAccount(a, venues) : null;
+      // With more than one venue on, an address is read where it belongs (a 0x address on Hyperliquid); a Solana
+      // wallet stays on the venue picked (Phoenix or Pacifica).
+      const at = venues.length > 1 ? venueOfAccount(a, venues, venue) : null;
       if (at && at !== venue) setVenue(at);
       setAuthority(at ? VENUE_META[at].normalize(a) : a);
       // A wallet typed over the real trader's is the visitor's own lookup.
@@ -602,7 +602,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
           <div className="flex w-full flex-col" id="cover-quote" data-tour="cover">
             <CoverCard
               position={coverPosition}
-              venueHold={offVenue ? HYPERLIQUID_COVER_HOLD : null}
+              venueHold={offVenue && position ? VENUE_META[positionVenue(position)].coverHold : null}
               cover={cover}
               duration={saleDuration}
               onDuration={setDuration}

@@ -2,7 +2,7 @@
  * What the page knows about each venue without reading it: names, address formats, and which venues are on.
  * Safe in the browser (no I/O). The readers are ./phoenix and ./hyperliquid, server-side.
  */
-import { VENUES } from "../../config/venues";
+import { HYPERLIQUID_COVER_HOLD, HYPERLIQUID_LABEL, PACIFICA_COVER_HOLD, PACIFICA_LABEL, VENUES, type VenueFlags } from "../../config/venues";
 import { isSolanaAddress } from "../engine/guards";
 import type { PerpPosition, VenueId } from "../types";
 
@@ -21,6 +21,10 @@ export interface VenueMeta {
   normalize: (a: string) => string;
   /** Said when the pasted text is not an address of this venue. */
   badAddress: string;
+  /** Said beside every position of this venue; null for Phoenix, the venue cover is sold on. */
+  label: string | null;
+  /** Said in place of a quote on this venue's position while the page sells no cover on it; null for Phoenix. */
+  coverHold: string | null;
 }
 
 export const VENUE_META: Record<VenueId, VenueMeta> = {
@@ -32,6 +36,8 @@ export const VENUE_META: Record<VenueId, VenueMeta> = {
     isAccount: isSolanaAddress,
     normalize: (a) => a.trim(),
     badAddress: "That is not a Solana wallet address. Paste the 32–44 character public key of the Phoenix trader.",
+    label: null,
+    coverHold: null,
   },
   hyperliquid: {
     id: "hyperliquid",
@@ -41,16 +47,37 @@ export const VENUE_META: Record<VenueId, VenueMeta> = {
     isAccount: isEvmAddress,
     normalize: (a) => a.trim().toLowerCase(),
     badAddress: "That is not a Hyperliquid address. Paste the 0x address (42 characters) that holds the perp.",
+    label: HYPERLIQUID_LABEL,
+    coverHold: HYPERLIQUID_COVER_HOLD,
+  },
+  pacifica: {
+    id: "pacifica",
+    name: "Pacifica",
+    network: "Pacifica mainnet",
+    placeholder: "Pacifica account (Solana wallet pubkey)",
+    isAccount: isSolanaAddress,
+    normalize: (a) => a.trim(),
+    badAddress: "That is not a Solana wallet address. Paste the 32–44 character public key of the Pacifica account.",
+    label: PACIFICA_LABEL,
+    coverHold: PACIFICA_COVER_HOLD,
   },
 };
 
 /** Venues the paste flow offers. Phoenix always; the others only with their switch on. */
-export function venuesOn(flags: { HYPERLIQUID_ENABLED: boolean } = VENUES): VenueId[] {
-  return flags.HYPERLIQUID_ENABLED ? ["phoenix", "hyperliquid"] : ["phoenix"];
+export function venuesOn(flags: VenueFlags = VENUES): VenueId[] {
+  const on: VenueId[] = ["phoenix"];
+  if (flags.HYPERLIQUID_ENABLED) on.push("hyperliquid");
+  if (flags.PACIFICA_ENABLED) on.push("pacifica");
+  return on;
 }
 
-/** The venue a pasted address belongs to, among those on; null when it is no venue's. */
-export function venueOfAccount(account: string, on: VenueId[] = venuesOn()): VenueId | null {
+/**
+ * The venue a pasted address is read on, among those on; null when it is no venue's. The venue picked keeps any
+ * address it reads (a Solana wallet stays on Pacifica when Pacifica is picked); otherwise the first venue that
+ * reads it (a 0x address goes to Hyperliquid, a Solana wallet to Phoenix).
+ */
+export function venueOfAccount(account: string, on: VenueId[] = venuesOn(), picked?: VenueId): VenueId | null {
+  if (picked && on.includes(picked) && VENUE_META[picked].isAccount(account)) return picked;
   for (const id of on) if (VENUE_META[id].isAccount(account)) return id;
   return null;
 }
@@ -60,9 +87,9 @@ export const positionVenue = (p: Pick<PerpPosition, "venue">): VenueId => p.venu
 
 /** The position route for a venue and account (already validated). */
 export function positionsUrl(venue: VenueId, account: string): string {
-  return venue === "hyperliquid"
-    ? `/api/venues/hyperliquid/position?user=${encodeURIComponent(account)}`
-    : `/api/phoenix/position?authority=${encodeURIComponent(account)}`;
+  if (venue === "hyperliquid") return `/api/venues/hyperliquid/position?user=${encodeURIComponent(account)}`;
+  if (venue === "pacifica") return `/api/venues/pacifica/position?account=${encodeURIComponent(account)}`;
+  return `/api/phoenix/position?authority=${encodeURIComponent(account)}`;
 }
 
 /**
