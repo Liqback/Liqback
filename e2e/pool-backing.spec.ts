@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { Keypair } from "@solana/web3.js";
 import { directPools, expectNoHorizontalOverflow, shot, trackPageErrors } from "./helpers";
 import { editKeeperState } from "./fixtures";
@@ -19,6 +19,39 @@ async function blockFunding(page: Page) {
   await page.route("**/api/cover/gas", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Funding is blocked in this spec." } }));
   await page.route("https://pm-amm-devnet.vercel.app/api/faucet**", (route) => route.abort());
   await page.route("**/api/cover/faucet", (route) => route.fulfill({ status: 503, json: { ok: false, error: "Funding is blocked in this spec." } }));
+}
+
+const isRpc = (r: Request) => r.method() === "POST" && (r.postData() ?? "").includes('"jsonrpc"');
+
+/**
+ * At the browser's edge, on the RPC: the wallet reads as holding 1 SOL and $500 of mUSDC (funding is blocked, so the
+ * page's wallet holds neither, and the Deposit key opens only for a wallet with money and fees; on Earn the only
+ * SOL and token-balance reads are the wallet's own, and the wallet is the page's own for this port, not the saved
+ * one), and any transaction sent is refused and counted. The deposit's own check should stop before anything is signed; this is the backstop if it did not.
+ */
+async function walletHoldsAndSendsNothing(page: Page): Promise<{ sends: () => number }> {
+  let sends = 0;
+  await page.route(
+    (url) => !url.pathname.startsWith("/api/") && url.origin !== new URL(page.url() || "http://localhost").origin,
+    async (route) => {
+      const req = route.request();
+      if (!isRpc(req)) return route.continue();
+      const body = JSON.parse(req.postData() ?? "{}") as { id?: unknown; method?: string; params?: unknown[] };
+      if (body.method === "sendTransaction") {
+        sends += 1;
+        return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, error: { code: -32002, message: "Blocked in this spec: nothing is sent." } } });
+      }
+      if (body.method === "getBalance") {
+        return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: 1_000_000_000 } } });
+      }
+      if (body.method === "getTokenAccountBalance") {
+        const value = { amount: "500000000", decimals: 6, uiAmount: 500, uiAmountString: "500" };
+        return route.fulfill({ json: { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value } } });
+      }
+      return route.continue();
+    },
+  );
+  return { sends: () => sends };
 }
 
 // Fixed addresses with no account on devnet behind them: the page's chain reads of them come back empty.
@@ -165,10 +198,12 @@ test.describe("Back a cover pool with test money", () => {
 
     const field = page.locator("#pool-amount");
     await field.fill("100");
-    await expect(live.locator("[data-part='backing-if-touched'] td").nth(2)).toHaveText("−$6.03");
-    await expect(live.locator("[data-part='backing-if-not'] td").nth(2)).toHaveText("+$3.06");
+    // Your part is the change from now at the pool's price, and these fixture pools have no account on devnet to read
+    // a price from: it waits instead of guessing (the figures are unit-tested). The worst case is known: the deposit.
+    await expect(live.locator("[data-part='backing-if-touched'] td").nth(2)).toHaveText("—");
+    await expect(live.locator("[data-part='backing-if-not'] td").nth(2)).toHaveText("—");
     await expect(live.locator("[data-part='backing-worst'] td").nth(2)).toHaveText("−$100.00");
-    await expect(live.locator("[data-part='backing-basis']")).toContainText("With $100.00 added, you would hold 9.1% of the LP deposits.");
+    await expect(live.locator("[data-part='backing-basis']")).toContainText("Your part shows once the pool's price is read from devnet.");
     await shot(page, info, "pool-backing-on");
 
     await field.fill("300");
@@ -191,6 +226,38 @@ test.describe("Back a cover pool with test money", () => {
     await field.fill("100");
     await live.scrollIntoViewIfNeeded();
     await shot(page, info, "pool-backing-card", { viewport: true });
+    expect(errors).toEqual([]);
+  });
+
+  test("switched on: the deposit checks again at the tap, and refuses a pool touched since the card was drawn", async ({ page }) => {
+    test.skip(!ON, "a plain build: run with NEXT_PUBLIC_EARN_POOL_BACKING=1 to check the switched-on page");
+    const errors = trackPageErrors(page);
+    const rpc = await walletHoldsAndSendsNothing(page);
+    await openEarn(page);
+    // The card was drawn from a quiet pool; the deposit's own read of the keeper (no CDN copy) finds it touched.
+    let rechecks = 0;
+    await page.route("**/api/keeper/state?deposit=*", async (route) => {
+      rechecks += 1;
+      const now = Math.floor(Date.now() / 1000);
+      const { markets } = fixtures(now);
+      const touched = markets.map((m) => (m.pda === LIVE ? { ...m, touch: { price: 57.8, source: "mark", ts: now - 5, mark: 57.8, oracle: 57.8, min: 57.8, max: 61, simulated: false } } : m));
+      const res = await route.fetch().catch(() => null);
+      const body = res?.ok() ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
+      const risk = Object.fromEntries(["SOL", "BTC", "ETH"].map((s) => [s, { regime: "NORMAL", regimeReason: null }]));
+      return route.fulfill({ json: { ...(body ?? {}), markets: touched, events: [], risk } });
+    });
+
+    const live = page.locator("[data-part='backing-view']").first();
+    await expect(live.locator("[data-part='backing-block']")).toHaveCount(0);
+    await page.locator("#pool-amount").fill("100");
+    const card = live.locator("xpath=..");
+    const key = card.getByRole("button", { name: /^Deposit \$100/ });
+    await expect(key).toBeEnabled({ timeout: 30_000 });
+    await key.click();
+    await expect(card.getByText(`Not deposited: This pool's trigger was touched: it will pay out, so it takes no new deposits.`)).toBeVisible();
+    expect(rechecks).toBeGreaterThan(0);
+    expect(rpc.sends(), "nothing is signed or sent on a refusal").toBe(0);
+    await expect(card.getByText("Deposit confirmed")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

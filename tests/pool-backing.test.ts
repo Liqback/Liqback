@@ -15,12 +15,15 @@ import type { LedgerPool } from "@/lib/safety/ledger";
 import type { KeeperMarket, PoolPull } from "@/lib/types";
 import {
   BACKING_BLOCK_TEXT,
+  BACKING_RECHECK_UNREAD,
   BACKING_MAX_PER_WALLET_POOL_USDC,
   BACKING_MIN_LEFT_SECS,
   backingBlock,
   backingRoom,
+  depositRecheck,
   outsideBacking,
   poolOutcomes,
+  poolValueNow,
   shouldFollowOut,
   yourOutcome,
   type BackingInput,
@@ -173,36 +176,117 @@ describe("the pool's result each way, and your part (DESIGN.md's worked example)
     expect(poolOutcomes({ ...EXAMPLE, seedUsd: 0, keeperSeedUsd: 0, backingUsd: 100, owedUsd: 100 })).toBeNull();
   });
 
-  it("you, with $250 of $1,250 in: −$13.32 if touched, +$6.68 if not, −$250 at worst", () => {
-    const y = yourOutcome({ ledger: EXAMPLE, mineUsd: 250, depositUsd: 0 })!;
+  it("the pool's LP value now: vault less what is owed each way, weighted by the pool's price", () => {
+    expect(poolValueNow(EXAMPLE, 0.35)).toBeCloseTo(1283.388428 - 35, 6);
+    expect(poolValueNow(EXAMPLE, 0)).toBeCloseTo(1283.388428, 6);
+    expect(poolValueNow(EXAMPLE, null)).toBeNull();
+    expect(poolValueNow(EXAMPLE, 1.2)).toBeNull();
+    expect(poolValueNow(null, 0.35)).toBeNull();
+  });
+
+  it("you, already holding $250 of $1,250, pool price 35%: −$13.00 if touched, +$7.00 if not (from now), −$250 at worst", () => {
+    const y = yourOutcome({ ledger: EXAMPLE, price: 0.35, mineUsd: 250, depositUsd: 0 })!;
     expect(y.share).toBeCloseTo(0.2, 12);
-    expect(y.ifTouchedUsd).toBeCloseTo(-13.3223144, 6);
-    expect(y.ifNotUsd).toBeCloseTo(6.6776856, 6);
+    expect(y.ifTouchedUsd).toBeCloseTo(-13, 6);
+    expect(y.ifNotUsd).toBeCloseTo(7, 6);
     expect(y.worstUsd).toBe(-250);
-    expect(signedUsd(y.ifTouchedUsd)).toBe("−$13.32");
-    expect(signedUsd(y.ifNotUsd)).toBe("+$6.68");
+    expect(signedUsd(y.ifTouchedUsd)).toBe("−$13.00");
+    expect(signedUsd(y.ifNotUsd)).toBe("+$7.00");
   });
 
-  it("a new deposit moves the vault and the deposits alike: the pool's result stays, your share of it grows", () => {
+  it("a newcomer gets no premiums taken in before they join: share of the value now, and the two ways balance at the pool's price", () => {
+    // Keeper $1,000 in, $100 of cover sold for $33.63; you add $250 after the sale, at a pool price of 35%.
     const before = { ...EXAMPLE, seedUsd: 1000, backingUsd: 1000 + 33.632171 };
-    const y = yourOutcome({ ledger: before, mineUsd: 0, depositUsd: 250 })!;
-    expect(y.share).toBeCloseTo(0.2, 12);
+    const y = yourOutcome({ ledger: before, price: 0.35, mineUsd: 0, depositUsd: 250 })!;
+    const vNow = 1033.632171 - 35;
+    expect(y.share).toBeCloseTo(250 / (vNow + 250), 12);
     expect(y.inUsd).toBe(250);
-    expect(y.ifTouchedUsd).toBeCloseTo(0.2 * -66.367829, 6);
-    expect(y.ifNotUsd).toBeCloseTo(0.2 * 33.632171, 6);
+    expect(y.ifTouchedUsd).toBeCloseTo((250 / (vNow + 250)) * -65, 6);
+    expect(y.ifNotUsd).toBeCloseTo((250 / (vNow + 250)) * 35, 6);
+    expect(0.35 * y.ifTouchedUsd + 0.65 * y.ifNotUsd).toBeCloseTo(0, 9);
+    // The premiums already in are not the newcomer's: the same pool value now, with $100 more of it from earlier
+    // premiums (less deposited, the same vault), gives the newcomer the same part. Splitting by dollars in did not.
+    const richer = yourOutcome({ ledger: { ...before, seedUsd: 900 }, price: 0.35, mineUsd: 0, depositUsd: 250 })!;
+    expect(richer.ifTouchedUsd).toBeCloseTo(y.ifTouchedUsd, 9);
+    expect(richer.ifNotUsd).toBeCloseTo(y.ifNotUsd, 9);
   });
 
-  it("a loss never shows past what you put in; nothing in is no figure", () => {
+  it("a newcomer's two ways balance at any price, owed on both sides", () => {
+    const l = { ...EXAMPLE, seedUsd: 1400, keeperSeedUsd: 1000, backingUsd: 1612.5, owedUsd: 300, owedIfNotUsd: 80 };
+    for (const p of [0.05, 0.2, 0.5, 0.8]) {
+      const y = yourOutcome({ ledger: l, price: p, mineUsd: 0, depositUsd: 120 })!;
+      expect(p * y.ifTouchedUsd + (1 - p) * y.ifNotUsd, String(p)).toBeCloseTo(0, 9);
+    }
+  });
+
+  it("a loss never shows past what you put in; nothing in, or no price, is no figure", () => {
     const wiped = { ...EXAMPLE, seedUsd: 100, keeperSeedUsd: 0, backingUsd: 100, owedUsd: 400 };
-    expect(yourOutcome({ ledger: wiped, mineUsd: 100, depositUsd: 0 })!.ifTouchedUsd).toBe(-100);
-    expect(yourOutcome({ ledger: EXAMPLE, mineUsd: 0, depositUsd: 0 })).toBeNull();
-    expect(yourOutcome({ ledger: null, mineUsd: 10, depositUsd: 0 })).toBeNull();
+    expect(yourOutcome({ ledger: wiped, price: 0.1, mineUsd: 100, depositUsd: 0 })!.ifTouchedUsd).toBe(-100);
+    expect(yourOutcome({ ledger: EXAMPLE, price: 0.35, mineUsd: 0, depositUsd: 0 })).toBeNull();
+    expect(yourOutcome({ ledger: null, price: 0.35, mineUsd: 10, depositUsd: 0 })).toBeNull();
+    expect(yourOutcome({ ledger: EXAMPLE, price: null, mineUsd: 250, depositUsd: 0 })).toBeNull();
   });
 
   it("zero shows zero, not a plus or a minus", () => {
     expect(signedUsd(0)).toBe("$0.00");
     expect(signedUsd(0.001)).toBe("$0.00");
     expect(signedUsd(-0.004)).toBe("$0.00");
+  });
+});
+
+describe("the deposit's own check, on state read at the tap", () => {
+  const chain = { resolved: false, endTs: NOW + 20 * 3600 };
+  const recheck = (over: Partial<Parameters<typeof depositRecheck>[0]> = {}) =>
+    depositRecheck({ market: market(), regime: "NORMAL", ledger: ledger(), mineUsd: 0, chain, amountUsd: 100, now: NOW, ...over });
+
+  it("an open pool with room: goes ahead", () => {
+    expect(recheck()).toBeNull();
+    expect(recheck({ amountUsd: 250 })).toBeNull();
+  });
+
+  it("refuses, before anything is signed, what changed since the card was drawn", () => {
+    expect(recheck({ market: market({ touch: { ts: NOW } as KeeperMarket["touch"] }) })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT.touched}`);
+    expect(recheck({ market: { ...market(), pull: pull("pending") } })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT["keeper-out"]}`);
+    expect(recheck({ regime: "CRISIS" })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT.crisis}`);
+    expect(recheck({ ledger: ledger({ keeperSeedUsd: 0, seedUsd: 0 }) })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT["keeper-out"]}`);
+  });
+
+  it("the pool account on devnet wins over the keeper's view: settled or ending soon there refuses", () => {
+    expect(recheck({ chain: { resolved: true, endTs: chain.endTs } })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT.resolved}`);
+    expect(recheck({ chain: { resolved: false, endTs: NOW + BACKING_MIN_LEFT_SECS - 1 } })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT.closing}`);
+  });
+
+  it("the caps run on the fresh figures: the wallet's own deposit read now, and the pool's outside money", () => {
+    expect(recheck({ mineUsd: 200, amountUsd: 60 })).toBe("Not deposited: you can add up to $50.00 here (test-phase cap).");
+    expect(recheck({ ledger: ledger({ seedUsd: 1900 }), amountUsd: 101 })).toBe("Not deposited: you can add up to $100.00 here (test-phase cap).");
+    expect(recheck({ mineUsd: 250 })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT["cap-reached"]}`);
+    expect(recheck({ amountUsd: 0 })).toBe("Not deposited: you can add up to $250.00 here (test-phase cap).");
+  });
+
+  it("anything it could not read refuses, and says nothing was sent", () => {
+    expect(BACKING_RECHECK_UNREAD).toContain("Nothing was sent");
+    expect(recheck({ market: null })).toBe(BACKING_RECHECK_UNREAD);
+    expect(recheck({ mineUsd: null })).toBe(BACKING_RECHECK_UNREAD);
+    expect(recheck({ chain: null })).toBe(BACKING_RECHECK_UNREAD);
+    expect(recheck({ ledger: null })).toBe(`Not deposited: ${BACKING_BLOCK_TEXT.unread}`);
+  });
+
+  it("a reason already known is given even when a chain read failed", () => {
+    expect(recheck({ market: market({ touch: { ts: NOW } as KeeperMarket["touch"] }), chain: null, mineUsd: null })).toBe(
+      `Not deposited: ${BACKING_BLOCK_TEXT.touched}`,
+    );
+  });
+
+  it("the page runs it inside deposit, while backing is on, before depositLiquidity is signed", () => {
+    const src = read("src/components/UnderwriteView.tsx");
+    const body = src.slice(src.indexOf("const deposit = (pda: string) =>"));
+    expect(body).toMatch(/^const deposit = \(pda: string\) =>\s+run\(pda, "Deposit confirmed", async \(\) => \{\s+if \(backing\) await recheckBacking\(pda, amount\);\s+const sig = await client!\.send\.depositLiquidity\(/);
+    const check = src.slice(src.indexOf("const recheckBacking = async"), src.indexOf("const deposit = (pda: string) =>"));
+    expect(check).toContain("/api/keeper/state?deposit=");
+    expect(check).toContain('cache: "no-store"');
+    expect(check).toContain("client!.fetchLpPosition(k, owner!)");
+    expect(check).toContain("fetchMarkets(client!, [k])");
+    expect(check).toContain("if (refusal) throw new Error(refusal);");
   });
 });
 
@@ -248,6 +332,7 @@ describe("the copy", () => {
       ledger: { ...EXAMPLE, pda: "P", demo: false, premiumsUsd: 33.388428 } as unknown as LedgerPool,
       lp: null,
       amountUsd: 100,
+      price: 0.35,
       now: NOW,
       ...over,
     });
@@ -269,11 +354,20 @@ describe("the copy", () => {
     expect(c.withDeposit).toBe(true);
     const html = renderToStaticMarkup(createElement(BackingView, { card: c, amountUsd: 100 }));
     expect(html).toContain("Estimate");
-    expect(html).toMatch(/data-part="backing-if-touched".*text-red[^>]*>−\$66\.37<.*text-red[^>]*>−\$6\.03</s);
-    expect(html).toMatch(/data-part="backing-if-not".*text-green[^>]*>\+\$33\.63<.*text-green[^>]*>\+\$3\.06</s);
+    expect(html).toMatch(/data-part="backing-if-touched".*text-red[^>]*>−\$66\.37<.*text-red[^>]*>−\$5\.92</s);
+    expect(html).toMatch(/data-part="backing-if-not".*text-green[^>]*>\+\$33\.63<.*text-green[^>]*>\+\$3\.19</s);
     expect(html).toMatch(/data-part="backing-worst".*text-red[^>]*>−\$100\.00</s);
     expect(html).toContain("can take your whole deposit");
+    expect(html).toContain("premiums taken in before you join are not yours");
     expect(html).toContain("You can add up to $250.00 here (test-phase cap).");
+  });
+
+  it("with no pool price read yet, your part waits for it instead of guessing", () => {
+    const c = card({ price: null, ledger: { ...EXAMPLE, seedUsd: 1000, keeperSeedUsd: 1000, backingUsd: 1033.632171, pda: "P", demo: false } as unknown as LedgerPool });
+    expect(c.you).toBeNull();
+    const html = renderToStaticMarkup(createElement(BackingView, { card: c, amountUsd: 100 }));
+    expect(html).toContain("Your part shows once the pool&#x27;s price is read from devnet.");
+    expect(html).toMatch(/data-part="backing-worst".*text-red[^>]*>−\$100\.00</s);
   });
 
   it("a closed pool says why, and shows no deposit in your part", () => {

@@ -17,12 +17,12 @@ import { poolClosedText } from "@/lib/engine/model-floor";
 import { LP_OWNER_OFFSET, MAX_SCAN, listSettled, poolsToRead, returnedUsd, settledPools, unlistedPools, withUnlisted } from "@/lib/engine/lp-list";
 import { fmtCountdown, fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { fetchMarkets, marketState } from "@/lib/pmamm-kit/pm-amm-helpers";
-import type { CoverMarketResponse, KeeperMarket } from "@/lib/types";
+import type { CoverMarketResponse, KeeperMarket, KeeperState } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
 import { fetchPool } from "@/lib/use-market";
 import { AMOUNT_CHIPS, checkPoolAmount, directPoolMax, fmtAmountUsd, fmtSharePct, shownMessage } from "@/lib/yield/deposit-amount";
 import { LP_FEE_SHARE } from "@/lib/yield/params";
-import { shouldFollowOut } from "@/lib/yield/pool-backing";
+import { depositRecheck, shouldFollowOut } from "@/lib/yield/pool-backing";
 import type { SafetyReport } from "@/lib/safety/report";
 import type { LedgerPool } from "@/lib/safety/ledger";
 import { SAFETY_CACHE_SECS } from "@/config/safety";
@@ -286,8 +286,42 @@ export function UnderwriteView() {
     [burner, owner, mutate, refreshKeeper],
   );
 
+  /**
+   * EARN_POOL_BACKING: the deposit's own check, on state read now. The card's figures can be 15 s old, and a touch or
+   * a keeper pull may land between them and the tap: the keeper's view (no CDN copy), the ledger, the wallet's LP
+   * position and the pool account are read again and the rules and caps run on them (depositRecheck). A refusal
+   * throws before anything is signed, and its words land on the card.
+   */
+  const recheckBacking = async (pda: string, amountUsd: number) => {
+    const k = new PublicKey(pda);
+    const [state, report, lp, accounts] = await Promise.all([
+      fetch(`/api/keeper/state?deposit=${Date.now()}`, { cache: "no-store" })
+        .then((r) => (r.ok ? (r.json() as Promise<KeeperState>) : null))
+        .catch(() => null),
+      safetyFetcher("/api/safety").catch(() => null),
+      client!.fetchLpPosition(k, owner!).then(
+        (p) => p,
+        () => undefined,
+      ),
+      fetchMarkets(client!, [k]).catch(() => null),
+    ]);
+    const market = state?.markets?.find((m) => m.pda === pda) ?? null;
+    const account = accounts?.[0] ?? null;
+    const refusal = depositRecheck({
+      market,
+      regime: market ? state?.risk?.[market.symbol]?.regime : null,
+      ledger: report?.pools.find((p) => p.pda === pda) ?? null,
+      mineUsd: lp === undefined ? null : lpSharesIn(lp) ? Number(lp!.collateralDeposited.toString()) / 1_000_000 : 0,
+      chain: account ? { resolved: Boolean(account.resolved), endTs: account.endTs.toNumber() } : null,
+      amountUsd,
+      now: Math.floor(Date.now() / 1000),
+    });
+    if (refusal) throw new Error(refusal);
+  };
+
   const deposit = (pda: string) =>
     run(pda, "Deposit confirmed", async () => {
+      if (backing) await recheckBacking(pda, amount);
       const sig = await client!.send.depositLiquidity(new PublicKey(pda), amount);
       // The scan learns of the new position at once: once the pool settles and newer ones push it out of
       // the first eight, it is still read, on this visit and the next.
@@ -527,6 +561,7 @@ export function UnderwriteView() {
                           ledger: ledgerByPda.get(r.market.pda) ?? null,
                           lp: r.lp,
                           amountUsd: amount,
+                          price: r.account ? marketState(r.account, now).price : null,
                           now,
                         })
                       : null;
