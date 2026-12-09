@@ -52,9 +52,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "popup.html",
-        "lib/airbag.js",
-        "lib/watch.js"
+        "popup.html"
       ],
       "matches": [
         "https://www.phoenix.trade/*"

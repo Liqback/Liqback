@@ -389,6 +389,15 @@ export function addDismissed(list, key) {
 }
 
 /**
+ * What the pill and the card on Phoenix show, worked out in the service worker (background.js) and sent to
+ * the content script, so the page's script imports no file and none has to be web-accessible to Phoenix.
+ */
+export function cardView(watch, pathSymbol, dismissed) {
+  const uncovered = watch && watch.ok && Number.isInteger(watch.uncovered) ? watch.uncovered : 0;
+  return { uncovered, badge: badgeText(uncovered), entry: pickCardEntry(watch, pathSymbol, dismissed) };
+}
+
+/**
  * The position the card on Phoenix shows: on a market page, that market's position (any status);
  * elsewhere, the first one that reads Not covered. Never one whose card the trader closed.
  */

@@ -118,7 +118,7 @@ same folder. Firefox and Safari are not supported. It needs Chrome 102 or newer.
 | `alarms` | Reads your positions again every 2 minutes, so the badge stays current with the popup closed. |
 | Host permission `https://liqback.fun/*` | The service worker's two reads above. Without it, the browser would block a cross-origin read from the extension. |
 | Content script on `https://www.phoenix.trade/*` | Draws the pill and the card on Phoenix's trading app, the only site the extension runs on. Chrome words this as "read and change your data on www.phoenix.trade". What the script reads is listed below. |
-| `popup.html`, `lib/airbag.js`, `lib/watch.js` web-accessible to `https://www.phoenix.trade/*` | The panel the pill opens, and the two pure files the content script imports. Neither file reads chrome.* or the network. |
+| `popup.html` web-accessible to `https://www.phoenix.trade/*` | The panel the pill opens, framed on Phoenix. No script is web-accessible: the content script imports nothing and gets its card from the service worker by message. |
 | Content policy: `connect-src https://liqback.fun`, `frame-src https://liqback.fun` and the site's older Vercel address, everything else `'none'` or `'self'` | The extension's pages may read from and frame the Liqback site, and nothing else. |
 
 There is no `tabs`, no `scripting`, no `<all_urls>`, no remote code and no analytics.
