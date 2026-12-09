@@ -24,6 +24,7 @@ export function WalletPill() {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const key = useRef<HTMLButtonElement>(null);
   // While a transaction is in flight the wallet cannot be swapped out from under it.
   const txBusy = useTxBusy();
 
@@ -32,7 +33,13 @@ export function WalletPill() {
     const close = (e: MouseEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Focus inside the menu would be lost with it: it goes back to the key that opened it.
+      const inside = box.current?.contains(document.activeElement);
+      setOpen(false);
+      if (inside) key.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     return () => {
@@ -62,6 +69,11 @@ export function WalletPill() {
     ready: isConnected ? walletName : "Burner",
   };
   const label = labels[burner.status];
+  // The key's name: what it is, then the words it shows (a phone shows only the figure, which this contains). Its
+  // text alone read "GeYi…kjdE0.00 mUSDC" to a screen reader, run together and never saying "wallet".
+  // Before the address and balance load both parts are the status label: it is said once ("Wallet Burner", not "Wallet Burner Burner").
+  const keyParts = [addr ? shortAddr(addr) : label, burner.balances ? `${fmtNum(burner.balances.usdc, 2)} mUSDC` : label];
+  const keyName = `Wallet ${keyParts[0] === keyParts[1] ? keyParts[0] : keyParts.join(" ")}`;
 
   const copy = async (text: string, what: string) => {
     try {
@@ -76,16 +88,18 @@ export function WalletPill() {
   return (
     <div ref={box} className="relative">
       <button
+        ref={key}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-label={keyName}
         data-tour="wallet"
         // Under 380px a long label ("Creating wallet…") may take two lines: the key grows for it there, and only there.
         className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"
       >
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
-        <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>
+        <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>{" "}
         <span className="text-ink-2">
           {/* On a phone the figure alone: the unit is in the menu, and the bar stays one row. */}
           {burner.balances ? (

@@ -21,10 +21,10 @@ export function AirbagLogo({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
-      role="img"
-      aria-label={title}
+      // An empty title marks the mark as decoration beside words that already say it: hidden from assistive tech.
+      {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
     >
-      <title>{title}</title>
+      {title && <title>{title}</title>}
       <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} />
       {/* The Return arrow: down the right side, then back to the left */}
       <path d={LOGO_MARK_PATH} fill="#FFFFFF" />

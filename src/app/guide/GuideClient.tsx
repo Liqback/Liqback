@@ -12,7 +12,7 @@ export function FaqToggle() {
     <button
       type="button"
       data-part="faq-toggle"
-      className="mono text-[11.5px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-ink"
+      className="hit mono text-[11.5px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-ink"
       onClick={() => {
         const next = !all;
         document.querySelectorAll<HTMLDetailsElement>("#faq details").forEach((d) => (d.open = next));

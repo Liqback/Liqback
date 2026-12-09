@@ -473,7 +473,7 @@ export function UnderwriteView() {
               {burner.status === "unfunded" && (
                 <p className="mb-4 text-[13px] leading-snug text-ink-2" data-part="earn-unfunded">
                   This devnet wallet has no test mUSDC yet.{" "}
-                  <button type="button" className="font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px]" onClick={funding.request}>
+                  <button type="button" className="hit font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px]" onClick={funding.request}>
                     Get free test funds
                   </button>
                 </p>

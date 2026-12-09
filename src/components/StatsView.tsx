@@ -22,7 +22,8 @@ function LinkList({ list, now }: { list: StatList; now: number }) {
   const shown = list.items.length;
   return (
     <details className="mt-1" data-part="stat-list">
-      <summary className="mono cursor-pointer text-[11px] text-ink-2 underline decoration-ink/30 underline-offset-2 hover:text-orange">
+      {/* 44px tall to tap below 1024px, 24px from there (the list's links sit right under it). */}
+      <summary className="mono cursor-pointer py-3.5 text-[11px] text-ink-2 lg:py-1 underline decoration-ink/30 underline-offset-2 hover:text-orange">
         {shown < list.total ? `newest ${shown} of ${fmtNum(list.total, 0)} on Solscan` : `${fmtNum(list.total, 0)} on Solscan`}
       </summary>
       <ul className="mt-1.5 flex flex-col gap-1">
@@ -246,7 +247,7 @@ export function StatsView() {
       >
         <Stat id="pm-markets" label="pm-AMM markets created" value={v(count(s?.pmAmm.markets))}>
           {s && <LinkList list={s.lists.pools} now={now} />}
-          <a href={solscanAccount(config.programId)} target="_blank" rel="noreferrer" className={`${linkClass} mt-1 block text-[11px]`} data-part="stat-link">
+          <a href={solscanAccount(config.programId)} target="_blank" rel="noreferrer" className={`${linkClass} mt-1 flex min-h-[44px] w-fit items-center text-[11px] lg:min-h-6`} data-part="stat-link">
             pm-AMM program ↗
           </a>
         </Stat>

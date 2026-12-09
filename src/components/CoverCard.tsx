@@ -727,6 +727,25 @@ function QuotePanel(p: Props & AdjustState) {
  * True on a phone once the reader has reached the instrument while the main
  * Activate key is off screen: that is when the fixed bar earns its space.
  */
+/**
+ * Runs `fn` at the next animation frame, once however often it is asked before then. The checks below read element
+ * positions: read from a scroll event or a timer, each read forced the browser to lay the whole page out there and
+ * then (on a phone, several times a second while scrolling); in a frame, the layout is the one the frame does anyway.
+ */
+function onNextFrame(fn: () => void): { schedule: () => void; cancel: () => void } {
+  let raf = 0;
+  return {
+    schedule: () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        fn();
+      });
+    },
+    cancel: () => cancelAnimationFrame(raf),
+  };
+}
+
 function useQuickBar(): boolean {
   const [show, setShow] = useState(false);
   useEffect(() => {
@@ -742,14 +761,16 @@ function useQuickBar(): boolean {
       const atFooter = footer ? footer.getBoundingClientRect().top < window.innerHeight : false;
       setShow(reached && !keyVisible && !atFooter);
     };
+    const frame = onNextFrame(check);
     check();
-    window.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", check);
-    const id = setInterval(check, 1000); // layout also moves when quotes and rows arrive
+    window.addEventListener("scroll", frame.schedule, { passive: true });
+    window.addEventListener("resize", frame.schedule);
+    const id = setInterval(frame.schedule, 1000); // layout also moves when quotes and rows arrive
     return () => {
-      window.removeEventListener("scroll", check);
-      window.removeEventListener("resize", check);
+      window.removeEventListener("scroll", frame.schedule);
+      window.removeEventListener("resize", frame.schedule);
       clearInterval(id);
+      frame.cancel();
     };
   }, []);
   return show;
@@ -772,14 +793,16 @@ function useOffScreen(id: string): boolean {
       const atFooter = footer ? footer.getBoundingClientRect().top < window.innerHeight : false;
       setOff(!visible && !atFooter);
     };
+    const frame = onNextFrame(check);
     check();
-    window.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", check);
-    const timer = setInterval(check, 1000); // layout also moves when rows and receipts arrive
+    window.addEventListener("scroll", frame.schedule, { passive: true });
+    window.addEventListener("resize", frame.schedule);
+    const timer = setInterval(frame.schedule, 1000); // layout also moves when rows and receipts arrive
     return () => {
-      window.removeEventListener("scroll", check);
-      window.removeEventListener("resize", check);
+      window.removeEventListener("scroll", frame.schedule);
+      window.removeEventListener("resize", frame.schedule);
       clearInterval(timer);
+      frame.cancel();
     };
   }, [id]);
   return off;

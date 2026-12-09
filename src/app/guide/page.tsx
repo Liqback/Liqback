@@ -31,6 +31,8 @@ import { JudgeCoverTodo } from "./JudgeCoverTodo";
 export const metadata: Metadata = pageMetadata("/guide");
 
 const LINK = "font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[4px] hover:text-orange";
+/** A link on a line of its own: 44px tall to tap below 1024px. */
+const TAP = "inline-flex min-h-[44px] items-center lg:min-h-0";
 const PROSE = "text-[15.5px] leading-relaxed text-ink-2";
 
 /** A section heading with a "#" link to itself, shown on hover or focus (§2). */
@@ -65,11 +67,13 @@ function Paragraphs({ items }: { items: { lead: string; body: string }[] }) {
 }
 
 function TocList({ part }: { part: string }) {
+  // The phone and tablet sheet: a row 44px tall to tap. The sticky list beside the page (from 1024px) keeps its tight spacing.
+  const sheet = part === "guide-toc-sheet";
   return (
-    <ol className="list-none space-y-1.5 text-[14px]" data-part={part}>
+    <ol className={`list-none text-[14px] ${sheet ? "" : "space-y-1.5"}`.trim()} data-part={part}>
       {TOC.map((t) => (
         <li key={t.id}>
-          <a href={`#${t.id}`} className="text-ink-2 underline decoration-ink/25 underline-offset-[3px] hover:text-ink hover:decoration-orange">
+          <a href={`#${t.id}`} className={`${sheet ? "flex min-h-[44px] items-center " : ""}text-ink-2 underline decoration-ink/25 underline-offset-[3px] hover:text-ink hover:decoration-orange`}>
             {t.label}
           </a>
         </li>
@@ -117,18 +121,18 @@ export default function GuidePage() {
                 mUSDC.
               </p>
               <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
-                <a href="#judges" className={LINK}>
+                <a href="#judges" className={`${LINK} ${TAP}`}>
                   Judge quick-start ↓
                 </a>
                 {/* The tour walks the home page, so it starts there (`?tour=1` opens it on arrival). */}
-                <Link href="/?tour=1" className={LINK} data-part="replay-tour">
+                <Link href="/?tour=1" className={`${LINK} ${TAP}`} data-part="replay-tour">
                   Replay the tour
                 </Link>
               </p>
               {/* Collapsible table of contents on a phone and a tablet. */}
               <details className="mt-5 rounded-xl border-[1.5px] border-ink/30 px-4 py-2.5 lg:hidden" data-part="guide-toc-mobile">
-                <summary className="label cursor-pointer">On this page</summary>
-                <div className="mt-2.5 pb-1">
+                <summary className="label -my-2.5 cursor-pointer py-3.5">On this page</summary>
+                <div className="pb-1">
                   <TocList part="guide-toc-sheet" />
                 </div>
               </details>
@@ -154,7 +158,7 @@ export default function GuidePage() {
                       <span className="mono row-span-3 pt-[3px] text-[12px] font-bold text-ink-2 sm:row-span-2">{s.at}</span>
                       <span className="sm:row-span-2">
                         <span className="mono mr-1.5 text-[11px] text-ink-3">{i + 1}.</span>
-                        <Link href={s.href} className={`${LINK} text-[15px]`} data-part="judge-stop-link">
+                        <Link href={s.href} className={`${LINK} hit text-[15px]`} data-part="judge-stop-link">
                           {s.page}
                         </Link>
                         <span className="mono ml-1.5 text-[11px] text-ink-3">{s.href}</span>

@@ -110,7 +110,7 @@ export function HowItWorks() {
           </h3>
           {/* The math is for nerds: collapsed by default, and drawn once (one list, laid out as a table from sm up). */}
           <details className="group mt-4" data-part="for-nerds">
-            <summary className="flex cursor-pointer list-none items-start gap-1.5 text-[14px] font-semibold text-ink hover:text-orange [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-start gap-1.5 text-[14px] font-semibold text-ink hover:text-orange [&::-webkit-details-marker]:hidden">
               <ChevronRight
                 aria-hidden
                 size={18}
