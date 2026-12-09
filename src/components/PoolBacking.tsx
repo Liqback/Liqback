@@ -43,7 +43,7 @@ export interface BackingCard {
   /** What this wallet has in (0 when nothing). */
   mineUsd: number;
   pool: { ifTouchedUsd: number; ifNotUsd: number } | null;
-  /** Your part at today's state: with the typed amount added when the pool is open to it, else what you have in. */
+  /** Your part from now: with the typed amount added when the pool is open to it, else what you have in. */
   you: YourOutcome | null;
   /** `you` includes the typed amount. */
   withDeposit: boolean;
@@ -55,6 +55,8 @@ export function backingFor(a: {
   ledger: LedgerPool | null;
   lp: LpPositionAccount | null;
   amountUsd: number;
+  /** The pool's YES price now, from its account on chain; null when not read. */
+  price: number | null;
   now: number;
 }): BackingCard {
   const mineUsd = lpSharesIn(a.lp) ? Number(a.lp!.collateralDeposited.toString()) / 1_000_000 : 0;
@@ -67,7 +69,7 @@ export function backingFor(a: {
     ledger: a.ledger,
     mineUsd,
     pool: poolOutcomes(a.ledger),
-    you: yourOutcome({ ledger: a.ledger, mineUsd, depositUsd: withDeposit ? a.amountUsd : 0 }),
+    you: yourOutcome({ ledger: a.ledger, price: a.price, mineUsd, depositUsd: withDeposit ? a.amountUsd : 0 }),
     withDeposit,
   };
 }
@@ -173,8 +175,10 @@ export function BackingView({ card, amountUsd }: { card: BackingCard; amountUsd:
       </table>
       <p className="mt-2 text-[11.5px] leading-snug text-ink-3" data-part="backing-basis">
         {card.you
-          ? `${card.withDeposit ? `With ${fmtUsd(card.you.inUsd - card.mineUsd)} added, you` : "You"} would hold ${(card.you.share * 100).toFixed(1)}% of the LP deposits. Your part is split by dollars deposited at today's state; cover sold after you join, or after the keeper leaves, can take your whole deposit.`
-          : "Type a deposit size to see your part. Cover sold after you join, or after the keeper leaves, can take your whole deposit."}
+          ? `${card.withDeposit ? `With ${fmtUsd(card.you.inUsd - card.mineUsd)} added, you` : "You"} would hold ${(card.you.share * 100).toFixed(1)}% of the pool's value now. Your part is how that changes from now to settlement, at the pool's price: premiums taken in before you join are not yours. Cover sold after you join, or after the keeper leaves, can take your whole deposit.`
+          : card.pool && (card.withDeposit || card.mineUsd > 0)
+            ? "Your part shows once the pool's price is read from devnet. Cover sold after you join, or after the keeper leaves, can take your whole deposit."
+            : "Type a deposit size to see your part. Cover sold after you join, or after the keeper leaves, can take your whole deposit."}
       </p>
 
       {card.block ? (

@@ -12,9 +12,9 @@
  * pm-AMM is permissionless and anyone can deposit more by calling it directly.
  *
  * The outcome figures are the pool's real state, read by /api/safety (src/lib/safety/ledger.ts): what the LPs
- * get back minus what they put in, if the pool settles YES (touched) and if it settles NO. A wallet's part of
- * that is split pro rata by dollars deposited: an estimate, since pm-AMM pays LPs by shares, which also depend
- * on when each joined.
+ * get back minus what they put in, if the pool settles YES (touched) and if it settles NO. A wallet's part is how
+ * its value changes from now to settlement, at the pool's own price (yourOutcome): a newcomer gets no part of
+ * premiums taken in before they joined. An estimate, and labelled so.
  */
 import type { LedgerPool } from "../safety/ledger";
 import type { KeeperMarket, Regime } from "../types";
@@ -116,10 +116,11 @@ export function poolOutcomes(l: BackingInput["ledger"]): { ifTouchedUsd: number;
 }
 
 export interface YourOutcome {
-  /** Your share of the LP deposits once this deposit is in, 0..1 (by dollars deposited). */
+  /** Your share of the pool's value now, once this deposit is in, 0..1. */
   share: number;
   /** In the pool, yours: what you had plus this deposit. */
   inUsd: number;
+  /** How your value changes from now to settlement, each way (no cover sold after now). */
   ifTouchedUsd: number;
   ifNotUsd: number;
   /** Always the whole of what you have in: cover sold after you join, or after the keeper leaves, can take it all. */
@@ -127,23 +128,85 @@ export interface YourOutcome {
 }
 
 /**
- * Your part of the pool's result, at today's state, if you add `depositUsd` to the `mineUsd` already in. A deposit
- * adds the same to the vault and to the deposits, so the pool's result each way does not move; your share of it
- * does. Null when the pool was not read or nothing would be in.
+ * The LPs' value now, at the pool's price p: what they would get each way, weighted by the pool's odds.
+ * vault − p × YES owed − (1 − p) × NO owed. Null when not read or the price is not a probability.
  */
-export function yourOutcome(a: { ledger: BackingInput["ledger"]; mineUsd: number; depositUsd: number }): YourOutcome | null {
+export function poolValueNow(l: BackingInput["ledger"], price: number | null | undefined): number | null {
+  if (!l || !num(l.backingUsd) || !num(l.owedUsd) || !num(l.owedIfNotUsd) || !num(price) || price < 0 || price > 1) return null;
+  return l.backingUsd - price * l.owedUsd - (1 - price) * l.owedIfNotUsd;
+}
+
+/**
+ * Your part, from now: how your value changes between today and settlement, each way, if you add `depositUsd` to
+ * the `mineUsd` already in and no more cover is sold. pm-AMM gives a new LP shares at the pool's value now, so a
+ * newcomer gets no part of premiums the pool took in before they joined: at the pool's own price the two ways
+ * balance (p × if-touched + (1 − p) × if-not = 0). With V_now the LPs' value now (poolValueNow), V_T and V_N their
+ * value at settlement touched and not (vault less YES or NO owed), and your share
+ *
+ *     share = (mine's value now + deposit) / (V_now + deposit),   mine's value now ≈ mine / deposits × V_now
+ *
+ * your change is share × (V_T − V_now) and share × (V_N − V_now). What is already in is valued by its dollars
+ * deposited, an estimate (pm-AMM counts shares, which also depend on when each LP joined). Null when the pool or
+ * its price was not read, or nothing would be in.
+ */
+export function yourOutcome(a: {
+  ledger: BackingInput["ledger"];
+  price: number | null | undefined;
+  mineUsd: number;
+  depositUsd: number;
+}): YourOutcome | null {
   const pool = poolOutcomes(a.ledger);
   const seed = a.ledger?.seedUsd;
-  if (!pool || !num(seed)) return null;
+  const vNow = poolValueNow(a.ledger, a.price);
+  if (!pool || !num(seed) || vNow == null || vNow <= DUST_USD) return null;
   const mine = Math.max(0, num(a.mineUsd) ? a.mineUsd : 0);
   const dep = Math.max(0, num(a.depositUsd) ? a.depositUsd : 0);
   const inUsd = mine + dep;
-  const total = seed + dep;
-  if (inUsd <= DUST_USD || total <= DUST_USD) return null;
-  const share = Math.min(1, inUsd / total);
+  if (inUsd <= DUST_USD) return null;
+  const mineNow = seed > DUST_USD ? Math.min(1, mine / seed) * vNow : 0;
+  const share = Math.min(1, (mineNow + dep) / (vNow + dep));
+  // V_T − V_now and V_N − V_now: the deposits cancel out of both.
+  const vT = pool.ifTouchedUsd + seed;
+  const vN = pool.ifNotUsd + seed;
   // A loss can never pass what you put in (a pool loses at most its deposits).
   const part = (x: number) => Math.max(-inUsd, share * x);
-  return { share, inUsd, ifTouchedUsd: part(pool.ifTouchedUsd), ifNotUsd: part(pool.ifNotUsd), worstUsd: -inUsd };
+  return { share, inUsd, ifTouchedUsd: part(vT - vNow), ifNotUsd: part(vN - vNow), worstUsd: -inUsd };
+}
+
+/** Said when a deposit is refused because the re-check could not read what it needs. */
+export const BACKING_RECHECK_UNREAD = "Not deposited: the pool's latest state could not be read. Nothing was sent; try again in a moment.";
+
+/**
+ * The deposit's own check, run on state read the moment the key is tapped (the card's figures can be 15 s old):
+ * the keeper's view of the pool and its asset, the solvency ledger, the wallet's LP position and the pool account
+ * on chain. Returns the refusal to show, or null when the deposit may go. Nothing is sent on a refusal.
+ */
+export function depositRecheck(a: {
+  /** The keeper's view of the pool, fresh; null when the keeper's state was not read or does not list it. */
+  market: BackingInput["market"] | null;
+  regime: Regime | null | undefined;
+  ledger: BackingInput["ledger"];
+  /** The wallet's deposit in the pool, fresh from chain; null when the read failed. */
+  mineUsd: number | null;
+  /** The pool account on chain: settled, and its end; null when the read failed. */
+  chain: { resolved: boolean; endTs: number } | null;
+  amountUsd: number;
+  now: number;
+}): string | null {
+  if (!a.market) return BACKING_RECHECK_UNREAD;
+  // Settled on chain counts even if the keeper has not said so yet (the side does not matter here, only that it settled).
+  const settledOnChain: KeeperMarket["resolved"] = a.chain?.resolved ? { side: "yes", sig: null, ts: a.now } : null;
+  const market = a.chain
+    ? { ...a.market, endTs: Math.min(a.market.endTs, a.chain.endTs), resolved: a.market.resolved ?? settledOnChain }
+    : a.market;
+  // A reason already known (a touch, a pull, a pause) is given even when a chain read failed; the rest needs every read.
+  const block = backingBlock({ market, regime: a.regime, ledger: a.ledger, mineUsd: a.mineUsd ?? 0, now: a.now });
+  if (block) return `Not deposited: ${BACKING_BLOCK_TEXT[block]}`;
+  if (a.mineUsd == null || !a.chain) return BACKING_RECHECK_UNREAD;
+  const room = backingRoom({ seedUsd: a.ledger?.seedUsd ?? null, keeperSeedUsd: a.ledger?.keeperSeedUsd ?? null, mineUsd: a.mineUsd });
+  if (room == null) return BACKING_RECHECK_UNREAD;
+  if (!(a.amountUsd > 0) || a.amountUsd > room + 1e-9) return `Not deposited: you can add up to $${room.toFixed(2)} here (test-phase cap).`;
+  return null;
 }
 
 /**
