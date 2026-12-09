@@ -276,9 +276,10 @@ describe("§6: #FF4D00 is the only accent, and it means what to do or where you 
       }
     };
     walk("src");
-    // The site's palette: rescue orange and its hover, the semantic red and green, the papers, inks and grays.
+    // The site's palette: rescue orange and its hover, the semantic red and green (#047857: the light theme's green
+    // since claude/vigilant-kirch-3161c9's contrast fix), the papers, inks and grays.
     const palette = new Set(
-      "FF4D00 E04300 DC2626 F87171 059669 34D399 ECFDF5 0F2A21 FFFFFF 000000 111111 F4F1EA FAF8F3 E5E0D5 525252 6B645F 1C1B19 23221F 252420 F4F1EA C8C2B6 A8A196 3A3733 6B665E 4A4640 34322E".split(" "),
+      "FF4D00 E04300 DC2626 F87171 059669 047857 34D399 ECFDF5 0F2A21 FFFFFF 000000 111111 F4F1EA FAF8F3 E5E0D5 525252 6B645F 1C1B19 23221F 252420 F4F1EA C8C2B6 A8A196 3A3733 6B665E 4A4640 34322E".split(" "),
     );
     // The picker's swatches are offered in one place, and only there.
     const accentModule = "src/lib/accent.ts";

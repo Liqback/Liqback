@@ -7,7 +7,7 @@ import { DEFAULT_THEME, THEME_COLOR } from "@/lib/theme";
 
 /**
  * /manifest.webmanifest: the name a phone shows when the site is added to the home screen. The theme colour is
- * the brand's one accent (#FF4D00, lib/logo LOGO_ORANGE); the launch screen is the default theme's background,
+ * the brand's one orange (#FF4D00, lib/logo LOGO_ORANGE), never a visitor's own pick; the launch screen is the default theme's background,
  * the page a visitor first sees. Once a page loads, its own meta theme-color (app/layout.tsx) colours the bar.
  */
 export default function manifest(): MetadataRoute.Manifest {
