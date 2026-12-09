@@ -1,7 +1,9 @@
 /**
  * How often a live cover's trigger is really touched, against what its pool opens at: the evidence behind
- * the seed floor (FLOOR_FIX, Dec 8 2026). Offline: reads Binance spot 1-minute kline CSVs already on disk
- * and replays them through the keeper's own code, so every σ and every pause is the keeper's:
+ * the seed floor (FLOOR_FIX, Dec 8 2026). Offline: reads 1-minute CSVs already on disk (Binance spot klines,
+ * or Phoenix mark candles written in the same layout: open_time_ms, markOpen, markHigh, markLow, markClose,
+ * which is what the keeper's touch rule reads; FLOOR_FIX Dec 9) and replays them through the keeper's own
+ * code, so every σ and every pause is the keeper's:
  *
  *   - each bar becomes four 15-second prices (open, low and high in the bar's order, close), as
  *     scripts/regime-replay-real.ts does, so touches see the wicks;

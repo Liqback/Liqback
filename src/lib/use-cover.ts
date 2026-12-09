@@ -314,6 +314,7 @@ export function useCover(
           sigmaAgeSecs: keeper?.risk?.[position.symbol]?.feedAgeSecs ?? null,
           payoutUsd: coverBaseUsd != null ? Math.min(coverBaseUsd * alpha, maxPayoutUsdc) : null,
           now,
+          seedFloor: keeper?.seedFloor === "tail" ? "tail" : "fixed",
         }).text
       : null;
   // J3's fallback: the simulated preset cannot run (the sandbox is paused with live cover, or the keeper

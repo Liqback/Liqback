@@ -724,6 +724,24 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
       sigmaRatio: realized != null ? round2(realized / DEFAULT_VOL[symbol]) : null,
     };
   }
+  return measuredRegimeFor(symbol, nowMs);
+}
+
+/**
+ * The regime from measured volatility alone (`regimeOf`: Block C's crisis, the volatility mark, realized σ
+ * and the feed's age), whatever RISK_MODES_V2 says: null ("not measured") until realized σ exists. With
+ * RISK_MODES_V2 off it is `regimeFor`. MODEL_SEED_FLOOR reads both (src/lib/risk/seed-floor.ts
+ * `seedFloorNow`): after a restart the mode can read NORMAL from a stored mark, or with none, before σ is
+ * measured again.
+ */
+export function measuredRegimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
+  const now = Math.floor(nowMs / 1000);
+  const log = logFor(symbol);
+  const last = log[log.length - 1];
+  const c = loadStore().crisis?.[symbol];
+  const crisis = c && inCrisis(c, now) ? { movePct: c.movePct, feed: c.feed, windowMins: c.windowMins ?? 5 } : null;
+  const realized = realizedSigma(log, nowMs);
+  const feedAgeSecs = last && !last.candle ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null;
   return regimeOf({
     symbol,
     crisis,

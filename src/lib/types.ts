@@ -369,6 +369,12 @@ export interface KeeperState {
    * on older keepers: read as off.
    */
   demoInCrisis?: boolean;
+  /**
+   * The seed floor new pools open with (src/lib/risk/seed-floor.ts): "tail" while the keeper runs with
+   * MODEL_SEED_FLOOR on (applied only in a measured NORMAL regime). Absent with it off and on older keepers:
+   * read as "fixed", today's 3%.
+   */
+  seedFloor?: "tail";
   pythEnabled: boolean;
   /**
    * The sponsor whose RPC the keeper reads through now ("Helius", "OrbitFlare"), null on any other RPC
