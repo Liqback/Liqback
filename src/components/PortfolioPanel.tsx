@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { fmtLeverage, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
 import { liqDistance } from "@/lib/engine/strikes";
+import { sigmaOf } from "@/lib/embed/card";
 import type { LiveRead } from "@/lib/engine/live-read";
 import {
   PORTFOLIO_FOOT,
@@ -76,7 +77,7 @@ export function PortfolioPanel({
   const readFailed = positions == null && (given === undefined ? own != null && !own.ok : givenFailed);
 
   const portfolio = useMemo(
-    () => (wallet && positions ? buildPortfolio({ authority: wallet, positions, markets: keeper?.markets ?? null, receipts: policies, now }) : null),
+    () => (wallet && positions ? buildPortfolio({ authority: wallet, positions, markets: keeper?.markets ?? null, receipts: policies, now, sigma: sigmaOf(keeper?.risk) }) : null),
     [wallet, positions, keeper?.markets, policies, now],
   );
 

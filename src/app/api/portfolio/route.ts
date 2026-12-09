@@ -6,23 +6,30 @@ import { takeEmbedSlot } from "@/lib/server/embed-limit";
 import { callerFromRequest } from "@/lib/server/request";
 import { walletFromQuery } from "@/lib/server/schemas";
 import { PORTFOLIO_FOOT, buildPortfolio } from "@/lib/portfolio";
-import type { KeeperMarket } from "@/lib/types";
+import { sigmaOf } from "@/lib/embed/card";
+import type { AssetRisk, KeeperMarket, Sym } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** The keeper's pool list, or null when it cannot be read (the rows then say "Cover status unknown"). */
-async function readMarkets(): Promise<KeeperMarket[] | null> {
+type KeeperRead = { markets: KeeperMarket[] | null; risk: Partial<Record<Sym, AssetRisk>> | null };
+
+/**
+ * The keeper's pool list (null when it cannot be read: the rows then say "Cover status unknown"), and its
+ * published risk, whose volatility the estimate is priced at.
+ */
+async function readKeeper(): Promise<KeeperRead> {
   try {
     if (hasWorker()) {
       const r = await forward("/state");
-      const markets = (r.json as { markets?: unknown } | null)?.markets;
-      return r.status === 200 && Array.isArray(markets) ? (markets as KeeperMarket[]) : null;
+      const body = r.json as { markets?: unknown; risk?: unknown } | null;
+      const ok = r.status === 200 && Array.isArray(body?.markets);
+      return { markets: ok ? (body!.markets as KeeperMarket[]) : null, risk: ok && body?.risk && typeof body.risk === "object" ? (body.risk as KeeperRead["risk"]) : null };
     }
     const s = await getState();
-    return Array.isArray(s.markets) ? s.markets : null;
+    return { markets: Array.isArray(s.markets) ? s.markets : null, risk: s.risk ?? null };
   } catch {
-    return null;
+    return { markets: null, risk: null };
   }
 }
 
@@ -43,14 +50,15 @@ export async function GET(req: Request) {
       { status: 429, headers: { "retry-after": String(slot.retryAfter), "cache-control": "no-store" } },
     );
   }
-  const [read, markets] = await Promise.all([readTraderPositions(wallet), readMarkets()]);
+  const [read, keeper] = await Promise.all([readTraderPositions(wallet), readKeeper()]);
+  const markets = keeper.markets;
   if (!read.ok) {
     return NextResponse.json(
       { ok: false, authority: wallet, error: "Could not read Phoenix right now. Trying again in a few seconds.", retrying: true },
       { status: read.busy ? 429 : 502, headers: { "cache-control": "no-store" } },
     );
   }
-  const portfolio = buildPortfolio({ authority: wallet, positions: read.positions, markets, now: Math.floor(Date.now() / 1000) });
+  const portfolio = buildPortfolio({ authority: wallet, positions: read.positions, markets, now: Math.floor(Date.now() / 1000), sigma: sigmaOf(keeper.risk) });
   return NextResponse.json(
     { ok: true, ...portfolio, poolsRead: markets !== null, ...(read.stale ? { stale: true } : {}), foot: PORTFOLIO_FOOT },
     { headers: { "cache-control": "public, max-age=0, s-maxage=5" } },

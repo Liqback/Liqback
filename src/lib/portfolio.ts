@@ -157,10 +157,10 @@ export function coverStateFor(
 }
 
 /** The /embed card's estimate, only where the card itself would show a price (same range rule). */
-export function estimateFor(p: PerpPosition): PortfolioEstimate | null {
+export function estimateFor(p: PerpPosition, sigma?: number | null): PortfolioEstimate | null {
   const d = liqDistance(p.side, p.markPrice, p.liqPrice);
   if (d == null || d > MAX_LIQ_DISTANCE || d < LIQ_BUFFER + STRIKE_BAND_MIN) return null;
-  const q = embedQuote(p);
+  const q = embedQuote(p, undefined, sigma);
   if (!q) return null;
   return { premiumUsdc: q.premiumUsdc, payoutUsdc: q.payoutUsdc, capped: q.capped, window: EMBED.windowLabel };
 }
@@ -180,8 +180,10 @@ export function buildPortfolio(input: {
   receipts?: readonly PolicyReceipt[];
   /** Unix seconds. */
   now: number;
+  /** The keeper's published volatility per asset (/state risk sigmaEff, `sigmaOf`); absent: base. */
+  sigma?: Partial<Record<Sym, number>>;
 }): Portfolio {
-  const { authority, positions, markets, receipts = [], now } = input;
+  const { authority, positions, markets, receipts = [], now, sigma = {} } = input;
   const rows: PortfolioRow[] = positions
     .filter((p) => p.authority === authority && p.source === "phoenix-live")
     .map((p) => {
@@ -202,7 +204,7 @@ export function buildPortfolio(input: {
         liqAwayPct: d == null ? null : d * 100,
         state,
         policyId,
-        estimate: state === "covered" || state === "too-small" ? null : estimateFor(p),
+        estimate: state === "covered" || state === "too-small" ? null : estimateFor(p, sigma[p.symbol]),
         coverHref: coverLinkHref({ wallet: authority, symbol: p.symbol, autostart: true, window: "1h" }),
       };
     });

@@ -5,19 +5,23 @@
  * handler outside the app's layout, so a page that frames it never loads the wallet app: no burner,
  * no signing, no browser storage. Its one action is a link that opens Liqback in a new tab.
  *
- * The price on it is an estimate, and says so: what a new pool at the position's liquidation strike
- * would open at (the keeper's `seedPriceBps` over the cover window), plus the pool fee.
+ * The price on it is an estimate, and says so: what a new live pool at the position's liquidation strike
+ * would open at, priced as the keeper prices it (`openingPriceBps` at `seedMult(false)`, over the window
+ * plus CREATE_PAD_SECS, from the feed nearest the trigger, at the published volatility, never under base),
+ * plus the pool fee. Before Dec 8 it used the bare model at base volatility, 1.3x or more under the pool.
  */
 import { EMBED } from "../../config/embed";
 import { BRAND_NAME } from "../brand";
-import { DEFAULT_VOL, seedPriceBps } from "../engine/barrier";
+import { DEFAULT_VOL } from "../engine/barrier";
+import { openingPriceBps } from "../engine/model-floor";
+import { seedMult } from "../risk/pricing";
 import { coverBase } from "../engine/cover-base";
-import { LIQ_BUFFER, MAX_LIQ_DISTANCE, STRIKE_BAND_MIN, liqDistance, roundStrike } from "../engine/strikes";
+import { CREATE_PAD_SECS, LIQ_BUFFER, MAX_LIQ_DISTANCE, STRIKE_BAND_MIN, liqDistance, roundStrike } from "../engine/strikes";
 import { coverLinkHref } from "../cover-link";
 import { fmtLeverage, fmtPrice, fmtUsd, shortAddr } from "../format";
 import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "../logo";
 import type { PositionsRead } from "../server/phoenix-positions";
-import type { PerpPosition, Side, Sym } from "../types";
+import { dirForSide, type AssetRisk, type PerpPosition, type Side, type Sym } from "../types";
 
 export type EmbedConfig = typeof EMBED;
 export type EmbedTheme = "light" | "dark";
@@ -76,13 +80,45 @@ export function embedStrike(symbol: Sym, side: Side, liqPrice: number): number {
   return roundStrike(symbol, side === "long" ? liqPrice * (1 + LIQ_BUFFER) : liqPrice * (1 - LIQ_BUFFER), side);
 }
 
+/** The volatility the keeper prices an asset at: its published `sigmaEff`, never under the base it starts from. */
+export function estimateSigma(symbol: Sym, published?: number | null): number {
+  const base = DEFAULT_VOL[symbol];
+  return published != null && Number.isFinite(published) && published > base ? published : base;
+}
+
+/** Each asset's published `sigmaEff` from the keeper's /state `risk`, for the estimate (absent: base). */
+export function sigmaOf(risk: Partial<Record<Sym, Pick<AssetRisk, "sigmaEff"> | null | undefined>> | null | undefined): Partial<Record<Sym, number>> {
+  const out: Partial<Record<Sym, number>> = {};
+  for (const s of ["SOL", "BTC", "ETH"] as const) {
+    const v = risk?.[s]?.sigmaEff;
+    if (typeof v === "number" && Number.isFinite(v)) out[s] = v;
+  }
+  return out;
+}
+
+/**
+ * A new live pool's opening price for this position, in basis points: keeper/core.ts `priceForNewPool`'s
+ * terms without the busy side or a risk mode (each only raises it; the card says "estimate").
+ */
+export function estimateOpeningBps(p: Pick<PerpPosition, "side" | "markPrice" | "oraclePrice" | "symbol">, strike: number, secs: number, sigma?: number | null): number {
+  const oracle = Number.isFinite(p.oraclePrice) && p.oraclePrice > 0 ? p.oraclePrice : p.markPrice;
+  return openingPriceBps({
+    dir: dirForSide(p.side),
+    tick: { mark: p.markPrice, oracle },
+    strike,
+    sigma: estimateSigma(p.symbol, sigma),
+    secs: secs + CREATE_PAD_SECS,
+    mult: seedMult(false),
+  });
+}
+
 /** The estimate for 100% liquidation cover over the window, or null when it cannot be priced. */
-export function embedQuote(p: PerpPosition, cfg: EmbedConfig = EMBED): EmbedQuote | null {
+export function embedQuote(p: PerpPosition, cfg: EmbedConfig = EMBED, sigma?: number | null): EmbedQuote | null {
   if (p.liqPrice == null || !(p.liqPrice > 0) || !(p.markPrice > 0)) return null;
   const strike = embedStrike(p.symbol, p.side, p.liqPrice);
   const base = coverBase(p, null).usd;
   if (!(base > 0)) return null;
-  const pricePerDollar = seedPriceBps(p.markPrice, strike, DEFAULT_VOL[p.symbol], cfg.windowSecs) / 10_000;
+  const pricePerDollar = estimateOpeningBps(p, strike, cfg.windowSecs, sigma) / 10_000;
   const wanted = base * (cfg.coverPct / 100);
   const payoutUsdc = round2(Math.min(cfg.maxPayoutUsdc, wanted));
   if (!(payoutUsdc > 0)) return null;

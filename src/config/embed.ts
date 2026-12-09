@@ -2,7 +2,7 @@
  * The embeddable cover card (/embed) and the cover link (/?wallet=…).
  *
  * The card's price is an estimate: what a new cover pool at the position's liquidation strike would
- * open at (the keeper's own seed price, `seedPriceBps`), plus the pool's 2% fee. A live pool can be
+ * open at, priced as the keeper prices it (src/lib/embed/card.ts `estimateOpeningBps`), plus the pool's 2% fee. A live pool can be
  * cheaper or dearer, and size moves the price; the card says so ("estimate; final quote on Liqback").
  */
 export const EMBED = {

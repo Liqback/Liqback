@@ -12,7 +12,10 @@ import { EMBED } from "@/config/embed";
 import { reportOnlyCsp, STATIC_SECURITY_HEADERS } from "@/config/headers";
 import { SEARCH_INDEXING } from "@/config/launch";
 import { coverLinkHref, linkedPositionId, linkSymbol, parseCoverLink } from "@/lib/cover-link";
-import { DEFAULT_VOL, seedPriceBps } from "@/lib/engine/barrier";
+import { DEFAULT_VOL } from "@/lib/engine/barrier";
+import { openingPriceBps } from "@/lib/engine/model-floor";
+import { CREATE_PAD_SECS } from "@/lib/engine/strikes";
+import { seedMult } from "@/lib/risk/pricing";
 import {
   EMBED_FOOT,
   EMBED_FOOT_QUOTE,
@@ -200,10 +203,18 @@ describe("embed estimate", () => {
     expect(embedStrike("BTC", "long", 40_000.4)).toBe(40_201); // ceil for a long
   });
 
-  it("prices 100% of the margin at the keeper's seed price over 1h, fee grossed up", () => {
+  it("prices 100% of the margin at a new live pool's opening price over 1h, fee grossed up", () => {
     const p = pos();
     const q = embedQuote(p)!;
-    const price = seedPriceBps(p.markPrice, 57.68, DEFAULT_VOL.SOL, EMBED.windowSecs) / 10_000;
+    const price =
+      openingPriceBps({
+        dir: "DN",
+        tick: { mark: p.markPrice, oracle: p.oraclePrice },
+        strike: 57.68,
+        sigma: DEFAULT_VOL.SOL,
+        secs: EMBED.windowSecs + CREATE_PAD_SECS,
+        mult: seedMult(false),
+      }) / 10_000;
     expect(q.strike).toBe(57.68);
     expect(q.pricePerDollar).toBe(price);
     expect(q.payoutUsdc).toBe(12.08);
