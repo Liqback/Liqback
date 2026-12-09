@@ -71,7 +71,13 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
           </span>
         </div>
         <div className="mono mt-0.5 text-[11.5px] text-ink-2">
-          pays <span className="text-green">{payout}</span> · cost {fmtUsd(v.premiumUsdc)} · bought {fmtAgo(policy.createdAt, now)}
+          {v.status === "exited" ? (
+            <>sold back · cost {fmtUsd(v.premiumUsdc)} · bought {fmtAgo(policy.createdAt, now)}</>
+          ) : (
+            <>
+              pays <span className="text-green">{payout}</span> · cost {fmtUsd(v.premiumUsdc)} · bought {fmtAgo(policy.createdAt, now)}
+            </>
+          )}
         </div>
       </div>
 

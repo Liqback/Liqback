@@ -15,6 +15,7 @@ import { PublicKey } from "@solana/web3.js";
 import type { MarketAccount } from "@pm-amm/sdk";
 import { CASHOUT, CASHOUT_COPY, cashoutConfirmLine, cashoutHaltLine, cashoutKeepLine, cashoutValueLine } from "@/config/cashout";
 import { InfoTip } from "./InfoTip";
+import { slowSellLine } from "@/lib/engine/sold-back";
 import { useApp } from "@/lib/app-context";
 import { coverValue, readPoolTrading, readRiskSignals, sellBackGate, type PoolTrading } from "@/lib/engine/cover-value";
 import { fmtCountdown, fmtCstClock, fmtPrice, fmtUsd } from "@/lib/format";
@@ -31,6 +32,12 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
   useEffect(() => {
     if (v.error === CASHOUT_COPY.pulledError) setPulledSeen(true);
   }, [v.error]);
+  // Finding 10: when the sale started sending (unix seconds), so a slow devnet is said, with the seconds.
+  const [sellingSince, setSellingSince] = useState<number | null>(null);
+  useEffect(() => {
+    setSellingSince(v.busy === "exit" ? Math.floor(Date.now() / 1000) : null);
+  }, [v.busy]);
+  const slow = sellingSince != null ? slowSellLine(now - sellingSince) : null;
 
   const open = (v.status === "active" || v.status === "triggered") && !policy.exitSig;
   const pool: PoolTrading = pulledSeen ? { closed: "pulled" } : readPoolTrading(v.market);
@@ -159,6 +166,11 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
                 Keep it
               </button>
             </div>
+            {slow && (
+              <p role="status" data-part="sell-slow" className="mono mt-2 text-[11px] leading-snug text-ink-2">
+                {slow}
+              </p>
+            )}
           </div>
         )}
       </div>

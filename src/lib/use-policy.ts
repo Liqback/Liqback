@@ -3,11 +3,13 @@
 import { useCallback, useState } from "react";
 import useSWR from "swr";
 import { PublicKey } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
 import { sellBackErrorCopy } from "./engine/cover-value";
 import { policyStatus } from "./engine/policy";
 import { quoteExit } from "./engine/quote";
+import { soldFor } from "./engine/sold-back";
 import type { KeeperMarket, PolicyReceipt, PolicyStatus, TouchProof } from "./types";
 import { singleFlight } from "./in-flight";
 import { friendlyError } from "./use-cover";
@@ -106,8 +108,17 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
         const account = await client.fetchMarket(key);
         if (!account) throw new Error("Cover pool not found.");
         const q = quoteExit(account, policy.yesRaw);
+        // Finding 10: record what landed in the wallet, not the quote (the fill can be a few cents under it).
+        const usdcAta = getAssociatedTokenAddressSync(account.collateralMint, new PublicKey(policy.wallet));
+        const readUsdc = () =>
+          burner.connection
+            .getTokenAccountBalance(usdcAta, "confirmed")
+            .then((b) => Number(b.value.amount))
+            .catch(() => null);
+        const beforeRaw = await readUsdc();
         const sig = await client.send.swap(key, "yesToUsdc", policy.yesRaw, q.minOutRaw);
-        updatePolicy(policy.id, { exitSig: sig, proceedsRaw: q.outRaw });
+        const afterRaw = await readUsdc();
+        updatePolicy(policy.id, { exitSig: sig, proceedsRaw: soldFor({ beforeRaw, afterRaw, quoteRaw: q.outRaw, minOutRaw: q.minOutRaw }) });
       });
       void burner.refresh();
       refreshKeeper();

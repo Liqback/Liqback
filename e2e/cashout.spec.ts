@@ -91,7 +91,9 @@ test.describe("cash out: cover value meter and sell back", () => {
     await panel.getByRole("button", { name: "Sell back now" }).click();
     await expect(page.getByText("EXITED EARLY", { exact: true })).toBeVisible({ timeout: 150_000 });
     await expect(panel).toHaveCount(0);
-    await expect(page.getByText(new RegExp(`^You sold this cover back to the pool for about ${MONEY}\\. It no longer pays out\\.$`))).toBeVisible();
+    // Finding 10: the figure is what landed in the wallet, not the quote; an exited cover shows no window countdown.
+    await expect(page.getByText(new RegExp(`^You sold this cover back for ${MONEY}\\. It no longer pays out\\.$`))).toBeVisible();
+    await expect(page.getByText("Window closes in", { exact: true })).toHaveCount(0);
     // Part of the premium comes back to the wallet.
     await expect.poll(async () => (await walletBalance(page)) ?? 0, { timeout: 60_000 }).toBeGreaterThan(before);
     await shot(page, info, "cashout-exited");

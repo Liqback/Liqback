@@ -41,6 +41,7 @@ import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
 import { FUND_FIRST_LABEL, fundsFirst, fundsFirstLine } from "@/lib/funding";
 import { fullUntilLabel } from "@/lib/engine/pool-full";
+import { soldBackLine } from "@/lib/engine/sold-back";
 import { InfoTip, TIP_LINK } from "./InfoTip";
 import { PreviewCycle } from "./PreviewCycle";
 import { RegimeChips } from "./RegimeChip";
@@ -882,6 +883,8 @@ function PolicyPanel({
       {v.busy === "sim" ? "Sending wick…" : `Simulate ${policy.side === "short" ? "+" : "-"}${Math.max(4, policy.movePct ?? 4)}% Scam Wick`}
     </button>
   );
+  // Finding 10: a cover sold back is over: no window countdown, no "pays".
+  const exited = v.status === "exited";
   const bar = policyBar(v.status, {
     payout: fmtUsd(v.payoutUsdc),
     symbol: policy.symbol,
@@ -1003,10 +1006,17 @@ function PolicyPanel({
               </dd>
             </div>
           )}
-          <div>
-            <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
-            <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
-          </div>
+          {exited ? (
+            <div>
+              <dt className="label">Sold back for</dt>
+              <dd className="mono mt-1 text-[15px] font-medium">{fmtUsd((policy.proceedsRaw ?? 0) / 1_000_000)}</dd>
+            </div>
+          ) : (
+            <div>
+              <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+              <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+            </div>
+          )}
           <div>
             <dt className="label">Premium paid</dt>
             <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtUsd(v.premiumUsdc)}</dd>
@@ -1015,8 +1025,10 @@ function PolicyPanel({
       ) : (
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3">
           <div>
-            <dt className="label">{touched ? "Payout" : "Payout if touched"}</dt>
-            <dd className="mono mt-1 text-[24px] font-bold leading-none text-green">{fmtUsd(v.payoutUsdc)}</dd>
+            <dt className="label">{exited ? "Sold back for" : touched ? "Payout" : "Payout if touched"}</dt>
+            <dd className={`mono mt-1 text-[24px] font-bold leading-none ${exited ? "text-ink" : "text-green"}`}>
+              {fmtUsd(exited ? (policy.proceedsRaw ?? 0) / 1_000_000 : v.payoutUsdc)}
+            </dd>
           </div>
           <div>
             <dt className="label">Premium paid</dt>
@@ -1026,10 +1038,12 @@ function PolicyPanel({
             <dt className="label">Strike</dt>
             <dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>
           </div>
-          <div>
-            <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
-            <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
-          </div>
+          {!exited && (
+            <div>
+              <dt className="label">{v.secondsLeft > 0 ? "Window closes in" : "Window closed"}</dt>
+              <dd className="mono mt-1 text-[15px] font-medium">{v.secondsLeft > 0 ? fmtCountdown(v.secondsLeft) : fmtClock(policy.endTs)}</dd>
+            </div>
+          )}
         </dl>
       )}
 
@@ -1123,7 +1137,7 @@ function PolicyPanel({
         )}
         {v.status === "exited" && (
           <p className="text-[13.5px] leading-snug text-ink-2">
-            You sold this cover back to the pool{policy.proceedsRaw != null ? ` for about ${fmtUsd(policy.proceedsRaw / 1_000_000)}` : ""}. It no longer pays out.
+            {soldBackLine(policy.proceedsRaw != null ? policy.proceedsRaw / 1_000_000 : null)}
           </p>
         )}
 

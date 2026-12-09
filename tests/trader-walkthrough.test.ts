@@ -227,3 +227,32 @@ describe("9. a full pool cap gives a time, and Guardian agrees with itself", asy
     expect(read("src/lib/use-cover.ts")).toMatch(/if \(isAssetCapRefusal\(res\.error\)\)/);
   });
 });
+
+describe("10. sell back: progress on a slow devnet, the amount that landed, and an exited cover looks over", async () => {
+  const { slowSellLine, soldBackLine, soldFor } = await import("@/lib/engine/sold-back");
+
+  it("records the wallet's difference, and keeps the quote only when the difference is not this sale's", () => {
+    expect(soldFor({ beforeRaw: 1_924_580_000, afterRaw: 1_942_810_000, quoteRaw: 18_270_000, minOutRaw: 18_090_000 })).toBe(18_230_000);
+    expect(soldFor({ beforeRaw: null, afterRaw: 1, quoteRaw: 18_270_000, minOutRaw: 18_090_000 })).toBe(18_270_000);
+    expect(soldFor({ beforeRaw: 0, afterRaw: 118_230_000, quoteRaw: 18_270_000, minOutRaw: 18_090_000 })).toBe(18_270_000); // a faucet landed too
+    expect(soldFor({ beforeRaw: 5, afterRaw: 5, quoteRaw: 18_270_000, minOutRaw: 18_090_000 })).toBe(18_270_000);
+  });
+
+  it("says a slow sale after 8 s, with the seconds, and that the cover is still yours", () => {
+    expect(slowSellLine(7.9)).toBeNull();
+    expect(slowSellLine(12.4)).toBe("Still sending… devnet is slow (12 s). Your cover stays yours until this lands.");
+  });
+
+  it("the sold line has the landed figure, and the exited card drops the countdown and 'pays'", () => {
+    expect(soldBackLine(18.23)).toBe("You sold this cover back for $18.23. It no longer pays out.");
+    expect(soldBackLine(null)).toBe("You sold this cover back to the pool. It no longer pays out.");
+    const usePolicy = read("src/lib/use-policy.ts");
+    expect(usePolicy).toMatch(/proceedsRaw: soldFor\(\{ beforeRaw, afterRaw, quoteRaw: q\.outRaw, minOutRaw: q\.minOutRaw \}\)/);
+    expect(usePolicy).not.toMatch(/proceedsRaw: q\.outRaw/);
+    const card = read("src/components/CoverCard.tsx");
+    expect(card).toMatch(/\{!exited && \(\s+<div>\s+<dt className="label">\{v\.secondsLeft > 0 \? "Window closes in"/);
+    expect(card).not.toMatch(/for about \$\{fmtUsd\(policy\.proceedsRaw/);
+    expect(read("src/components/MyPolicies.tsx")).toMatch(/v\.status === "exited" \? \(\s+<>sold back · cost/);
+    expect(read("src/components/CashOutPanel.tsx")).toMatch(/data-part="sell-slow"/);
+  });
+});
