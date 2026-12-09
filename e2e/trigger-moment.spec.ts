@@ -325,6 +325,25 @@ test.describe("trigger moment", () => {
     await expect(toasts.locator("[data-part='feed-line']")).toHaveText(/^SOL long cover touched · \$40\.00 payout locked · (just now|\d+s ago)$/);
     await expect(toasts.locator("[data-part='feed-labels']")).toHaveText("Live pool · Live rule · Outside wallet · Devnet test funds");
     await expect(toasts.getByRole("link", { name: "Proof memo ↗" })).toHaveAttribute("href", `https://solscan.io/tx/${MEMO}?cluster=devnet`);
+    // Where it sits: from 1024px up bottom-right, 24px in, clear of the cover card and its chips; a phone keeps it under the tabs.
+    const feedStack = page.locator("[data-part='toast-stack']", { has: toasts });
+    const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+    await expect(feedStack).toHaveAttribute("data-place", wide ? "bottom" : "top");
+    await expect(feedStack).not.toHaveAttribute("data-avoiding", "true");
+    const where = await feedStack.evaluate((s) => {
+      const a = s.getBoundingClientRect();
+      const card = document.getElementById("cover-quote")?.getBoundingClientRect();
+      const tabs = document.querySelector("[data-part='nav-tabs']")?.getBoundingClientRect();
+      const over = (b?: DOMRect) => !!b && b.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return { right: innerWidth - a.right, bottom: innerHeight - a.bottom, overCard: over(card), belowTabs: !tabs || tabs.height === 0 || a.top >= tabs.bottom };
+    });
+    if (wide) {
+      expect(Math.round(where.right)).toBe(24);
+      expect(Math.round(where.bottom)).toBeGreaterThanOrEqual(24);
+      expect(where.overCard, "the touch toast covers the cover card").toBe(false);
+    } else {
+      expect(where.belowTabs, "the touch toast covers the page tabs").toBe(true);
+    }
     await shot(page, info, "trigger-feed-toast", { viewport: true });
 
     // A second touch right after, a sandbox one: it waits for the 20 s gap.

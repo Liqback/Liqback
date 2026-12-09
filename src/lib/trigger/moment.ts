@@ -223,6 +223,24 @@ type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 export const stackTop = (barBottom: number | null | undefined, tabsBottom: number | null | undefined): number =>
   Math.max(8, Math.round(Math.max(barBottom ?? 0, tabsBottom ?? 0) + 8));
 
+/** From 1024px up, the touch toasts of other covers sit bottom-right, clear of the cover card at the top right. */
+export const FEED_LOW_QUERY = "(min-width: 1024px)";
+
+/** Down there they also step aside from the whole cover card, chips included, not only from its keys. */
+export const FEED_AVOID_SELECTOR = `${AVOID_SELECTOR}, #cover-quote`;
+
+/** The bars pinned to the bottom of the screen that the low toasts sit above. */
+export const BOTTOM_BAR_SELECTOR = '[aria-label="Quick activate"], [aria-label="Policy status"], [data-part="test-funds-toast"]';
+
+/**
+ * How far above the screen's bottom edge the low toasts sit: 24px, or 12px above the highest pinned bottom bar that
+ * shares their column. Bars that are hidden (no height) or off to the side do not count.
+ */
+export const stackBottom = (viewH: number, col: Pick<Box, "left" | "right">, bars: Box[]): number =>
+  Math.round(
+    Math.max(24, ...bars.filter((b) => b.bottom > b.top && b.left < col.right && col.left < b.right && b.top < viewH).map((b) => viewH - b.top + 12)),
+  );
+
 /** Two boxes share some area (touching edges do not count; an empty box never overlaps). */
 export const overlaps = (a: Box, b: Box): boolean =>
   b.right > b.left && b.bottom > b.top && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

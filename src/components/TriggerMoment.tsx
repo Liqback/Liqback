@@ -3,13 +3,17 @@
 import { Lock, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useApp } from "@/lib/app-context";
 import { solscanTx } from "@/lib/config";
 import { fmtCstClock, fmtUsd } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import {
   AVOID_SELECTOR,
+  BOTTOM_BAR_SELECTOR,
+  FEED_AVOID_SELECTOR,
+  FEED_LOW_QUERY,
+  stackBottom,
   claimLine,
   coverName,
   FEED_TOAST_MS,
@@ -101,14 +105,26 @@ export function TriggerMoment() {
     return () => clearTimeout(id);
   }, [feed]);
 
+  const low = useFeedLow();
+  const ownToast = toastFor && <OwnToast trigger={toastFor} more={triggers.length - 1} now={now} muted={muted} />;
+  const feedToast = feed && <FeedToast item={feed} now={now} onClose={() => setFeed(null)} />;
+
   return (
     <>
       {live && <Moment trigger={live} now={now} muted={muted} onClose={closeMoment} />}
-      {(toastFor || feed) && (
-        <ToastStack>
-          {toastFor && <OwnToast trigger={toastFor} more={triggers.length - 1} now={now} muted={muted} />}
-          {feed && <FeedToast item={feed} now={now} onClose={() => setFeed(null)} />}
-        </ToastStack>
+      {/* A phone keeps one stack under the tabs; from 1024px up the touch toasts sit bottom-right, clear of the cover card. */}
+      {low ? (
+        <>
+          {toastFor && <ToastStack>{ownToast}</ToastStack>}
+          {feedToast && <ToastStack place="bottom">{feedToast}</ToastStack>}
+        </>
+      ) : (
+        (toastFor || feed) && (
+          <ToastStack>
+            {ownToast}
+            {feedToast}
+          </ToastStack>
+        )
       )}
     </>
   );
@@ -234,20 +250,43 @@ export function SoundSwitch({ muted, compact = false }: { muted: boolean; compac
 // ---- toasts ----------------------------------------------------------------------
 
 /** Top-right, under the pinned bar (and a phone's page tabs while on screen); it fades out of the way while it would cover the Activate or a claim key. */
-function ToastStack({ children }: { children: ReactNode }) {
+const onFeedLow = (cb: () => void) => {
+  const mq = window.matchMedia(FEED_LOW_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const useFeedLow = () =>
+  useSyncExternalStore(
+    onFeedLow,
+    () => window.matchMedia(FEED_LOW_QUERY).matches,
+    () => false,
+  );
+
+function ToastStack({ children, place = "top" }: { children: ReactNode; place?: "top" | "bottom" }) {
   const ref = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(64);
+  const [bottom, setBottom] = useState(24);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     let raf = 0;
     const measure = () => {
       raf = 0;
+      const el = ref.current;
+      if (place === "bottom") {
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const bars = [...document.querySelectorAll(BOTTOM_BAR_SELECTOR)].map((b) => b.getBoundingClientRect());
+        const b = stackBottom(window.innerHeight, r, bars);
+        setBottom(b);
+        const box = { left: r.left, right: r.right, top: window.innerHeight - b - r.height, bottom: window.innerHeight - b };
+        setBlocked([...document.querySelectorAll(FEED_AVOID_SELECTOR)].some((a) => !el.contains(a) && overlaps(box, a.getBoundingClientRect())));
+        return;
+      }
       const bar = document.querySelector('[data-part="top-bar"]');
       // A phone's page tabs (hidden from `sm` up, so 0 there) stay clear while they are on screen.
       const tabs = document.querySelector('[data-part="nav-tabs"]');
       const t = stackTop(bar?.getBoundingClientRect().bottom, tabs?.getBoundingClientRect().bottom);
       setTop(t);
-      const el = ref.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
       // Measured where it is drawn now, shifted to the top it is about to take.
@@ -268,14 +307,15 @@ function ToastStack({ children }: { children: ReactNode }) {
       clearInterval(id);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [place]);
   return (
     <div
       ref={ref}
       data-part="toast-stack"
+      data-place={place}
       data-avoiding={blocked ? "true" : undefined}
-      style={{ top }}
-      className={`fixed right-3 z-30 flex w-[min(340px,calc(100vw-24px))] flex-col gap-2 transition-opacity duration-150 ${
+      style={place === "bottom" ? { bottom } : { top }}
+      className={`fixed ${place === "bottom" ? "right-6" : "right-3"} z-30 flex w-[min(340px,calc(100vw-24px))] flex-col gap-2 transition-opacity duration-150 ${
         blocked ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >

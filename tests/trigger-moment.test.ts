@@ -23,6 +23,10 @@ import {
   ownTriggers,
   pickMoment,
   stackTop,
+  stackBottom,
+  FEED_AVOID_SELECTOR,
+  FEED_LOW_QUERY,
+  BOTTOM_BAR_SELECTOR,
   TOAST_KINDS,
   TOAST_WITHIN_SECS,
   type FeedTouch,
@@ -285,6 +289,24 @@ describe("placement, sound, settings and copy", () => {
     expect(stackTop(105.4, 149.6)).toBe(158); // phone at the top: under the tabs
     expect(stackTop(52, -40)).toBe(60); // phone scrolled: the tabs went away with the page
     expect(stackTop(null, undefined)).toBe(8);
+  });
+
+  it("from 1024px up the touch toasts sit bottom-right, above any pinned bottom bar, clear of the whole cover card", () => {
+    expect(FEED_LOW_QUERY).toBe("(min-width: 1024px)");
+    expect(FEED_AVOID_SELECTOR.startsWith(AVOID_SELECTOR)).toBe(true);
+    expect(FEED_AVOID_SELECTOR).toContain("#cover-quote");
+    expect(read("src/components/ProtectView.tsx")).toContain('id="cover-quote"');
+    expect(BOTTOM_BAR_SELECTOR).toContain('[aria-label="Quick activate"]');
+    expect(BOTTOM_BAR_SELECTOR).toContain('[data-part="test-funds-toast"]');
+    const col = { left: 1076, right: 1416 };
+    expect(stackBottom(900, col, [])).toBe(24);
+    // A hidden bar (lg:hidden reads as an empty box) and one off to the side do not count.
+    expect(stackBottom(900, col, [{ left: 0, right: 0, top: 0, bottom: 0 }, { left: 500, right: 900, top: 840, bottom: 880 }])).toBe(24);
+    // A bar in the column: 12px above its top edge.
+    expect(stackBottom(900, col, [{ left: 0, right: 1440, top: 830, bottom: 900 }])).toBe(82);
+    const src = read("src/components/TriggerMoment.tsx");
+    expect(src).toContain('<ToastStack place="bottom">{feedToast}</ToastStack>');
+    expect(src).toContain('place === "bottom" ? "right-6" : "right-3"');
   });
 
   it("the lock sound is under a second, quiet, and silent before the visitor has used the page", () => {
