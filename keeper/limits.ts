@@ -70,9 +70,10 @@ export const SIM_PER_IP_PER_MINUTE = 10;
 export const TICK_COALESCE_SECS = 2;
 export const TICK_PER_IP_PER_MINUTE = 30;
 /**
- * POST /gas and POST /faucet, each on its own (SECURITY_REVIEW M3): requests per caller's network and in all,
- * counted before the route's first RPC read, so a flood of addresses cannot spend the keeper's RPC quota or the
- * day's fee-grant budget from one connection. The operator's own server and scripts are exempt.
+ * POST /gas and POST /faucet, each on its own (SECURITY_REVIEW M3). Per network: requests, counted before the
+ * route's first RPC read, so a flood of addresses from one connection cannot spend the keeper's RPC quota. In
+ * all: grants, counted only when one is reserved, so a few networks sending requests that are refused anyway
+ * cannot fill the global bucket and lock every visitor out. The operator's own server and scripts are exempt.
  */
 export const FUNDING_LIMITS = { perNetPerMinute: 6, perNetPerHour: 20, globalPerMinute: 30, globalPerHour: 300 } as const;
 
@@ -241,16 +242,20 @@ export const simLimits = (caller: Caller): Limit[] =>
 export const tickLimits = (caller: Caller): Limit[] =>
   caller.operator ? [] : [{ key: `tick:ip:${callerNet(caller)}`, max: TICK_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
 
-/**
- * POST /gas or POST /faucet (SECURITY_REVIEW M3): per network and in all, each route on its own,
- * checked before any RPC read so a flood costs no RPC credits. The operator is exempt.
- */
+/** POST /gas or POST /faucet: a caller's requests per network, taken before any RPC read. The operator is exempt. */
 export const fundingLimits = (route: "gas" | "faucet", caller: Caller): Limit[] =>
   caller.operator
     ? []
     : [
         { key: `${route}:net:${callerNet(caller)}:m`, max: FUNDING_LIMITS.perNetPerMinute, windowSecs: MINUTE },
         { key: `${route}:net:${callerNet(caller)}:h`, max: FUNDING_LIMITS.perNetPerHour, windowSecs: HOUR },
+      ];
+
+/** POST /gas or POST /faucet: grants in all, taken only when a grant is reserved. The operator is exempt. */
+export const fundingGlobalLimits = (route: "gas" | "faucet", caller: Caller): Limit[] =>
+  caller.operator
+    ? []
+    : [
         { key: `${route}:all:m`, max: FUNDING_LIMITS.globalPerMinute, windowSecs: MINUTE },
         { key: `${route}:all:h`, max: FUNDING_LIMITS.globalPerHour, windowSecs: HOUR },
       ];

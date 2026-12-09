@@ -76,7 +76,7 @@ describe("the floor is the keeper's own", () => {
     const { KEEPER_MIN_SOL } = await import("../keeper/limits");
     expect(KEEPER_FLOOR_SOL).toBe(KEEPER_MIN_SOL);
     expect(core).toMatch(/if \(b\.sol < KEEPER_MIN_SOL\) throw new Underfunded\(`keeper is low on devnet SOL/);
-    expect(core).toMatch(/if \(keeperSol < KEEPER_MIN_SOL\) \{/);
+    expect(core).toMatch(/if \(keeperSol - \(unseen \+ 1\) \* \(GAS_GRANT_SOL \+ TX_FEE_SOL\) < KEEPER_MIN_SOL\) \{/);
   });
 
   it("docs/TECHNICAL.md gives the floor, the warning, the labels, and what a pool and a new wallet cost", () => {
