@@ -13,11 +13,11 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { PublicKey } from "@solana/web3.js";
 import type { MarketAccount } from "@pm-amm/sdk";
-import { CASHOUT, CASHOUT_COPY, cashoutHaltLine } from "@/config/cashout";
+import { CASHOUT, CASHOUT_COPY, cashoutConfirmLine, cashoutHaltLine, cashoutKeepLine, cashoutValueLine } from "@/config/cashout";
 import { InfoTip } from "./InfoTip";
 import { useApp } from "@/lib/app-context";
 import { coverValue, readPoolTrading, readRiskSignals, sellBackGate, type PoolTrading } from "@/lib/engine/cover-value";
-import { fmtCountdown, fmtPct, fmtUsd } from "@/lib/format";
+import { fmtCountdown, fmtCstClock, fmtPrice, fmtUsd } from "@/lib/format";
 import type { PolicyReceipt } from "@/lib/types";
 import type { PolicyView } from "@/lib/use-policy";
 
@@ -84,13 +84,22 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
       <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{CASHOUT_COPY.meterSub}</p>
       {value && (
         <p data-part="cover-value-detail" className="mono mt-1 text-[11px] leading-snug text-ink-3">
-          market-implied touch chance {fmtPct(value.touchChance * 100)} · 2% fee {usd(value.feeRaw)} included · payout {fmtUsd(v.payoutUsdc)}
+          {cashoutValueLine({
+            paidUsd: policy.premiumRaw / 1_000_000,
+            valueUsd: value.valueRaw / 1_000_000,
+            chancePct: value.touchChance * 100,
+            symbol: policy.symbol,
+            strike: fmtPrice(policy.symbol, policy.strike),
+            ends: fmtCstClock(v.market?.endTs ?? policy.endTs),
+          })}
         </p>
       )}
       {!value && !reading && (
         <p className="mono mt-1 text-[11px] leading-snug text-ink-3">The pool could not be read just now. Nothing is sold without a fresh quote.</p>
       )}
-      <p className="mono mt-2 text-[11px] leading-snug text-ink-2">{CASHOUT_COPY.keepLine}</p>
+      <p data-part="cashout-keep" className="mono mt-2 text-[11px] leading-snug text-ink-2">
+        {cashoutKeepLine({ payoutUsd: v.payoutUsdc, symbol: policy.symbol, strike: fmtPrice(policy.symbol, policy.strike) })}
+      </p>
 
       {(risk.salesHalted || risk.regime === "CRISIS") && (
         <p data-part="cashout-halt" className="mono mt-2 text-[11px] leading-snug text-ink-2">
@@ -128,9 +137,7 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
           <div role="group" aria-label="Confirm sell back" className="rounded-lg border border-ink/30 p-3">
             {value ? (
               <p data-part="sell-quote" className="text-[12.5px] leading-snug text-ink-2">
-                The pool pays <span className="mono font-bold text-ink">{usd(value.valueRaw)}</span> for your{" "}
-                <span className="mono">{(policy.yesRaw / 1_000_000).toFixed(2)}</span> YES (2% fee included). The swap refuses anything under{" "}
-                <span className="mono font-bold text-ink">{usd(value.minOutRaw)}</span> ({slipPct}% slippage floor, re-quoted at send). This cannot be undone.
+                {cashoutConfirmLine({ valueUsd: value.valueRaw / 1_000_000, minUsd: value.minOutRaw / 1_000_000, slipPct })}
               </p>
             ) : (
               <p className="text-[12.5px] leading-snug text-ink-2">Reading a fresh quote…</p>

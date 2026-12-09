@@ -126,3 +126,25 @@ describe("7 and 12. the pause reason is said once, and a stale price is not call
     expect(rules).toMatch(/const PAUSE_TEXT = "text-ink border-l-2 border-orange pl-2"/);
   });
 });
+
+describe("8. Cash-Out frames the value against what was paid, in a trader's words", async () => {
+  const { cashoutConfirmLine, cashoutKeepLine, cashoutValueLine, signedUsd } = await import("@/config/cashout");
+
+  it("says paid, returns, the difference and why", () => {
+    expect(cashoutValueLine({ paidUsd: 19.03, valueUsd: 18.27, chancePct: 4.5, symbol: "SOL", strike: "$58.22", ends: "8:09 PM CST" })).toBe(
+      "You paid $19.03. Selling now returns $18.27 (\u2212$0.76): the pool prices the 4.5% chance SOL still touches $58.22 before 8:09 PM CST, less a 2% fee.",
+    );
+    expect(signedUsd(0.004)).toBe("$0.00");
+    expect(signedUsd(0.12)).toBe("+$0.12");
+  });
+
+  it("keep and confirm lines carry the real figures, and no desk words", () => {
+    expect(cashoutKeepLine({ payoutUsd: 500.29, symbol: "SOL", strike: "$58.22" })).toBe("Or keep it: it pays $500.29 if SOL touches $58.22 before the window closes.");
+    expect(cashoutConfirmLine({ valueUsd: 18.27, minUsd: 18.09, slipPct: 1 })).toBe(
+      "Sell back for $18.27? You get at least $18.09 (the price can move 1% before it lands). This cannot be undone.",
+    );
+    const panel = read("src/components/CashOutPanel.tsx");
+    expect(panel).not.toMatch(/>\s*market-implied|slippage floor, re-quoted|CASHOUT_COPY\.keepLine/);
+    expect(panel).toMatch(/paidUsd: policy\.premiumRaw \/ 1_000_000/);
+  });
+});
