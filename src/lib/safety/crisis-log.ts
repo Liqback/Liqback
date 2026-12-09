@@ -16,6 +16,9 @@ export function triggerWords(symbol: Sym, t: CrisisTrigger): string {
       ? `${symbol} volatility ${t.sigmaRatio.toFixed(1)}× normal`
       : `${symbol} volatility over ${RISK.CRISIS_X}× normal`;
   }
+  if (t.kind === "stuck-mark") {
+    return t.rule === "flat" ? `${symbol} Phoenix price not updating` : `${symbol} Phoenix price ${t.gapPct.toFixed(1)}% off the other prices`;
+  }
   return t.feedAgeSecs != null && Number.isFinite(t.feedAgeSecs)
     ? `${symbol} price stale ${Math.round(t.feedAgeSecs)} s`
     : `${symbol} price stale over ${RISK.STALE_CRISIS_SECS} s`;

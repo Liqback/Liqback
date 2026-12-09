@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { CrossState } from "../src/lib/engine/barrier";
-import type { KeeperMarket, PolicyEvent, PoolPull, PullReason, Sym } from "../src/lib/types";
+import type { KeeperMarket, MarkStuck, PolicyEvent, PoolPull, PullReason, Sym } from "../src/lib/types";
 import { repairEvents } from "./classify";
 import type { CoverageProof } from "./coverage";
 import type { CrisisRecord } from "./crisis";
@@ -154,6 +154,21 @@ export interface StoreData {
   modes?: Partial<Record<Sym, ModeMark>>;
   /** RISK_MODES_V2: minutes per mode per asset per CST day, the last 31 days (./modes `countModeMinutes`). */
   modeDays?: ModeDay[];
+  /**
+   * Each spell of a stuck Phoenix mark the keeper saw (./stuck), the last STUCK_KEEP_SECS: an open one is still
+   * on (a restart starts stuck), and the resolver holds any pool whose window overlaps one.
+   */
+  stuckMarks?: StuckMarkRecord[];
+}
+
+/** One stuck-mark spell (./stuck): from when the mark stopped being trustworthy to when it was fresh again (null: still stuck). */
+export interface StuckMarkRecord {
+  symbol: Sym;
+  rule: MarkStuck["rule"];
+  since: number;
+  detectedAt: number;
+  endedAt: number | null;
+  maxGapPct: number;
 }
 
 const empty = (): StoreData => ({

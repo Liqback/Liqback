@@ -81,7 +81,7 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     const summary = fold.locator("summary");
     await expect(summary).toBeVisible();
     await expect(summary.locator("[data-part='fold-label']")).toHaveText(`Safety rules (${RISK_RULE_LINES.length})`);
-    expect(RISK_RULE_LINES.length, "the spec's row says seven rules").toBe(7);
+    expect(RISK_RULE_LINES.length, "the row counts eight rules (the stuck-mark rule is the eighth)").toBe(8);
     // The headline fact is the keeper's own figure; a failed read says so. Never a made-up number.
     const note = summary.locator("[data-part='fold-note']");
     await expect(note).not.toHaveText("reading…", { timeout: 30_000 });

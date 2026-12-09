@@ -18,6 +18,7 @@ import { SYMBOLS, type AssetCrisis, type CrisisTrigger, type KeeperState, type R
 import { CRISIS_CLEAR_SECS, RISK } from "./config";
 import { SURGE_CHIP } from "./modes";
 import { SETTLE_AS_USUAL } from "./regime";
+import { MARK_STUCK_SHORT } from "./stuck-mark";
 
 export const BREAKER_TITLE = "Circuit breaker on — Liqback's safety system is working";
 export const BREAKER_SANDBOX = "Try the full flow in the sandbox";
@@ -55,12 +56,14 @@ const clearMins = Math.round(CRISIS_CLEAR_SECS / 60);
 export function triggerShort(t: CrisisTrigger): string {
   if (t.kind === "move") return "price move";
   if (t.kind === "volatility") return t.sigmaRatio != null && Number.isFinite(t.sigmaRatio) ? `${t.sigmaRatio.toFixed(1)}×` : "volatility";
+  if (t.kind === "stuck-mark") return MARK_STUCK_SHORT;
   return "stale price";
 }
 
 /** When the pause ends, as the chip says it. */
 function resumeWords(c: AssetCrisis): string {
   if (c.earliestResumeTs != null) return `resumes ~${fmtCstClock(c.earliestResumeTs)} if calm`;
+  if (c.trigger.kind === "stuck-mark") return "until it moves with the other prices";
   return c.trigger.kind === "stale-feed" ? "until the price is fresh" : "cooling";
 }
 
@@ -151,6 +154,11 @@ export function triggerSentence(symbol: Sym, c: AssetCrisis): string {
       ? `${symbol} volatility hit ${t.sigmaRatio.toFixed(1)}× normal at ${at}`
       : `${symbol} volatility passed ${RISK.CRISIS_X}× normal at ${at}`;
   }
+  if (t.kind === "stuck-mark") {
+    return t.rule === "flat"
+      ? `Phoenix's ${symbol} price stopped updating while the other prices moved, at ${at}`
+      : `Phoenix's ${symbol} price sat ${t.gapPct.toFixed(1)}% from the other prices, at ${at}`;
+  }
   return `the ${symbol} price went more than ${RISK.STALE_CRISIS_SECS} s without an update at ${at}`;
 }
 
@@ -211,7 +219,7 @@ export function breakerView(keeper: KeeperState | null | undefined, unreachable:
   });
   if (open.length > 0) body.push(`New cover on ${andList(open)} is on sale as usual.`);
 
-  const stale = known.length > 0 && known.every((x) => x.c.trigger.kind === "stale-feed");
+  const stale = known.length > 0 && known.every((x) => x.c.trigger.kind === "stale-feed" || x.c.trigger.kind === "stuck-mark");
   if (stale) body.push("New cover resumes as soon as the price is fresh again.");
   else {
     const resumes = known.map((x) => ({ s: x.s, ts: x.c.earliestResumeTs })).filter((x): x is { s: Sym; ts: number } => x.ts != null);

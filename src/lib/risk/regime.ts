@@ -5,7 +5,8 @@
  *
  * Regime, per asset (REGIME_BACKTEST §5 item 3):
  *   CRISIS    Block C's crisis (a feed ranged ≥ 1.5% within 5 minutes or ≥ 4% within 60,
- *             keeper/halt.ts), or the price older than STALE_CRISIS_SECS, or 15-minute realized σ
+ *             keeper/halt.ts), or the price older than STALE_CRISIS_SECS, or Phoenix's mark stuck
+ *             (./stuck-mark, set by the keeper over the rest), or 15-minute realized σ
  *             over CRISIS_X (2.0) × base σ
  *   ELEVATED  realized σ over ELEVATED_X × base σ: no live 24h cover is sold (§5 item 4)
  *   NORMAL    otherwise, with a fresh price
@@ -24,8 +25,9 @@
  * Sales also stop when the price is older than STALE_SALES_SECS, and in the last LAST_SALE_SECS
  * before a pool's end.
  */
-import type { Regime } from "../types";
+import type { MarkStuck, Regime } from "../types";
 import { CRISIS_CLEAR_SECS, RISK, VOL_WARMUP_SECS } from "./config";
+import { MARK_STUCK_SHORT } from "./stuck-mark";
 
 export type { Regime };
 
@@ -88,6 +90,11 @@ export interface RegimeView {
    * measured by, and the regime is null ("not measured"); null otherwise.
    */
   measuringUntil?: number | null;
+  /**
+   * Set while Phoenix's mark is stuck (./stuck-mark): the regime is CRISIS, as for a stale price, and the
+   * reason says the price isn't updating. Absent otherwise.
+   */
+  markStuck?: MarkStuck | null;
 }
 
 export function regimeOf(a: {
@@ -191,13 +198,19 @@ export function staleOf(reason: string | null | undefined): { symbol: string; ag
  * The words a refused buyer sees while the asset is in CRISIS, or null when it is not. The label comes
  * from the reason's kind: a stale price is not market volatility, so it says what is missing and that it
  * resumes by itself ("New SOL cover is paused: Phoenix's SOL price is 35 s old. It resumes by itself when
- * the price is fresh."); anything else is the market ("New SOL cover is paused (market volatility): …").
+ * the price is fresh."); a stuck Phoenix mark says so (MARK_STUCK_SHORT); anything else is the market
+ * ("New SOL cover is paused (market volatility): …").
  */
-export function regimeRefusal(symbol: string, view: Pick<RegimeView, "regime" | "reason"> | null | undefined): string | null {
+export function regimeRefusal(
+  symbol: string,
+  view: (Pick<RegimeView, "regime" | "reason"> & { markStuck?: MarkStuck | null }) | null | undefined,
+): string | null {
   if (view?.regime !== "CRISIS") return null;
   const stale = staleOf(view.reason);
   if (stale) return `New ${symbol} cover is paused: Phoenix's ${symbol} price is ${stale.ageSecs} s old. It resumes by itself when the price is fresh. ${SETTLE_AS_USUAL}`;
-  return `New ${symbol} cover is paused (market volatility)${view.reason ? `: ${view.reason}` : "."} ${SETTLE_AS_USUAL}`;
+  // A stuck Phoenix mark is not market volatility: the pause says what it is.
+  const cause = view.markStuck ? MARK_STUCK_SHORT : "market volatility";
+  return `New ${symbol} cover is paused (${cause})${view.reason ? `: ${view.reason}` : "."} ${SETTLE_AS_USUAL}`;
 }
 
 /** measuringWords for any asset and any time left, as one pattern (what pauseLine folds into one line). */

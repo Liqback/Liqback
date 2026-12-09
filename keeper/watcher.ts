@@ -3,7 +3,8 @@
  * market's running min/max and stamps a proof receipt on first touch.
  *
  * A touch needs the Phoenix mark, or two feeds that agree within 0.3%, at or
- * through K in two consecutive samples at least 2 s apart (see `stepTouch`).
+ * through K in two consecutive samples at least 2 s apart (see `stepTouch`). While the keeper holds the
+ * mark stuck (./stuck) it counts for neither: only the oracle and Pyth agreeing can make a touch.
  * The keeper samples every 2 s, so a touch is recorded about one sample (~2 s)
  * after the first print through K, where it used to be recorded on that print.
  *
@@ -18,6 +19,7 @@ import type { Sym, TouchProof } from "../src/lib/types";
 import type { MarkCandle } from "./coverage";
 import { keeperEnv } from "./env";
 import { markDirty, type StoredMarket } from "./store";
+import { markStuckNow } from "./stuck";
 
 export type Candle = MarkCandle;
 
@@ -29,9 +31,10 @@ const secs = (ms: number | undefined) => (ms == null ? undefined : ms / 1000);
 
 /**
  * Apply one live sample to a market. Returns the proof when this sample confirms the first touch.
- * `nowMs` is the clock Pyth's age is measured against.
+ * `nowMs` is the clock Pyth's age is measured against. `markStuck`: the keeper holds the asset's mark stuck
+ * (./stuck), so the mark does not count for this sample (src/lib/engine/barrier.ts `usableSources`).
  */
-export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number, nowMs: number = Date.now()): TouchProof | null {
+export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number, nowMs: number = Date.now(), markStuck = false): TouchProof | null {
   if (m.resolved || nowSecs >= m.endTs) return null;
   const step = stepTouch(
     m.touch ? undefined : m.cross,
@@ -45,6 +48,7 @@ export function applySample(m: StoredMarket, tick: ServerTick, nowSecs: number, 
       pythMs: tick.pythMs,
       atMs: tick.sourceMs ?? tick.ts,
       phoenixMs: tick.sourceMs,
+      ...(markStuck ? { markStuck: true } : {}),
     },
     nowMs,
     nowSecs,
@@ -184,7 +188,7 @@ export async function sampleOpenMarkets(
     const prevSampleMs = m.lastSampleMs;
     const gapMs = prevSampleMs ? Date.now() - prevSampleMs : 0;
     // Pyth's age is judged against the clock now, not when the tick was read.
-    const proof = applySample(m, tick, nowSecs, Date.now());
+    const proof = applySample(m, tick, nowSecs, Date.now(), markStuckNow(m.symbol) != null);
     if (proof) touches.push({ market: m, proof });
     // We were away for more than a minute and a half: rebuild the gap from candles.
     if (!m.touch && prevSampleMs && gapMs > 90_000) {

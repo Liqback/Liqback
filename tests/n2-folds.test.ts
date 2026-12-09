@@ -80,10 +80,10 @@ describe("G1: Guardian is one row", () => {
 
 describe("RR1: the safety rules are one row", () => {
   it("says how many rule lines are inside, and the keeper's own max payout", () => {
-    expect(rulesRowLabel(RISK_RULE_LINES.length)).toBe("Safety rules (7)");
+    expect(rulesRowLabel(RISK_RULE_LINES.length)).toBe("Safety rules (8)");
     const live = riskRulesView({ maxPayoutUsdc: 500 } as never, false);
     const maxPayout = live.rows.find((r) => r.key === "max-payout")!.value;
-    expect(`${rulesRowLabel(live.rules.length)} · ${rulesRowNote(maxPayout, false)}`).toBe("Safety rules (7) · max payout $500 per cover");
+    expect(`${rulesRowLabel(live.rules.length)} · ${rulesRowNote(maxPayout, false)}`).toBe("Safety rules (8) · max payout $500 per cover");
   });
 
   it("the guide points at the row by the name on it", () => {

@@ -43,7 +43,7 @@ export function RiskRules() {
       </ul>
     </>
   );
-  // DECLUTTER_SPEC RR1: one row, "Safety rules (7) · max payout $500 per cover"; the live numbers and the rule
+  // DECLUTTER_SPEC RR1: one row, "Safety rules (8) · max payout $500 per cover"; the live numbers and the rule
   // lines are inside, word for word. A pause is live state: while one is on, the row starts open.
   const maxPayout = v.rows.find((row) => row.key === "max-payout")?.value ?? UNAVAILABLE;
   const pauseOn = !loading && v.rows.some((row) => row.key === "pause" && row.tone === "warn");

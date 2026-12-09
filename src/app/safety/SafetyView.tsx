@@ -320,6 +320,25 @@ function fmtCstDayClock(tsSecs: number): string {
   });
 }
 
+/**
+ * The "Phoenix price" row: whether each asset's mark is updating, and while one is stuck
+ * (src/lib/risk/stuck-mark.ts) since when and how far it sits from the price it is judged against.
+ */
+export function phoenixPriceLine(by: SafetyReport["keeper"]["markStuck"]): string {
+  if (!by) return "unavailable";
+  const syms = (Object.keys(by) as Sym[]).filter((s) => s in by);
+  if (syms.length === 0) return "unavailable";
+  const stuck = syms.filter((s) => by[s] != null);
+  const ok = syms.filter((s) => by[s] == null);
+  const parts = stuck.map((s) => {
+    const m = by[s]!;
+    const ref = m.ref === "pyth" ? "Pyth" : "oracle";
+    return `${s} not updating since ${fmtCstClock(m.since)} (mark ${m.mark || "?"}, ${ref} ${m.refPrice || "?"}, ${m.gapPct.toFixed(2)}% apart)`;
+  });
+  if (ok.length > 0) parts.push(`${ok.join(", ")} updating`);
+  return parts.join(" · ");
+}
+
 function KeeperPanel({ r }: { r: SafetyReport }) {
   const k = r.keeper;
   return (
@@ -357,6 +376,12 @@ function KeeperPanel({ r }: { r: SafetyReport }) {
         <div className="flex justify-between gap-3">
           <dt className="text-ink-3">Regime</dt>
           <dd>{k.regime ?? "not measured yet"}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:col-span-2">
+          <dt className="text-ink-3">Phoenix price</dt>
+          <dd className="text-right" data-part="safety-phoenix-price" data-state={!k.markStuck ? "unavailable" : Object.values(k.markStuck).some((m) => m != null) ? "mark-stuck" : "updating"}>
+            {phoenixPriceLine(k.markStuck)}
+          </dd>
         </div>
         <div className="flex justify-between gap-3 sm:col-span-2">
           <dt className="text-ink-3">Halt reason</dt>

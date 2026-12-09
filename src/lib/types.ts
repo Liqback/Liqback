@@ -234,6 +234,8 @@ export interface AssetRisk {
   regimeReason?: string | null;
   /** Seconds since the keeper last had a fresh price for the asset; null when it never had one. */
   feedAgeSecs?: number | null;
+  /** Set while Phoenix's mark for the asset is stuck (src/lib/risk/stuck-mark.ts); null when it is not. Absent on older keepers. */
+  markStuck?: MarkStuck | null;
   /**
    * Set while the asset's volatility is still being measured after a keeper restart (`regime` null): when
    * it should be (unix seconds). No live cover is sold until then; the sandbox runs. Absent on older keepers.
@@ -277,11 +279,42 @@ export interface HlAssetRisk {
 /** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */
 export type Regime = "NORMAL" | "ELEVATED" | "CRISIS";
 
-/** What put an asset in its crisis pause (FINAL_SWEEP J2): a price move, volatility, or a stale price. */
+/** What put an asset in its crisis pause (FINAL_SWEEP J2): a price move, volatility, a stale price or a stuck Phoenix mark. */
 export type CrisisTrigger =
   | { kind: "move"; movePct: number; windowMins: number; feed?: string }
   | { kind: "volatility"; sigmaRatio: number | null }
-  | { kind: "stale-feed"; feedAgeSecs: number | null };
+  | { kind: "stale-feed"; feedAgeSecs: number | null }
+  | { kind: "stuck-mark"; rule: MarkStuckRule; gapPct: number };
+
+/** Which rule called the Phoenix mark stuck (src/lib/risk/stuck-mark.ts): unchanged while the market moved, or far from it. */
+export type MarkStuckRule = "flat" | "gap";
+/** The price a stuck mark is judged against. */
+export type MarkStuckRef = "oracle" | "pyth";
+
+/**
+ * A stuck Phoenix mark (src/lib/risk/stuck-mark.ts): while it lasts the mark is treated as stale. No new pool
+ * or sale on the asset, the mark is not one of the prices a touch reads, and no pool whose window overlaps
+ * the spell resolves NO without review.
+ */
+export interface MarkStuck {
+  rule: MarkStuckRule;
+  /** Unix seconds the mark stopped being trustworthy: when it last changed (flat), or first went over the gap (gap). */
+  since: number;
+  /** Unix seconds the keeper called it stuck. */
+  detectedAt: number;
+  /** The newest reading: the mark, the nearer reference and how far apart (%). */
+  mark: number;
+  ref: MarkStuckRef;
+  refPrice: number;
+  gapPct: number;
+  /** The widest gap seen in the spell (%). */
+  maxGapPct: number;
+  /** Seconds since the mark last changed. */
+  unchangedSecs: number;
+  /** In-step readings in a row so far, and how many make the mark fresh again. */
+  inStep: number;
+  inStepNeeded: number;
+}
 
 /** One asset's crisis pause now, as the keeper's `/state` publishes it (FINAL_SWEEP J2). */
 export interface AssetCrisis {

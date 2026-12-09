@@ -33,6 +33,7 @@ import { RISK } from "../src/lib/risk/config";
 import { modeHaltPct, regimeOfMode } from "../src/lib/risk/modes";
 import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
 import { nextVolMark, regimeOf, regimeRefusal, unmeasuredLiveRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
+import { markStuckWords } from "../src/lib/risk/stuck-mark";
 import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
 import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
 import { CONFIRM_DEADLINE_MS, confirmSignature, TransactionFailedError } from "./confirm";
@@ -65,6 +66,7 @@ import { redactError } from "./public";
 import { adoptedEmpty } from "./adopt";
 import { mayWrite, refuseForeign } from "./scope";
 import { flushStore, loadStore, markDirty, type StoredMarket, type StoredPull } from "./store";
+import { markStuckNow, noteStuckReading } from "./stuck";
 
 /** Priority fee on the withdraw (micro-lamports per compute unit). Devnet is quiet; this buys the next slot when it is not. */
 export const PULL_PRIORITY_MICROLAMPORTS = 50_000;
@@ -520,6 +522,8 @@ export async function observePrices(nowMs: number = Date.now()): Promise<Partial
     if (!t || nowMs - t.ts > STALE_TICK_MS) continue;
     const sample: PriceSample = { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) };
     recordSample(logFor(sym), sample);
+    // Is Phoenix's mark stuck (./stuck)? Read before the watcher and the guards use this tick.
+    noteStuckReading(t, nowMs);
     if (v2) {
       // PAUSE_REDUCTION_SPEC §4.2: the asset's mode (./modes) replaces Block C's crisis marks and the
       // volatility regime. A crisis mark from before the flag is no longer updated: it runs out on its own.
@@ -650,8 +654,10 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
     }
     const t = ticks[m.symbol];
     if (!t || Date.now() - t.ts > STALE_TICK_MS) continue;
+    // A stuck mark (./stuck) is not where the price is: the zone is measured from the oracle alone.
+    const px = markStuckNow(m.symbol) ? { mark: Number.NaN, oracle: t.oracle } : t;
     // RISK_MODES_V2: a live pool's zone widens with its asset's mode (1.5% ELEVATED, 2.5% SURGE), never narrows.
-    const h = haltCheck(m, t, mode && !m.demo ? modeHaltPct(mode.mode, haltPct) : haltPct);
+    const h = haltCheck(m, px, mode && !m.demo ? modeHaltPct(mode.mode, haltPct) : haltPct);
     if (h?.halt) {
       console.log(`[keeper] HALT ${m.name}: spot ${h.distPct.toFixed(3)}% from the strike (halt distance ${h.haltPct.toFixed(3)}%)`);
       jobs.push({ m, reason: "halt-zone", detail: { distPct: round2(h.distPct), haltPct: round2(h.haltPct) } });
@@ -716,6 +722,19 @@ export function regimeFor(symbol: Sym, nowMs: number = Date.now()): RegimeView {
   const realized = realizedSigma(log, nowMs);
   // A candle close from the start-up backfill is not a price the keeper read: with no price of its own yet, there is no feed age.
   const feedAgeSecs = last && !last.candle ? Math.max(0, Math.round((nowMs - last.t) / 1000)) : null;
+  // A stuck Phoenix mark (./stuck) is a stale price: CRISIS, in its own words. A price that has stopped coming
+  // at all says so first (below).
+  const stuck = markStuckNow(symbol);
+  if (stuck && !(feedAgeSecs != null && feedAgeSecs > RISK.STALE_CRISIS_SECS)) {
+    return {
+      regime: "CRISIS",
+      reason: markStuckWords(symbol, stuck),
+      since: stuck.since,
+      feedAgeSecs,
+      sigmaRatio: realized != null ? round2(realized / DEFAULT_VOL[symbol]) : null,
+      markStuck: stuck,
+    };
+  }
   if (riskModesOn() && !crisis) {
     const mode = assetModeNow(symbol, nowMs);
     return {
@@ -765,6 +784,7 @@ export function notePrice(t: ServerTick | null | undefined, nowMs: number = Date
   const sample: PriceSample = { t: t.ts, mark: t.mark, oracle: t.oracle, ...(t.pyth != null ? { pyth: t.pyth } : {}) };
   recordSample(logFor(t.symbol), sample);
   noteModePrice(t.symbol, sample);
+  noteStuckReading(t, nowMs);
 }
 
 /**
@@ -851,6 +871,8 @@ export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetR
       regime: r.regime,
       regimeReason: r.reason,
       feedAgeSecs: r.feedAgeSecs,
+      // Phoenix's mark stuck (./stuck): the regime above is CRISIS and says why. Null while the mark is trusted.
+      markStuck: r.markStuck ?? null,
       // While σ is still being measured (a restart): when it should be. The page says "measuring volatility".
       measuringUntil: r.measuringUntil ?? null,
       // How many minutes back the 60-minute move rule sees: under 60 after a restart whose candle backfill failed.
