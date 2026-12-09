@@ -170,6 +170,23 @@ describe("traction bar and tab names", () => {
     );
   });
 
+  it("the home strip names its figures as /stats does: covers, cover bought and premiums, never a bare 'volume'", () => {
+    const bar = read("src/components/TractionBar.tsx");
+    const labels = [...bar.matchAll(/<dt(?: [^>]*)?>([A-Z ]+)<\/dt>/g)].map((m) => m[1]);
+    // TRACTION is the failed read's one row ("TRACTION unavailable").
+    expect(labels).toEqual(["TRACTION", "COVERS", "COVER BOUGHT", "PREMIUMS"]);
+    // Each one sits on the figure it has always shown; only the words changed.
+    expect(bar).toMatch(/>COVERS<\/dt>\s+<dd className="font-bold text-ink">\{t \? fmtNum\(t\.policies, 0\)/);
+    expect(bar).toMatch(/>COVER BOUGHT<\/dt>\s+<dd className="font-bold text-ink">\{t \? fmtUsd\(t\.coverUsd, 0\)/);
+    // Premiums are buys only, as on /stats (volumeUsd adds sell-backs), and never stand in for each other.
+    expect(bar).toMatch(/>PREMIUMS<\/dt>\s+<dd className="font-bold text-ink">\{t && typeof t\.premiumsUsd === "number" \? fmtUsd\(t\.premiumsUsd, 0\)/);
+    expect(bar).not.toMatch(/t\.volumeUsd/);
+    expect(bar).not.toMatch(/>(VOLUME|POLICIES|COVERED)</);
+    // The names they carry on /stats.
+    const stats = read("src/components/StatsView.tsx");
+    for (const name of ['label="Covers bought"', 'label="Cover volume"', 'label="Premiums paid"']) expect(stats).toContain(name);
+  });
+
   it("the policy page names the tab it links to; no page says 'Protect' for it", () => {
     expect(NAV.map((n) => n.label)).toEqual(["Get Covered", "Earn Yield"]);
     expect(read("src/app/cover/[market]/policy-page.tsx")).toContain("Arm one on Get Covered");

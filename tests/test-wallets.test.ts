@@ -54,6 +54,6 @@ describe("the keeper's test-wallet family", () => {
     const stranger = Keypair.fromSeed(Uint8Array.from({ length: 32 }, () => 9)).publicKey.toBase58();
     const events = [buy(family[311], 1), buy(family[0], 2), buy(stranger, 3)];
     const t = computeTraction(events, 5, [KEEPER.publicKey.toBase58(), ...family]);
-    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 100, volumeUsd: 4, pools: 5 });
+    expect(t).toEqual({ wallets: 1, policies: 1, coverUsd: 100, volumeUsd: 4, premiumsUsd: 4, pools: 5 });
   });
 });

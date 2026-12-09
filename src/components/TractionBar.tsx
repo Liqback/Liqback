@@ -43,17 +43,21 @@ export function TractionBar({ className = "" }: { className?: string }) {
             <dd className="font-bold text-ink">{t ? fmtNum(t.wallets, 0) : <Skeleton w="1.2em" />}</dd>
           </div>
           <div className="flex gap-1.5">
-            <dt>POLICIES</dt>
+            <dt title="Covers bought, as /stats counts them">COVERS</dt>
             <dd className="font-bold text-ink">{t ? fmtNum(t.policies, 0) : <Skeleton w="1.2em" />}</dd>
           </div>
           <div className="flex gap-1.5">
-            <dt>COVERED</dt>
+            <dt title="Payout bought, in mUSDC: Cover volume on /stats">COVER BOUGHT</dt>
             <dd className="font-bold text-ink">{t ? fmtUsd(t.coverUsd, 0) : <Skeleton w="2.4em" />}</dd>
           </div>
-          <div className="hidden gap-1.5 sm:flex">
-            <dt>VOLUME</dt>
-            <dd className="font-bold text-ink">{t ? fmtUsd(t.volumeUsd, 0) : <Skeleton w="2.4em" />}</dd>
-          </div>
+          {/* Buys only, as /stats counts "Premiums paid" (volumeUsd adds sell-backs). A keeper older than the
+              figure does not send it: then the item is left out rather than show the other figure under its name. */}
+          {(!t || typeof t.premiumsUsd === "number") && (
+            <div className="hidden gap-1.5 sm:flex">
+              <dt title="mUSDC paid for cover: Premiums paid on /stats">PREMIUMS</dt>
+              <dd className="font-bold text-ink">{t && typeof t.premiumsUsd === "number" ? fmtUsd(t.premiumsUsd, 0) : <Skeleton w="2.4em" />}</dd>
+            </div>
+          )}
           {/* So a 0 reads as counted, not broken: what R-TRACT-1 leaves out, in a few words, on every screen. */}
           <div className="flex gap-1.5" data-part="traction-excludes" title={TRACTION_EXCLUDES_NOTE}>
             <dt className="sr-only">Not counted</dt>

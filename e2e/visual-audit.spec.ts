@@ -243,8 +243,8 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(page.locator("[data-part='status-strip']")).toHaveCount(0);
     await expect(header.getByText(CLUSTER_LABEL)).toHaveCount(0);
     await expect(page.locator("footer [data-part='cluster-line']")).toHaveText(CLUSTER_LABEL);
-    await expect(header.getByText("POLICIES")).toHaveCount(0);
-    await expect(tractionBar(page).getByText("POLICIES")).toBeVisible();
+    await expect(header.getByText("COVERS", { exact: true })).toHaveCount(0);
+    await expect(tractionBar(page).getByText("COVERS", { exact: true })).toBeVisible();
     // The header's own Solflare key is for wide screens; a phone connects from the wallet menu.
     // (It used to show on phones too, and pushed the wallet onto a row of its own.)
     const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });

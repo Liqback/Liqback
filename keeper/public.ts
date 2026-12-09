@@ -229,6 +229,7 @@ export function computeTraction(events: PolicyEvent[], pools: number, exclude: I
     policies: buys.length,
     coverUsd: buys.reduce((t, e) => t + e.yes, 0),
     volumeUsd: trades.reduce((t, e) => t + e.usdc, 0),
+    premiumsUsd: buys.reduce((t, e) => t + e.usdc, 0),
     pools,
   };
 }
