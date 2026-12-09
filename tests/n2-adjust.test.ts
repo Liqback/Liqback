@@ -79,6 +79,7 @@ describe("§1.1 row 5, C5: the demo's side is in Adjust", () => {
 
   it("the side is not one of the four choices the summary line speaks for: the position's headline says it", () => {
     expect(adjustChanged({ duration: "5m", trigger: "liq", coverPct: 100, renewLeft: 0 })).toBe(false);
-    expect(card).toContain("const changed = adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });");
+    // "(changed)" only after the user has changed a choice (trader walk-through, finding 3).
+    expect(card).toContain("const changed = p.touched && adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });");
   });
 });
