@@ -223,10 +223,14 @@ type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 export const stackTop = (barBottom: number | null | undefined, tabsBottom: number | null | undefined): number =>
   Math.max(8, Math.round(Math.max(barBottom ?? 0, tabsBottom ?? 0) + 8));
 
-/** From 1024px up, the touch toasts of other covers sit bottom-right, clear of the cover card at the top right. */
-export const FEED_LOW_QUERY = "(min-width: 1024px)";
+/**
+ * From 1024px up the toasts sit bottom-right, away from the cover card at the top right: the visitor's own payout
+ * toast lowest, any touch toast of another cover LOW_GAP px above it.
+ */
+export const LOW_QUERY = "(min-width: 1024px)";
+export const LOW_GAP = 10;
 
-/** Down there they also step aside from the whole cover card, chips included, not only from its keys. */
+/** Down there a touch toast also steps aside from the whole cover card, chips included, not only from its keys. */
 export const FEED_AVOID_SELECTOR = `${AVOID_SELECTOR}, #cover-quote`;
 
 /** The bars pinned to the bottom of the screen that the low toasts sit above. */
@@ -240,6 +244,20 @@ export const stackBottom = (viewH: number, col: Pick<Box, "left" | "right">, bar
   Math.round(
     Math.max(24, ...bars.filter((b) => b.bottom > b.top && b.left < col.right && col.left < b.right && b.top < viewH).map((b) => viewH - b.top + 12)),
   );
+
+/**
+ * Where the own payout toast sits (px above the screen's bottom edge, `h` tall) so it covers no key. It never hides
+ * (it is the visitor's money): at `base` when clear, else at the lowest spot 12px above or below a key that covers none,
+ * never lower than `base` nor higher than `minTop`. With no such spot it stays at `base`.
+ */
+export function liftClear(viewH: number, col: Pick<Box, "left" | "right">, h: number, base: number, keys: Box[], minTop: number): number {
+  const clear = (b: number) => !keys.some((k) => overlaps({ left: col.left, right: col.right, top: viewH - b - h, bottom: viewH - b }, k));
+  const spots = [base, ...keys.flatMap((k) => [viewH - k.top + 12, viewH - k.bottom - 12 - h])]
+    .map(Math.round)
+    .filter((b) => b >= base && viewH - b - h >= minTop)
+    .sort((a, b) => a - b);
+  return spots.find(clear) ?? base;
+}
 
 /** Two boxes share some area (touching edges do not count; an empty box never overlaps). */
 export const overlaps = (a: Box, b: Box): boolean =>

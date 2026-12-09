@@ -12,7 +12,9 @@ import {
   AVOID_SELECTOR,
   BOTTOM_BAR_SELECTOR,
   FEED_AVOID_SELECTOR,
-  FEED_LOW_QUERY,
+  LOW_GAP,
+  LOW_QUERY,
+  liftClear,
   stackBottom,
   claimLine,
   coverName,
@@ -105,19 +107,16 @@ export function TriggerMoment() {
     return () => clearTimeout(id);
   }, [feed]);
 
-  const low = useFeedLow();
+  const low = useLow();
   const ownToast = toastFor && <OwnToast trigger={toastFor} more={triggers.length - 1} now={now} muted={muted} />;
   const feedToast = feed && <FeedToast item={feed} now={now} onClose={() => setFeed(null)} />;
 
   return (
     <>
       {live && <Moment trigger={live} now={now} muted={muted} onClose={closeMoment} />}
-      {/* A phone keeps one stack under the tabs; from 1024px up the touch toasts sit bottom-right, clear of the cover card. */}
+      {/* A phone keeps one stack under the tabs; from 1024px up the toasts sit bottom-right, away from the cover card. */}
       {low ? (
-        <>
-          {toastFor && <ToastStack>{ownToast}</ToastStack>}
-          {feedToast && <ToastStack place="bottom">{feedToast}</ToastStack>}
-        </>
+        (toastFor || feed) && <LowStack own={ownToast} feed={feedToast} />
       ) : (
         (toastFor || feed) && (
           <ToastStack>
@@ -250,38 +249,106 @@ export function SoundSwitch({ muted, compact = false }: { muted: boolean; compac
 // ---- toasts ----------------------------------------------------------------------
 
 /** Top-right, under the pinned bar (and a phone's page tabs while on screen); it fades out of the way while it would cover the Activate or a claim key. */
-const onFeedLow = (cb: () => void) => {
-  const mq = window.matchMedia(FEED_LOW_QUERY);
+const onLow = (cb: () => void) => {
+  const mq = window.matchMedia(LOW_QUERY);
   mq.addEventListener("change", cb);
   return () => mq.removeEventListener("change", cb);
 };
-const useFeedLow = () =>
+const useLow = () =>
   useSyncExternalStore(
-    onFeedLow,
-    () => window.matchMedia(FEED_LOW_QUERY).matches,
+    onLow,
+    () => window.matchMedia(LOW_QUERY).matches,
     () => false,
   );
 
-function ToastStack({ children, place = "top" }: { children: ReactNode; place?: "top" | "bottom" }) {
+/** Measures on scroll, on resize and every 400 ms (the page moves under fixed toasts). */
+function useMeasure(measure: () => void, deps: unknown[]) {
+  useEffect(() => {
+    let raf = 0;
+    const run = () => {
+      raf = 0;
+      measure();
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(run);
+    };
+    run();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    const id = setInterval(on, 400);
+    return () => {
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+      clearInterval(id);
+      if (raf) cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
+const minTopNow = () =>
+  stackTop(document.querySelector('[data-part="top-bar"]')?.getBoundingClientRect().bottom, document.querySelector('[data-part="nav-tabs"]')?.getBoundingClientRect().bottom);
+
+/**
+ * From 1024px up: bottom-right, 24px in. The own payout toast is the lowest and never hides (it stays until the claim);
+ * it moves up past any key it would cover. A touch toast sits LOW_GAP px above it and hides while it would cover the
+ * cover card or a key.
+ */
+function LowStack({ own, feed }: { own: ReactNode; feed: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const ownRef = useRef<HTMLDivElement>(null);
+  const feedRef = useRef<HTMLDivElement>(null);
+  const [bottom, setBottom] = useState(24);
+  const [feedBlocked, setFeedBlocked] = useState(false);
+  useMeasure(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight;
+    const base = stackBottom(vh, r, [...document.querySelectorAll(BOTTOM_BAR_SELECTOR)].map((b) => b.getBoundingClientRect()));
+    const ownH = ownRef.current?.offsetHeight ?? 0;
+    const keys = [...document.querySelectorAll(AVOID_SELECTOR)].filter((a) => !el.contains(a)).map((a) => a.getBoundingClientRect());
+    const b = ownH ? liftClear(vh, r, ownH, base, keys, minTopNow()) : base;
+    setBottom(b);
+    const f = feedRef.current;
+    if (!f) return;
+    const fBottom = vh - b - ownH - (ownH ? LOW_GAP : 0);
+    const box = { left: r.left, right: r.right, top: fBottom - f.offsetHeight, bottom: fBottom };
+    setFeedBlocked([...document.querySelectorAll(FEED_AVOID_SELECTOR)].some((a) => !el.contains(a) && overlaps(box, a.getBoundingClientRect())));
+  }, [!!own, !!feed]);
+  return (
+    <div
+      ref={ref}
+      data-part="toast-stack"
+      data-place="bottom"
+      style={{ bottom, gap: LOW_GAP }}
+      className="fixed right-6 z-30 flex w-[min(340px,calc(100vw-24px))] flex-col"
+    >
+      {feed && (
+        <div
+          ref={feedRef}
+          data-part="feed-slot"
+          data-avoiding={feedBlocked ? "true" : undefined}
+          className={`transition-opacity duration-150 ${feedBlocked ? "pointer-events-none opacity-0" : "opacity-100"}`}
+        >
+          {feed}
+        </div>
+      )}
+      {own && <div ref={ownRef}>{own}</div>}
+    </div>
+  );
+}
+
+/** Below 1024px: one stack under the pinned bar (and a phone's page tabs), stepping aside from every key. */
+function ToastStack({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(64);
-  const [bottom, setBottom] = useState(24);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     let raf = 0;
     const measure = () => {
       raf = 0;
       const el = ref.current;
-      if (place === "bottom") {
-        if (!el) return;
-        const r = el.getBoundingClientRect();
-        const bars = [...document.querySelectorAll(BOTTOM_BAR_SELECTOR)].map((b) => b.getBoundingClientRect());
-        const b = stackBottom(window.innerHeight, r, bars);
-        setBottom(b);
-        const box = { left: r.left, right: r.right, top: window.innerHeight - b - r.height, bottom: window.innerHeight - b };
-        setBlocked([...document.querySelectorAll(FEED_AVOID_SELECTOR)].some((a) => !el.contains(a) && overlaps(box, a.getBoundingClientRect())));
-        return;
-      }
       const bar = document.querySelector('[data-part="top-bar"]');
       // A phone's page tabs (hidden from `sm` up, so 0 there) stay clear while they are on screen.
       const tabs = document.querySelector('[data-part="nav-tabs"]');
@@ -307,15 +374,15 @@ function ToastStack({ children, place = "top" }: { children: ReactNode; place?: 
       clearInterval(id);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [place]);
+  }, []);
   return (
     <div
       ref={ref}
       data-part="toast-stack"
-      data-place={place}
+      data-place="top"
       data-avoiding={blocked ? "true" : undefined}
-      style={place === "bottom" ? { bottom } : { top }}
-      className={`fixed ${place === "bottom" ? "right-6" : "right-3"} z-30 flex w-[min(340px,calc(100vw-24px))] flex-col gap-2 transition-opacity duration-150 ${
+      style={{ top }}
+      className={`fixed right-3 z-30 flex w-[min(340px,calc(100vw-24px))] flex-col gap-2 transition-opacity duration-150 ${
         blocked ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >

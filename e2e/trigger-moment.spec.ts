@@ -121,13 +121,13 @@ async function burnerAddress(page: Page): Promise<string> {
  * A fixture cover of this burner's on the OWN pool, untouched until `touch()` is called. Returns that switch.
  * The receipt is added to this browser's receipts before the page loads.
  */
-async function ownCover(page: Page): Promise<{ touch: () => number }> {
+async function ownCover(page: Page, more: () => { markets: Json[]; events: Json[] } = () => ({ markets: [], events: [] })): Promise<{ touch: () => number }> {
   let touchedAt: number | null = null;
   let endTs = 0;
-  await withFixtures(page, () => ({
-    markets: [fixtureMarket(OWN, { endTs, touch: touchedAt == null ? null : fixtureTouch(touchedAt) })],
-    events: [],
-  }));
+  await withFixtures(page, () => {
+    const x = more();
+    return { markets: [fixtureMarket(OWN, { endTs, touch: touchedAt == null ? null : fixtureTouch(touchedAt) }), ...x.markets], events: x.events };
+  });
   await page.goto("/?tour=0");
   const wallet = await burnerAddress(page);
   endTs = nowSecs() + 252;
@@ -173,11 +173,18 @@ async function ownCover(page: Page): Promise<{ touch: () => number }> {
 
 test.describe("trigger moment", () => {
   test("your cover's payout locks: the centred moment with the lock sound, gone on Esc, then the toast until the claim", async ({ page }, info) => {
+    test.setTimeout(150_000);
     const startedAt = Date.now();
     const errors = trackPageErrors(page);
     await blockFunding(page);
     await countSound(page);
-    const cover = await ownCover(page);
+    // An outside wallet's live-pool cover, touched later on: for the shot with both toasts.
+    let liveA: number | null = null;
+    const cover = await ownCover(page, () => ({
+      markets: liveA ? [fixtureMarket(LIVE_A, { touch: fixtureTouch(liveA) })] : [],
+      events: [buy(LIVE_A, STRANGER, 40)],
+    }));
+    const wide = (page.viewportSize()?.width ?? 0) >= 1024;
     const moment = page.getByRole("alertdialog", { name: "Payout locked" });
     // Untouched: nothing.
     await page.waitForTimeout(3500);
@@ -226,29 +233,48 @@ test.describe("trigger moment", () => {
       return !tabs || tabs.height === 0 || s.top >= tabs.bottom;
     });
     expect(tabsClear, "the toast covers the page tabs").toBe(true);
+    const stack = page.locator("[data-part='toast-stack']");
+    // From 1024px up it sits bottom-right, 24px in; a phone keeps it under the tabs.
+    await expect(stack).toHaveAttribute("data-place", wide ? "bottom" : "top");
+    if (wide) {
+      const inset = await toast.evaluate((t) => {
+        const r = t.getBoundingClientRect();
+        return { right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) };
+      });
+      expect(inset).toEqual({ right: 24, bottom: 24 });
+    }
+    // The shot once the cover card has its price.
+    await expect(page.locator("#cover-quote")).toContainText("You pay", { timeout: 45_000 });
     await shot(page, info, "trigger-toast", { viewport: true });
 
-    // It never covers the Activate key: with the key brought under it, it steps aside.
+    // It never covers the Activate key: with the key brought under it, a phone's toast steps aside; from 1024px up
+    // the payout toast stays on screen and moves up past the key instead.
     const key = page.locator("#activate-key");
     await expect(key).toBeVisible();
-    const stack = page.locator("[data-part='toast-stack']");
     await page.evaluate(() => {
       const k = document.getElementById("activate-key")!.getBoundingClientRect();
-      const s = document.querySelector("[data-part='toast-stack']")!.getBoundingClientRect();
+      const s = document.querySelector("[data-part='own-toast']")!.getBoundingClientRect();
       window.scrollBy({ top: k.top - s.top - 6, behavior: "instant" });
     });
-    await expect(stack).toHaveAttribute("data-avoiding", "true");
-    await expect(stack).toHaveCSS("opacity", "0");
-    await expect(stack).toHaveCSS("pointer-events", "none");
+    const keyClear = () =>
+      page.evaluate(() => {
+        const s = document.querySelector("[data-part='toast-stack']")!;
+        const a = document.querySelector("[data-part='own-toast']")!.getBoundingClientRect();
+        const b = document.getElementById("activate-key")!.getBoundingClientRect();
+        const over = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        return !over || getComputedStyle(s).opacity === "0";
+      });
+    if (wide) {
+      await expect.poll(keyClear, { message: "the payout toast is drawn over the Activate key" }).toBe(true);
+      await expect(toast).toBeVisible();
+      await expect(stack).toHaveCSS("opacity", "1");
+    } else {
+      await expect(stack).toHaveAttribute("data-avoiding", "true");
+      await expect(stack).toHaveCSS("opacity", "0");
+      await expect(stack).toHaveCSS("pointer-events", "none");
+    }
     await key.scrollIntoViewIfNeeded();
-    const clear = await page.evaluate(() => {
-      const s = document.querySelector("[data-part='toast-stack']")!;
-      const a = s.getBoundingClientRect();
-      const b = document.getElementById("activate-key")!.getBoundingClientRect();
-      const over = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      return !over || getComputedStyle(s).opacity === "0";
-    });
-    expect(clear, "the toast is drawn over the Activate key").toBe(true);
+    await expect.poll(keyClear, { message: "the toast is drawn over the Activate key" }).toBe(true);
 
     // Muted from the toast, and the choice is kept.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -265,6 +291,36 @@ test.describe("trigger moment", () => {
     await expect(toast.getByRole("button", { name: "Trigger sound" })).toHaveAttribute("aria-pressed", "false");
     await page.waitForTimeout(3500);
     await expect(moment).toHaveCount(0);
+
+    // Another cover's touch on top: the payout toast stays the lowest, the touch toast above it, clear of the card.
+    await expect(page.locator("#cover-quote")).toContainText("You pay", { timeout: 45_000 });
+    if (wide) {
+      // Scrolled just enough that the card ends above where the touch toast will sit (it hides while it would cover it).
+      await page.evaluate(() => {
+        const card = document.getElementById("cover-quote")!.getBoundingClientRect();
+        const own = document.querySelector("[data-part='own-toast']")!.getBoundingClientRect();
+        const room = own.top - 10 - 130;
+        if (card.bottom > room) window.scrollBy({ top: card.bottom - room, behavior: "instant" });
+      });
+    }
+    liveA = nowSecs() - 2;
+    const feed = page.locator("[data-part='feed-toast']");
+    await expect(feed).toBeVisible({ timeout: 15_000 });
+    await expect(toast).toBeVisible();
+    if (wide) {
+      await expect(page.locator("[data-part='feed-slot']")).not.toHaveAttribute("data-avoiding", "true");
+      const layout = await page.evaluate(() => {
+        const f = document.querySelector("[data-part='feed-toast']")!.getBoundingClientRect();
+        const o = document.querySelector("[data-part='own-toast']")!.getBoundingClientRect();
+        const c = document.getElementById("cover-quote")!.getBoundingClientRect();
+        return { gap: Math.round(o.top - f.bottom), ownBottom: Math.round(innerHeight - o.bottom), overCard: f.left < c.right && c.left < f.right && f.top < c.bottom && c.top < f.bottom };
+      });
+      expect(layout.gap).toBeGreaterThanOrEqual(8);
+      expect(layout.gap).toBeLessThanOrEqual(12);
+      expect(layout.ownBottom).toBe(24);
+      expect(layout.overCard, "the touch toast covers the cover card").toBe(false);
+    }
+    await shot(page, info, "trigger-toast-both", { viewport: true });
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
@@ -329,7 +385,7 @@ test.describe("trigger moment", () => {
     const feedStack = page.locator("[data-part='toast-stack']", { has: toasts });
     const wide = (page.viewportSize()?.width ?? 0) >= 1024;
     await expect(feedStack).toHaveAttribute("data-place", wide ? "bottom" : "top");
-    await expect(feedStack).not.toHaveAttribute("data-avoiding", "true");
+    await expect(wide ? page.locator("[data-part='feed-slot']") : feedStack).not.toHaveAttribute("data-avoiding", "true");
     const where = await feedStack.evaluate((s) => {
       const a = s.getBoundingClientRect();
       const card = document.getElementById("cover-quote")?.getBoundingClientRect();

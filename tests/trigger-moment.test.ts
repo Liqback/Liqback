@@ -25,7 +25,9 @@ import {
   stackTop,
   stackBottom,
   FEED_AVOID_SELECTOR,
-  FEED_LOW_QUERY,
+  LOW_QUERY,
+  LOW_GAP,
+  liftClear,
   BOTTOM_BAR_SELECTOR,
   TOAST_KINDS,
   TOAST_WITHIN_SECS,
@@ -291,8 +293,10 @@ describe("placement, sound, settings and copy", () => {
     expect(stackTop(null, undefined)).toBe(8);
   });
 
-  it("from 1024px up the touch toasts sit bottom-right, above any pinned bottom bar, clear of the whole cover card", () => {
-    expect(FEED_LOW_QUERY).toBe("(min-width: 1024px)");
+  it("from 1024px up the toasts sit bottom-right, above any pinned bottom bar; a touch toast clears the whole cover card", () => {
+    expect(LOW_QUERY).toBe("(min-width: 1024px)");
+    expect(LOW_GAP).toBeGreaterThanOrEqual(8);
+    expect(LOW_GAP).toBeLessThanOrEqual(12);
     expect(FEED_AVOID_SELECTOR.startsWith(AVOID_SELECTOR)).toBe(true);
     expect(FEED_AVOID_SELECTOR).toContain("#cover-quote");
     expect(read("src/components/ProtectView.tsx")).toContain('id="cover-quote"');
@@ -305,8 +309,33 @@ describe("placement, sound, settings and copy", () => {
     // A bar in the column: 12px above its top edge.
     expect(stackBottom(900, col, [{ left: 0, right: 1440, top: 830, bottom: 900 }])).toBe(82);
     const src = read("src/components/TriggerMoment.tsx");
-    expect(src).toContain('<ToastStack place="bottom">{feedToast}</ToastStack>');
-    expect(src).toContain('place === "bottom" ? "right-6" : "right-3"');
+    expect(src).toContain("(toastFor || feed) && <LowStack own={ownToast} feed={feedToast} />");
+    expect(src).toContain('className="fixed right-6 z-30');
+    // The own payout toast is the lowest item; the touch toast above it is the only one that hides.
+    expect(src).toMatch(/\{feed && \(\s*<div\s+ref=\{feedRef\}\s+data-part="feed-slot"[\s\S]*?\{own && <div ref=\{ownRef\}>\{own\}<\/div>\}/);
+  });
+
+  it("the own payout toast never hides from 1024px up: it moves up past a key it would cover, or just under it near the top", () => {
+    const col = { left: 1076, right: 1416 };
+    // Clear: it stays 24px up.
+    expect(liftClear(900, col, 95, 24, [{ left: 900, right: 1280, top: 300, bottom: 350 }], 86)).toBe(24);
+    // The Activate key under it: 12px above the key.
+    expect(liftClear(900, col, 95, 24, [{ left: 900, right: 1280, top: 790, bottom: 840 }], 86)).toBe(122);
+    // Two keys in a row: above both.
+    const two = [
+      { left: 900, right: 1280, top: 790, bottom: 840 },
+      { left: 900, right: 1280, top: 700, bottom: 760 },
+    ];
+    expect(liftClear(900, col, 95, 24, two, 86)).toBe(212);
+    // A low key, and a tall one above it leaving no room on top: in the gap between them.
+    const gap = [
+      { left: 900, right: 1280, top: 790, bottom: 840 },
+      { left: 900, right: 1280, top: 120, bottom: 600 },
+    ];
+    expect(liftClear(900, col, 95, 24, gap, 86)).toBe(122);
+    expect(liftClear(900, col, 95, 24, [gap[0], { ...gap[1], bottom: 690 }], 86)).toBe(24); // no gap: it stays put
+    // A key off to the side does not move it.
+    expect(liftClear(900, col, 95, 24, [{ left: 100, right: 500, top: 790, bottom: 840 }], 86)).toBe(24);
   });
 
   it("the lock sound is under a second, quiet, and silent before the visitor has used the page", () => {
