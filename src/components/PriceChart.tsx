@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryPoint } from "@/lib/app-context";
-import { candleX as placeCandle, markAt } from "@/lib/chart";
+import { candleX as placeCandle, markAt, priceDomain } from "@/lib/chart";
 import { fmtPrice } from "@/lib/format";
 import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
 import type { Side, Sym } from "@/lib/types";
@@ -98,20 +98,14 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
     const pts = history.filter((p) => p.t >= tMin);
     if (pts.length === 0) return null;
 
-    const values: number[] = [];
+    const prices: number[] = [];
     for (const p of pts) {
-      values.push(p.mark);
-      if (p.oracle != null) values.push(p.oracle);
+      prices.push(p.mark);
+      if (p.oracle != null) prices.push(p.oracle);
     }
-    if (liqPrice != null) values.push(liqPrice);
-    if (strike != null) values.push(strike);
-    if (wick) values.push(wick.lowPx);
-    let lo = Math.min(...values);
-    let hi = Math.max(...values);
-    const span = Math.max(hi - lo, hi * 0.004);
-    // Extra room on the danger side so the payout zone reads as a zone.
-    lo -= span * (side === "long" ? 0.22 : 0.08);
-    hi += span * (side === "long" ? 0.08 : 0.22);
+    if (wick) prices.push(wick.lowPx);
+    // Centred on the live price; K and LIQ widen the scale only when they are near (lib/chart.ts).
+    const { lo, hi } = priceDomain({ live: pts[pts.length - 1].mark, prices, lines: [strike, liqPrice] });
 
     const plotW = width - pad.l - pad.r;
     const plotH = height - pad.t - pad.b;
@@ -157,7 +151,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
       right: pad.l + plotW,
       bottom: pad.t + plotH,
     };
-  }, [history, liqPrice, strike, wick, side, width, height, pad, narrow, tagsW]);
+  }, [history, liqPrice, strike, wick, width, height, pad, narrow, tagsW]);
 
   if (!model) {
     return (
@@ -169,7 +163,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
 
   const { y, right, bottom, lastX, lastY } = model;
   const zoneEdge = strike ?? liqPrice;
-  const zoneY = zoneEdge != null ? y(zoneEdge) : null;
+  const edgeY = zoneEdge != null ? y(zoneEdge) : null;
+  // A K far off the scale (lib/chart.ts priceDomain) leaves no zone on the plot: no hatch and no label.
+  const zoneY = edgeY != null && (side === "long" ? edgeY < bottom : edgeY > pad.t) ? edgeY : null;
   const liqY = liqPrice != null ? y(liqPrice) : null;
   const strikeY = strike != null ? y(strike) : null;
   const { touchX, touchY } = model;

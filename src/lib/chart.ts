@@ -34,6 +34,43 @@ export function markAt(pts: readonly ChartPoint[], atMs: number | null): ChartPo
   return { t: atMs, mark: a.mark + (b.mark - a.mark) * k };
 }
 
+/** A K or LIQ line further than this from the live price (as a share of it) is left off the scale. */
+export const NEAR_LINE_SHARE = 0.06;
+/** Room beyond the furthest value drawn, as a share of its distance from the live price. */
+export const DOMAIN_PAD = 0.2;
+/** The least half-height of the scale, as a share of the live price: a flat half hour is not blown up. */
+export const MIN_HALF_SHARE = 0.002;
+
+/**
+ * The price scale of the chart: centred on the live price, so the line sits at the middle of the plot.
+ *
+ * It used to run from the lowest to the highest of every value drawn, the K and LIQ lines included,
+ * plus a fifth more on the danger side. A 25x position's liquidation line is 4% away while half an hour
+ * of price moves about 0.3%, so the price was always squeezed against the top (long) or bottom (short).
+ *
+ * The half-height is the furthest of the prices (mark, oracle, a wick's low) and of the K / LIQ lines
+ * that are near (within `NEAR_LINE_SHARE` of the price), plus `DOMAIN_PAD` of room. A line further
+ * away is off the scale; the chart keeps its tag on the frame's edge.
+ */
+export function priceDomain(input: { live: number; prices: readonly number[]; lines: readonly (number | null)[] }): { lo: number; hi: number } {
+  const { live } = input;
+  if (!(live > 0) || !Number.isFinite(live)) {
+    const all = input.prices.filter(Number.isFinite);
+    const lo = all.length ? Math.min(...all) : 0;
+    const hi = all.length ? Math.max(...all) : 1;
+    return hi > lo ? { lo, hi } : { lo: lo - 1, hi: hi + 1 };
+  }
+  let reach = 0;
+  for (const v of input.prices) if (Number.isFinite(v)) reach = Math.max(reach, Math.abs(v - live));
+  for (const v of input.lines) {
+    if (v == null || !Number.isFinite(v)) continue;
+    const d = Math.abs(v - live);
+    if (d <= live * NEAR_LINE_SHARE * (1 + 1e-9)) reach = Math.max(reach, d);
+  }
+  const half = Math.max(reach * (1 + DOMAIN_PAD), live * MIN_HALF_SHARE);
+  return { lo: live - half, hi: live + half };
+}
+
 /**
  * Horizontal place of the wick candle. Fresh, it sits a little to the right of the live price so the
  * two do not overlap; as the touch falls behind "now" that offset is given back, and the candle
