@@ -897,7 +897,7 @@ function PolicyPanel({
       {/* Label and link share the first row; the status gets the full width under them, so the
           longest one ("LIQBACK TRIGGERED — PAYOUT LOCKED") does not squeeze the link onto two lines. */}
       <header className="px-3" id="policy-top">
-        {/* Arm → Wick → Paid: where this policy stands. The one in bold, by the dot, is what comes next. */}
+        {/* Arm → Wick → Claim: where this policy stands. The one in bold, by the dot, is what comes next. */}
         {steps && (
           <ol className="mono mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]" aria-label="Policy steps" data-part="policy-steps">
             {POLICY_STEPS.map((name, i) => (

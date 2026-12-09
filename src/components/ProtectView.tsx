@@ -11,6 +11,7 @@ import { renewDecision } from "@/lib/engine/renew";
 import { MAX_LIQ_DISTANCE, defaultTrigger, liqDistance, moveOptions, type Trigger } from "@/lib/engine/strikes";
 import { modeDuration, modeLiqOk, modeMoveChoices } from "@/lib/risk/modes";
 import type { PortfolioRow } from "@/lib/portfolio";
+import { receiptHeadline, receiptLine } from "@/lib/policy-face";
 import type { CoverPct, DurationPreset, PerpPosition, Side, Sym } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
@@ -644,15 +645,17 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
             <div className="grid grid-cols-1 items-center gap-6 px-3 lg:grid-cols-12">
               <div className="lg:col-span-4">
                 <span className="label">Receipt</span>
-                <h3 className="font-display mt-2 text-[24px] font-bold leading-tight tracking-tight">
-                  {policy.movePct != null ? "The wick just paid you." : "Your liquidation just paid you."}
+                {/* Nothing is "paid" until the claim lands (finding 5): locked first, paid after. */}
+                <h3 className="font-display mt-2 text-[24px] font-bold leading-tight tracking-tight" data-part="receipt-headline">
+                  {receiptHeadline({ claimed: policyView.status === "claimed", movePct: policy.movePct })}
                 </h3>
-                <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
-                  {policyView.touch?.simulated
-                    ? policyView.status === "claimed"
-                      ? "This was a simulated wick on a sandbox pool. The cover purchase, the keeper's on-chain resolution and your claim are all real devnet transactions."
-                      : "This was a simulated wick on a sandbox pool. The cover purchase is a real devnet transaction, and the keeper resolves the pool on-chain at expiry — then the claim button goes live."
-                    : "The keeper recorded the touch from Phoenix prices and published the proof receipt on-chain."}
+                <p className="mt-3 text-[14px] leading-relaxed text-ink-2" data-part="receipt-line">
+                  {receiptLine({
+                    claimed: policyView.status === "claimed",
+                    payoutUsdc: policy.yesRaw / 1_000_000,
+                    secsLeft: policy.endTs - now,
+                    simulated: Boolean(policyView.touch?.simulated),
+                  })}
                 </p>
               </div>
               <div className="lg:col-span-8">

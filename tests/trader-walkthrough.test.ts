@@ -53,3 +53,24 @@ describe("4. Stop Guardian can be read on the orange strip", () => {
     expect((lum("#FF4D00") + 0.05) / (lum("#111111") + 0.05)).toBeGreaterThan(4.5);
   });
 });
+
+describe("5. nothing reads paid until the claim lands", () => {
+  it("says the payout is locked, how much and when, until the claim; paid after", async () => {
+    const { POLICY_STEPS, receiptHeadline, receiptLine } = await import("@/lib/policy-face");
+    expect(POLICY_STEPS).toEqual(["Arm", "Wick", "Claim"]);
+    expect(receiptHeadline({ claimed: false, movePct: null })).toBe("Your payout is locked.");
+    expect(receiptHeadline({ claimed: false, movePct: 4 })).toBe("Your payout is locked.");
+    expect(receiptHeadline({ claimed: true, movePct: null })).toBe("Your liquidation just paid you.");
+    expect(receiptHeadline({ claimed: true, movePct: 4 })).toBe("The wick just paid you.");
+    expect(receiptLine({ claimed: false, payoutUsdc: 500.42, secsLeft: 306, simulated: true })).toBe(
+      "$500.42 is yours to claim when the window closes, in 05:06. This was a simulated wick on a sandbox pool; the purchase, the keeper's resolution and the claim are real devnet transactions.",
+    );
+    expect(receiptLine({ claimed: false, payoutUsdc: 499.6, secsLeft: -3, simulated: false })).toBe(
+      "$499.60 is yours to claim once the keeper settles the pool. The keeper recorded the touch from Phoenix prices and published the proof receipt on-chain.",
+    );
+    expect(receiptLine({ claimed: true, payoutUsdc: 500, secsLeft: 0, simulated: true })).toMatch(/^You claimed \$500\.00\. This was a simulated wick/);
+    const view = read("src/components/ProtectView.tsx");
+    expect(view).toMatch(/receiptHeadline\(\{ claimed: policyView\.status === "claimed"/);
+    expect(view).not.toMatch(/"Your liquidation just paid you\."/);
+  });
+});

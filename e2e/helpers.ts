@@ -495,12 +495,12 @@ export const ARMED_LINE = DECLUTTER_N2
 /** The filled keys among a policy's actions (§3.3: at most one per moment; an outline key is a second choice). */
 export const filledKeys = (page: Page): Locator => page.locator("#policy-actions").locator("button.key-primary, button.key-ink");
 
-/** Where the policy stands on Arm → Wick → Paid: one state per step, in order (§3.3). No-op with DECLUTTER_N2 off. */
+/** Where the policy stands on Arm → Wick → Claim: one state per step, in order (§3.3). No-op with DECLUTTER_N2 off. */
 export async function expectPolicySteps(page: Page, states: ["done" | "now" | "next", "done" | "now" | "next", "done" | "now" | "next"]): Promise<void> {
   if (!DECLUTTER_N2) return;
   const steps = page.locator("#cover-quote [data-part='policy-steps'] li");
   await expect(steps).toHaveCount(3);
-  const names = ["Arm", "Wick", "Paid"];
+  const names = ["Arm", "Wick", "Claim"];
   for (let i = 0; i < 3; i++) {
     await expect(steps.nth(i)).toContainText(names[i]);
     await expect(steps.nth(i)).toHaveAttribute("data-step", states[i]);
