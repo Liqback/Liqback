@@ -85,7 +85,8 @@ describe("the written proof, linked from the judge card", () => {
     expect(guide.WHY_DOC).toEqual({ href: "/why-liqback-works.md", label: "Why Liqback works (math + proof)", note: "Opens as a text file." });
     const page = read("src/app/guide/page.tsx");
     expect(page.match(/href=\{WHY_DOC\.href\}/g)).toHaveLength(1);
-    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeLessThan(page.indexOf('id="what"'));
+    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeGreaterThan(page.indexOf('<section id="judges"'));
+    expect(page.indexOf("WHY_DOC.href"), "inside the judge card").toBeLessThan(page.indexOf('<section id="earn"'));
     expect(read("README.md")).toContain(`[${guide.WHY_DOC.label}](docs/WHY_LIQBACK_WORKS.md)`);
   });
 
@@ -168,10 +169,22 @@ describe("guide copy rules (GUIDE_AND_TOUR_SPEC §4)", () => {
 describe("T2: the rest of /guide (GUIDE_AND_TOUR_SPEC §2)", () => {
   const n = guideNumbers();
 
-  it("has the eight sections in reading order, judges first", () => {
-    expect(guide.TOC.map((t) => t.id)).toEqual(["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]);
+  it("has the eight sections in reading order: what it is and getting covered first, then the judge path", () => {
+    expect(guide.TOC.map((t) => t.id)).toEqual(["what", "get-covered", "judges", "earn", "safety", "why-paused", "faq", "glossary"]);
     const page = read("src/app/guide/page.tsx");
     for (const t of guide.TOC) expect(page, t.id).toContain(`id="${t.id}"`);
+    // The page itself is in the same order as its table of contents.
+    const at = guide.TOC.map((t) => page.indexOf(`<section id="${t.id}"`));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  it("a judge gets one line under the title, straight to the checklist at #judges", () => {
+    expect(guide.JUDGES_LINK).toBe("Judging? Your 60-second path →");
+    const page = read("src/app/guide/page.tsx");
+    const header = page.slice(page.indexOf('data-part="guide-header"'), page.indexOf("</header>"));
+    expect(header).toMatch(/<a href="#judges" className=\{LINK\} data-part="guide-judges-link">\s+\{JUDGES_LINK\}\s+<\/a>/);
+    expect(page).not.toContain("Judge quick-start ↓");
   });
 
   it("states the figures the pages use, not typed-in copies", () => {
