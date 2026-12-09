@@ -119,7 +119,7 @@ same folder. Firefox and Safari are not supported. It needs Chrome 102 or newer.
 | Host permission `https://liqback.fun/*` | The service worker's two reads above. Without it, the browser would block a cross-origin read from the extension. |
 | Content script on `https://www.phoenix.trade/*` | Draws the pill and the card on Phoenix's trading app, the only site the extension runs on. Chrome words this as "read and change your data on www.phoenix.trade". What the script reads is listed below. |
 | `popup.html`, `lib/airbag.js`, `lib/watch.js` web-accessible to `https://www.phoenix.trade/*` | The panel the pill opens, and the two pure files the content script imports. Neither file reads chrome.* or the network. |
-| Content policy: `connect-src https://liqback.fun`, `frame-src https://liqback.fun` and the site's older Vercel address, everything else `'none'` or `'self'` | The extension's pages may read from and frame the Liqback site, and nothing else. |
+| Content policy: `connect-src https://liqback.fun`, `frame-src https://liqback.fun`, everything else `'none'` or `'self'` | The extension's pages may read from and frame the Liqback site, and nothing else. |
 
 There is no `tabs`, no `scripting`, no `<all_urls>`, no remote code and no analytics.
 
@@ -137,26 +137,39 @@ There is no `tabs`, no `scripting`, no `<all_urls>`, no remote code and no analy
   cover link. It sends no cookies with the read.
 - It does not buy cover. Every link leads to Liqback, where the cover is bought.
 
-## Chrome Web Store, before publishing
+## Chrome Web Store
 
-Not submitted. The extension is built to the store's program policies, and these are the items a listing
-would need:
+Not submitted yet. The extension is built to the store's program policies, and `lib/store.test.js` checks
+the parts a reviewer looks at:
 
-- **Single purpose:** show Phoenix traders which positions have no Liqback cover, and link to it.
+- **Single purpose:** show Phoenix traders which positions have no Liqback cover, and link to it. One
+  content script, on Phoenix's app only.
 - **Permission justifications:** the table above, item by item. A host permission makes the store's review
   take longer; this one names only the Liqback origin.
-- **Privacy:** the extension handles a wallet address (public, but user data under the store's rules). It
-  needs a privacy policy URL and the Privacy practices form filled in: the address is sent only to
-  liqback.fun, to read the positions; it is not sold, shared or used for anything else (Limited Use).
-- **No remote code:** every script is in the package, and the content script imports only packaged files.
+- **Privacy policy:** <https://liqback.fun/extension/privacy> (`src/lib/extension-privacy.ts` on the site,
+  linked from the popup's footer). It says what is stored and sent, and that nothing is sold or shared
+  (Limited Use). `tests/extension-privacy.test.ts` pins each of its claims to this folder's code.
+- **No remote code:** every script is in the package, the content script imports only packaged files, and
+  the content policy allows only the package's own scripts. The one web page an extension page loads is the
+  Liqback cover card, in a frame.
 - **No implied endorsement:** the name says "for Phoenix", and the listing, popup and card say "Not
   affiliated with Phoenix". The store may still question the word Phoenix in the name. "Liqback for Phoenix
   traders" is the fallback.
-- **The listing and screenshots** must say Public Beta, devnet and test money, as the extension does.
+- **The listing and screenshots** say Public Beta, devnet and test money, as the manifest's description
+  and the extension do.
+
+Build the upload from the repository root:
+
+```
+node extension/tools/pack.mjs liqback-for-phoenix.zip
+```
+
+It holds only what the extension runs (16 files, `manifest.json` at the root): no tests, no `fixtures/`, no
+README and no `tools/`. The same folder always gives the same bytes.
 
 ## Known limits
 
-- **Preview.** Loaded unpacked in developer mode; it is not in the Chrome Web Store.
+- **Preview.** Loaded unpacked in developer mode until the store listing is approved.
 - **Devnet, test money.** Cover is bought on the Liqback site with a devnet wallet the site manages, in test
   mUSDC. Phoenix prices and positions are mainnet and read-only. No real funds move anywhere.
 - **Not covered is a pool check**, not a check of your own cover (see above).
@@ -183,6 +196,7 @@ lib/airbag.js         pure: address check, the cover and card URLs, what is stor
 lib/watch.js          pure: reading the site's answers, the cover status, the estimate, the words on screen
 lib/*.test.js         tests (vitest), which also check the manifest and the shipped files
 fixtures/             answers recorded from the live site for the tests (not needed to run the extension)
+tools/pack.mjs        builds the Chrome Web Store upload (not part of it)
 vitest.config.js      lets those files run on their own
 fonts/                the Liqback site's three faces (SIL Open Font License, see fonts/LICENSE.md)
 icons/                the Liqback mark

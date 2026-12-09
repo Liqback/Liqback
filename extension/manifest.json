@@ -3,7 +3,7 @@
   "name": "Liqback for Phoenix",
   "short_name": "Liqback",
   "version": "0.3.0",
-  "description": "For Phoenix traders: spot perp positions with no Liqback cover, see the liquidation price, open cover. Devnet, test money.",
+  "description": "Public Beta · Devnet · test money. Shows which of your Phoenix perp positions have no Liqback cover, and their liquidation price.",
   "author": "Liqback contributors",
   "homepage_url": "https://liqback.fun/",
   "minimum_chrome_version": "102",
@@ -62,6 +62,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src https://liqback.fun https://liqback.vercel.app; connect-src https://liqback.fun; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src https://liqback.fun; connect-src https://liqback.fun; object-src 'none'; base-uri 'none'; form-action 'none'"
   }
 }
