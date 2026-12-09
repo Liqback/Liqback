@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { UNSOLD_SANDBOX_PULL_SECS } from "../src/lib/engine/strikes";
 import {
   directPools,
@@ -54,8 +54,14 @@ function othersIn(state: KeeperState, pda: string): boolean {
  * holds, for a SOL long 5% move over 15 minutes, as the page's sandbox key asks for one, and admits a sale
  * on it, which starts the wait again. Once the deposit lands, a deposit by someone other than the keeper
  * keeps the pool from being pulled at all.
+ *
+ * With `info` the keeper may refuse: the refusal is noted on the test and null comes back, so the caller can
+ * fall back to the page's sandbox key and ask again. Without it a refusal fails the test, as it always has.
  */
-async function sandboxPool(page: Page): Promise<{ pda: string; how: string }> {
+type SandboxPick = { pda: string; how: string };
+async function sandboxPool(page: Page): Promise<SandboxPick>;
+async function sandboxPool(page: Page, info: TestInfo): Promise<SandboxPick | null>;
+async function sandboxPool(page: Page, info?: TestInfo): Promise<SandboxPick | null> {
   const state = (await (await page.request.get("/api/keeper/state")).json()) as KeeperState;
   const now = Date.now() / 1000;
   const fits = (m: StatePool) => m.demo && !m.resolved && !m.touch && !m.pull && m.endTs - now >= SANDBOX_MIN_LEFT_SECS;
@@ -68,6 +74,10 @@ async function sandboxPool(page: Page): Promise<{ pda: string; how: string }> {
     timeout: 120_000,
   });
   const body = (await res.json()) as { ok: boolean; created?: boolean; code?: string; error?: string; market?: StatePool };
+  if (!body.ok && info) {
+    info.annotations.push({ type: "underwrite", description: `the keeper refused the test's own pool first (${body.code ?? res.status()}: ${body.error ?? ""})` });
+    return null;
+  }
   expect(body.ok, `the keeper opens or joins a SOL sandbox pool (${body.code ?? res.status()}: ${body.error ?? ""})`).toBe(true);
   const pool = body.market!;
   expect(pool.demo, "the pool the keeper answers with is a sandbox pool").toBe(true);
@@ -119,18 +129,26 @@ test.describe("Earn Yield page (underwriting)", () => {
     const deposit = page.getByRole("button", { name: "Deposit $50 USDC", disabled: false });
     const openDemo = page.getByRole("button", { name: "Open the SOL sandbox pool", disabled: false });
     await expect(deposit.first().or(openDemo)).toBeVisible({ timeout: 90_000 });
-    if (await openDemo.isVisible()) {
-      await openDemo.click();
-      info.annotations.push({ type: "underwrite", description: "no pool was open: opened the SOL sandbox pool first" });
-    }
-    await expect(deposit.first()).toBeVisible({ timeout: 150_000 });
 
     // The deposit backs a sandbox pool, never a live one. This run's wallet is a burner outside the
     // keeper's test family, and /stats counts a deposit on a live pool as an underwriter (keeper/stats.ts
     // leaves out every event on a sandbox pool). Live standing pools are always open, so the page's
     // sandbox key rarely shows: the test finds a sandbox pool the keeper cannot be about to pull, or asks the
     // keeper for one of its own.
-    const sandbox = await sandboxPool(page);
+    //
+    // The test's own pool is asked for before the page's sandbox key is touched. The key opens a 5-minute pool,
+    // too short for SANDBOX_MIN_LEFT_SECS, and on an empty test keeper that pool's 5,000 mUSDC seed left no room
+    // under the 40% SOL cap for a second one (the keeper's house capacity is about 20k), so the 15-minute pool
+    // asked for next was refused (Dec 9). The key is the fallback, only when the keeper refuses the test's own pool.
+    let sandbox = await sandboxPool(page, info);
+    if (!sandbox) {
+      if (await openDemo.isVisible()) {
+        await openDemo.click();
+        info.annotations.push({ type: "underwrite", description: "no pool was open: opened the SOL sandbox pool first" });
+      }
+      sandbox = await sandboxPool(page);
+    }
+    await expect(deposit.first()).toBeVisible({ timeout: 150_000 });
     const sandboxHref = `/cover/${sandbox.pda}`;
     info.annotations.push({ type: "sandbox pool", description: `${sandbox.how} ${sandboxHref}` });
     const sandboxCard = page.locator("section.card").filter({ has: page.locator(`a[href="${sandboxHref}"]`) }).first();
