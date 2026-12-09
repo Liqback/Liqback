@@ -85,7 +85,8 @@ describe("§3.3: the armed card's words", () => {
 
   it("every status still says its own name: the status labels are not touched", () => {
     const panel = read("src/components/CoverCard.tsx");
-    expect(panel).toContain("{STATUS_LABEL[v.status]}");
+    // Finding 20: the triggered stamp keeps its words, the first part hidden on a phone; the rest as they were.
+    expect(panel).toMatch(/\) : \(\s+STATUS_LABEL\[v\.status\]\s+\)\}/);
   });
 });
 
