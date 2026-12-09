@@ -259,9 +259,11 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
       await expect(headerConnect).toHaveText("Connect wallet");
     }
     // The bar's keys (Connect wallet on a wide screen, Tour, the theme switch, the site colour key of
-    // feat/accent-profile-leaderboard, the wallet) are one shape: 36px tall, one radius, one border, their middles
-    // on one line, the same gap between each.
-    await expect(bar.locator("[data-part='accent-key']")).toBeVisible();
+    // feat/accent-profile-leaderboard on a wide screen, the wallet) are one shape: 36px tall, one radius, one
+    // border, their middles on one line, the same gap between each. A phone has no room for the colour key: its
+    // panel is in the wallet menu.
+    if (phone) await expect(bar.locator("[data-part='accent-key']")).toBeHidden();
+    else await expect(bar.locator("[data-part='accent-key']")).toBeVisible();
     const keys = await bar.locator(".bar-key").evaluateAll((els) =>
       els
         .filter((el) => el.getClientRects().length > 0)
@@ -271,7 +273,7 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
           return { h: r.height, mid: r.top + r.height / 2, left: r.left, right: r.right, radius: cs.borderTopLeftRadius, border: `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}` };
         }),
     );
-    expect(keys.length, "the bar's keys").toBe(phone ? 4 : 5);
+    expect(keys.length, "the bar's keys").toBe(phone ? 3 : 5);
     expect(keys.map((k) => k.h), "each key is 36px tall").toEqual(keys.map(() => 36));
     expect(Math.max(...keys.map((k) => k.mid)) - Math.min(...keys.map((k) => k.mid)), "the keys' middles are on one line").toBeLessThanOrEqual(1);
     expect([...new Set(keys.map((k) => k.radius))], "one radius").toEqual(["10px"]);
@@ -512,8 +514,10 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
       const misses: string[] = [];
       for (const el of await page.locator(sel).all()) {
         if (!(await el.isVisible())) continue; // folded away, or drawn for another width
-        // Centred, clear of the bar that follows the scroll at the top.
-        await el.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest" }));
+        // Centred, clear of the bar that follows the scroll at the top. At once: the page scrolls smoothly
+        // (globals.css), so without "instant" the control is measured where it was before the scroll began, and a
+        // control that was off the screen then is probed off the screen ("nothing" under the tap).
+        await el.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
         const miss = await el.evaluate((node) => {
           const r = node.getBoundingClientRect();
           const cx = r.left + r.width / 2;

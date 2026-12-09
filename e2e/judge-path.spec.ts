@@ -37,7 +37,8 @@ import {
 async function downloadShareCard(page: Page, info: TestInfo) {
   const card = page.getByRole("region", { name: "Payout share card" });
   await expect(card).toBeVisible();
-  await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} USDC/ })).toBeVisible();
+  // claude/trader-fixes findings 14 and 22: the card says devnet's test USDC (as e2e/judge-instant.spec.ts reads it).
+  await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} test USDC on a \d+(\.\d+)?x (SOL|BTC|ETH) (long|short), devnet$/ })).toBeVisible();
   const button = card.getByRole("button", { name: "Download PNG" });
   await expect(button).toBeEnabled({ timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);

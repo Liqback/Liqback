@@ -98,7 +98,9 @@ export function WalletPill() {
         aria-label={keyName}
         data-tour="wallet"
         // Under 380px a long label ("Creating wallet…") may take two lines: the key grows for it there, and only there.
-        className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"
+        // A phone's sides are 8px: with the unit always on ("956.44 mUSDC"), 10px sides left the logo 0.3px short of
+        // its wordmark at 390px, so the wordmark dropped out of the lockup; 8px gives it 3.7px to spare.
+        className="hit bar-key mono flex gap-1.5 px-2 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"
       >
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
         <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>{" "}

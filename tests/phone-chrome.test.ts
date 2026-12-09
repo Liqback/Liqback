@@ -57,9 +57,9 @@ describe("the header on a phone", () => {
     expect(pill).toContain("{fmtNum(burner.balances.usdc, 2)} <span> mUSDC</span>");
     expect(pill).not.toContain('<span className="hidden sm:inline"> mUSDC</span>');
     expect(pill).toContain('<ChevronDown size={13} aria-hidden className="max-sm:hidden" />');
-    // The header's one key shape (36px tall), with a phone's tighter gap and sides; under 380px it may grow for a
-    // label that takes two lines.
-    expect(pill).toContain('className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
+    // The header's one key shape (36px tall), with a phone's tighter gap and sides (8px: with the unit on, 10px left
+    // the wordmark 0.3px short at 390px); under 380px it may grow for a label that takes two lines.
+    expect(pill).toContain('className="hit bar-key mono flex gap-1.5 px-2 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
   });
 
   it("the two pages are a tab row under the bar: each half the row, 44px tall, the current one underlined in orange", () => {

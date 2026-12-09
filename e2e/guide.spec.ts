@@ -152,10 +152,14 @@ test.describe("T2: /guide", () => {
     expect(res!.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: /How Liqback works/i })).toBeVisible();
     await expect(page.locator("[data-part='guide-beta']")).toHaveText(RELEASE_LABEL);
-    for (const id of ["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]) {
+    // Finding 24 (claude/trader-fixes): what Liqback is and getting covered come first; the judge card follows
+    // them, its #judges anchor unchanged, and the top of the page links to it.
+    for (const id of ["what", "get-covered", "judges", "earn", "safety", "why-paused", "faq", "glossary"]) {
       await expect(page.locator(`#${id}`)).toBeAttached();
     }
-    expect(TOC.map((t) => t.id)).toEqual(["judges", "what", "get-covered", "earn", "safety", "why-paused", "faq", "glossary"]);
+    expect(TOC.map((t) => t.id)).toEqual(["what", "get-covered", "judges", "earn", "safety", "why-paused", "faq", "glossary"]);
+    await expect(page.locator("[data-part='guide-judges-link']")).toHaveAttribute("href", "#judges");
+    await expect(page.locator("[data-part='guide-judges-link']")).toBeVisible();
     await expect(page.getByRole("link", { name: /Replay the tour/i })).toHaveAttribute("href", "/?tour=1");
     await expect(page.getByRole("link", { name: /Replay the tour/i })).toBeVisible();
   });

@@ -31,7 +31,7 @@ describe("the header's keys are one shape", () => {
     expect(theme).toContain('className="hit bar-key w-9"');
     // The colour key beside it (from `sm` up) is the same shape.
     expect(read("src/components/AccentPicker.tsx")).toContain('data-part="accent-key" className="hit bar-key w-9"');
-    expect(wallet).toContain('className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
+    expect(wallet).toContain('className="hit bar-key mono flex gap-1.5 px-2 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
     for (const [name, src] of [
       ["Connect wallet", bar.slice(bar.indexOf('className="bar-key'), bar.indexOf("<TourButton"))],
       ["Tour", tour.slice(tour.indexOf("export function TourButton"))],

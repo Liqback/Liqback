@@ -444,8 +444,10 @@ test.describe("DECLUTTER_SPEC B1 / RR2: a pause on another asset is a chip, not 
   /**
    * The chips are `.badge`s, which are one line. A chip that keeps its whole text (surge terms) is wider than
    * a phone's cover card, so in the card a chip may wrap; the short calm chips must not be moved by that.
+   * Finding 15 (claude/trader-fixes): the card's chip is its position's asset alone, SOL for the demo position,
+   * as the desktop test above reads it; BTC's and ETH's are said by the status strip and the Risk rules.
    */
-  test("the cover card's chips stay inside the card on a phone: calm, the three sit on one row at 390; on surge terms each keeps its whole text and wraps inside the card, at 390 and at 320 @mobile-only", async ({ page }, info) => {
+  test("the cover card's chip stays inside the card on a phone: calm, SOL's alone at 390; on surge terms it keeps its whole text and wraps inside the card, at 390 and at 320 @mobile-only", async({ page }, info) => {
     const errors = trackPageErrors(page);
     await blockFunding(page);
     let surge = false;
@@ -482,7 +484,7 @@ test.describe("DECLUTTER_SPEC B1 / RR2: a pause on another asset is a chip, not 
           chips: Array.from(el.querySelectorAll<HTMLElement>("[data-regime]")).map((c) => ({ ...box(c), spill: c.scrollWidth - c.clientWidth })),
         };
       });
-      expect(m.chips, what).toHaveLength(3);
+      expect(m.chips, what).toHaveLength(1);
       expect(m.row.left, `${what}: the row starts inside the card`).toBeGreaterThanOrEqual(m.card.left - 0.5);
       expect(m.row.right, `${what}: the row ends inside the card`).toBeLessThanOrEqual(m.card.right + 0.5);
       expect(m.card.right, `${what}: the card ends on the screen`).toBeLessThanOrEqual(width + 0.5);
@@ -498,17 +500,16 @@ test.describe("DECLUTTER_SPEC B1 / RR2: a pause on another asset is a chip, not 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/?tour=0");
     await expect(heading).toBeVisible({ timeout: 60_000 });
-    await expect(chips).toHaveText([/^SOL ● Open$/, /^BTC ● Open$/, /^ETH ● Open$/], { timeout: 45_000 });
-    const calm = await inside("calm, 390 wide", 390);
-    expect(new Set(calm.map((c) => Math.round(c.top))).size, "calm, 390 wide: SOL, BTC and ETH on one row").toBe(1);
-    expect(new Set(calm.map((c) => Math.round(c.height))).size, "calm, 390 wide: three chips of one line").toBe(1);
+    await expect(chips).toHaveText([/^SOL ● Open$/], { timeout: 45_000 });
+    await expect(row.locator("[data-regime='BTC'], [data-regime='ETH']")).toHaveCount(0);
+    await inside("calm, 390 wide", 390);
     await shot(page, info, "declutter-chips-calm-390", { viewport: true });
 
     surge = true;
     await page.reload();
     await expect(heading).toBeVisible({ timeout: 60_000 });
     // The whole text, not its first words: cut, a surge chip would not say what the terms are.
-    await expect(chips).toHaveText(ASSETS.map((s) => `${s} ◐ ${SURGE_CHIP}`), { timeout: 45_000 });
+    await expect(chips).toHaveText([`SOL ◐ ${SURGE_CHIP}`], { timeout: 45_000 });
     for (const width of [390, 320]) {
       await inside(`surge terms, ${width} wide`, width);
       await shot(page, info, `declutter-chips-surge-${width}`, { viewport: true });
