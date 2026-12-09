@@ -19,7 +19,7 @@ test.use({ video: process.env.TRIGGER_VIDEO ? "on" : "off" });
 // Fixture pools: valid addresses that are not cover pools (system program and sysvars).
 const OWN = "11111111111111111111111111111111";
 const LIVE_A = "SysvarC1ock11111111111111111111111111111111";
-const LIVE_B = "SysvarRent111111111111111111111111111111111";
+const SANDBOX_OUT = "SysvarRent111111111111111111111111111111111";
 const SANDBOX = "Stake11111111111111111111111111111111111111";
 const MEMO = `FixtureMemo${"1".repeat(77)}`;
 const STRANGER = "Vote111111111111111111111111111111111111111";
@@ -284,21 +284,33 @@ test.describe("trigger moment", () => {
     await expect(page.locator("[data-part='own-toast']")).toBeVisible();
   });
 
-  test("other covers: a live-pool touch by an outside wallet toasts, at most one every 20 s; a sandbox touch never does", async ({ page }, info) => {
+  test("other covers: outside wallets' touches toast, live or sandbox and labelled, at most one every 20 s; a test wallet's never does", async ({ page }, info) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
     await blockFunding(page);
     let liveA: number | null = null;
-    let liveB: number | null = null;
+    let sandboxB: number | null = null;
     const sandboxAt = nowSecs() - 4;
     await withFixtures(page, () => ({
       markets: [
         // Liqback's own test wallet on a sandbox pool, simulated wick: listed as such in the footer count only.
         fixtureMarket(SANDBOX, { name: "ABG:SOL:DN:140.12:D", demo: true, touch: fixtureTouch(sandboxAt, { simulated: true, source: "demo-sim" }) }),
         ...(liveA ? [fixtureMarket(LIVE_A, { touch: fixtureTouch(liveA) })] : []),
-        ...(liveB ? [fixtureMarket(LIVE_B, { symbol: "BTC", dir: "UP", strike: 101_250, name: "ABG:BTC:UP:101250", touch: fixtureTouch(liveB, { price: 101_250 }) })] : []),
+        // An outside wallet's simulated wick on a sandbox pool (a judge trying the demo): it toasts, labelled sandbox.
+        ...(sandboxB
+          ? [
+              fixtureMarket(SANDBOX_OUT, {
+                symbol: "BTC",
+                dir: "UP",
+                strike: 101_250,
+                name: "ABG:BTC:UP:101250:D",
+                demo: true,
+                touch: fixtureTouch(sandboxB, { price: 101_250, simulated: true, source: "demo-sim" }),
+              }),
+            ]
+          : []),
       ],
-      events: [buy(SANDBOX, TEST_WALLET, 40, { test: true }), buy(LIVE_A, STRANGER, 40), buy(LIVE_B, STRANGER, 25)],
+      events: [buy(SANDBOX, TEST_WALLET, 40, { test: true }), buy(LIVE_A, STRANGER, 40), buy(SANDBOX_OUT, STRANGER, 25, { excluded: "demo" })],
     }));
     await page.goto("/?tour=0");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -315,26 +327,29 @@ test.describe("trigger moment", () => {
     await expect(toasts.getByRole("link", { name: "Proof memo ↗" })).toHaveAttribute("href", `https://solscan.io/tx/${MEMO}?cluster=devnet`);
     await shot(page, info, "trigger-feed-toast", { viewport: true });
 
-    // A second touch right after: it waits for the 20 s gap.
-    liveB = nowSecs() - 1;
+    // A second touch right after, a sandbox one: it waits for the 20 s gap.
+    sandboxB = nowSecs() - 1;
     await expect(toasts).toHaveCount(0, { timeout: 12_000 });
     await page.waitForTimeout(Math.max(0, shownAt + 15_000 - Date.now()));
     await expect(toasts, "no second toast inside 20 s").toHaveCount(0);
     await expect(toasts).toHaveCount(1, { timeout: 15_000 });
     expect(Date.now() - shownAt, "the second toast came at least 20 s after the first").toBeGreaterThanOrEqual(18_000);
-    await expect(toasts.locator("[data-part='feed-line']")).toHaveText(/^BTC short cover touched · \$25\.00 payout locked · \d+s ago$/);
+    await expect(toasts).toHaveAttribute("data-kind", "sandbox");
+    await expect(toasts.locator("[data-part='feed-line']")).toHaveText(/^Sandbox: BTC short cover touched · \$25\.00 payout locked · \d+s ago$/);
+    await expect(toasts.locator("[data-part='feed-labels']")).toHaveText("Sandbox pool · Simulated wick · Outside wallet · Devnet test funds");
+    await shot(page, info, "trigger-feed-toast-sandbox", { viewport: true });
 
     // Turned off from the toast; the footer row says so and lists the touches, labelled, without the test wallet's.
-    await toasts.getByRole("button", { name: "Turn off live touches" }).click();
+    await toasts.getByRole("button", { name: "Turn off these toasts" }).click();
     await expect(toasts).toHaveCount(0);
     const row = page.locator("footer details[data-part='touch-alerts']");
     await row.locator("summary").scrollIntoViewIfNeeded();
     await row.locator("summary").click();
-    const feedSwitch = row.getByRole("button", { name: "Live touches from other covers" });
+    const feedSwitch = row.getByRole("button", { name: "Touch toasts from other covers" });
     await expect(feedSwitch).toHaveAttribute("aria-pressed", "false");
-    await expect(feedSwitch).toHaveText("Live touches off");
+    await expect(feedSwitch).toHaveText("Touch toasts off");
     const list = row.locator("[data-part='touch-alerts-list'] li");
-    await expect(list.filter({ hasText: "BTC short cover touched" })).toContainText("Live pool · Live rule · Outside wallet · Devnet test funds");
+    await expect(list.filter({ hasText: "Sandbox: BTC short cover touched" })).toContainText("Sandbox pool · Simulated wick · Outside wallet · Devnet test funds");
     await expect(list.filter({ hasText: "SOL long cover touched · $40.00" })).toHaveCount(1);
     await expect(row.locator("[data-part='touch-alerts-count']")).toHaveText(/^[1-9]\d* live-pool touch(es)? from outside wallets\.$/);
     await expect(row.locator("[data-part='touch-alerts-test']")).toHaveText(/^\d+ touch(es)? on pools held only by Liqback's own test wallets: not listed\.$/);

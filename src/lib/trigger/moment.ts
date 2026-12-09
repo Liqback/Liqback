@@ -2,17 +2,18 @@
  * The trigger moment: what the page says when a cover's payout locks.
  *
  *   Your own cover   a short centred moment, then a toast top-right until the claim (src/components/TriggerMoment.tsx)
- *   Other covers     a toast for a touch on a live pool held by an outside wallet, at most one every 20 s,
- *                    and a compact list in the footer (src/components/TouchAlerts.tsx)
+ *   Other covers     a toast for a touch held by an outside wallet, live or sandbox and labelled as which, at most
+ *                    one every 20 s, and a compact list in the footer (src/components/TouchAlerts.tsx)
  *
  * Everything here is read from what the page already polls: the keeper's `/state` (its newest pools with their
  * touch proofs, and its last 40 trades with the keeper's own test and sandbox flags) and this browser's receipts.
  * Nothing here fetches.
  *
- * Honesty (the coordinator's rule for this feature): a touch is labelled as what it is. Only a touch on a live
- * pool, by the live rule, held by a wallet that is not one of Liqback's own test wallets, pops a toast. A sandbox
- * pool, a simulated wick or a test wallet never does, and a pool whose holders `/state` no longer lists is left out
- * rather than given a number it cannot show.
+ * Honesty (the coordinator's rule for this feature): a touch is labelled as what it is. A toast is only for a touch
+ * held by a wallet that is not one of Liqback's own test wallets. A sandbox one says so twice: "Sandbox:" first on
+ * its line, and "Sandbox pool · Simulated wick · Outside wallet" under it (Nathan, Dec 8: "Yes, labelled toasts").
+ * A touch held only by test wallets never toasts, and a pool whose holders `/state` no longer lists is left out
+ * rather than given a number it cannot show. Your own cover's touch is never a feed toast: it gets the moment.
  */
 import { fmtAgo, fmtCountdown, fmtUsd, sideLabel } from "../format";
 import { sideForDir, type KeeperMarket, type PolicyEvent, type PolicyReceipt, type Side, type Sym, type TouchProof } from "../types";
@@ -30,8 +31,8 @@ export const FEED_TOAST_MS = 8000;
 /** The centred moment closes by itself after this long (ms) unless the pointer is on it. */
 export const MOMENT_AUTO_CLOSE_MS = 5000;
 
-/** What pops a feed toast. Sandbox touches (simulated wicks) stay in the footer list only. */
-export const TOAST_KINDS: readonly FeedKind[] = ["live"];
+/** What pops a feed toast: outside wallets' touches, live or sandbox (labelled). Test-wallet touches never do. */
+export const TOAST_KINDS: readonly FeedKind[] = ["live", "sandbox"];
 
 // ---- your own cover ------------------------------------------------------------
 
@@ -187,10 +188,10 @@ export function feedTouches(
   return out.sort((a, b) => b.ts - a.ts);
 }
 
-/** "SOL long cover touched · $40.00 payout locked · 12s ago" */
-export function feedLine(t: Pick<FeedTouch, "symbol" | "side" | "payoutUsdc" | "ts">, now: number): string {
+/** "SOL long cover touched · $40.00 payout locked · 12s ago"; a sandbox touch starts "Sandbox: ". */
+export function feedLine(t: Pick<FeedTouch, "symbol" | "side" | "payoutUsdc" | "ts"> & { kind?: FeedKind }, now: number): string {
   const ago = fmtAgo(t.ts, now);
-  return `${coverName(t.symbol, t.side)} touched · ${fmtUsd(t.payoutUsdc)} payout locked · ${ago === "Just now" ? "just now" : ago}`;
+  return `${t.kind === "sandbox" ? "Sandbox: " : ""}${coverName(t.symbol, t.side)} touched · ${fmtUsd(t.payoutUsdc)} payout locked · ${ago === "Just now" ? "just now" : ago}`;
 }
 
 /**

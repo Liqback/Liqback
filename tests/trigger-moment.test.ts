@@ -208,16 +208,26 @@ describe("other covers", () => {
   it("the toast line", () => {
     expect(feedLine({ symbol: "SOL", side: "long", payoutUsdc: 40, ts: NOW - 12 }, NOW)).toBe("SOL long cover touched · $40.00 payout locked · 12s ago");
     expect(feedLine({ symbol: "BTC", side: "short", payoutUsdc: 0, ts: NOW - 2 }, NOW)).toBe("BTC short cover touched · $0.00 payout locked · just now");
+    expect(feedLine({ symbol: "SOL", side: "short", payoutUsdc: 25, ts: NOW - 5, kind: "sandbox" }, NOW)).toBe("Sandbox: SOL short cover touched · $25.00 payout locked · just now");
+    expect(feedLine({ symbol: "SOL", side: "long", payoutUsdc: 40, ts: NOW - 12, kind: "live" }, NOW)).toBe("SOL long cover touched · $40.00 payout locked · 12s ago");
   });
 
-  it("toasts only live-pool touches by outside wallets: a sandbox or test touch never toasts", () => {
-    expect(TOAST_KINDS).toEqual(["live"]);
-    const items = feedTouches([sandboxTest, judge], [ev({ market: "PoolB", wallet: "T", test: true }), ev({ market: "PoolJ", wallet: "J", excluded: "demo" })], {
-      mine: new Set(),
-      keeper: KEEPER,
-    });
-    expect(items).toHaveLength(2);
-    expect(nextFeedToast(items, { shown: new Set(), lastAt: null, now: NOW, enabled: true, held: false })).toBeNull();
+  it("toasts outside wallets' touches, live or sandbox (Nathan: labelled); a touch held only by test wallets never toasts", () => {
+    expect(TOAST_KINDS).toEqual(["live", "sandbox"]);
+    const events = [ev({ market: "PoolB", wallet: "T", test: true }), ev({ market: "PoolJ", wallet: "J", excluded: "demo", yes: 25 })];
+    const items = feedTouches([sandboxTest, judge], events, { mine: new Set(), keeper: KEEPER });
+    const base = { shown: new Set<string>(), lastAt: null as number | null, now: NOW, enabled: true, held: false };
+    const first = nextFeedToast(items, base);
+    expect(first?.pda).toBe("PoolJ");
+    expect(first?.labels.join(" · ")).toBe("Sandbox pool · Simulated wick · Outside wallet · Devnet test funds");
+    // The test wallets' sandbox touch is next in line by time, but never toasts.
+    expect(nextFeedToast(items, { ...base, shown: new Set(["PoolJ"]) })).toBeNull();
+    // The same rate limit, mid-purchase hold and setting apply to sandbox toasts.
+    expect(nextFeedToast(items, { ...base, lastAt: NOW - FEED_GAP_SECS + 1 })).toBeNull();
+    expect(nextFeedToast(items, { ...base, held: true })).toBeNull();
+    expect(nextFeedToast(items, { ...base, enabled: false })).toBeNull();
+    // Your own sandbox wick is not a feed item at all: it gets the centred moment.
+    expect(feedTouches([judge], events, { mine: new Set(["PoolJ"]), keeper: KEEPER })).toEqual([]);
   });
 
   it("at most one toast every 20 s, none while held or switched off, none for a stale or shown touch", () => {
@@ -239,14 +249,19 @@ describe("other covers", () => {
     expect(html).toContain("SOL long cover touched · $40.00 payout locked · 12s ago");
     expect(html).toContain("Live pool · Live rule · Outside wallet · Devnet test funds");
     expect(html).toContain("Proof memo ↗");
-    expect(html).toContain("Turn off live touches");
+    expect(html).toContain("Turn off these toasts");
+    const [sb] = feedTouches([judge], [ev({ market: "PoolJ", wallet: "Judge", excluded: "demo", yes: 25 })], { mine: new Set(), keeper: KEEPER });
+    const sandboxHtml = renderToStaticMarkup(createElement(FeedToast, { item: sb, now: NOW, onClose: () => {} }));
+    expect(sandboxHtml).toContain('data-kind="sandbox"');
+    expect(sandboxHtml).toContain("Sandbox: SOL short cover touched · $25.00 payout locked · just now");
+    expect(sandboxHtml).toContain("Sandbox pool · Simulated wick · Outside wallet · Devnet test funds");
   });
 
   it("the footer row has both settings, and says zero live-pool touches when there are none", () => {
     const html = renderToStaticMarkup(createElement(TouchAlerts));
     expect(html).toContain(">Touch alerts</span>");
     expect(html).toContain('aria-label="Trigger sound"');
-    expect(html).toContain('aria-label="Live touches from other covers"');
+    expect(html).toContain('aria-label="Touch toasts from other covers"');
     expect(html).toContain("No live-pool touches from outside wallets in the keeper&#x27;s latest pools.");
   });
 });

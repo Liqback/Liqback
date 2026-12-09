@@ -363,7 +363,7 @@ export function FeedToast({ item, now, onClose }: { item: FeedTouch; now: number
           <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[12px]">
             <ProofLink sig={item.memoSig} short />
             <button type="button" className="text-ink-2 underline underline-offset-2 hover:text-ink" onClick={() => setAlertPrefs({ feed: false })}>
-              Turn off live touches
+              Turn off these toasts
             </button>
           </div>
         </div>

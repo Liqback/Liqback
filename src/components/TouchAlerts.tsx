@@ -9,7 +9,7 @@ import { setAlertPrefs, useAlertPrefs } from "@/lib/trigger/store";
 import { SoundSwitch } from "./TriggerMoment";
 
 /**
- * The footer's "Touch alerts" row: the two settings (the trigger sound, the live touch toasts) and a compact list of
+ * The footer's "Touch alerts" row: the two settings (the trigger sound, the toasts of other covers' touches) and a compact list of
  * recent touches on other covers, each labelled as what it is. Touches held only by Liqback's own test wallets are
  * not listed, only counted: they are not users.
  */
@@ -40,16 +40,16 @@ export function TouchAlerts() {
             type="button"
             data-part="feed-switch"
             aria-pressed={prefs.feed}
-            aria-label="Live touches from other covers"
+            aria-label="Touch toasts from other covers"
             onClick={() => setAlertPrefs({ feed: !prefs.feed })}
             className="hit inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:text-ink"
           >
-            {prefs.feed ? "Live touches on" : "Live touches off"}
+            {prefs.feed ? "Touch toasts on" : "Touch toasts off"}
           </button>
         </div>
         <p className="mt-2">
-          A toast shows a touch on a live pool held by an outside wallet, at most one every 20 seconds. Sandbox touches are
-          listed here, labelled, and never toast.
+          A toast shows a touch on another cover held by an outside wallet, at most one every 20 seconds, labelled live
+          pool or sandbox pool. Touches held only by Liqback&apos;s own test wallets never toast.
         </p>
         <p className="mt-2 font-semibold text-ink-2" data-part="touch-alerts-count">
           {live === 0 ? "No live-pool touches from outside wallets in the keeper's latest pools." : `${live} live-pool ${live === 1 ? "touch" : "touches"} from outside wallets.`}
