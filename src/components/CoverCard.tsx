@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
@@ -119,16 +119,26 @@ export const SANDBOX_CRISIS_BADGE = "SANDBOX · runs during the circuit breaker 
 export const SANDBOX_PRICE_LINE = "Sandbox price (model, no live liquidity)";
 export const PAUSED_BY_BREAKER = "Paused by circuit breaker";
 
-/** Adjust, open or closed: kept by the card, so it is still as the user left it after a policy comes and goes. */
+/** In place of Activate when the position on the card is under the margin cover needs. */
+export const USE_DEMO_LABEL = "Use the demo position instead";
+
+/**
+ * Adjust, open or closed, and whether the user has changed a choice in it: kept by the card, so it is still
+ * as the user left it after a policy comes and goes. "(changed)" shows only after a change of the user's own.
+ */
 interface AdjustState {
   adjustOpen: boolean;
   onAdjustOpen: (open: boolean) => void;
+  touched: boolean;
+  onTouched: () => void;
 }
 
 export function CoverCard(p: Props) {
   const { keeperUnreachable, refreshKeeper } = useApp();
   // DECLUTTER_SPEC §1.1: closed on first load.
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const onTouched = useCallback(() => setTouched(true), []);
   return (
     <Card className="flex w-full flex-1 flex-col px-2 py-5 sm:p-7">
       {keeperUnreachable && (
@@ -143,7 +153,7 @@ export function CoverCard(p: Props) {
           The page keeps its last state and asks again every 3 seconds. A new cover pool can only be opened once it answers.
         </CalmNotice>
       )}
-      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} adjustOpen={adjustOpen} onAdjustOpen={setAdjustOpen} />}
+      {p.policy ? <PolicyPanel {...p} policy={p.policy} /> : <QuotePanel {...p} adjustOpen={adjustOpen} onAdjustOpen={setAdjustOpen} touched={touched} onTouched={onTouched} />}
     </Card>
   );
 }
@@ -162,6 +172,7 @@ function QuotePanel(p: Props & AdjustState) {
     <T,>(f: (v: T) => void) =>
     (v: T) => {
       fund.request();
+      p.onTouched();
       f(v);
     };
   const onDuration = wantTo(p.onDuration);
@@ -374,7 +385,12 @@ function QuotePanel(p: Props & AdjustState) {
       )}
     </div>
   );
-  const activateKey = (
+  // A position too small to cover: no dimmed key, but the way forward (the demo position), as a secondary key.
+  const activateKey = cover.tooSmall && p.onSandbox ? (
+    <button type="button" className="key key-outline w-full py-4 text-[15px]" id="activate-key" data-part="use-demo-key" onClick={p.onSandbox}>
+      {USE_DEMO_LABEL} <ArrowRight size={16} aria-hidden />
+    </button>
+  ) : (
     <button type="button" className="key key-primary w-full py-4 text-[16px]" id="activate-key" onClick={onActivate} disabled={blocked}>
       <AirbagLogo size={22} title="" />
       {cover.pausedByBreaker && !busy
@@ -442,7 +458,7 @@ function QuotePanel(p: Props & AdjustState) {
         {line}
       </p>
     ));
-  const changed = adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });
+  const changed = p.touched && adjustChanged({ duration, trigger, coverPct, renewLeft: p.renewLeft });
   const tip = position ? triggerTip({ symbol: position.symbol, side: position.side, simulated: position.source === "simulated", trigger, strike: cover.strike, liqPrice: position.liqPrice ?? null, markPrice: position.markPrice }) : null;
   /** One choice inside Adjust: its name, what it is (one tap), its pills. The tap is beside the name, never inside it. */
   const choice = (name: ReactNode, about: { topic: string; title: string }, body: string, pills: ReactNode, after?: ReactNode) => (

@@ -14,7 +14,7 @@ import { busyMultFrom, floorMultFrom, modelFloorRefusal, poolClosedText, sigmaEf
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import { indicativeWhilePaused } from "./engine/indicative";
-import { verifyMargin } from "./risk/margin";
+import { tooSmallCardText, verifyMargin } from "./risk/margin";
 import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker, unmeasuredLiveRefusal } from "./risk/regime";
 import { modePayoutCap, openAssetsLine, surgeWindowBlocker } from "./risk/modes";
 import { saleQuote } from "./engine/sale-quote";
@@ -57,6 +57,8 @@ export interface CoverState {
   requote: CoverQuote | null;
   /** The simulated preset: no Phoenix margin check applies (badged on the card). */
   marginExempt: boolean;
+  /** A live position under the margin cover needs is on the card, and that is what stops Activate. */
+  tooSmall: boolean;
   /**
    * FINAL_SWEEP J3: the simulated preset on an asset in a circuit breaker, while the keeper's sandbox keeps
    * running (devnet, /state demoInCrisis). The card badges it and calls the price a sandbox price.
@@ -269,7 +271,9 @@ export function useCover(
   // R-GAME-1/2: the server's margin check, run early on this page's copy of the position so the card
   // says why before Activate (the server runs it again on its own Phoenix read). Not for the simulated preset.
   const marginCheck = position && position.source === "phoenix-live" ? verifyMargin({ positions: [position], symbol: position.symbol, side: position.side, payoutUsdc: 1 }) : null;
-  const marginText = marginCheck && !marginCheck.ok ? marginCheck.error : null;
+  // Under the margin cover needs: the card says so with the way forward, and offers the demo position instead.
+  const tooSmall = Boolean(position && marginCheck && !marginCheck.ok && marginCheck.code === "collateral");
+  const marginText = marginCheck && !marginCheck.ok ? (tooSmall && position ? tooSmallCardText(position.collateralUsd) : marginCheck.error) : null;
   const blocker =
     !position
       ? null
@@ -527,6 +531,7 @@ export function useCover(
     error,
     requote,
     marginExempt: demo,
+    tooSmall: tooSmall && blocker === marginText,
     sandboxInCrisis,
     pausedByBreaker,
     indicativePaused,
