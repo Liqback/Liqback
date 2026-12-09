@@ -4,6 +4,7 @@ import { BRAND, CLUSTER_LABEL, config, DECLUTTER_N2, FUNDS_DISCLOSURE } from "@/
 import { BRAND_NAME, X_HANDLE, X_URL } from "@/lib/brand";
 import { TRUST_NOTE, TRUST_ROW_LABEL } from "@/lib/folds";
 import { SponsorStrip } from "./SponsorStrip";
+import { TouchAlerts } from "./TouchAlerts";
 
 /**
  * Every page's footer. The sponsor strip shows once per page: here, unless the page already carries it (the home
@@ -43,6 +44,8 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
             {TRUST_NOTE}
           </p>
         )}
+        {/* The trigger sound and the live touch toasts, and the touches on other covers (src/lib/trigger/moment.ts). */}
+        <TouchAlerts />
       </div>
       {/* safety-manual footer strip */}
       <div className="border-t border-ink/15">
