@@ -13,7 +13,7 @@ export type AnyTx = Transaction | VersionedTransaction;
 
 /** The only chain Liqback asks a wallet to sign for (Wallet Standard's name for Solana devnet). */
 export const DEVNET_CHAIN = "solana:devnet" as const;
-const MAINNET_CHAIN = "solana:mainnet";
+export const MAINNET_CHAIN = "solana:mainnet";
 
 /**
  * Where the address of the last connected wallet is remembered (a public address, nothing secret). The key
@@ -50,6 +50,11 @@ export interface WalletHandle {
   signTransactions(txs: AnyTx[], owner: PublicKey): Promise<unknown[]>;
   /** Follow the wallet: an account switch, a disconnect (null), or a change of the chains it offers. */
   onChange(cb: (account: WalletAccount | null) => void): () => void;
+  /**
+   * The network the wallet says it is set to right now, as chains, where it exposes one (a provider's
+   * `getNetwork()` genesis hash, or a `cluster` / `network` field); null when it does not say. Optional.
+   */
+  network?(): Promise<string[] | null>;
 }
 
 /** A base58 address, or null when the value is not one. */
@@ -63,14 +68,48 @@ export function asAddress(value: unknown): string | null {
 }
 
 /**
- * Does this account sign for Solana devnet? A wallet that lists chains and leaves devnet out is set to
- * mainnet (or offers only mainnet): Liqback says so and asks it for nothing. A wallet that lists no chains
- * at all (the injected providers) is taken at its word, as before.
+ * Does the wallet say it signs for Solana devnet? This reads only what the wallet reports: the chains its
+ * account lists, or the network it names where it exposes one (`WalletHandle.network`). A wallet that leaves
+ * devnet out is told so and asked for nothing. One that reports nothing (the injected providers, unless they
+ * name a network) is taken at its word, and some wallets list every chain whatever they are set to.
+ *
+ * So this is a courtesy, not the safety: Liqback builds every transaction with a devnet blockhash and sends
+ * it over its own devnet connection, so nothing a wallet signs here can land on mainnet, whatever network
+ * the wallet is set to. A wallet left on mainnet only shows the wrong balances, and may warn about a mismatch.
  */
 export function networkProblem(name: string, chains: readonly string[] | null): string | null {
   if (!chains || chains.length === 0 || chains.includes(DEVNET_CHAIN)) return null;
-  const where = chains.includes(MAINNET_CHAIN) ? "Solana mainnet" : "a network other than Solana devnet";
-  return `${name} is on ${where}. Liqback runs on devnet only: switch ${name} to Devnet, or use the test wallet. Nothing was sent.`;
+  const where = chains.includes(MAINNET_CHAIN) ? "Solana mainnet, not devnet" : "a network other than Solana devnet";
+  return `${name} reports ${where}. Liqback runs on devnet only: switch ${name} to Devnet, or use the test wallet. Nothing was sent.`;
+}
+
+/**
+ * Which wallet the page is still waiting on to say yes. A yes counts only while the user's latest choice is
+ * still that wallet: an approval that arrives after they picked another wallet, chose the test wallet, or
+ * disconnected is ignored, so a slow window can never swap the wallet out from under them. Asking the same
+ * wallet again keeps it the one waited on, so a yes to the earlier window still connects.
+ */
+export function connectGate() {
+  let waitingOn: string | null = null;
+  const key = (name: string) => name.trim().toLowerCase();
+  return {
+    /** The user asked this wallet to connect. */
+    begin(name: string) {
+      waitingOn = key(name);
+    },
+    /** The user chose something else (the test wallet, a disconnect), or a wallet connected. */
+    cancel() {
+      waitingOn = null;
+    },
+    /** May this wallet's approval connect now? */
+    mayAdopt(name: string): boolean {
+      return waitingOn !== null && waitingOn === key(name);
+    },
+    /** Nothing is being waited on. */
+    idle(): boolean {
+      return waitingOn === null;
+    },
+  };
 }
 
 /** The wallet the user picked is not in this browser. */

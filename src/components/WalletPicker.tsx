@@ -20,7 +20,7 @@ import { catalogEntry, walletsToGet } from "@/lib/wallet-catalog";
  */
 export default function WalletPicker() {
   const { external, funding, walletKind } = useApp();
-  const { wallets, discover, connect, connecting, connectError, closePicker } = external;
+  const { wallets, discover, connect, connecting, connectError, closePicker, cancelPending } = external;
   const txBusy = useTxBusy();
   const panel = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState<{ href: string; origin: string; touch: boolean } | null>(null);
@@ -53,6 +53,8 @@ export default function WalletPicker() {
     if (await connect(name)) closePicker();
   };
   const useTestWallet = () => {
+    // A wallet still being asked is no longer wanted: its late yes must not switch the wallet afterwards.
+    cancelPending();
     // The test wallet is funded on the first tap to trade; picking it is that tap.
     if (walletKind === "burner") funding.request();
     closePicker();

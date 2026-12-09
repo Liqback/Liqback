@@ -24,6 +24,7 @@ import { DEVNET, type Balances } from "./pmamm-kit/burner";
 import { topUp, type FaucetAnswer, type WalletStatus } from "./burner-wallet";
 import { BALANCE_READ_FAILED, useBalanceReads } from "./use-balance-reads";
 import {
+  connectGate,
   LAST_WALLET_KEY,
   LAST_WALLET_NAME_KEY,
   missingWalletCopy,
@@ -88,6 +89,8 @@ export function useWallet(rpc: string) {
   const fundRun = useRef(0);
   // Each connection request gets a number; only the newest may report a failure.
   const attempt = useRef(0);
+  // Which wallet the user is waiting on: only its yes may connect (a late one after they moved on is ignored).
+  const [gate] = useState(connectGate);
   const watching = useRef<(() => void) | null>(null);
   // The signer reads this at signing time: an account switch or a network change applies to the next signature.
   const activeRef = useRef(active);
@@ -97,6 +100,7 @@ export function useWallet(rpc: string) {
   /** The wallet said yes: make this account the active wallet and remember it. */
   const adopt = useCallback((handle: WalletHandle, account: WalletAccount) => {
     attempt.current += 1;
+    gate.cancel();
     setConnecting(null);
     setConnectError(null);
     const next = { handle, account };
@@ -106,7 +110,7 @@ export function useWallet(rpc: string) {
     const remembered = { address: account.address, name: handle.name };
     setLast(remembered);
     writeLast(remembered);
-  }, []);
+  }, [gate]);
 
   /** Find the wallets in this browser now (loading the discovery code the first time), and follow new ones. */
   const discover = useCallback(async (): Promise<WalletHandle[]> => {
@@ -158,6 +162,8 @@ export function useWallet(rpc: string) {
       }
       if (done || cancelled || !account || account.address !== remembered.address) return;
       if (networkProblem(h.name, account.chains) || inFlightCount("tx:") > 0) return;
+      // The user is already connecting a wallet, or has one: a quiet pick-up never overrides that.
+      if (!gate.idle() || activeRef.current) return;
       done = true;
       adopt(h, account);
     };
@@ -169,7 +175,7 @@ export function useWallet(rpc: string) {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [adopt, discover]);
+  }, [adopt, discover, gate]);
 
   const reset = useCallback(() => {
     activeRef.current = null;
@@ -201,15 +207,19 @@ export function useWallet(rpc: string) {
         return false;
       }
       const run = ++attempt.current;
+      gate.begin(h.name);
       setConnecting(h.name);
       const { connectWallet } = await loadStandard();
       const outcome = await connectWallet(h, {
-        // A yes that arrives after the app stopped waiting still connects, unless a transaction is mid-flight.
+        // A yes that arrives after the app stopped waiting still connects, but only while this wallet is
+        // still the user's choice (not after they picked another or the test wallet) and no transaction is mid-flight.
         onLate: (account) => {
-          if (inFlightCount("tx:") === 0) adopt(h, account);
+          if (inFlightCount("tx:") === 0 && gate.mayAdopt(h.name)) adopt(h, account);
         },
       });
       if (outcome.ok) {
+        // The same rule for a yes inside the wait: the user may have moved on while this window was open.
+        if (!gate.mayAdopt(h.name)) return false;
         adopt(h, outcome.account);
         return true;
       }
@@ -219,12 +229,21 @@ export function useWallet(rpc: string) {
       }
       return false;
     },
-    [adopt, discover],
+    [adopt, discover, gate],
   );
+
+  /** The user chose the test wallet while a wallet was still being asked: stop waiting for it. */
+  const cancelPending = useCallback(() => {
+    attempt.current += 1;
+    gate.cancel();
+    setConnecting(null);
+    setConnectError(null);
+  }, [gate]);
 
   /** Back to the test wallet, by the user's choice: the wallet is no longer remembered. */
   const disconnect = useCallback(async () => {
     attempt.current += 1;
+    gate.cancel();
     const h = activeRef.current?.handle;
     setConnecting(null);
     setLast(null);
@@ -235,7 +254,7 @@ export function useWallet(rpc: string) {
     } catch {
       // the local state is what matters
     }
-  }, [reset]);
+  }, [reset, gate]);
 
   // Follow the wallet: a disconnect, an account switch, or a change of network inside it.
   const handle = active?.handle ?? null;
@@ -358,6 +377,7 @@ export function useWallet(rpc: string) {
     lastAddress: last?.address ?? null,
     lastName: last?.name ?? null,
     connect,
+    cancelPending,
     disconnect,
     refund,
     /** Same shape as `useBurnerWallet()`. */

@@ -44,7 +44,8 @@ export default defineConfig({
     // From the repository root, where the build and next.config.ts are.
     cwd: path.resolve(__dirname, ".."),
     url: baseURL,
-    timeout: 120_000,
+    // Generous: on a machine busy with other builds, `next start` alone has taken over a minute.
+    timeout: 240_000,
     reuseExistingServer: false,
     stdout: "ignore",
     stderr: "pipe",

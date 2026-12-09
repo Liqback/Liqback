@@ -75,6 +75,8 @@ interface AppCtx {
     lastName: string | null;
     /** Connect a wallet by name, or the one remembered here. */
     connect: (name?: string) => Promise<boolean>;
+    /** Stop waiting for a wallet's answer (the user chose the test wallet): a late yes is then ignored. */
+    cancelPending: () => void;
     disconnect: () => Promise<void>;
     /** Re-run the faucet check for the connected wallet. */
     refund: () => void;
@@ -294,6 +296,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lastAddress: ext.lastAddress,
       lastName: ext.lastName,
       connect: ext.connect,
+      cancelPending: ext.cancelPending,
       disconnect: ext.disconnect,
       refund: ext.refund,
       pickerOpen,

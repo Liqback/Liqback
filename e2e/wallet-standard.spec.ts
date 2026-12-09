@@ -111,7 +111,7 @@ test.describe("Wallet Standard wallets", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("a wallet on Solana mainnet is told so and is not connected", async ({ page }, info) => {
+  test("a wallet that reports Solana mainnet is told so and is not connected", async ({ page }, info) => {
     const errors = trackPageErrors(page);
     await blockFunding(page);
     const wallet = await installStandardWallet(page, { name: "Coinbase Wallet", chains: ["solana:mainnet"] });
@@ -120,7 +120,7 @@ test.describe("Wallet Standard wallets", () => {
     const list = picker(page);
     await list.locator("[data-part='wallet-option']").filter({ hasText: wallet.name }).click();
     await expect(list.getByRole("alert")).toHaveText(
-      "Coinbase Wallet is on Solana mainnet. Liqback runs on devnet only: switch Coinbase Wallet to Devnet, or use the test wallet. Nothing was connected.",
+      "Coinbase Wallet reports Solana mainnet, not devnet. Liqback runs on devnet only: switch Coinbase Wallet to Devnet, or use the test wallet. Nothing was connected.",
     );
     expect(await remembered(page)).toEqual([null, null]);
     expect((await wallet.calls()).sign).toBe(0);
