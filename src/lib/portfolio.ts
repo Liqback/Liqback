@@ -262,3 +262,12 @@ export function readNudgeClosed(raw: string | null): number | null {
  * that wallet has more uncovered positions than when it was closed (a new one opened).
  */
 export const nudgeVisible = (uncovered: number, closedAt: number | null): boolean => uncovered > 0 && (closedAt == null || uncovered > closedAt);
+
+/**
+ * Finding 18: a position's distance to liquidation in %, from the live mark when there is one (as the position
+ * card and the Portfolio list show it), else the figure Phoenix gave at read time.
+ */
+export function liveLiqPct(side: Side, liveMark: number | null | undefined, liqPrice: number | null | undefined, readPct: number | null | undefined): number | null {
+  const d = liveMark != null && liveMark > 0 ? liqDistance(side, liveMark, liqPrice ?? null) : null;
+  return d != null ? d * 100 : (readPct ?? null);
+}

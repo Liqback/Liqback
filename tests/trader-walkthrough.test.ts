@@ -290,3 +290,23 @@ describe("15. the cover card speaks a trader's words", async () => {
     expect(read("src/components/PositionCard.tsx")).toMatch(/aria-label="Practice position"/);
   });
 });
+
+describe("18 and 20. one distance everywhere; the phone's locked stamp fits one line", async () => {
+  const { liveLiqPct } = await import("@/lib/portfolio");
+  const { PAYOUT_LOCKED, STATUS_LABEL } = await import("@/lib/engine/policy");
+
+  it("18: the paste list takes the distance from the live mark, as the card does", () => {
+    expect(liveLiqPct("long", 1434.9, 1280.3, 11.0)).toBeCloseTo(10.77, 2);
+    expect(liveLiqPct("short", 100, 110, 9)).toBeCloseTo(10, 6);
+    expect(liveLiqPct("long", null, 1280.3, 11.0)).toBe(11.0);
+    expect(liveLiqPct("long", 1434.9, null, null)).toBeNull();
+    const card = read("src/components/PositionCard.tsx");
+    expect(card).toMatch(/const distPct = liveLiqPct\(lp\.side, prices\[lp\.symbol\]\?\.mark \?\? null, lp\.liqPrice, lp\.distanceToLiqPct\)/);
+    expect(card).not.toMatch(/fmtPct\(lp\.distanceToLiqPct/);
+  });
+
+  it("20: on a phone the triggered stamp is PAYOUT LOCKED; the full words stay from sm up", () => {
+    expect(STATUS_LABEL.triggered.endsWith(PAYOUT_LOCKED)).toBe(true);
+    expect(read("src/components/CoverCard.tsx")).toMatch(/<span className="max-sm:hidden">\{STATUS_LABEL\.triggered\.replace\(PAYOUT_LOCKED, ""\)\}<\/span>\s+\{PAYOUT_LOCKED\}/);
+  });
+});

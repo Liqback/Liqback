@@ -24,7 +24,7 @@ import {
 import { retryableError } from "@/lib/engine/calm";
 import { coverPaysLine, coverSizeLabel } from "@/lib/engine/cover-base";
 import { poolClosedText } from "@/lib/engine/model-floor";
-import { STATUS_LABEL, policyBar } from "@/lib/engine/policy";
+import { PAYOUT_LOCKED, STATUS_LABEL, policyBar } from "@/lib/engine/policy";
 import { keeperWatchLine, POLICY_STEPS, policySteps, WICK_TOOL_LABEL, WICK_TOOL_TITLE } from "@/lib/policy-face";
 import { DURATIONS, DURATION_LABEL, MOVE_OPTIONS, type MovePct, type Trigger } from "@/lib/engine/strikes";
 import { fmtClock, fmtCountdown, fmtPct, fmtPrice, fmtUsd, shortAddr, sideLabel } from "@/lib/format";
@@ -984,7 +984,15 @@ function PolicyPanel({
           </Link>
         </div>
         <div className={`font-display mt-2 inline-block rounded-lg border-[1.5px] px-3 py-1.5 text-[17px] font-bold leading-tight ${tone}`}>
-          {STATUS_LABEL[v.status]}
+          {v.status === "triggered" ? (
+            // Finding 20: on a phone the stamp is "PAYOUT LOCKED" on one line; the steps above already say "Wick ✓".
+            <>
+              <span className="max-sm:hidden">{STATUS_LABEL.triggered.replace(PAYOUT_LOCKED, "")}</span>
+              {PAYOUT_LOCKED}
+            </>
+          ) : (
+            STATUS_LABEL[v.status]
+          )}
         </div>
         {/* Locked: the amount sits with the status the moment the touch is in, the claim in small type. */}
         {touched && (v.status === "triggered" || v.status === "settling") && (

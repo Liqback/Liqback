@@ -8,6 +8,7 @@ import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
 import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, realTraderWhy, TIPS } from "@/lib/cover-face";
 import { TOO_SMALL_TRADER_NOTE, type RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
+import { liveLiqPct } from "@/lib/portfolio";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
 import { CalmNotice } from "./CalmNotice";
 import { InfoTip } from "./InfoTip";
@@ -84,7 +85,7 @@ function useNarrow(): boolean {
 }
 
 export function PositionCard(p: Props) {
-  const { history, walletKind, burner, feed, refreshPrices } = useApp();
+  const { history, walletKind, burner, feed, refreshPrices, prices } = useApp();
   // Health of the feed this card is drawn from: the selected position's symbol, or SOL for the demo.
   const health = feed[p.position?.symbol ?? "SOL"];
   const feedNote: { title: string; body: string } | null =
@@ -462,6 +463,8 @@ export function PositionCard(p: Props) {
                 {p.livePositions.map((lp) => {
                   const selected = pos?.id === lp.id;
                   const hasLiq = lp.liqPrice != null;
+                  // Finding 18: the distance from the live mark, as the position card and the Portfolio list give it.
+                  const distPct = liveLiqPct(lp.side, prices[lp.symbol]?.mark ?? null, lp.liqPrice, lp.distanceToLiqPct);
                   return (
                     <li key={lp.id}>
                       <button
@@ -478,12 +481,12 @@ export function PositionCard(p: Props) {
                         </span>
                         <span className="mono text-[11.5px] text-ink-2">
                           {shares(lp) ? `position ${fmtUsd(lp.notionalUsd)}` : `margin ${fmtUsd(lp.collateralUsd)}`} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
-                          {hasLiq && (lp.distanceToLiqPct ?? 0) <= 15 ? (
+                          {hasLiq && (distPct ?? 0) <= 15 ? (
                             <span className="text-red">
-                              liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(lp.distanceToLiqPct, 1)})
+                              liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(distPct, 1)})
                             </span>
                           ) : hasLiq ? (
-                            `liq ${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 0)} away · price-move cover`
+                            `liq ${(distPct ?? 0) > 100 ? "100%+" : fmtPct(distPct, 0)} away · price-move cover`
                           ) : (
                             "no liq price · no cover"
                           )}
