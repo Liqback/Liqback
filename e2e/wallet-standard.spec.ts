@@ -56,6 +56,18 @@ test.describe("Wallet Standard wallets", () => {
     ]) {
       await expect(list.getByRole("link", { name: `Get ${name}` })).toHaveAttribute("href", href);
     }
+    // Each wallet's own mark, served from this site and loaded; Coinbase Wallet keeps its initial.
+    const getRow = (name: string) => list.locator("[data-part='wallet-get'] > li").filter({ has: page.getByRole("link", { name: `Get ${name}` }) });
+    for (const [name, src] of [
+      ["Phantom", "/brand/wallets/phantom.svg"],
+      ["Solflare", "/brand/solflare.svg"],
+      ["Backpack", "/brand/wallets/backpack.svg"],
+    ]) {
+      const img = getRow(name).locator("img[data-part='wallet-icon']");
+      await expect(img).toHaveAttribute("src", src);
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    }
+    await expect(getRow("Coinbase Wallet").locator("img")).toHaveCount(0);
     await expect(list.getByText("No Solana devnet setting: it cannot sign here yet")).toBeVisible();
     // On a phone, a wallet with an in-app browser opens this page inside it.
     const openInApp = list.getByRole("link", { name: "Open in app" });

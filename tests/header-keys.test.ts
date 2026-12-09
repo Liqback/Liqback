@@ -81,7 +81,9 @@ describe("the header's keys are one shape", () => {
     expect(file).toContain('fill="#FFEF46" stroke="#EEDA0F"');
     expect(file).not.toMatch(/<script|href=|url\((?!#)|<image|<foreignObject|\son\w+=/i);
     const picker = read("src/components/WalletPicker.tsx");
-    expect(picker).toContain('icon={w.name === "Solflare" ? SOLFLARE_ICON : null}');
+    // The picker shows it through the catalog's icon field (wallet-catalog.ts), like the other wallets' marks.
+    expect(read("src/lib/wallet-catalog.ts")).toContain("icon: SOLFLARE_ICON,");
+    expect(picker).toContain("<WalletIcon name={w.name} icon={w.icon} />");
     expect(bar).not.toContain("SOLFLARE_ICON");
     expect(wallet).not.toContain("SOLFLARE_ICON");
     // The README says whose it is.

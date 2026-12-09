@@ -1,4 +1,5 @@
 import { moreWalletsCatalogOn } from "./config";
+import { SOLFLARE_ICON } from "./solflare-icon";
 
 /**
  * The wallets the picker names when they are not installed: where to get each one, how a phone opens
@@ -19,6 +20,10 @@ import { moreWalletsCatalogOn } from "./config";
  *  - OKX Wallet: download page web3.okx.com/download; documents a provider-level changeNetwork({ genesisHash }) but
  *    no Solana devnet setting for users. Its universal link is left out until it is tried on a phone.
  *  Both keep `devnet: null` until a hands-on test shows each one signs a devnet transaction.
+ *
+ * Icons: each wallet's own mark, copied unmodified from its brand page into public/brand/wallets/ and credited in
+ * NOTICE.md, served from this site only (img-src is 'self'). Coinbase's press kit has only the Coinbase wordmark and
+ * OKX publishes no brand assets, so those two keep their initial.
  */
 export interface CatalogWallet {
   name: string;
@@ -30,6 +35,8 @@ export interface CatalogWallet {
   browse: ((pageUrl: string, origin: string) => string) | null;
   /** Where its devnet setting is, in the user's words; null when it has none. */
   devnet: string | null;
+  /** The wallet's own mark under /public, shown at 28px as it is; null shows the wallet's initial. */
+  icon: string | null;
 }
 
 const enc = encodeURIComponent;
@@ -40,24 +47,28 @@ export const WALLET_CATALOG: readonly CatalogWallet[] = Object.freeze([
     getUrl: "https://phantom.com/download",
     browse: (pageUrl, origin) => `https://phantom.com/ul/browse/${enc(pageUrl)}?ref=${enc(origin)}`,
     devnet: "Settings → Developer Settings → Testnet Mode → Solana Devnet",
+    icon: "/brand/wallets/phantom.svg",
   },
   {
     name: "Solflare",
     getUrl: "https://solflare.com/download",
     browse: (pageUrl, origin) => `https://solflare.com/ul/v1/browse/${enc(pageUrl)}?ref=${enc(origin)}`,
     devnet: "Settings → Network → Devnet",
+    icon: SOLFLARE_ICON,
   },
   {
     name: "Backpack",
     getUrl: "https://backpack.app/download",
     browse: (pageUrl, origin) => `https://backpack.app/ul/v1/browse/${enc(pageUrl)}?ref=${enc(origin)}`,
     devnet: "Preferences → Developer Mode, then the network menu → Solana Devnet",
+    icon: "/brand/wallets/backpack.svg",
   },
   {
     name: "Coinbase Wallet",
     getUrl: "https://wallet.coinbase.com/",
     browse: null,
     devnet: null,
+    icon: null,
   },
 ]);
 
@@ -72,12 +83,14 @@ export const MORE_CATALOG: readonly CatalogWallet[] = Object.freeze([
     getUrl: "https://jup.ag/wallet",
     browse: null,
     devnet: null,
+    icon: "/brand/wallets/jupiter.svg",
   },
   {
     name: "OKX Wallet",
     getUrl: "https://web3.okx.com/download",
     browse: null,
     devnet: null,
+    icon: null,
   },
 ]);
 
@@ -101,6 +114,7 @@ export interface WalletToGet {
   /** On a phone: this page opened in the wallet app's browser. Null on a computer, or when the wallet has no such link. */
   openUrl: string | null;
   devnet: string | null;
+  icon: string | null;
 }
 
 /**
@@ -119,5 +133,6 @@ export function walletsToGet(
     getUrl: w.getUrl,
     openUrl: touch && w.browse ? w.browse(page.href, page.origin) : null,
     devnet: w.devnet,
+    icon: w.icon,
   }));
 }

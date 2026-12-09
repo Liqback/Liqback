@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, X } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { useTxBusy } from "@/lib/in-flight";
-import { SOLFLARE_ICON } from "@/lib/solflare-icon";
 import { catalogEntry, walletsToGet } from "@/lib/wallet-catalog";
 
 /**
@@ -93,7 +92,8 @@ export default function WalletPicker() {
           )}
           {installed.map((w) => {
             const waiting = connecting === w.name;
-            const devnet = catalogEntry(w.name)?.devnet;
+            const entry = catalogEntry(w.name);
+            const devnet = entry?.devnet;
             return (
               <li key={w.name}>
                 <button
@@ -105,7 +105,7 @@ export default function WalletPicker() {
                   className="flex w-full items-center gap-3 rounded-lg border-[1.5px] border-ink px-3 py-2.5 text-left hover:bg-bone disabled:opacity-50"
                   data-part="wallet-option"
                 >
-                  <WalletIcon name={w.name} icon={w.icon} />
+                  <WalletIcon name={w.name} icon={w.icon ?? entry?.icon ?? null} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-semibold text-ink">{w.name}</span>
                     {devnet && <span className="block truncate text-[11px] text-ink-3">Devnet: {devnet}</span>}
@@ -138,7 +138,7 @@ export default function WalletPicker() {
             <ul className="mt-2 flex flex-col divide-y divide-line" data-part="wallet-get">
               {toGet.map((w) => (
                 <li key={w.name} className="flex items-center gap-3 py-2">
-                  <WalletIcon name={w.name} icon={w.name === "Solflare" ? SOLFLARE_ICON : null} />
+                  <WalletIcon name={w.name} icon={w.icon} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-semibold text-ink">{w.name}</span>
                     <span className="block text-[11px] leading-snug text-ink-3">
@@ -169,7 +169,10 @@ export default function WalletPicker() {
   );
 }
 
-/** The wallet's own icon (as it registers it, or the site's copy of Solflare's), or its initial in a plain square. */
+/**
+ * The wallet's own icon (as it registers it, or the site's unmodified copy of its mark under /brand/wallets), or its
+ * initial in a plain square. An <img> keeps the file's own colours: the accent picker recolours CSS variables only.
+ */
 function WalletIcon({ name, icon }: { name: string; icon: string | null }) {
   if (icon) {
     // A wallet-supplied data: URI (or a local file) at 28px: nothing for next/image to do.
