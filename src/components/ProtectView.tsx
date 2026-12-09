@@ -14,6 +14,7 @@ import type { PortfolioRow } from "@/lib/portfolio";
 import type { CoverPct, DurationPreset, PerpPosition, Side, Sym } from "@/lib/types";
 import { useCover } from "@/lib/use-cover";
 import { useCoverLink } from "@/lib/use-cover-link";
+import { setAlertHold } from "@/lib/trigger/store";
 import { usePolicy } from "@/lib/use-policy";
 import { bringIntoView } from "@/lib/viewport";
 import { CoverCard } from "./CoverCard";
@@ -485,6 +486,19 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     }, 40);
     return () => clearInterval(id);
   }, [wickStart, lockAt]);
+
+  // The trigger moment (components/TriggerMoment) waits for the wick to land: the candle, then the stamp on the
+  // card, then 0.9 s later the centred moment with its sound. And no toast of another cover's touch mid-purchase.
+  const wickHold = wickStart != null && (lockAt == null || clock - lockAt < 900);
+  useEffect(() => setAlertHold("wick", wickHold), [wickHold]);
+  useEffect(() => setAlertHold("purchase", cover.stage !== "idle"), [cover.stage]);
+  useEffect(
+    () => () => {
+      setAlertHold("wick", false);
+      setAlertHold("purchase", false);
+    },
+    [],
+  );
 
   // While the wick plays on a phone, its result is added under the chart. Scroll anchoring would
   // answer each addition by pushing the page down by its height, and the chart under the pinned

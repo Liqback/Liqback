@@ -858,6 +858,7 @@ function PolicyPanel({
             {bar.action === "claim" ? (
               <button
                 type="button"
+                data-avoid-overlay="claim"
                 className="key key-primary shrink-0 px-4 py-3 text-[14px]"
                 onClick={() => void v.claim().then((ok) => ok && setClaimedHere(policy.id))}
                 disabled={v.busy !== null}
@@ -1037,7 +1038,7 @@ function PolicyPanel({
               <span className="mono">{simulated ? "simulated wick" : v.touch!.source}</span> ·{" "}
               <span className="mono">{fmtClock(v.touch!.ts)}</span>. Your payout is locked.
             </p>
-            <button type="button" className="key key-outline mt-3 w-full py-3.5 text-[15px]" disabled>
+            <button type="button" data-avoid-overlay="claim" className="key key-outline mt-3 w-full py-3.5 text-[15px]" disabled>
               <span className="mono">{v.secondsLeft > 0 ? `Claim in ${fmtCountdown(v.secondsLeft)}` : "Keeper is resolving on-chain…"}</span>
             </button>
             {simulated && <p className="mono mt-2 text-[10.5px] uppercase tracking-wider text-ink-3">Simulated wick · the on-chain claim opens at expiry</p>}
@@ -1048,7 +1049,7 @@ function PolicyPanel({
         )}
         {v.status === "claimable" && (
           <>
-            <button type="button" className="key key-primary w-full py-4 text-[16px]" onClick={() => void v.claim()} disabled={v.busy !== null || !v.ownsWallet}>
+            <button type="button" data-avoid-overlay="claim" className="key key-primary w-full py-4 text-[16px]" onClick={() => void v.claim()} disabled={v.busy !== null || !v.ownsWallet}>
               {v.busy === "claim" ? "Claiming…" : `Claim ${fmtUsd(v.payoutUsdc)}`}
             </button>
             <p className="mono mt-2 text-[11px] text-ink-3">$1.00 per YES · resolved YES by the keeper</p>

@@ -89,7 +89,7 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
         {/* Bought with Solflare, and a reload put the page back on the burner: offer the way back. */}
         {!v.ownsWallet && v.status !== "claimed" && v.status !== "expired" && v.status !== "exited" && <SolflareReconnect wallet={policy.wallet} />}
         {v.status === "claimable" && v.ownsWallet && (
-          <button type="button" className="key key-primary px-3.5 py-2 text-[12.5px]" onClick={() => void v.claim()} disabled={v.busy !== null}>
+          <button type="button" data-avoid-overlay="claim" className="key key-primary px-3.5 py-2 text-[12.5px]" onClick={() => void v.claim()} disabled={v.busy !== null}>
             {v.busy === "claim" ? "Claiming…" : `Claim ${payout}`}
           </button>
         )}

@@ -11,6 +11,7 @@ import { quoteExit } from "./engine/quote";
 import type { KeeperMarket, PolicyReceipt, PolicyStatus, TouchProof } from "./types";
 import { singleFlight } from "./in-flight";
 import { friendlyError } from "./use-cover";
+import { reportTouch } from "./trigger/store";
 import { useMarket } from "./use-market";
 
 export type PolicyBusy = "claim" | "exit" | "sim" | null;
@@ -140,6 +141,8 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
         return null;
       }
       setAnswered({ market: policy.market, touch: body.proof });
+      // The trigger moment hears it now too, not at the next keeper poll.
+      reportTouch(policy.market, body.proof);
       updatePolicy(policy.id, { demoWickAt: Date.now() });
       refreshKeeper();
       return body.proof;
