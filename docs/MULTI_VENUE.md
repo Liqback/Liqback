@@ -362,3 +362,50 @@ SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
   - Nothing at runtime calls it.
 - **Naming.** The page says "Jupiter Perps … read-only", so nothing suggests the cover is Jupiter's product. The
   licence's naming clause (§2.3) concerns its swap APIs, which are not used.
+
+## 10. Bullet: checked before starting, not built
+
+The brief was to check Bullet's klines and review its terms attachment before starting. Both checks were done on
+Dec 9 2026, and both point to the owner deciding first.
+
+**Klines: still not published.**
+- `GET /fapi/v1/markPriceKlines`, `/fapi/v1/klines` and `/fapi/v1/indexPriceKlines` (SOL-USD, 1m) all answer 404.
+- The REST OpenAPI has no kline path.
+- The WebSocket docs list `SYMBOL@kline_INTERVAL` as "coming soon", and the changelog through 2026-12-02 does not
+  ship it.
+- So, like Jupiter, there is no public history of the price Bullet liquidates on. A pool's touch could rest only on
+  samples a keeper records itself.
+  - The source would be `@markPrice`, which public hosts throttle to once a second per market (changelog
+    2026-12-02), or `GET /fapi/v1/premiumIndex`.
+  - `premiumIndex` gives the mark with Bullet's own time; SOL-USD read 59.5698 at `time` 1796783304978.
+- Positions with a returned `liquidationPrice` (`/fapi/v2/positionRisk`) and a public liquidation feed with addresses
+  are as noted in VENUES.md §5.
+
+**Terms (Bullet Terms & Conditions, "Last Updated: 6 July 2026", the PDF attached to
+docs.bullet.xyz/legals/terms-and-conditions, read in full as text):**
+- **Scope.** "Protocol" expressly includes its APIs and SDKs. The terms say the Protocol "may not be accessed by"
+  Restricted Persons.
+- **Restricted Persons (§4).** These include:
+  - anyone residing, located, incorporated or with a registered office in the **United States** or **Singapore**;
+  - sanctioned territories;
+  - citizens of Restricted Territories wherever they are.
+- **Permitted API uses (§8.2).** These include "portfolio management tools, analytics, and data visualisation
+  applications" and "integration of Protocol functionality into existing platforms or services". A read-only
+  position view fits.
+- **§8.3.** Using the APIs "to enable access by persons or entities located in Restricted Jurisdictions … is
+  expressly forbidden".
+- **§8.4, the blocker.** "Developers creating publicly accessible applications using the Protocol's APIs or SDKs are
+  required to implement robust geo-blocking controls to prevent access by Restricted Persons", kept up to date,
+  monitored, and logged.
+  - Liqback is a public site whose server runs in a US region by default.
+  - Showing Bullet positions would need geo-blocking of US and Singapore visitors, at least on the Bullet route and
+    picker entry, with access logs.
+- **§12.4.** No use of Bullet's trademarks or branding "without prior written permission". Naming the venue in a
+  picker is descriptive, but the clause is broad.
+- **No clause on scraping or caching** public data was found. Rate limits are §8.1, with suspension for abuse.
+
+**Not built, pending the owner:**
+1. Accept §8.4 geo-blocking (US and Singapore at minimum) for a Bullet view, or skip Bullet.
+2. Whether to ask Bullet for written permission to name it (§12.4).
+3. Whether a keeper-recorded mark is acceptable as the settlement price until klines ship (the Hyperliquid
+   approach, §4), or Bullet waits for klines.
