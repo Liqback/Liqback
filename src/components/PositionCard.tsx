@@ -285,14 +285,13 @@ export function PositionCard(p: Props) {
       {pos && !offVenue && feedNotice && <div className="mx-3 mt-4">{feedNotice}</div>}
 
       {/* The chart takes whatever height the row has spare, so this card ends level with the cover card. */}
-      <div id="wick-stage" className="relative mt-5 flex min-h-[300px] flex-1 flex-col">
+      <div id="wick-stage" className={`relative mt-5 flex flex-col ${pos && offVenue ? "" : "min-h-[300px] flex-1"}`}>
         {pos && offVenue ? (
           // The chart draws the site's own price history, which is Phoenix's: not this position's prices.
-          <div className="flex min-h-[300px] flex-1 items-center justify-center" data-part="venue-no-chart">
-            <span className="mono max-w-[44ch] px-4 text-center text-[12px] text-ink-3">
-              No chart for {VENUE_META[positionVenue(pos)].name} positions yet: the chart draws Phoenix prices. {venuePriceNote(positionVenue(pos))}
-            </span>
-          </div>
+          // A one-line note in place of the chart, so the card leaves no tall empty stage.
+          <p className="mono px-3 text-[12px] leading-snug text-ink-3" data-part="venue-no-chart">
+            No chart for {VENUE_META[positionVenue(pos)].name} positions yet. {venuePriceNote(positionVenue(pos))}
+          </p>
         ) : pos ? (
           <PriceChart
             symbol={pos.symbol}

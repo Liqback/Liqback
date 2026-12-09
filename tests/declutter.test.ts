@@ -179,7 +179,8 @@ describe("§2.1: the header is the status strip and one bar, no third row", () =
 
   it("H7: where the position is read and where the cover lives is in every page's footer", () => {
     const footer = read("src/components/Footer.tsx");
-    expect(footer).toContain('<p className="mono mt-1.5 text-[10.5px] leading-[1.4] text-ink-3" data-part="cluster-line"> {CLUSTER_LABEL} </p>');
+    expect(footer).toContain('<p className="mono mt-1.5 text-[10.5px] leading-[1.4] text-ink-3" data-part="cluster-line"> <VenueClusterLine /> </p>');
+    // The line names the venue of the position on screen; CLUSTER_LABEL is its Phoenix wording (src/components/VenueBrand.tsx).
   });
 
   it("H8: the traction counts sit with the devnet proof, with what they leave out said on every screen", () => {

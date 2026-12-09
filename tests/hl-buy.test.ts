@@ -334,3 +334,29 @@ describe("a Hyperliquid policy's position and words", () => {
     expect(HL_TOUCH_RULE).toContain("holds the pool for review instead of paying NO");
   });
 });
+
+describe("the hero and footer name the venue of the position on screen", () => {
+  it("Liqback for Phoenix by default, Liqback for Hyperliquid while a Hyperliquid position is loaded", async () => {
+    const { brandFor, BRAND_LONG } = await import("../src/lib/brand");
+    const { clusterLabelFor, CLUSTER_LABEL } = await import("../src/lib/config");
+    expect(brandFor("Phoenix")).toBe(BRAND_LONG);
+    expect(brandFor("Hyperliquid")).toBe("Liqback for Hyperliquid");
+    expect(clusterLabelFor("Phoenix")).toBe(CLUSTER_LABEL);
+    expect(clusterLabelFor("Hyperliquid")).toBe("Position: Hyperliquid mainnet (read-only) · Cover: Solana devnet (mUSDC)");
+    const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8").replace(/\s+/g, " ");
+    expect(read("src/components/ProtectView.tsx")).toContain('const shownVenue: VenueId = position ? positionVenue(position) : "phoenix";');
+    expect(read("src/components/ProtectView.tsx")).toContain('return () => setShownVenue("phoenix");');
+    expect(read("src/components/Footer.tsx")).toContain("<VenueClusterLine />");
+    expect(read("src/app/cover/[market]/policy-page.tsx")).toContain('const poolVenue = market?.venue ?? "phoenix";');
+    expect(read("src/components/Footer.tsx")).toContain("<VenueBrandName />");
+  });
+
+  it("a /proof row says 'trades cannot settle it' once", async () => {
+    const { expectedOutcomeFromTrades } = await import("../src/lib/venues/hyperliquid-check");
+    const t0 = 1_800_000_000 - (1_800_000_000 % 60);
+    const candles = [0, 1, 2].map((i) => ({ time: (t0 + i * 60) * 1000, open: 100, high: 100.2, low: 99.9, close: 100, basis: "trade" as const }));
+    const v = expectedOutcomeFromTrades({ dir: "UP", strike: 100.3, createdAt: t0, endTs: t0 + 180, touched: false }, candles);
+    expect(v.verdict).toBe("unknown");
+    expect(v.reason).not.toMatch(/cannot settle/);
+  });
+});

@@ -70,7 +70,7 @@ const readJson = <T,>(key: string): T | null => {
  * for that asset only (DECLUTTER_SPEC B1).
  */
 export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: ReactNode | ((asset: Sym | null) => ReactNode) } = {}) {
-  const { prices, policies, setHistorySymbol, now, burner, keeper, funding } = useApp();
+  const { prices, policies, setHistorySymbol, now, burner, keeper, funding, setShownVenue } = useApp();
   const requestFunds = funding.request;
   const [mode, setMode] = useState<PositionMode>("demo");
   /** Side of the simulated position. Long is the default and the demo video's path. */
@@ -233,6 +233,12 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4.5): the asset's mode on /state. In SURGE a live position is
   // sold 1-hour cover only, with its trigger at least 4% from the price; the window picked comes back after.
   // Phoenix's modes only: a Hyperliquid position answers to Hyperliquid's risk view, which has none.
+  // The hero and the footer name the venue of the position on screen ("Liqback for Hyperliquid").
+  const shownVenue: VenueId = position ? positionVenue(position) : "phoenix";
+  useEffect(() => {
+    setShownVenue(shownVenue);
+    return () => setShownVenue("phoenix");
+  }, [shownVenue, setShownVenue]);
   const liveMode = position && liveTriggers && positionVenue(position) === "phoenix" ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
   const saleDuration = modeDuration(duration, liveMode);
   const liqAvailable = liqDist != null && liqDist > 0 && liqDist <= MAX_LIQ_DISTANCE && modeLiqOk(liqDist, liveMode);

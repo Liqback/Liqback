@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -31,11 +31,17 @@ const SOURCE_LABEL: Record<string, string> = {
 export default function PolicyPage() {
   const params = useParams<{ market: string }>();
   const pda = params.market;
-  const { policies, now, keeper } = useApp();
+  const { policies, now, keeper, setShownVenue } = useApp();
   const [confirmExit, setConfirmExit] = useState(false);
 
   // The live list first; a pool too old for it is asked for by address.
   const { market, source } = useMarket(pda);
+  // The footer names the pool's venue ("Liqback for Hyperliquid").
+  const poolVenue = market?.venue ?? "phoenix";
+  useEffect(() => {
+    setShownVenue(poolVenue);
+    return () => setShownVenue("phoenix");
+  }, [poolVenue, setShownVenue]);
   const policy = useMemo(
     () => [...policies].reverse().find((p) => p.market === pda) ?? null,
     [policies, pda],

@@ -261,6 +261,8 @@ describe("the page's words", () => {
     expect(venuePriceNote("pacifica")).toBe("Mark, entry and liquidation above are Pacifica's own, read every 10 seconds.");
     expect(venuePriceNote("hyperliquid")).toBe("Mark, entry and liquidation above are Hyperliquid's own, read every 10 seconds.");
     const card = readFileSync(join(__dirname, "..", "src", "components", "PositionCard.tsx"), "utf8").replace(/\s+/g, " ");
-    expect(card).toContain("the chart draws Phoenix prices. {venuePriceNote(positionVenue(pos))}");
+    expect(card).toContain("positions yet. {venuePriceNote(positionVenue(pos))}");
+    expect(card).not.toContain("the chart draws Phoenix prices");
+    expect(card).toContain('data-part="venue-no-chart"');
   });
 });

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useAppMaybe } from "@/lib/app-context";
+import { brandFor } from "@/lib/brand";
 import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
+import { VENUE_META } from "@/lib/venues/meta";
 import { TourHint } from "./tour/TourHint";
 
 /** From this width the cover card sits beside the hero (Tailwind's `lg`), so the CTA has nowhere to scroll to. */
@@ -65,7 +67,9 @@ export function Hero() {
   const accented = TAGLINE.endsWith(TAGLINE_ACCENT);
   return (
     <section className="@container pb-2 pt-7 sm:pt-9 lg:py-0" data-part="hero">
-      <p className="mono text-[12px] font-bold tracking-[0.1em] text-ink-2">LIQBACK FOR PHOENIX</p>
+      <p className="mono text-[12px] font-bold tracking-[0.1em] text-ink-2" data-part="hero-brand">
+        {brandFor(VENUE_META[app?.shownVenue ?? "phoenix"].name).toUpperCase()}
+      </p>
       <h1 className="font-display mt-[18px] text-[clamp(44px,11.5vw,80px)] font-bold leading-[0.96] tracking-[-0.035em] text-ink lg:text-[clamp(44px,12cqi,80px)]">
         {accented ? TAGLINE.slice(0, -TAGLINE_ACCENT.length) : TAGLINE}
         {accented && <span className="text-orange">{TAGLINE_ACCENT}</span>}

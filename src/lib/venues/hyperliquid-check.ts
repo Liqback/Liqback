@@ -73,7 +73,7 @@ export function expectedOutcomeFromTrades(
   }
   const edges = [firstFull - MINUTE, lastFullEnd].map((t) => byMinute.get(t)).filter((c): c is Pick<VenueCandle, "low" | "high"> => Boolean(c));
   if (edges.some((c) => depth(c) > -band)) return { verdict: "unknown", reason: "only a candle straddling the window's edge came near the strike" };
-  if (near > 0) return { verdict: "unknown", reason: `${near} minute(s) traded within ${(band * 100).toFixed(1)}% of the strike: trades cannot settle it` };
+  if (near > 0) return { verdict: "unknown", reason: `${near} minute(s) traded within ${(band * 100).toFixed(1)}% of the strike` };
   if (missing > 0) return { verdict: "unknown", reason: `${missing} minute(s) of the window have no candle` };
   return { verdict: "no", reason: `every minute of the window is covered and none traded within ${(band * 100).toFixed(1)}% of the strike` };
 }

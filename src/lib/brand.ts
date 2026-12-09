@@ -14,6 +14,8 @@ export const BRAND_NAME = "Liqback";
 export const WORDMARK = "LIQBACK";
 /** The name wherever it stands on its own: the manifest, the footer, og:site_name, the README's H1. */
 export const BRAND_LONG = `${BRAND_NAME} for Phoenix`;
+/** The same, for the venue of the position on screen (the hero and the footer): "Liqback for Hyperliquid". */
+export const brandFor = (venueName: string): string => `${BRAND_NAME} for ${venueName}`;
 /** What it is, after the name. */
 export const BRAND_WHAT = "liquidation cover for Phoenix perps";
 /** The tagline. */

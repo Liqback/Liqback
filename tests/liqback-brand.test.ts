@@ -59,7 +59,7 @@ describe("the name, in one module (src/lib/brand.ts)", () => {
     expect(TEST_FUNDS_LABEL).toBe("Get test funds from Liqback");
     expect(JUDGES_TITLE).toBe("Judging Liqback? Sixty seconds, in this order.");
     expect(BRAND).toBe("Liqback for Phoenix");
-    expect(read("src/components/Hero.tsx")).toContain(">LIQBACK FOR PHOENIX</p>");
+    expect(read("src/components/Hero.tsx")).toContain('{brandFor(VENUE_META[app?.shownVenue ?? "phoenix"].name).toUpperCase()}');
     expect(GET_COVERED_SUBTITLE).toBe("Pay a small premium. If you get liquidated, Liqback pays you.");
     expect(PARAMETRIC_LINE).toBe("Liqback pays on a price touch (parametric), not on your account's liquidation event.");
   });
