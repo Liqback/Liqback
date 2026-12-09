@@ -45,3 +45,13 @@ export const CASHOUT_COPY = Object.freeze({
   /** Shown only while the policy's asset is in a crisis pause or the keeper publishes a sales halt or CRISIS regime, on a pool still trading. */
   haltNote: "Selling back still works while this pool trades: it only shrinks what the pool owes.",
 });
+
+/**
+ * Finding 7: the Cash-Out panel's pause note is one short line; the keeper's full reason sits behind an
+ * info tap. "For a few minutes" only when the reason is the keeper measuring volatility after a restart
+ * (a wait of minutes it states); a kill switch or a CRISIS has no such clock.
+ */
+export function cashoutHaltLine(reason: string | null | undefined): string {
+  const measuring = /still measuring [A-Z]{2,6} volatility/.test(reason ?? "");
+  return `New cover is paused${measuring ? " for a few minutes" : " right now"}. Selling back still works.`;
+}

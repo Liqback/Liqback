@@ -110,7 +110,7 @@ export function regimeOf(a: {
     sigmaRatio,
   });
   if (a.feedAgeSecs != null && a.feedAgeSecs > RISK.STALE_CRISIS_SECS) {
-    return out("CRISIS", `The ${a.symbol} price is ${Math.round(a.feedAgeSecs)} s old: Phoenix has stopped answering.`);
+    return out("CRISIS", staleReason(a.symbol, a.feedAgeSecs));
   }
   if (a.crisis) return out("CRISIS", `A ${a.symbol} price feed moved ${a.crisis.movePct.toFixed(1)}% within ${a.crisis.windowMins ?? 5} minutes.`);
   if (a.vol?.level === "CRISIS") {
@@ -178,10 +178,51 @@ export function unmeasuredLiveRefusal(symbol: string, view: { regime?: Regime | 
   return unmeasuredRefusal(symbol, view, now) ?? measuringWords(symbol);
 }
 
-/** The words a refused buyer sees while the asset is in CRISIS, or null when it is not. */
+/** A CRISIS reason for a price Phoenix has stopped sending: not market volatility (finding 12). */
+export const staleReason = (symbol: string, ageSecs: number): string => `The ${symbol} price is ${Math.round(ageSecs)} s old: Phoenix has stopped answering.`;
+
+/** The asset and age in a stale-price reason (staleReason's words), or null for any other reason. */
+export function staleOf(reason: string | null | undefined): { symbol: string; ageSecs: number } | null {
+  const m = /^The ([A-Z]{2,6}) price is (\d+) s old: Phoenix has stopped answering\.$/.exec(reason?.trim() ?? "");
+  return m ? { symbol: m[1], ageSecs: Number(m[2]) } : null;
+}
+
+/**
+ * The words a refused buyer sees while the asset is in CRISIS, or null when it is not. The label comes
+ * from the reason's kind: a stale price is not market volatility, so it says what is missing and that it
+ * resumes by itself ("New SOL cover is paused: Phoenix's SOL price is 35 s old. It resumes by itself when
+ * the price is fresh."); anything else is the market ("New SOL cover is paused (market volatility): …").
+ */
 export function regimeRefusal(symbol: string, view: Pick<RegimeView, "regime" | "reason"> | null | undefined): string | null {
   if (view?.regime !== "CRISIS") return null;
+  const stale = staleOf(view.reason);
+  if (stale) return `New ${symbol} cover is paused: Phoenix's ${symbol} price is ${stale.ageSecs} s old. It resumes by itself when the price is fresh. ${SETTLE_AS_USUAL}`;
   return `New ${symbol} cover is paused (market volatility)${view.reason ? `: ${view.reason}` : "."} ${SETTLE_AS_USUAL}`;
+}
+
+/** measuringWords for any asset and any time left, as one pattern (what pauseLine folds into one line). */
+function measuringRe(): RegExp {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const src = esc(measuringWords("@SYM@", "@LEFT@"))
+    .replace(/@SYM@/g, "[A-Z]{2,6}")
+    .replace("@LEFT@", "(?: \\(about (\\d+) min left\\)| \\(under a minute left\\))?");
+  return new RegExp(src, "g");
+}
+
+/**
+ * The measuring sentences in a keeper's pause reason (one per asset after a restart), taken out, and the
+ * longest wait they gave in minutes (0: under a minute; null: no time given). `rest` is what is left.
+ */
+export function takeMeasuring(text: string): { found: number; leftMins: number | null; rest: string } {
+  let found = 0;
+  let leftMins: number | null = null;
+  const rest = text.replace(measuringRe(), (whole: string, mins: string | undefined) => {
+    found += 1;
+    const m = mins != null ? Number(mins) : whole.includes("(under a minute left)") ? 0 : null;
+    if (m != null) leftMins = Math.max(leftMins ?? 0, m);
+    return " ";
+  });
+  return { found, leftMins, rest: rest.replace(/\s+/g, " ").trim() };
 }
 
 /** Why no cover is sold against a price this old (seconds), or null. A missing age is the caller's to handle. */

@@ -16,6 +16,9 @@ const TONE: Record<string, string> = {
   quiet: "text-ink-3",
 };
 
+/** Finding 7: a pause sentence is body text; an orange underline under a paragraph reads as an alarm. A rule mark beside it instead. */
+const PAUSE_TEXT = "text-ink border-l-2 border-orange pl-2";
+
 /** The sale rules and the keeper's live risk numbers (DEV_POLISH_ROUND P0-3). A failed read says "unavailable". */
 export function RiskRules() {
   const { keeper, keeperUnreachable } = useApp();
@@ -27,7 +30,7 @@ export function RiskRules() {
         {v.rows.map((r) => (
           <div key={r.key} className="flex min-w-0 flex-col" data-risk={r.key}>
             <dt className="label">{r.label}</dt>
-            <dd className={`mono mt-0.5 text-[13px] leading-snug ${TONE[r.tone]}`}>
+            <dd className={`mono mt-0.5 text-[13px] leading-snug ${r.key === "pause" && r.tone === "warn" ? PAUSE_TEXT : TONE[r.tone]}`}>
               {loading ? "reading…" : r.key === "regime" && r.value !== UNAVAILABLE ? <RegimeChips chips={regimeChips(keeper, keeperUnreachable)} /> : r.value}
             </dd>
           </div>

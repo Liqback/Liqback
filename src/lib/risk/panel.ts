@@ -10,7 +10,7 @@ import { fmtUsd } from "../format";
 import { SYMBOLS, type KeeperState, type Regime, type Sym } from "../types";
 import { CRISIS_CLEAR_SECS, RISK } from "./config";
 import { andList } from "./breaker";
-import { regimeRefusal, SETTLE_AS_USUAL, worstRegime } from "./regime";
+import { regimeRefusal, SETTLE_AS_USUAL, staleOf, takeMeasuring, worstRegime } from "./regime";
 
 export const UNAVAILABLE = "unavailable";
 export const NOT_MEASURED = "not measured";
@@ -117,13 +117,31 @@ export function crisisAssets(keeper: KeeperState | null | undefined, unreachable
 export function pauseLine(keeper: Pick<KeeperState, "haltReason" | "risk">): string | null {
   const halt = keeper.haltReason ?? null;
   const paused = SYMBOLS.filter((s) => keeper.risk?.[s]?.regime === "CRISIS");
-  if (paused.length === 0) return halt;
   let rest = halt ?? "";
+  const stale: { symbol: Sym; ageSecs: number }[] = [];
+  const fast: Sym[] = [];
   for (const s of paused) {
-    const raw = regimeRefusal(s, { regime: "CRISIS", reason: keeper.risk?.[s]?.regimeReason ?? null });
+    const reason = keeper.risk?.[s]?.regimeReason ?? null;
+    const raw = regimeRefusal(s, { regime: "CRISIS", reason });
     if (raw) rest = rest.split(raw).join(" ");
+    // Finding 12: a price Phoenix stopped sending is not "the market moving too fast".
+    const old = staleOf(reason);
+    if (old) stale.push({ symbol: s, ageSecs: old.ageSecs });
+    else fast.push(s);
   }
-  rest = rest.replace(/\s+/g, " ").trim();
-  const calm = `Circuit breaker on ${andList(paused)}: new cover there is paused while the market moves too fast. ${SETTLE_AS_USUAL}`;
+  // Finding 7: after a restart the keeper gives one measuring sentence per asset; say it once.
+  const measuring = takeMeasuring(rest);
+  rest = measuring.rest;
+  const measuringSyms = measuring.found > 0 ? SYMBOLS.filter((s) => (halt ?? "").includes(`still measuring ${s} volatility`)) : [];
+  if (paused.length === 0 && measuring.found === 0) return halt;
+
+  const parts: string[] = [];
+  if (fast.length > 0) parts.push(`Circuit breaker on ${andList(fast)}: new cover there is paused while the market moves too fast.`);
+  for (const o of stale) parts.push(`New ${o.symbol} cover is paused: Phoenix's ${o.symbol} price is ${o.ageSecs} s old. It resumes by itself when the price is fresh.`);
+  if (measuringSyms.length > 0) {
+    const left = measuring.leftMins == null ? "" : measuring.leftMins === 0 ? " (under a minute left)" : ` (about ${measuring.leftMins} min left)`;
+    parts.push(`New cover is paused for ${andList(measuringSyms)}: the keeper restarted and is measuring volatility${left}.`);
+  }
+  const calm = `${parts.join(" ")} ${SETTLE_AS_USUAL}`;
   return rest ? `${calm} ${rest}` : calm;
 }

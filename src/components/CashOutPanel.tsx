@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { PublicKey } from "@solana/web3.js";
 import type { MarketAccount } from "@pm-amm/sdk";
-import { CASHOUT, CASHOUT_COPY } from "@/config/cashout";
+import { CASHOUT, CASHOUT_COPY, cashoutHaltLine } from "@/config/cashout";
+import { InfoTip } from "./InfoTip";
 import { useApp } from "@/lib/app-context";
 import { coverValue, readPoolTrading, readRiskSignals, sellBackGate, type PoolTrading } from "@/lib/engine/cover-value";
 import { fmtCountdown, fmtPct, fmtUsd } from "@/lib/format";
@@ -93,7 +94,15 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
 
       {(risk.salesHalted || risk.regime === "CRISIS") && (
         <p data-part="cashout-halt" className="mono mt-2 text-[11px] leading-snug text-ink-2">
-          New cover is paused{risk.haltReason ? ` (${risk.haltReason})` : ""}. {CASHOUT_COPY.haltNote}
+          {cashoutHaltLine(risk.haltReason)}
+          {risk.haltReason ? (
+            <>
+              {" "}
+              <InfoTip topic="the pause" title="Why new cover is paused" part="cashout-halt-why">
+                <span>{risk.haltReason}</span> <span>{CASHOUT_COPY.haltNote}</span>
+              </InfoTip>
+            </>
+          ) : null}
         </p>
       )}
 

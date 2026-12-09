@@ -74,3 +74,55 @@ describe("5. nothing reads paid until the claim lands", () => {
     expect(view).not.toMatch(/"Your liquidation just paid you\."/);
   });
 });
+
+describe("7 and 12. the pause reason is said once, and a stale price is not called volatility", async () => {
+  const { measuringWords, regimeRefusal, staleOf, staleReason, takeMeasuring, unmeasuredRefusal } = await import("@/lib/risk/regime");
+  const { pauseLine } = await import("@/lib/risk/panel");
+  const { cashoutHaltLine } = await import("@/config/cashout");
+  const SETTLE = "Covers already bought keep tracking and settle as usual.";
+
+  it("12: a stale feed says what is missing and that it resumes by itself", () => {
+    expect(staleOf(staleReason("SOL", 35.4))).toEqual({ symbol: "SOL", ageSecs: 35 });
+    expect(regimeRefusal("SOL", { regime: "CRISIS", reason: staleReason("SOL", 35) })).toBe(
+      `New SOL cover is paused: Phoenix's SOL price is 35 s old. It resumes by itself when the price is fresh. ${SETTLE}`,
+    );
+    const vol = regimeRefusal("SOL", { regime: "CRISIS", reason: "SOL moved 6.2% within 5 minutes." });
+    expect(vol).toMatch(/^New SOL cover is paused \(market volatility\): SOL moved/);
+    expect(staleOf("SOL moved 6.2% within 5 minutes.")).toBeNull();
+  });
+
+  it("12: the Pause row keeps a stale asset out of the circuit-breaker sentence", () => {
+    const reason = staleReason("SOL", 35);
+    const halt = regimeRefusal("SOL", { regime: "CRISIS", reason });
+    const line = pauseLine({ haltReason: halt, risk: { SOL: { regime: "CRISIS", regimeReason: reason } } as never });
+    expect(line).toBe(`New SOL cover is paused: Phoenix's SOL price is 35 s old. It resumes by itself when the price is fresh. ${SETTLE}`);
+    expect(line).not.toMatch(/too fast|volatility/);
+  });
+
+  it("7: three measuring sentences become one, with the longest wait", () => {
+    const now = 1_000_000;
+    const view = (left: number) => ({ regime: null, measuringUntil: now + left });
+    const halt = [unmeasuredRefusal("SOL", view(230), now), unmeasuredRefusal("BTC", view(170), now), unmeasuredRefusal("ETH", view(40), now)].join(" ");
+    expect(takeMeasuring(halt)).toEqual({ found: 3, leftMins: 4, rest: "" });
+    const line = pauseLine({ haltReason: halt, risk: {} });
+    expect(line).toBe(`New cover is paused for SOL, BTC and ETH: the keeper restarted and is measuring volatility (about 4 min left). ${SETTLE}`);
+    expect(line!.match(/settle as usual/g)).toHaveLength(1);
+    // Other words the keeper said stay, once.
+    expect(pauseLine({ haltReason: `${measuringWords("SOL")} Keeper SOL is under its reserve.`, risk: {} })).toBe(
+      `New cover is paused for SOL: the keeper restarted and is measuring volatility. ${SETTLE} Keeper SOL is under its reserve.`,
+    );
+    expect(takeMeasuring(unmeasuredRefusal("SOL", view(30), now)!).leftMins).toBe(0);
+  });
+
+  it("7: Cash-Out says one line and puts the reason behind an info tap; the pause text has no orange underline", () => {
+    expect(cashoutHaltLine(measuringWords("SOL", " (about 4 min left)"))).toBe("New cover is paused for a few minutes. Selling back still works.");
+    expect(cashoutHaltLine("Cover sales are paused on this deployment.")).toBe("New cover is paused right now. Selling back still works.");
+    const panel = read("src/components/CashOutPanel.tsx");
+    expect(panel).toMatch(/\{cashoutHaltLine\(risk\.haltReason\)\}/);
+    expect(panel).toMatch(/<InfoTip topic="the pause"/);
+    expect(panel).not.toMatch(/New cover is paused\{risk\.haltReason/);
+    const rules = read("src/components/RiskRules.tsx");
+    expect(rules).toMatch(/r\.key === "pause" && r\.tone === "warn" \? PAUSE_TEXT/);
+    expect(rules).toMatch(/const PAUSE_TEXT = "text-ink border-l-2 border-orange pl-2"/);
+  });
+});
