@@ -13,6 +13,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { ANY_POSITION } from "../src/config/any-position";
 import { openingPriceBps } from "../src/lib/engine/model-floor";
 import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS, sandboxReusable, strikeInBand, type PoolCandidate } from "../src/lib/engine/strikes";
 import { decodeMarketName, encodeMarketName, nameFromBytes } from "../src/lib/market-name";
@@ -1038,7 +1039,7 @@ async function createPool(
   demo: boolean,
   /** The price the pool is opened on: placed and checked against the mark, priced at the feed nearest the trigger. */
   tick: { mark: number; oracle: number },
-  opts: { seedUsdc?: number; standing?: boolean } = {},
+  opts: { seedUsdc?: number; standing?: boolean; declared?: boolean } = {},
 ): Promise<StoredMarket> {
   const spot = tick.mark;
   // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job), except a
@@ -1142,6 +1143,7 @@ async function createPool(
     createSig: signature,
     seedUsdc: seed,
     ...(opts.standing ? { standing: true } : {}),
+    ...(opts.declared ? { declaredOpen: true as const } : {}),
     openDistPct: openDistancePct(spot, strike) ?? undefined,
     minPx: null,
     maxPx: null,
@@ -1152,6 +1154,10 @@ async function createPool(
   flushStore(true);
   return stored;
 }
+
+/** Said when typed-in asks already hold their share of open pools (ANY_POSITION.MAX_OPEN_POOLS). */
+export const DECLARED_POOLS_FULL =
+  "Too many open pools for typed-in positions right now. Cover on an open pool near your line can still be bought; try again in a minute.";
 
 /**
  * The liquidation price the keeper itself trusts for a live position: Phoenix's, read now (or at
@@ -1333,6 +1339,11 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
   if (openCount >= env.maxOpenMarkets) {
     return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot, retryAfter: 60 };
   }
+  // Any position mode: typed-in asks open at most ANY_POSITION.MAX_OPEN_POOLS live pools between them, so they
+  // never crowd Phoenix covers out of the shared cap above. Joining an open pool (above) is not limited here.
+  if (declaredSale && unresolved.filter((m) => m.declaredOpen && !m.demo).length >= ANY_POSITION.MAX_OPEN_POOLS) {
+    return { ok: false, code: "busy", error: DECLARED_POOLS_FULL, strike: choice.strike, spot, retryAfter: 60 };
+  }
 
   const key = `${req.symbol}:${req.side}:${choice.strike}:${req.duration}:${demo ? "D" : "R"}`;
   let pending = rt.creating.get(key);
@@ -1354,7 +1365,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
         retryAfter: slot.retryAfter,
       };
     }
-    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, tick)
+    pending = createPool(req.symbol, req.side, choice.strike, req.duration, demo, tick, declaredSale ? { declared: true } : {})
       .catch((e: unknown) => {
         // No pool was opened: hand the slot back.
         forgetEvent(loadStore().rate, limits, now);

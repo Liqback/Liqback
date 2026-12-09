@@ -17,9 +17,10 @@ import {
   gapLines,
   paysIf,
   parseTyped,
-  triggerLine,
+  TOUCH_RULE,
   type AnyPositionDraft,
 } from "../src/lib/any-position";
+import { AGREE_RATIO, PERSIST_MS } from "../src/lib/engine/barrier";
 import { LIQ_BUFFER, MAX_STRIKE_GAP, strikeBounds, strikeInBand } from "../src/lib/engine/strikes";
 
 const draft = (over: Partial<AnyPositionDraft> = {}): AnyPositionDraft => ({ ...EMPTY_DRAFT, liq: "90", margin: "250", ...over });
@@ -36,8 +37,9 @@ describe("the switch", () => {
   it("is off in this build", () => {
     expect(ANY_POSITION.ENABLED).toBe(false);
   });
-  it("caps a typed-in cover below the per-cover cap", () => {
+  it("caps a typed-in cover below the per-cover cap, and the pools typed-in asks may open", () => {
     expect(ANY_POSITION.MAX_PAYOUT_USDC).toBe(100);
+    expect(ANY_POSITION.MAX_OPEN_POOLS).toBe(2);
   });
   it("has no measured gap yet, so none is shown", () => {
     expect(MEASURED_GAPS).toEqual([]);
@@ -194,8 +196,33 @@ describe("declaredPosition", () => {
 });
 
 describe("the words before purchase", () => {
-  it("say the spec's sentence with the reference price named", () => {
-    expect(paysIf()).toBe("Pays if the Phoenix mark price touches your price.");
+  it("name the pool's own trigger, how far ahead of the price typed it sits, and the window", () => {
+    expect(paysIf({ symbol: "SOL", side: "long", strike: 90.5, liqPrice: 90 })).toBe(
+      "Pays if the Phoenix price falls to $90.50 before the window ends. That trigger is 0.6% above the $90.00 you typed, so it can pay before your price is reached.",
+    );
+    expect(paysIf({ symbol: "SOL", side: "short", strike: 107.46, liqPrice: 108 })).toBe(
+      "Pays if the Phoenix price rises to $107.46 before the window ends. That trigger is 0.5% below the $108.00 you typed, so it can pay before your price is reached.",
+    );
+  });
+
+  it("before a trigger is known, say where it will sit, from the keeper's own band", () => {
+    expect(paysIf({ symbol: "SOL", side: "long", strike: null, liqPrice: 90 })).toBe(
+      "Pays if the Phoenix price falls to the cover's trigger before the window ends. The trigger is set 0.5% to 1.5% above the liquidation price you typed.",
+    );
+    expect([LIQ_BUFFER, MAX_STRIKE_GAP]).toEqual([0.005, 0.015]);
+  });
+
+  it("never say the payout waits for the mark alone, or for the price typed", () => {
+    for (const s of [paysIf({ symbol: "SOL", side: "long", strike: 90.5, liqPrice: 90 }), paysIf({ symbol: "BTC", side: "short", strike: null, liqPrice: 99_000 })]) {
+      expect(s).not.toMatch(/touches your price|mark price touches/);
+    }
+  });
+
+  it("say the touch rule in plain words, from the keeper's constants: the mark, or two of three feeds", () => {
+    expect([AGREE_RATIO, PERSIST_MS]).toEqual([0.003, 2_000]);
+    expect(TOUCH_RULE).toBe(
+      "What counts as reaching it: the Phoenix mark at or past the trigger, or two of the Phoenix mark, the Phoenix oracle and Pyth at or past it within 0.3% of each other, so it can pay even if the mark alone does not get there. Either has to hold for two readings at least 2 s apart.",
+    );
     expect(VENUE_CAN_DIFFER).toBe("Your venue's price can differ, so you could be liquidated without a payout, or get a payout without being liquidated.");
   });
 
@@ -212,21 +239,13 @@ describe("the words before purchase", () => {
     expect(gapLines("SOL", [g])).toEqual([NO_GAP_MEASURED]);
   });
 
-  it("place the trigger next to the price typed: just above it for a long, below for a short", () => {
-    expect(triggerLine("SOL", "long", 90.5, 90)).toBe("Its trigger is $90.50, 0.6% above the $90.00 you typed, so it pays as the price nears your line.");
-    expect(triggerLine("SOL", "short", 107.46, 108)).toBe("Its trigger is $107.46, 0.5% below the $108.00 you typed, so it pays as the price nears your line.");
-    expect(triggerLine("SOL", "long", null, 90)).toBeNull();
-    // The keeper's own band for a strike against a liquidation line (./engine/strikes.ts).
-    expect([LIQ_BUFFER, MAX_STRIKE_GAP]).toEqual([0.005, 0.015]);
-  });
-
   it("build the whole box in order, and use no banned word anywhere", () => {
     const b = basisBox({ symbol: "SOL", side: "long", strike: 90.5, liqPrice: 90 });
-    expect(b.pays).toBe(paysIf());
+    expect(b.pays).toBe(paysIf({ symbol: "SOL", side: "long", strike: 90.5, liqPrice: 90 }));
     expect(b.differs).toBe(VENUE_CAN_DIFFER);
     expect(b.gaps).toEqual([NO_GAP_MEASURED]);
-    expect(b.rule).toBe(ANY_POSITION_REFERENCE.rule);
-    const all = [b.pays, b.trigger ?? "", b.differs, ...b.gaps, b.rule, NOTHING_CHECKED, capLine(), ANY_POSITION_REFERENCE.name];
+    expect(b.rule).toBe(TOUCH_RULE);
+    const all = [b.pays, paysIf({ symbol: "ETH", side: "short", strike: null, liqPrice: 3300 }), b.differs, ...b.gaps, b.rule, NOTHING_CHECKED, capLine(), ANY_POSITION_REFERENCE.name];
     for (const s of all) expect(clean(s)).toEqual([]);
     expect(capLine()).toBe("A typed-in position's cover pays at most 100 mUSDC (test money on devnet), whatever margin you type.");
   });

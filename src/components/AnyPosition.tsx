@@ -145,11 +145,6 @@ export function BasisBox(p: { symbol: Sym; side: Side; strike: number | null; li
       <p className="text-[14px] font-semibold leading-snug text-ink" data-part="basis-pays">
         {b.pays} {b.differs}
       </p>
-      {b.trigger && (
-        <p className="mt-1.5 text-[12.5px] leading-snug text-ink-2" data-part="basis-trigger">
-          {b.trigger}
-        </p>
-      )}
       {b.gaps.map((g) => (
         <p key={g} className="mt-1.5 text-[12.5px] leading-snug text-ink-2" data-part="basis-gap">
           {g}

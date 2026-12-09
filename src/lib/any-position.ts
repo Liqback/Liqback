@@ -7,9 +7,10 @@
  * a refusal is explained in the trader's terms (their side, their price) before anything is asked of the
  * server. The keeper runs the same rules again on its own price when the cover is sold.
  */
-import { ANY_POSITION, ANY_POSITION_REFERENCE, MEASURED_GAPS, type MeasuredGap } from "@/config/any-position";
+import { ANY_POSITION, MEASURED_GAPS, type MeasuredGap } from "@/config/any-position";
+import { AGREE_RATIO, PERSIST_MS } from "./engine/barrier";
 import { distanceToLiqPct } from "./engine/liq";
-import { LIQ_BUFFER, LIVE_5M_TOO_CLOSE, LIVE_IN_HALT_ZONE, MAX_LIQ_DISTANCE, chooseStrike } from "./engine/strikes";
+import { LIQ_BUFFER, LIVE_5M_TOO_CLOSE, LIVE_IN_HALT_ZONE, MAX_LIQ_DISTANCE, MAX_STRIKE_GAP, chooseStrike } from "./engine/strikes";
 import { fmtPct, fmtPrice } from "./format";
 import { RISK } from "./risk/config";
 import type { DurationPreset, PerpPosition, Side, Sym } from "./types";
@@ -237,18 +238,29 @@ export const NO_GAP_MEASURED = "The gap between the Phoenix mark and other venue
 export const NOTHING_CHECKED =
   "Nothing you type is checked: no venue is read and no margin is verified. Liqback never connects to your venue or touches your position.";
 
-/** "Pays if [reference] touches your price." The first line, in the words of the spec (docs/ANY_POSITION.md §2). */
-export const paysIf = (reference: string = ANY_POSITION_REFERENCE.name): string => `Pays if ${reference} touches your price.`;
+const moves = (side: Side) => (side === "long" ? "falls to" : "rises to");
+const ahead = (side: Side) => (side === "long" ? "above" : "below");
 
 /**
- * Where the pool's trigger sits next to the price typed, once a pool (or a new pool's strike) is known: it is
- * set a little ahead of the liquidation price (LIQ_BUFFER to MAX_STRIKE_GAP), so it pays as the price nears the line.
+ * What the cover pays on, in the trader's terms. It names the pool's own trigger, not the price typed: the trigger
+ * sits a little ahead of the liquidation price (LIQ_BUFFER to MAX_STRIKE_GAP, ./engine/strikes.ts), so the cover can
+ * pay before the typed price is reached. Before a pool or a new pool's strike is known, it says where the trigger
+ * will sit.
  */
-export function triggerLine(symbol: Sym, side: Side, strike: number | null, liqPrice: number | null): string | null {
-  if (strike == null || liqPrice == null || !(strike > 0) || !(liqPrice > 0)) return null;
-  const gap = Math.abs(strike - liqPrice) / liqPrice;
-  return `Its trigger is ${fmtPrice(symbol, strike)}, ${fmtPct(gap * 100, 1)} ${side === "long" ? "above" : "below"} the ${fmtPrice(symbol, liqPrice)} you typed, so it pays as the price nears your line.`;
+export function paysIf(a: { symbol: Sym; side: Side; strike: number | null; liqPrice: number | null }): string {
+  const { symbol, side, strike, liqPrice } = a;
+  if (strike != null && strike > 0 && liqPrice != null && liqPrice > 0) {
+    const gap = (Math.abs(strike - liqPrice) / liqPrice) * 100;
+    return `Pays if the Phoenix price ${moves(side)} ${fmtPrice(symbol, strike)} before the window ends. That trigger is ${fmtPct(gap, 1)} ${ahead(side)} the ${fmtPrice(symbol, liqPrice)} you typed, so it can pay before your price is reached.`;
+  }
+  return `Pays if the Phoenix price ${moves(side)} the cover's trigger before the window ends. The trigger is set ${fmtPct(LIQ_BUFFER * 100, 1)} to ${fmtPct(MAX_STRIKE_GAP * 100, 1)} ${ahead(side)} the liquidation price you typed.`;
 }
+
+/**
+ * The touch rule in plain words, from the constants the keeper resolves with (./engine/barrier.ts checkTouch,
+ * stepTouch): the mark alone, or two of three feeds agreeing, so the mark need not reach the trigger itself.
+ */
+export const TOUCH_RULE = `What counts as reaching it: the Phoenix mark at or past the trigger, or two of the Phoenix mark, the Phoenix oracle and Pyth at or past it within ${fmtPct(AGREE_RATIO * 100, 1)} of each other, so it can pay even if the mark alone does not get there. Either has to hold for two readings at least ${PERSIST_MS / 1000} s apart.`;
 
 /** The measured gaps for one asset (src/config/any-position.ts MEASURED_GAPS); empty while none were measured. */
 export const gapsFor = (symbol: Sym, gaps: readonly MeasuredGap[] = MEASURED_GAPS): MeasuredGap[] => gaps.filter((g) => g.symbol === symbol);
@@ -270,16 +282,14 @@ export const capLine = (cap: number = ANY_POSITION.MAX_PAYOUT_USDC): string =>
 /** Every sentence the basis box shows, in order. */
 export function basisBox(a: { symbol: Sym; side: Side; strike: number | null; liqPrice: number | null; gaps?: readonly MeasuredGap[] }): {
   pays: string;
-  trigger: string | null;
   differs: string;
   gaps: string[];
   rule: string;
 } {
   return {
-    pays: paysIf(),
-    trigger: triggerLine(a.symbol, a.side, a.strike, a.liqPrice),
+    pays: paysIf(a),
     differs: VENUE_CAN_DIFFER,
     gaps: gapLines(a.symbol, a.gaps),
-    rule: ANY_POSITION_REFERENCE.rule,
+    rule: TOUCH_RULE,
   };
 }

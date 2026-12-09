@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ANY_POSITION } from "../src/config/any-position";
-import { NO_GAP_MEASURED, VENUE_CAN_DIFFER, paysIf } from "../src/lib/any-position";
+import { NO_GAP_MEASURED, TOUCH_RULE, VENUE_CAN_DIFFER } from "../src/lib/any-position";
 import { blockFunding, calmState, editKeeperState } from "./fixtures";
 import { RELEASE_LABEL, expectNoHorizontalOverflow, shot, trackPageErrors } from "./helpers";
 
@@ -86,11 +86,15 @@ test.describe("Any position, switched on", () => {
     await expect(instrument.getByRole("heading", { level: 2 })).toHaveText("12x Long SOL");
     await expect(instrument.locator("[data-part='declared-stats']")).toContainText("not given"); // no entry typed
 
-    // The basis box: the spec's sentence whole, the gap said as unmeasured (no figure), the rule beneath.
+    // The basis box: what it pays on (the pool's trigger, or where it will sit), that the venue can differ, the gap
+    // said as unmeasured (no figure), and the touch rule beneath.
     const box = page.locator("[data-part='basis-box']");
     await expect(box).toBeVisible();
-    await expect(box.locator("[data-part='basis-pays']")).toHaveText(`${paysIf()} ${VENUE_CAN_DIFFER}`);
+    const pays = box.locator("[data-part='basis-pays']");
+    await expect(pays).toHaveText(/^Pays if the Phoenix price falls to (\$[\d,]+\.\d{2}|the cover's trigger) before the window ends\./);
+    await expect(pays).toContainText(VENUE_CAN_DIFFER);
     await expect(box.locator("[data-part='basis-gap']")).toHaveText(NO_GAP_MEASURED);
+    await expect(box.locator("[data-part='basis-rule']")).toHaveText(TOUCH_RULE);
     // The box sits above the key that buys, not after it.
     const key = page.locator("#cover-quote").getByRole("button", { name: /Activate|Paused|Cover/ }).last();
     if (await key.count()) {

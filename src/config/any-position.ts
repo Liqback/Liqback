@@ -24,20 +24,23 @@ export const ANY_POSITION = Object.freeze({
    * (docs/ANY_POSITION.md §6); the per-wallet sale caps (keeper/sales.ts) apply on top, as to every sale.
    */
   MAX_PAYOUT_USDC: 100,
+  /**
+   * The most live pools typed-in asks may have open at once, between them (keeper/core.ts): they share the
+   * keeper's open-pool cap with Phoenix covers and must never crowd those out. Joining an open pool is not limited.
+   */
+  MAX_OPEN_POOLS: 2,
 });
 
 /**
- * The price a typed-in cover settles on, named in full wherever the cover is offered. It is the price every
- * live pool already resolves on (src/lib/engine/barrier.ts checkTouch): the Phoenix mark at or through the
- * trigger, or two of the Phoenix mark, the Phoenix oracle and Pyth there within 0.3% of each other, held over
- * two samples at least 2 s apart. Whether Pyth alone would be the better reference for covers on other venues
- * is an open decision (docs/ANY_POSITION.md §3).
+ * The price a typed-in cover settles on, named wherever the cover is offered: the rule every live pool already
+ * resolves on (src/lib/engine/barrier.ts checkTouch), mostly the Phoenix mark, with the Phoenix oracle and Pyth
+ * able to stand in for it two together. The plain-words rule is built from the keeper's constants
+ * (src/lib/any-position.ts TOUCH_RULE). Whether Pyth alone would be the better reference for covers on other
+ * venues is an open decision (docs/ANY_POSITION.md §3).
  */
 export const ANY_POSITION_REFERENCE = Object.freeze({
-  /** In a sentence: "Pays if the Phoenix mark price touches …". */
-  name: "the Phoenix mark price",
-  /** The fine print under it. */
-  rule: "Recorded by the keeper from Phoenix: the mark at or through the trigger, or two of the Phoenix mark, the Phoenix oracle and Pyth there together, held for two readings at least 2 s apart.",
+  /** In a sentence: "Pays if the Phoenix price falls to …". */
+  name: "the Phoenix price",
 });
 
 /**
