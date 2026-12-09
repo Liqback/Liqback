@@ -47,7 +47,8 @@ import { adoptedEmpty, noteAdoptedTouch, noteKeeperLp, touchUnread } from "./ado
 import { GAS_GRANT_SOL, gasRefusal, pruneGasLog } from "./gas";
 import { claimsToday, cleanTestFundsLog, forgetClaim, netHash, reserveClaim, settleClaim, testFundsRefusal, type TestFundsLog } from "./test-funds";
 import { testFundsIpSalt, testFundsWallet } from "./test-funds-wallet";
-import { claimSolCost, TEST_FUNDS_COPY, TEST_FUNDS_FUNDED_USDC, TEST_FUNDS_RESERVE_SOL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "../src/lib/test-funds";
+import { sendOutcome } from "./send-outcome";
+import { claimSolCost, TX_FEE_SOL, TEST_FUNDS_COPY, TEST_FUNDS_FUNDED_USDC, TEST_FUNDS_RESERVE_SOL, TEST_FUNDS_SOL, TEST_FUNDS_USDC } from "../src/lib/test-funds";
 import { haltCheck, haltPctFromEnv, openDistancePct, riskModesOn } from "./halt";
 import {
   capShrink,
@@ -55,6 +56,7 @@ import {
   deployRefusal,
   firstBreach,
   forgetEvent,
+  fundingGlobalLimits,
   fundingLimits,
   KEEPER_MIN_SOL,
   poolLimits,
@@ -679,6 +681,7 @@ function healthInput(
     testFunds: testFundsHealthInput(now, testFunds),
     statusReadHold: statusReadHold(),
     chainProvider: rpcSponsorNow(),
+    forwardedIpTrusted: Boolean(keeperEnv().proxySecret),
   };
 }
 
@@ -799,6 +802,14 @@ export function tick(): Promise<TickResult> {
       rt.ticking = null;
     });
   return rt.ticking;
+}
+
+/** Take back a slot `takeSlot(limits, at)` counted, in the store's rate log as it is now. */
+function giveSlotBack(limits: Limit[], at: number): void {
+  if (limits.length === 0) return;
+  const d = loadStore();
+  forgetEvent((d.rate ??= {}), limits, at);
+  markDirty();
 }
 
 /** Count `caller` against `limits` now, or say how long to wait. Persisted with the store. */
@@ -1708,7 +1719,7 @@ export async function sponsorGas(wallet: string, caller: Caller): Promise<GasRes
     return { ok: false, status: 400, error: "Not a Solana address." };
   }
   if (!PublicKey.isOnCurve(to.toBytes())) return { ok: false, status: 400, error: "Not a wallet address." };
-  // Per network and in all, before any RPC read (SECURITY_REVIEW M3).
+  // Per network, before any RPC read (SECURITY_REVIEW M3).
   const slot = takeSlot(fundingLimits("gas", caller), nowSecs());
   if (!slot.ok) {
     return { ok: false, status: 429, error: `Too many fee requests from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
@@ -1752,39 +1763,65 @@ export async function sponsorGas(wallet: string, caller: Caller): Promise<GasRes
   // A first look, so a refused wallet costs no keeper-balance read.
   const first = gasLimits();
   if (first.refusal) return refused(first.refusal);
-  // Read the keeper balance directly: a failed read must not look like "0 SOL".
+  // Read the keeper balance directly: a failed read must not look like "0 SOL". Grants that settle while
+  // it is read may or may not be in it; they are counted as not in it (SECURITY_REVIEW L1).
+  const settledBefore = gasFlight.settled;
   let keeperSol: number;
   try {
     keeperSol = (await keeperBalances()).sol;
   } catch {
     return { ok: false, status: 503, error: "Devnet RPC is rate-limiting; fee sponsorship will retry shortly." };
   }
-  if (keeperSol < KEEPER_MIN_SOL) {
-    return { ok: false, status: 503, error: "The keeper is low on devnet SOL and cannot sponsor fees right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
-  }
 
   // Look again now that the await is over, and reserve in the same synchronous step: parallel requests
   // used to pass the per-wallet, hourly and daily limits together on one stale look (SECURITY_REVIEW H1).
   const { at: now, log, lifetime, refusal } = gasLimits();
   if (refusal) return refused(refusal);
+  // The keeper's floor, less every grant the balance read may not show yet and this one (SECURITY_REVIEW L1).
+  const unseen = gasFlight.inFlight + (gasFlight.settled - settledBefore);
+  if (keeperSol - (unseen + 1) * (GAS_GRANT_SOL + TX_FEE_SOL) < KEEPER_MIN_SOL) {
+    return { ok: false, status: 503, error: "The keeper is low on devnet SOL and cannot sponsor fees right now.", retryAfter: UNDERFUNDED_RETRY_SECS };
+  }
+  // Grants in all, counted only now that one is reserved (SECURITY_REVIEW M3 review).
+  const global = fundingGlobalLimits("gas", caller);
+  const busy = takeSlot(global, now);
+  if (!busy.ok) {
+    return { ok: false, status: 429, error: `Fee grants are busy right now. Try again in ${waitWords(busy.retryAfter)}.`, retryAfter: busy.retryAfter };
+  }
   (log[key] ??= []).push(now);
   lifetime[key] = (lifetime[key] ?? 0) + 1;
   markDirty();
+  const tx = new Transaction().add(
+    SystemProgram.transfer({
+      fromPubkey: env.keypair.publicKey,
+      toPubkey: to,
+      lamports: Math.round(GAS_GRANT_SOL * LAMPORTS_PER_SOL),
+    }),
+  );
+  gasFlight.inFlight += 1;
   try {
-    const tx = new Transaction().add(
-      SystemProgram.transfer({
-        fromPubkey: env.keypair.publicKey,
-        toPubkey: to,
-        lamports: Math.round(GAS_GRANT_SOL * LAMPORTS_PER_SOL),
-      }),
-    );
     const sig = await sendAndConfirmTransaction(connection, tx, [env.keypair], { commitment: "confirmed" });
     rt.balances = null;
     flushStore(true);
     return { ok: true, sent: true, sol: sol + GAS_GRANT_SOL, sig };
   } catch (e) {
+    // The confirm may have failed after the grant landed: look before handing anything back (SECURITY_REVIEW L2).
+    const outcome = await sendOutcome(connection, tx, e);
+    if (outcome.landed) {
+      rt.balances = null;
+      flushStore(true);
+      return { ok: true, sent: true, sol: sol + GAS_GRANT_SOL, sig: outcome.sig };
+    }
+    if (!outcome.sure) {
+      // It may still land: keep the slot, as if it had.
+      rt.balances = null;
+      flushStore(true);
+      console.warn(`[keeper] fee grant to ${key.slice(0, 4)}…${key.slice(-4)} unconfirmed (${outcome.sig.slice(0, 8)}…): slot kept`);
+      return { ok: false, status: 502, error: "The fee grant was sent but is not confirmed yet; check the wallet again shortly." };
+    }
     // The grant never landed: hand the slot back, in the store's log as it is now (another request may
     // have rebuilt it while this one was sending; editing the old copy would be lost).
+    giveSlotBack(global, now);
     const cur = pruneGasLog(store.gas, nowSecs());
     const mine = cur[key] ?? [];
     const i = mine.lastIndexOf(now);
@@ -1798,8 +1835,17 @@ export async function sponsorGas(wallet: string, caller: Caller): Promise<GasRes
     else delete lives[key];
     markDirty();
     return { ok: false, status: 502, error: `Fee grant failed: ${redactError((e as Error).message).slice(0, 140)}` };
+  } finally {
+    gasFlight.inFlight -= 1;
+    gasFlight.settled += 1;
   }
 }
+
+/**
+ * Fee grants reserved and not settled yet, and how many have settled since the keeper started: a request
+ * counts the ones its keeper-balance read may not show against the KEEPER_MIN_SOL floor (SECURITY_REVIEW L1).
+ */
+const gasFlight = { inFlight: 0, settled: 0 };
 
 // ---- Airbag's test funds (DEV_PROMPT_TONIGHT Session 2) ------------------------
 
@@ -1906,7 +1952,7 @@ export async function sendTestFunds(wallet: string, caller: Caller): Promise<Tes
   };
   const first = fundsLimits();
   if (first.refusal) return { ok: false, status: 429, error: first.refusal.error, retryAfter: first.refusal.retryAfter };
-  // Per network and in all, before any RPC read (SECURITY_REVIEW M3).
+  // Per network, before any RPC read (SECURITY_REVIEW M3).
   const slot = takeSlot(fundingLimits("faucet", caller), nowSecs());
   if (!slot.ok) {
     return { ok: false, status: 429, error: `Too many test-fund requests from here. Try again in ${waitWords(slot.retryAfter)}.`, retryAfter: slot.retryAfter };
@@ -1934,27 +1980,47 @@ export async function sendTestFunds(wallet: string, caller: Caller): Promise<Tes
   // used to pass the per-wallet, per-network and daily limits together on one stale look (SECURITY_REVIEW H1).
   const { at: now, log, refusal } = fundsLimits();
   if (refusal) return { ok: false, status: 429, error: refusal.error, retryAfter: refusal.retryAfter };
+  // Claims in all, counted only now that one is reserved (SECURITY_REVIEW M3 review).
+  const global = fundingGlobalLimits("faucet", caller);
+  const busy = takeSlot(global, now);
+  if (!busy.ok) {
+    return { ok: false, status: 429, error: `Test funds are busy right now. Try again in ${waitWords(busy.retryAfter)}.`, retryAfter: busy.retryAfter };
+  }
   const claim = reserveClaim(log, { wallet: key, ts: now, usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 }, net);
   markDirty();
-  try {
-    const mint = new PublicKey(env.usdcMint);
-    const ata = getAssociatedTokenAddressSync(mint, to);
-    const tx = new Transaction().add(
-      createAssociatedTokenAccountIdempotentInstruction(from, ata, to, mint),
-      createTransferInstruction(getAssociatedTokenAddressSync(mint, from), ata, from, BigInt(Math.round(TEST_FUNDS_USDC * 1_000_000))),
-    );
-    if (sendsSol) tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Math.round(TEST_FUNDS_SOL * LAMPORTS_PER_SOL) }));
-    // The test-funds wallet signs and pays the fee: the keeper's wallet is not in this transaction.
-    const sig = await sendAndConfirmTransaction(connection, tx, [signer.wallet], { commitment: "confirmed" });
+  const mint = new PublicKey(env.usdcMint);
+  const ata = getAssociatedTokenAddressSync(mint, to);
+  const tx = new Transaction().add(
+    createAssociatedTokenAccountIdempotentInstruction(from, ata, to, mint),
+    createTransferInstruction(getAssociatedTokenAddressSync(mint, from), ata, from, BigInt(Math.round(TEST_FUNDS_USDC * 1_000_000))),
+  );
+  if (sendsSol) tx.add(SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: Math.round(TEST_FUNDS_SOL * LAMPORTS_PER_SOL) }));
+  const grant = { usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 };
+  const landed = (sig: string): TestFundsResponse => {
     // On the store's log as it is now: another request may have rebuilt it while this one was sending.
     settleClaim(claim, sig, cleanStoreFundsLog(store));
     testFundsRead = null;
     flushStore(true);
     console.log(`[keeper] test funds: ${TEST_FUNDS_USDC} mUSDC${sendsSol ? ` + ${TEST_FUNDS_SOL} SOL` : ""} to ${key.slice(0, 4)}…${key.slice(-4)} (${costSol.toFixed(5)} SOL spent)`);
-    const grant = { usdc: TEST_FUNDS_USDC, sol: sendsSol ? TEST_FUNDS_SOL : 0 };
     return { ok: true, sent: true, usdc: mine.usdc + grant.usdc, sol: mine.sol + grant.sol, grant, sig };
+  };
+  try {
+    // The test-funds wallet signs and pays the fee: the keeper's wallet is not in this transaction.
+    return landed(await sendAndConfirmTransaction(connection, tx, [signer.wallet], { commitment: "confirmed" }));
   } catch (e) {
+    // The confirm may have failed after the claim landed: look before handing it back (SECURITY_REVIEW L2).
+    const outcome = await sendOutcome(connection, tx, e);
+    if (outcome.landed) return landed(outcome.sig);
+    if (!outcome.sure) {
+      // It may still land: keep the claim, with its signature, as if it had.
+      settleClaim(claim, outcome.sig, cleanStoreFundsLog(store));
+      testFundsRead = null;
+      flushStore(true);
+      console.warn(`[keeper] test funds to ${key.slice(0, 4)}…${key.slice(-4)} unconfirmed (${outcome.sig.slice(0, 8)}…): claim kept`);
+      return { ok: false, status: 502, error: "The test funds were sent but are not confirmed yet; check the wallet again shortly." };
+    }
     // Nothing landed: hand the claim back, in the store's log as it is now.
+    giveSlotBack(global, now);
     forgetClaim(cleanStoreFundsLog(store), claim, net);
     markDirty();
     return { ok: false, status: 502, error: `Sending test funds failed: ${redactError((e as Error).message).slice(0, 140)}` };

@@ -83,6 +83,12 @@ export interface KeeperHealth {
    * Absent from keepers older than Dec 7.
    */
   chainProvider?: RpcSponsor | null;
+  /**
+   * Whether the keeper trusts the client IP the site forwards (KEEPER_PROXY_SECRET is set on the keeper), as a
+   * yes or no only (SECURITY_REVIEW L4). When it is false, every visitor who comes through the site shares the
+   * site's own egress address in the per-network limits. Absent from keepers older than Dec 8.
+   */
+  forwardedIpTrusted?: boolean;
   lastTickAgeSecs: number | null;
   lastTickAgeMs: number | null;
   /** Single-writer lease holder (REAL_MONEY_TEST_PLAN I8, keeper/lease.ts); null when no keeper holds it. */
@@ -201,6 +207,8 @@ export interface HealthInput {
   statusReadHold?: { sinceMs: number; refused: number } | null;
   /** The sponsor whose RPC the keeper reads through now (../src/lib/rpc-sponsor): a name, never the URL. */
   chainProvider?: RpcSponsor | null;
+  /** KEEPER_PROXY_SECRET is set on the keeper: a yes or no, never the value. */
+  forwardedIpTrusted?: boolean;
 }
 
 /** "0.1.0+abc1234": the package version and the commit the build came from, when it is known. */
@@ -468,6 +476,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
     mode,
     keeperPubkey: i.keeperPubkey,
     chainProvider: i.chainProvider ?? null,
+    forwardedIpTrusted: i.forwardedIpTrusted === true,
     lastTickAgeSecs: age,
     lastTickAgeMs: ageMs,
     leaseHolder: i.leaseHolder ?? null,

@@ -21,6 +21,17 @@ const fake = vi.hoisted(() => ({
   /** Every chain read (balances, accounts), to show a refused request cost none. */
   reads: 0,
   failNext: 0,
+  /** The next sends land on chain, then the confirm throws (a timeout): SECURITY_REVIEW L2. */
+  landThenThrow: 0,
+  /** The next sends are signed but never land, and their blockhash expires. */
+  expireNext: 0,
+  /** The next sends are signed, the confirm throws, and the chain has no status for them (yet). */
+  unknownNext: 0,
+  /** Signatures that landed, for getSignatureStatuses. */
+  landed: new Set<string>(),
+  /** Visitors' wallets already hold SOL and mUSDC: every gas or faucet request is refused after its reads. */
+  walletsFull: false,
+  keeperSol: 5,
   fundOwner: "",
   fundAta: "",
   keeperOwner: "",
@@ -34,7 +45,7 @@ vi.mock("@solana/web3.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("@solana/web3.js")>();
   return {
     ...real,
-    sendAndConfirmTransaction: async (_c: unknown, tx: { instructions: { keys: { pubkey: { toBase58(): string } }[] }[] }) => {
+    sendAndConfirmTransaction: async (_c: unknown, tx: InstanceType<typeof real.Transaction>, signers: InstanceType<typeof real.Keypair>[]) => {
       await tick();
       if (fake.failNext > 0) {
         fake.failNext -= 1;
@@ -43,7 +54,28 @@ vi.mock("@solana/web3.js", async (importOriginal) => {
       // The receiving wallet: the last account of the last instruction (SystemProgram.transfer's `to`,
       // or the token transfer's owner for a claim that sends no SOL).
       const last = tx.instructions[tx.instructions.length - 1];
-      fake.sends.push(last.keys[1]?.pubkey.toBase58() ?? "?");
+      const to = last.keys[1]?.pubkey.toBase58() ?? "?";
+      if (fake.landThenThrow + fake.expireNext + fake.unknownNext > 0) {
+        // As the real one does: a blockhash, then signed, then sent.
+        tx.recentBlockhash = real.Keypair.generate().publicKey.toBase58();
+        tx.feePayer = signers[0].publicKey;
+        tx.sign(...signers);
+        const { default: bs58 } = await import("bs58");
+        const sig = bs58.encode(tx.signature!);
+        if (fake.landThenThrow > 0) {
+          fake.landThenThrow -= 1;
+          fake.sends.push(to);
+          fake.landed.add(sig);
+          throw new real.TransactionExpiredTimeoutError(sig, 30);
+        }
+        if (fake.expireNext > 0) {
+          fake.expireNext -= 1;
+          throw new real.TransactionExpiredBlockheightExceededError(sig);
+        }
+        fake.unknownNext -= 1;
+        throw new Error("fetch failed");
+      }
+      fake.sends.push(to);
       return `sig-${fake.sends.length}`;
     },
   };
@@ -57,12 +89,17 @@ vi.mock("../keeper/chain", async () => {
       fake.reads += 1;
       await tick();
       const k = pk.toBase58();
-      return k === fake.fundOwner ? 10 * 1e9 : k === fake.keeperOwner ? 5 * 1e9 : 0;
+      return k === fake.fundOwner ? 10 * 1e9 : k === fake.keeperOwner ? 5 * 1e9 : fake.walletsFull ? 1e9 : 0;
     },
     getAccountInfo: async (pk: { toBase58(): string }) => {
       fake.reads += 1;
       await tick();
-      return pk.toBase58() === fake.fundAta ? { data: Buffer.alloc(165) } : null;
+      return pk.toBase58() === fake.fundAta || fake.walletsFull ? { data: Buffer.alloc(165) } : null;
+    },
+    getSignatureStatuses: async (sigs: string[]) => {
+      fake.reads += 1;
+      await tick();
+      return { value: sigs.map((x) => (fake.landed.has(x) ? { err: null, confirmationStatus: "confirmed" } : null)) };
     },
     getTokenAccountBalance: async () => {
       fake.reads += 1;
@@ -81,7 +118,7 @@ vi.mock("../keeper/chain", async () => {
     keeperBalances: async () => {
       fake.reads += 1;
       await tick();
-      return { sol: 5, usdc: 40_000 };
+      return { sol: fake.keeperSol, usdc: 40_000 };
     },
     fetchKeeperMarkets: async () => [],
     fetchMarketsBatch: async (pdas: string[]) => pdas.map(() => null),
@@ -118,7 +155,9 @@ const { keeperEnv } = await import("../keeper/env");
 const { testFundsWallet } = await import("../keeper/test-funds-wallet");
 const { GAS_DAILY_BUDGET_SOL, GAS_GRANT_SOL } = await import("../keeper/gas");
 const { TEST_FUNDS_PER_IP_DAY } = await import("../src/lib/test-funds");
-const { FUNDING_LIMITS, OPERATOR, netKeyOf, hashIp, fundingLimits, firstBreach, recordEvent, identifyCaller } = await import("../keeper/limits");
+const { FUNDING_LIMITS, OPERATOR, netKeyOf, hashIp, fundingLimits, fundingGlobalLimits, firstBreach, recordEvent, identifyCaller, KEEPER_MIN_SOL } =
+  await import("../keeper/limits");
+const { TX_FEE_SOL } = await import("../src/lib/test-funds");
 const { getAssociatedTokenAddressSync } = await import("@solana/spl-token");
 const { PublicKey } = await import("@solana/web3.js");
 
@@ -144,6 +183,12 @@ beforeEach(() => {
   fake.sends = [];
   fake.reads = 0;
   fake.failNext = 0;
+  fake.landThenThrow = 0;
+  fake.expireNext = 0;
+  fake.unknownNext = 0;
+  fake.landed.clear();
+  fake.walletsFull = false;
+  fake.keeperSol = 5;
   const s = loadStore();
   s.rate = {};
   s.gas = {};
@@ -263,10 +308,24 @@ describe("the per-network and global request limits (SECURITY_REVIEW M3)", () =>
     expect((await sendTestFunds(wallets(1)[0], visitor)).ok).toBe(true);
   });
 
-  it("the global bucket holds many networks to its per-minute number", async () => {
-    const answers = await Promise.all(wallets(FUNDING_LIMITS.globalPerMinute + 5).map((w, i) => sponsorGas(w, net(100 + i))));
-    // (Past the global bucket, the daily SOL budget refuses some of the rest too; only the bucket's refusals count here.)
-    expect(answers.filter(rateRefused)).toHaveLength(5);
+  it("the global bucket holds many networks' claims to its per-minute number", async () => {
+    const answers = await Promise.all(wallets(FUNDING_LIMITS.globalPerMinute + 5).map((w, i) => sendTestFunds(w, net(100 + i))));
+    expect(answers.filter((a) => a.ok && a.sent)).toHaveLength(FUNDING_LIMITS.globalPerMinute);
+    expect(answers.filter((a) => !a.ok && /^Test funds are busy right now/.test(a.error))).toHaveLength(5);
+  });
+
+  it("requests refused anyway never fill the global bucket: a few networks cannot lock everyone out (review M2)", async () => {
+    // Five networks, each at its per-minute limit, asking for wallets that already hold SOL and mUSDC.
+    fake.walletsFull = true;
+    const spam = Array.from({ length: 5 }, (_, n) => wallets(FUNDING_LIMITS.perNetPerMinute).map((w) => [w, net(200 + n)] as const)).flat();
+    const gas = await Promise.all(spam.map(([w, c]) => sponsorGas(w, c)));
+    const funds = await Promise.all(spam.map(([w, c]) => sendTestFunds(w, c)));
+    expect([...gas, ...funds].filter((a) => !a.ok && a.status === 429)).toEqual([]);
+    expect(Object.keys(loadStore().rate ?? {}).filter((k) => k.includes(":all:"))).toEqual([]);
+    // A judge's network still gets a fee grant and test funds.
+    fake.walletsFull = false;
+    expect(await sponsorGas(wallets(1)[0], net(300))).toMatchObject({ ok: true, sent: true });
+    expect(await sendTestFunds(wallets(1)[0], net(300))).toMatchObject({ ok: true, sent: true });
   });
 
   it("two addresses in one IPv6 /64 share a limit", async () => {
@@ -297,16 +356,24 @@ describe("fundingLimits on its own", () => {
     expect(take(log, "gas", caller, T + 10 * 60)).toMatchObject({ limit: { key: "gas:net:net-x:h" }, retryAfter: 50 * 60 });
   });
 
-  it("holds every network together to 30 a minute and 300 an hour", () => {
+  it("holds every network's grants together to 30 a minute and 300 an hour", () => {
     expect(FUNDING_LIMITS).toMatchObject({ globalPerMinute: 30, globalPerHour: 300 });
+    const takeGlobal = (log: Record<string, number[]>, c: typeof caller, now: number) => {
+      const limits = fundingGlobalLimits("faucet", c);
+      const breach = firstBreach(log, limits, now);
+      if (!breach) recordEvent(log, limits, now);
+      return breach;
+    };
     const log: Record<string, number[]> = {};
-    for (let i = 0; i < 30; i++) expect(take(log, "faucet", { ipKey: `i${i}`, operator: false, netKey: `n${i}` }, T)).toBeNull();
-    expect(take(log, "faucet", { ipKey: "i99", operator: false, netKey: "n99" }, T)).toMatchObject({ limit: { key: "faucet:all:m" } });
+    for (let i = 0; i < 30; i++) expect(takeGlobal(log, { ipKey: `i${i}`, operator: false, netKey: `n${i}` }, T)).toBeNull();
+    expect(takeGlobal(log, { ipKey: "i99", operator: false, netKey: "n99" }, T)).toMatchObject({ limit: { key: "faucet:all:m" } });
   });
 
   it("exempts the operator, and keeps gas and faucet apart", () => {
     expect(fundingLimits("gas", OPERATOR)).toEqual([]);
-    expect(fundingLimits("gas", caller).map((l) => l.key)).toEqual(["gas:net:net-x:m", "gas:net:net-x:h", "gas:all:m", "gas:all:h"]);
+    expect(fundingGlobalLimits("gas", OPERATOR)).toEqual([]);
+    expect(fundingLimits("gas", caller).map((l) => l.key)).toEqual(["gas:net:net-x:m", "gas:net:net-x:h"]);
+    expect(fundingGlobalLimits("gas", caller).map((l) => l.key)).toEqual(["gas:all:m", "gas:all:h"]);
     expect(fundingLimits("faucet", caller).every((l) => l.key.startsWith("faucet:"))).toBe(true);
   });
 
@@ -316,5 +383,70 @@ describe("fundingLimits on its own", () => {
     expect(who("2001:db8:1:2::a").netKey).not.toBe(who("2001:db8:1:3::a").netKey);
     expect(who("203.0.113.7").netKey).toBe(hashIp("203.0.113.7"));
     expect(fundingLimits("gas", { ipKey: "only-ip", operator: false })[0].key).toBe("gas:net:only-ip:m");
+  });
+});
+
+describe("fee grants never take the keeper under its floor (SECURITY_REVIEW L1)", () => {
+  it("parallel grants on one balance read stop at the floor, counting the ones still on the way", async () => {
+    // Room above the floor for exactly three grants and their fees.
+    fake.keeperSol = KEEPER_MIN_SOL + 3 * (GAS_GRANT_SOL + TX_FEE_SOL) + 1e-6;
+    const answers = await Promise.all(wallets(10).map((w, i) => sponsorGas(w, { ipKey: `ip-${i}`, operator: false, netKey: `floor-${i}` })));
+    expect(answers.filter((a) => a.ok && a.sent)).toHaveLength(3);
+    expect(answers.filter((a) => !a.ok && a.status === 503 && /low on devnet SOL/.test(a.error))).toHaveLength(7);
+  });
+});
+
+describe("a send whose confirm fails is looked up before anything is handed back (SECURITY_REVIEW L2)", () => {
+  it("fee grant: landed despite the timeout, so it counts and the wallet is not paid again", async () => {
+    const [w] = wallets(1);
+    fake.landThenThrow = 1;
+    const r = await sponsorGas(w, visitor);
+    expect(r).toMatchObject({ ok: true, sent: true });
+    expect(loadStore().gasLifetime?.[w]).toBe(1);
+    const again = await sponsorGas(w, visitor);
+    expect(again.ok && again.sent).toBe(false);
+    expect(fake.sends).toEqual([w]);
+  });
+
+  it("fee grant: expired without landing, so the slot is handed back", async () => {
+    const [w] = wallets(1);
+    fake.expireNext = 1;
+    expect(await sponsorGas(w, visitor)).toMatchObject({ ok: false, status: 502 });
+    expect(loadStore().gas?.[w]).toBeUndefined();
+    expect(loadStore().gasLifetime?.[w]).toBeUndefined();
+    expect(await sponsorGas(w, visitor)).toMatchObject({ ok: true, sent: true });
+  });
+
+  it("fee grant: no status yet, so the slot is kept (it may still land)", async () => {
+    const [w] = wallets(1);
+    fake.unknownNext = 1;
+    const r = await sponsorGas(w, visitor);
+    expect(r).toMatchObject({ ok: false, status: 502 });
+    expect(r.ok ? "" : r.error).toMatch(/not confirmed yet/);
+    expect(loadStore().gas?.[w]).toHaveLength(1);
+    expect(loadStore().gasLifetime?.[w]).toBe(1);
+  });
+
+  it("test funds: landed despite the timeout, so the claim stands with its signature", async () => {
+    const [w] = wallets(1);
+    fake.landThenThrow = 1;
+    const r = await sendTestFunds(w, visitor);
+    expect(r).toMatchObject({ ok: true, sent: true });
+    const claims = loadStore().testFunds!.claims;
+    expect(claims).toHaveLength(1);
+    expect(fake.landed.has(claims[0].sig!)).toBe(true);
+    expect(await sendTestFunds(w, visitor)).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("test funds: expired without landing, so the claim is handed back; no status yet, so it is kept", async () => {
+    const [a, b] = wallets(2);
+    fake.expireNext = 1;
+    expect(await sendTestFunds(a, visitor)).toMatchObject({ ok: false, status: 502 });
+    expect(loadStore().testFunds!.claims).toHaveLength(0);
+    fake.unknownNext = 1;
+    expect(await sendTestFunds(b, visitor)).toMatchObject({ ok: false, status: 502 });
+    const claims = loadStore().testFunds!.claims;
+    expect(claims.map((c) => c.wallet)).toEqual([b]);
+    expect(claims[0].sig).toEqual(expect.any(String));
   });
 });

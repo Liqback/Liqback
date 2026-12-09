@@ -171,7 +171,7 @@ describe("the README's and docs/TECHNICAL.md's figures are the code's figures", 
     expect(techProse).toContain("the last 2,000 events");
     const core = readFileSync(join(root, "keeper/core.ts"), "utf8");
     expect(GAS_GRANT_SOL).toBe(0.012);
-    expect(core).toMatch(/if \(keeperSol < KEEPER_MIN_SOL\) \{/);
+    expect(core).toMatch(/if \(keeperSol - \(unseen \+ 1\) \* \(GAS_GRANT_SOL \+ TX_FEE_SOL\) < KEEPER_MIN_SOL\) \{/);
     expect(techProse).toContain("sends that burner 0.012 devnet SOL");
     const resolver = readFileSync(join(root, "keeper/resolver.ts"), "utf8");
     expect(resolver).toMatch(/const MEMO_MAX_ATTEMPTS = 8;/);
