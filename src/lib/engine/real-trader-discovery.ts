@@ -84,23 +84,26 @@ export interface Candidate {
   openedAt?: string | null;
 }
 
-/** The account as a candidate, or null when none of its positions has a real liquidation price. */
+/**
+ * The account as a candidate, or null when none of its positions has a real liquidation price, or when
+ * every one is under the margin cover needs (tier 3): the list holds only accounts cover can be bought on.
+ */
 export function candidateOf(authority: string, positions: PerpPosition[]): Candidate | null {
   const pick = pickRealTrader([{ authority, positions }]);
-  if (!pick) return null;
+  if (!pick || pick.tier === 3) return null;
   const p = positions.find((x) => x.id === pick.positionId);
   if (!p || p.liqPrice == null || p.distanceToLiqPct == null) return null;
   // A live position's id is `<authority>:<subaccount>:<symbol>` (parseTraderState).
   const sub = Number(p.id.split(":")[1]);
   return {
     authority,
-    tier: pick.tier,
+    tier: pick.tier as 1 | 2,
     symbol: p.symbol,
     side: p.side,
     liqPrice: p.liqPrice,
     distancePct: p.distanceToLiqPct,
     shared: p.marginShared ?? 1,
-    alsoQualifying: positions.filter((x) => x.id !== p.id && liqTier(x) !== 0).length,
+    alsoQualifying: positions.filter((x) => x.id !== p.id && liqTier(x) !== 0 && liqTier(x) !== 3).length,
     collateralUsd: Number.isFinite(p.collateralUsd) ? p.collateralUsd : 0,
     subaccount: Number.isInteger(sub) ? sub : 0,
   };

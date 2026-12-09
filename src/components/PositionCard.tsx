@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useApp } from "@/lib/app-context";
 import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
 import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, realTraderWhy, TIPS } from "@/lib/cover-face";
-import type { RealTraderSource } from "@/lib/engine/real-trader";
+import { TOO_SMALL_TRADER_NOTE, type RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
 import type { PerpPosition, Side, Sym } from "@/lib/types";
 import { CalmNotice } from "./CalmNotice";
@@ -50,6 +50,8 @@ interface Props {
   realNote: RealTraderNote | null;
   /** Where the real trader came from: the short list, or the most recent traders on Phoenix. */
   realSource: RealTraderSource;
+  /** The real trader's positions are all under the margin cover needs: shown read-only, and the card says so. */
+  realTooSmall?: boolean;
   onRetryReal: () => void;
   /** An open policy that has not finished: the position shown is the one it covers, and stays. */
   sourceLocked: boolean;
@@ -384,11 +386,21 @@ export function PositionCard(p: Props) {
                   {realTraderPicked(shortAddr(p.authority), p.realSource)}
                 </span>
               </InfoTip>
+              {p.realTooSmall && (
+                <span className="mt-1 block text-ink" data-part="real-trader-too-small">
+                  {TOO_SMALL_TRADER_NOTE}
+                </span>
+              )}
             </p>
           ) : (
             <p className="text-[12px] leading-snug text-ink-2" data-part="real-trader">
               A public Phoenix trader, <span className="mono text-ink">{shortAddr(p.authority)}</span>, read live from mainnet. {realTraderWhy(p.realSource)}{" "}
               Read-only: nothing here is simulated or touched.
+              {p.realTooSmall && (
+                <span className="mt-1 block text-ink" data-part="real-trader-too-small">
+                  {TOO_SMALL_TRADER_NOTE}
+                </span>
+              )}
             </p>
           ))}
 

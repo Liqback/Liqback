@@ -28,7 +28,7 @@ const pos = (id: string, liqPrice: number | null, distanceToLiqPct: number | nul
   markPrice: 56,
   oraclePrice: 56,
   leverage: 10,
-  collateralUsd: 5.6,
+  collateralUsd: 56,
   liqPrice,
   distanceToLiqPct,
   unrealizedPnlUsd: 0,

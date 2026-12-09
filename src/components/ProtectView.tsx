@@ -78,6 +78,8 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   const [realNote, setRealNote] = useState<RealTraderNote | null>(null);
   /** Where the real trader on the card came from (the route's `source`), so the card says the true thing. */
   const [realSource, setRealSource] = useState<RealTraderSource>("list");
+  // The pick's positions are all under the margin cover needs (tier 3): the card says so, read-only.
+  const [realTooSmall, setRealTooSmall] = useState(false);
   const [authority, setAuthority] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [duration, setDuration] = useState<DurationPreset>("5m");
@@ -369,10 +371,11 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     let note: RealTraderNote | null = null;
     try {
       const res = await fetch("/api/phoenix/real-trader", { cache: "no-store" });
-      const body = (await res.json().catch(() => null)) as { ok?: boolean; authority?: string | null; positionId?: string; source?: string } | null;
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; authority?: string | null; positionId?: string; source?: string; tier?: number } | null;
       if (ask !== realAsk.current) return;
       if (body?.ok && body.authority && isSolanaAddress(body.authority)) {
         setRealSource(body.source === "recent" ? "recent" : "list");
+        setRealTooSmall(body.tier === 3);
         setAuthority(body.authority);
         if (body.positionId) setSelectedId(body.positionId);
         return;
@@ -572,6 +575,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
             realBusy={realBusy}
             realNote={realNote}
             realSource={realSource}
+            realTooSmall={mode === "real" && realTooSmall}
             onRetryReal={() => void tryRealTrader()}
             sourceLocked={sourceLocked}
             authority={authority}
