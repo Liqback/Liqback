@@ -3,6 +3,7 @@
  * bone paper, ink frame, corner crosshairs, rescue-orange stamp, emerald payout).
  */
 import { WORDMARK } from "./brand";
+import { fmtLeverage } from "./format";
 import { TAGLINE } from "./config";
 import { LOGO_MARK_POINTS, LOGO_ORANGE, LOGO_TILE_RX } from "./logo";
 import type { Side, Sym } from "./types";
@@ -199,6 +200,18 @@ function sparkline(ctx: CanvasRenderingContext2D, d: ShareCardData, x: number, y
 const money = (v: number) =>
   v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** What the payout is paid in, said under the hero figure: test mUSDC on devnet, never plain "USDC". */
+export const PAYOUT_UNIT = "test USDC · devnet";
+
+/** The card's hero line read as one: "+$500.42 test USDC · devnet". */
+export const payoutLine = (payoutUsdc: number): string => `+$${money(payoutUsdc)} ${PAYOUT_UNIT}`;
+
+/** "Cost $19.03 · paid 26.3x the cost"; with no cost on record, the cost alone (no multiple of zero). */
+export function costLine(payoutUsdc: number, costUsdc: number): string {
+  const cost = `Cost $${money(costUsdc)}`;
+  return costUsdc > 0 ? `${cost} · paid ${(payoutUsdc / costUsdc).toFixed(1)}x the cost` : cost;
+}
+
 export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void {
   canvas.width = CARD_W;
   canvas.height = CARD_H;
@@ -224,8 +237,9 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
 
   // headline
   ctx.fillStyle = C.ink;
-  const lev = Math.max(1, Math.round(d.leverage));
-  const headline = `My ${lev}x ${d.symbol} ${d.side} got wicked.`;
+  // The leverage as the position card heads it (fmtLeverage: 7.8x stays 7.8x), so the card and the serial agree.
+  const lev = fmtLeverage(d.leverage);
+  const headline = `My ${lev} ${d.symbol} ${d.side} got wicked.`;
   // Fit the headline into the column left of the sparkline panel (x = 716).
   let headPx = 50;
   ctx.font = `700 ${headPx}px ${display}`;
@@ -240,15 +254,15 @@ export function drawShareCard(canvas: HTMLCanvasElement, d: ShareCardData): void
   ctx.font = `700 104px ${mono}`;
   const hero = `+$${money(d.payoutUsdc)}`;
   ctx.fillText(hero, L - 4, 404);
-  const heroW = ctx.measureText(hero).width;
-  ctx.font = `700 38px ${mono}`;
-  ctx.fillText("USDC", L + heroW + 14, 404);
+  // What it is paid in, on its own line under the figure: "test USDC · devnet" is too wide to sit beside it
+  // left of the sparkline panel (x = 716).
+  ctx.font = `700 26px ${mono}`;
+  ctx.fillText(PAYOUT_UNIT, L, 444);
 
   // subline
   ctx.fillStyle = C.ink2;
   ctx.font = `500 24px ${mono}`;
-  const mult = d.costUsdc > 0 ? d.payoutUsdc / d.costUsdc : 0;
-  ctx.fillText(`Cost $${money(d.costUsdc)} · ${mult.toFixed(1)}x save`, L, 452);
+  ctx.fillText(costLine(d.payoutUsdc, d.costUsdc), L, 488);
 
   // sparkline panel
   const sx = 716;

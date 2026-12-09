@@ -245,7 +245,7 @@ test.describe("instant judge path", () => {
       // The share card says it was a short.
       const card = page.getByRole("region", { name: "Payout share card" });
       await expect(card).toBeVisible({ timeout: 20_000 });
-      await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} USDC on a 25x SOL short$/ })).toBeVisible();
+      await expect(card.getByRole("img", { name: /^Liqback payout card: plus \d+\.\d{2} test USDC on a 25x SOL short, devnet$/ })).toBeVisible();
       await expect(card.getByRole("button", { name: "Download PNG" })).toBeEnabled({ timeout: 30_000 });
       await card.scrollIntoViewIfNeeded();
       await judgeShot(page, info, "short-share");

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, RotateCcw, Share2 } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { config } from "@/lib/config";
-import { serial } from "@/lib/format";
+import { fmtLeverage, serial } from "@/lib/format";
 import { CARD_H, CARD_W, drawShareCard, type ShareCardData } from "@/lib/share-card";
 import type { PolicyReceipt, TouchProof } from "@/lib/types";
 
@@ -134,7 +134,7 @@ export function ShareCard({
           height={CARD_H}
           className="block h-auto w-full"
           role="img"
-          aria-label={`Liqback payout card: plus ${payoutUsdc.toFixed(2)} USDC on a ${Math.round(policy.leverage)}x ${policy.symbol} ${policy.side}`}
+          aria-label={`Liqback payout card: plus ${payoutUsdc.toFixed(2)} test USDC on a ${fmtLeverage(policy.leverage)} ${policy.symbol} ${policy.side}, devnet`}
         />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
