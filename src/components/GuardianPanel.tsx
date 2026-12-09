@@ -12,14 +12,25 @@ import { fmtClock, fmtCountdown, fmtUsd } from "@/lib/format";
 import { useApp } from "@/lib/app-context";
 import { GUARDIAN_ROW_LABEL, guardianRowNote } from "@/lib/folds";
 import { positionLabel, useGuardian } from "@/lib/guardian/use-guardian";
+import { isAssetCapRefusal, poolFullText, roomWait, waitingForRoomLabel } from "@/lib/engine/pool-full";
 import { GUARDIAN_DEMO_KEY } from "@/lib/policy-face";
 import { Fold } from "./Fold";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; authority: string | null }) {
-  const { now } = useApp();
+  const { now, keeper } = useApp();
   const g = useGuardian({ mode, authority });
+  // Finding 9: rows a per-asset cap holds back, with when room comes back.
+  const waits = new Map(
+    g.watched.map((w) => [w.key, roomWait(g.log, { key: w.key, symbol: w.position.symbol, simulated: w.simulated, covered: w.covered }, keeper?.markets, now)]),
+  );
+  const coverable = g.watched.filter((w) => !w.covered && w.position.liqPrice != null);
+  const allWaiting = coverable.length > 0 && coverable.every((w) => waits.get(w.key) != null);
+  // The alert says the same thing as the row: full until a time, not the keeper's cap arithmetic.
+  const latestWait = g.latest && isAssetCapRefusal(g.latest.reason) ? waits.get(g.latest.positionKey) : null;
+  const latestReason =
+    g.latest && latestWait ? poolFullText(g.watched.find((w) => w.key === g.latest!.positionKey)?.position.symbol ?? "This", latestWait.closesAt, now) : g.latest?.reason;
   if (mode === "live" && !authority) return null;
 
   const caps = [
@@ -79,7 +90,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
           <p role="alert" data-part="guardian-alert" className={`mt-3 rounded-lg border-[1.5px] px-3 py-2 text-[13px] leading-snug ${g.latest.kind === "armed" ? "border-green text-ink" : "border-ink/40 text-ink-2"}`}>
             {g.latest.kind === "armed"
               ? `Guardian armed cover on ${g.latest.label}${g.latest.simulated ? " (simulated)" : ""}: ${fmtUsd(g.latest.premiumUsd)} premium.`
-              : `Guardian skipped ${g.latest.label}${g.latest.simulated ? " (simulated)" : ""}: ${g.latest.reason}`}
+              : `Guardian skipped ${g.latest.label}${g.latest.simulated ? " (simulated)" : ""}: ${latestReason}`}
           </p>
         )}
 
@@ -101,7 +112,15 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
                   </span>
                 </span>
                 <span className={`mono text-[11px] ${w.covered ? "text-green" : "text-ink-2"}`}>
-                  {w.covered ? "covered" : !g.on ? "not covered" : w.isNew || w.risky ? "Guardian will arm it" : "watching"}
+                  {w.covered
+                    ? "covered"
+                    : !g.on
+                      ? "not covered"
+                      : waits.get(w.key)
+                        ? waitingForRoomLabel(waits.get(w.key)!.closesAt)
+                        : w.isNew || w.risky
+                          ? "Guardian will arm it"
+                          : "watching"}
                 </span>
               </li>
             ))}
@@ -109,7 +128,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
         )}
 
         <div className="mt-4 flex flex-wrap gap-3">
-          {g.on && g.uncovered > 0 && (
+          {g.on && g.uncovered > 0 && !allWaiting && (
             <button type="button" className="key key-outline px-4 py-2.5 text-[13.5px]" disabled={g.busy !== null} onClick={() => void g.coverAll()}>
               Cover all {plural(Math.min(g.uncovered, GUARDIAN.COVER_ALL_MAX), "position")}
             </button>

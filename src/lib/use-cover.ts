@@ -18,6 +18,7 @@ import { tooSmallCardText, verifyMargin } from "./risk/margin";
 import { dayCoverBlocker, lastMinuteBlocker, regimeRefusal, saleFeedBlocker, unmeasuredLiveRefusal } from "./risk/regime";
 import { modePayoutCap, openAssetsLine, surgeWindowBlocker } from "./risk/modes";
 import { saleQuote } from "./engine/sale-quote";
+import { isAssetCapRefusal, nextPoolCloses, poolFullText } from "./engine/pool-full";
 import type {
   CoverMarketResponse,
   CoverPct,
@@ -59,6 +60,8 @@ export interface CoverState {
   marginExempt: boolean;
   /** A live position under the margin cover needs is on the card, and that is what stops Activate. */
   tooSmall: boolean;
+  /** Finding 9: the asset is at its per-asset cap until this time (unix seconds): the key reads "Full until …". */
+  fullUntil: number | null;
   /**
    * FINAL_SWEEP J3: the simulated preset on an asset in a circuit breaker, while the keeper's sandbox keeps
    * running (devnet, /state demoInCrisis). The card badges it and calls the price a sandbox price.
@@ -115,6 +118,8 @@ export function useCover(
   const [stage, setStage] = useState<ActivateStage>("idle");
   const [error, setError] = useState<string | null>(null);
   const [requote, setRequote] = useState<CoverQuote | null>(null);
+  // Finding 9: the asset is at its per-asset cap until this pool closes (unix seconds), as /state lists it.
+  const [fullUntil, setFullUntil] = useState<number | null>(null);
   const busy = useRef(false);
   const [poolRead, setPoolRead] = useState<{ pda: string; at: number } | null>(null);
 
@@ -378,6 +383,13 @@ export function useCover(
         // A pool that changed since the lookup: read it again so the next tap quotes the right one.
         if (res.code === "quote") void refreshLookup();
         // The keeper's own words for this one are "Could not open a cover pool: keeper is low on devnet SOL (0.050)".
+        if (isAssetCapRefusal(res.error)) {
+          const nowSecs = Math.floor(Date.now() / 1000);
+          const closes = nextPoolCloses(keeper?.markets, position.symbol, Boolean(lookupBody.demo), nowSecs);
+          setFullUntil(closes);
+          setError(poolFullText(position.symbol, closes, nowSecs));
+          return null;
+        }
         setError(res.code === "underfunded" ? NO_NEW_POOL : res.error);
         return null;
       }
@@ -534,6 +546,7 @@ export function useCover(
     requote,
     marginExempt: demo,
     tooSmall: tooSmall && blocker === marginText,
+    fullUntil: fullUntil != null && fullUntil > now ? fullUntil : null,
     sandboxInCrisis,
     pausedByBreaker,
     indicativePaused,

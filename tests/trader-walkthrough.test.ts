@@ -175,3 +175,55 @@ describe("6. an unfunded wallet sees why before tapping, and one orange key gets
     expect(read("src/components/FundingNotice.tsx")).toMatch(/\(n\.offerFallback \|\| sending\) && !keyAbove/);
   });
 });
+
+describe("9. a full pool cap gives a time, and Guardian agrees with itself", async () => {
+  const { fullUntilLabel, isAssetCapRefusal, nextPoolCloses, poolFullText, roomWait, waitingForRoomLabel } = await import("@/lib/engine/pool-full");
+  const { fmtCstClock } = await import("@/lib/format");
+  const CAP = "Could not open a cover pool: SOL cover is at its cap: at most 40% of the keeper's mUSDC sits in open SOL pools. Try again when one settles.";
+  const now = 1_800_000_000;
+  const pool = (over: Record<string, unknown>) => ({ symbol: "SOL", demo: false, resolved: null, endTs: now + 600, ...over }) as never;
+  const markets = [
+    pool({ endTs: now + 170 }),
+    pool({ endTs: now + 90, demo: true }), // a sandbox pool: capped apart
+    pool({ endTs: now + 30, resolved: { side: "no", sig: null, ts: now } }), // settled
+    pool({ endTs: now + 60, pull: { at: now } }), // pulled: no seed in it
+    pool({ endTs: now + 50, symbol: "BTC" }),
+    pool({ endTs: now - 5 }), // already past
+  ];
+
+  it("recognises the keeper's per-asset cap refusal and nothing else", () => {
+    expect(isAssetCapRefusal(CAP)).toBe(true);
+    expect(isAssetCapRefusal("Could not open a cover pool: keeper is low on devnet SOL (0.050)")).toBe(false);
+    expect(isAssetCapRefusal(null)).toBe(false);
+  });
+
+  it("finds the asset's next open pool to close, of the same kind", () => {
+    expect(nextPoolCloses(markets, "SOL", false, now)).toBe(now + 170);
+    expect(nextPoolCloses(markets, "SOL", true, now)).toBe(now + 90);
+    expect(nextPoolCloses(markets, "ETH", false, now)).toBeNull();
+  });
+
+  it("says when to try again, and the key says until when", () => {
+    const at = now + 170;
+    expect(poolFullText("SOL", at, now)).toBe(`SOL cover is full right now. The next SOL pool closes at ${fmtCstClock(at)} (in about 3 min); try again then.`);
+    expect(poolFullText("SOL", now + 20, now)).toMatch(/\(in under a minute\); try again then\.$/);
+    expect(poolFullText("SOL", null, now)).toBe("SOL cover is full right now. Try again when an open SOL pool settles.");
+    expect(fullUntilLabel(at)).toBe(`Full until ${fmtCstClock(at)}`);
+  });
+
+  it("Guardian: a row held by the cap waits for room; Cover all hides while every row waits", () => {
+    const row = { key: "k1", symbol: "SOL", simulated: false, covered: false };
+    const log = [{ positionKey: "k1", kind: "skipped" as const, reason: CAP }];
+    expect(roomWait(log, row, markets, now)).toEqual({ closesAt: now + 170 });
+    expect(roomWait([{ positionKey: "k1", kind: "armed" as const }, ...log], row, markets, now)).toBeNull();
+    expect(roomWait(log, { ...row, covered: true }, markets, now)).toBeNull();
+    expect(roomWait([{ positionKey: "k1", kind: "skipped" as const, reason: "New cover is paused." }], row, markets, now)).toBeNull();
+    expect(waitingForRoomLabel(now + 170)).toBe(`Waiting for room · next try ${fmtCstClock(now + 170)}`);
+    const panel = read("src/components/GuardianPanel.tsx");
+    expect(panel).toMatch(/g\.on && g\.uncovered > 0 && !allWaiting &&/);
+    expect(panel).toMatch(/waitingForRoomLabel\(waits\.get\(w\.key\)!\.closesAt\)/);
+    const card = read("src/components/CoverCard.tsx");
+    expect(card).toMatch(/\|\| full;/);
+    expect(read("src/lib/use-cover.ts")).toMatch(/if \(isAssetCapRefusal\(res\.error\)\)/);
+  });
+});

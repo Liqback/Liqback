@@ -19,7 +19,8 @@ describe("§4.5: one name for the key that buys cover", () => {
   it("is Activate Liqback on the card and in the phone's quick bar, whose name adds the price", () => {
     expect(card).toContain('export const ACTIVATE_LABEL = "Activate Liqback";');
     expect(card).toContain("idle: ACTIVATE_LABEL,");
-    expect(card).toContain("aria-label={funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}");
+    // A full pool cap (finding 9) names the key by its words too, "Full until …".
+    expect(card).toContain("aria-label={full || funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}");
     expect(card).not.toMatch(/Arm now|Arm cover now/);
   });
 

@@ -40,6 +40,7 @@ import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
 import { FUND_FIRST_LABEL, fundsFirst, fundsFirstLine } from "@/lib/funding";
+import { fullUntilLabel } from "@/lib/engine/pool-full";
 import { InfoTip, TIP_LINK } from "./InfoTip";
 import { PreviewCycle } from "./PreviewCycle";
 import { RegimeChips } from "./RegimeChip";
@@ -238,7 +239,9 @@ function QuotePanel(p: Props & AdjustState) {
   });
   const fallbackSpent = fund.testFunds.phase === "refused" && !fund.testFunds.retryable;
   const fundTap = (fund.notice?.offerFallback || fund.testFunds.offer) && !fallbackSpent ? fund.getTestFunds : noFunds ? retryFunding : fund.request;
-  const blocked = busy || funding || !cover.insurable || !q || keeperDown || (fundFirst && fallbackSending);
+  // Finding 9: the asset is at its cap until its next pool closes; the key says until when, and waits.
+  const full = cover.fullUntil != null && !busy;
+  const blocked = busy || funding || !cover.insurable || !q || keeperDown || (fundFirst && fallbackSending) || full;
   const onActivate = fundFirst ? fundTap : needsFunds ? fund.request : noFunds ? (fund.notice?.offerFallback ? fund.getTestFunds : retryFunding) : p.onActivate;
   const quickBar = useQuickBar();
   const endsAt = cover.pool
@@ -409,7 +412,9 @@ function QuotePanel(p: Props & AdjustState) {
       <AirbagLogo size={22} title="" />
       {cover.pausedByBreaker && !busy
         ? PAUSED_BY_BREAKER
-        : funding || (fundFirst && fallbackSending)
+        : full && cover.fullUntil != null
+          ? fullUntilLabel(cover.fullUntil)
+          : funding || (fundFirst && fallbackSending)
           ? GETTING_FUNDS
           : fundFirst
             ? FUND_FIRST_LABEL
@@ -752,9 +757,17 @@ function QuotePanel(p: Props & AdjustState) {
                 onClick={onActivate}
                 disabled={blocked}
                 // The key's name starts with the words on it (DECLUTTER_SPEC §4.5); only the idle key adds the price.
-                aria-label={funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}
+                aria-label={full || funding || busy || cover.requote ? undefined : `${ACTIVATE_LABEL} for ${fmtUsd(q.premiumUsdc)}`}
               >
-                {funding ? GETTING_FUNDS : busy ? STAGE_LABEL[cover.stage] : cover.requote ? acceptLabel(fmtUsd(q.premiumUsdc)) : ACTIVATE_LABEL}
+                {full && cover.fullUntil != null
+                  ? fullUntilLabel(cover.fullUntil)
+                  : funding
+                    ? GETTING_FUNDS
+                    : busy
+                      ? STAGE_LABEL[cover.stage]
+                      : cover.requote
+                        ? acceptLabel(fmtUsd(q.premiumUsdc))
+                        : ACTIVATE_LABEL}
               </button>
             )}
           </div>
