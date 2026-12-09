@@ -151,3 +151,65 @@ export function HowItWorks() {
     </section>
   );
 }
+
+/** HOME_SIMPLE: "How it works" as one closed row of the "More about Liqback" card; the words are unchanged. */
+export const HOW_ROW_LABEL = "How it works";
+export const HOW_ROW_NOTE = "both sides of the market · live on-chain prices · zero custody";
+
+export function HowItWorksRow() {
+  return (
+    <section id="how-it-works" aria-label="How it works" data-part="how-it-works-row">
+      <Fold part="how-fold" label={HOW_ROW_LABEL} note={HOW_ROW_NOTE}>
+        <h2 className="font-display text-[20px] font-bold leading-tight tracking-tight">Cover that triggers before the liquidation does.</h2>
+        <ol className="mt-3 flex flex-col" data-part="how-items">
+          {BULLETS.map((b) => (
+            <li key={b.n} className="border-t border-ink/15 last:border-b">
+              <details className="group" data-part="how-item">
+                <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+                  <span className="mono text-[12px] font-bold text-ink-2">{b.n}</span>
+                  <h3 className="font-display min-w-0 flex-1 text-[15px] font-bold leading-snug">{b.title}</h3>
+                  <ChevronRight aria-hidden size={16} strokeWidth={2.5} className="shrink-0 text-ink-2 transition-transform group-open:rotate-90" />
+                </summary>
+                <p className="mt-1 pb-2 text-[14px] leading-relaxed text-ink-2">{b.body}</p>
+              </details>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-[14px] leading-relaxed text-ink-2" data-part="revenue-line">
+          <span className="badge badge-muted mr-2 align-[1px]">Planned</span>
+          <span className="font-semibold text-ink">Revenue:</span> a protocol fee on each cover, not charged during the beta.
+          LPs earn the premium.
+        </p>
+        <div className="mt-4">
+          <span className="label">Why a pm-AMM</span>
+          <h3 className="font-display mt-1 text-[17px] font-bold leading-tight">A stop-loss sells your position. Liqback pays you for it.</h3>
+          <details className="group mt-2" data-part="for-nerds">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-start gap-1.5 text-[14px] font-semibold text-ink hover:text-orange [&::-webkit-details-marker]:hidden">
+              <ChevronRight aria-hidden size={18} strokeWidth={2.5} className="mt-px shrink-0 text-ink-2 transition-transform group-open:rotate-90" />
+              <span className="underline decoration-orange decoration-[1.5px] underline-offset-[4px]">For nerds: pm-AMM vs a stop-loss, an order book and a CPMM</span>
+            </summary>
+            <dl className="mt-2 border-t-[1.5px] border-ink">
+              {ROWS.map((r) => (
+                <div key={r.alt} className="border-b border-ink/15 py-3 last:border-0 sm:grid sm:grid-cols-[190px_1fr]">
+                  <dt className={`font-display text-[15px] font-bold sm:pr-4 ${r.win ? "underline decoration-orange decoration-2 underline-offset-[4px]" : ""} text-ink`}>{r.alt}</dt>
+                  <dd className={`mt-1 text-[13.5px] leading-relaxed sm:mt-0 ${r.win ? "text-ink" : "text-ink-2"}`}>{r.why}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </div>
+      </Fold>
+    </section>
+  );
+}
+
+/** HOME_SIMPLE: "What is real here" as a row of the "More about Liqback" card, words unchanged. */
+export function WhatIsRealRow() {
+  return (
+    <section aria-label={REAL_ROW_LABEL} data-part="what-is-real">
+      <Fold part="real-fold" label={REAL_ROW_LABEL}>
+        {REAL}
+      </Fold>
+    </section>
+  );
+}

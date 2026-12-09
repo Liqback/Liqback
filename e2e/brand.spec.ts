@@ -2,12 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "../src/config/launch";
+import { HOME_SIMPLE } from "../src/lib/config";
 import {
   CTA,
   HEADLINE,
   ORANGE,
   RELEASE_LABEL,
   expectNoHorizontalOverflow,
+  openFold,
   pngPixels,
   pngSize,
   positionStat,
@@ -102,10 +104,13 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     expect(await y(h1)).toBeLessThan(await y(page.locator("[data-part='page-subtitle']")));
     expect(await y(page.locator("[data-part='page-subtitle']"))).toBeLessThan(await y(cta));
     await expect(cta, "the call to action is on the first screen").toBeInViewport({ ratio: 1 });
-    // Three facts at a glance, under the keys.
+    // Three facts at a glance, under the keys; HOME_SIMPLE (Nathan, Dec 9) leaves them out.
     const facts = hero.getByRole("list", { name: "At a glance" }).getByRole("listitem");
-    await expect(facts).toHaveText(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
-    expect(await y(cta)).toBeLessThan(await y(facts));
+    if (HOME_SIMPLE) await expect(facts).toHaveCount(0);
+    else {
+      await expect(facts).toHaveText(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
+      expect(await y(cta)).toBeLessThan(await y(facts));
+    }
     // The hero no longer carries the strip: the story panel says it, once.
     await expect(page.locator("[data-part='arm-wick-paid']")).toHaveCount(0);
     // On a wide screen the real cover card is beside the hero, on the first screen.
@@ -146,6 +151,8 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     );
     expect(counts, DIFFERENTIATORS.join(" | ")).toEqual([1, 1, 1]);
     const stepOf: (number | null)[] = [2, 0, null];
+    // HOME_SIMPLE: "How it works" is a closed row of the "More about Liqback" card; open it to read its lines.
+    if (HOME_SIMPLE) await openFold(page.locator("#how-it-works"));
     for (const [i, line] of DIFFERENTIATORS.entries()) {
       const el = page.getByText(line, { exact: true });
       await expect(el, line).toHaveCount(1);
@@ -173,6 +180,8 @@ test.describe("P0-7: Liqback for Phoenix, the first screen, private until launch
     expect(await nerds.evaluate((el) => (el as HTMLDetailsElement).open), "collapsed by default").toBe(false);
     const summary = nerds.locator("summary");
     await expect(summary).toHaveText("For nerds: pm-AMM vs a stop-loss, an order book and a CPMM");
+    // HOME_SIMPLE: inside the closed "How it works" row.
+    if (HOME_SIMPLE) await openFold(page.locator("#how-it-works"));
     const math = page.getByText(/L·√\(T−t\)/);
     await expect(math, "one copy of the math, not a phone and a desktop one").toHaveCount(1);
     await summary.scrollIntoViewIfNeeded();

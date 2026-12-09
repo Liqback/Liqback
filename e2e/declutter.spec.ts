@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { TOUR_STEPS } from "../src/components/tour/steps";
-import { DECLUTTER_V2 } from "../src/lib/config";
+import { DECLUTTER_V2, HOME_SIMPLE } from "../src/lib/config";
 import { SURGE_CHIP } from "../src/lib/risk/modes";
 import {
   activateKey,
@@ -221,9 +221,9 @@ test.describe("DECLUTTER_SPEC §7: acceptance on the control-room page", () => {
     await expect(page.locator("#instrument [data-part='simulated-label']")).toHaveText("Simulated");
     expect(((await page.locator("#instrument").innerText()).match(/SIMULATED|Simulated/g) ?? []).length, "the position card says it once").toBe(1);
     expect(((await page.locator("#cover-quote").innerText()).match(/SIMULATED|Simulated/g) ?? []).length, "the cover card does not repeat it").toBe(DECLUTTER_V2 ? 0 : 1);
-    // The feeds say it on the section, once, in other words.
-    await expect(page.locator("[data-part='feed-section-chip']")).toHaveCount(1);
-    await expect(page.locator("[data-part='feed-section-chip']")).toHaveText("Sandbox · test wallets");
+    // The feeds say it on the section, once, in other words. HOME_SIMPLE moves the feed off this page (/stats, /earn).
+    await expect(page.locator("[data-part='feed-section-chip']")).toHaveCount(HOME_SIMPLE ? 0 : 1);
+    if (!HOME_SIMPLE) await expect(page.locator("[data-part='feed-section-chip']")).toHaveText("Sandbox · test wallets");
     await expect(page.locator("[data-part='proof-strip'] [data-part='demo-tag']")).toHaveCount(0);
     expect(errors, "uncaught page errors").toEqual([]);
   });

@@ -43,6 +43,10 @@ Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [
 
 ## What's new
 
+**Dec 9, simpler Get Covered (not deployed yet)**
+
+- **A shorter Get Covered page, and the price in the middle of its chart.** The chart's scale now centres on the live price; the trigger and liquidation lines stay on it when they are within 6% of the price, and a line further away keeps its tag on the chart's edge. Before, the liquidation line set the scale, so the price always sat at the top. Below the proof strip, the safety rules, the latest Phoenix liquidations, "How it works" and "What is real here" are now closed rows in one "More about Liqback" card. The Earn Yield and Replay cards and the live activity feed left the page: Earn Yield is in the header, Replay in the position card and the footer, and the feed is on Earn Yield. On a phone, the bar with the price, the payout and Activate Liqback shows from the first screen. The words shown on the page went from about 900 to about 350.
+
 **Dec 9, wallet logos (not deployed yet)**
 
 - **Wallet logos in the picker.** Phantom and Backpack now show their own marks under "Get a wallet", as Solflare already did, each copied unmodified from the wallet's brand page and served from this site. A wallet installed in the browser still shows the icon it registers. Coinbase Wallet keeps its initial: Coinbase publishes no Wallet icon.

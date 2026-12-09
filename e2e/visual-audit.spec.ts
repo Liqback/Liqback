@@ -26,6 +26,7 @@ import {
   tractionBar,
 } from "./helpers";
 import { calmState, editKeeperState } from "./fixtures";
+import { HOME_SIMPLE } from "../src/lib/config";
 
 const GET_COVERED_SUBTITLE = "Pay a small premium. If you get liquidated, Liqback pays you.";
 const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums traders pay (estimated yield).";
@@ -336,13 +337,15 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     const oneLine = async () => (await lines()) === 1;
     // The home hero shares its row with the cover card: its sentence is held to 38 characters a line, two lines at most.
     expect(await lines(), "the home subtitle is at most two lines").toBeLessThanOrEqual(wide ? 2 : 3);
-    // Below the trader's flow: the way to the other side.
+    // Below the trader's flow: the way to the other side. HOME_SIMPLE (Nathan, Dec 9) leaves that card out: the
+    // header's Earn Yield link is the way.
     const other = page.locator("[data-part='other-side']");
-    await expect(other).toContainText("Want the other side? Earn the premiums");
+    if (HOME_SIMPLE) await expect(other).toHaveCount(0);
+    else await expect(other).toContainText("Want the other side? Earn the premiums");
     await expectNoHorizontalOverflow(page);
     await shot(page, info, "nav-get-covered", { viewport: true });
 
-    await other.getByRole("link", { name: "Earn Yield" }).click();
+    await (HOME_SIMPLE ? earn : other.getByRole("link", { name: "Earn Yield" })).click();
     await expect(page).toHaveURL(/\/earn$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Earn estimated yield covering degens.");
     await expect(subtitle).toHaveText(EARN_YIELD_SUBTITLE);

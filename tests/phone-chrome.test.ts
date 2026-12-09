@@ -121,7 +121,8 @@ describe("cards on a phone", () => {
 
   it("Guardian, the risk rules and the pm-AMM card: the card's own 20px, the inner column only from `sm` up", () => {
     for (const file of ["src/components/GuardianPanel.tsx", "src/components/RiskRules.tsx", "src/components/WhyPmAmm.tsx"]) {
-      expect(read(file), file).toContain('<div className="sm:px-3">');
+      // The risk rules inside HOME_SIMPLE's "More about Liqback" card take that card's column instead.
+      expect(read(file), file).toContain(file.endsWith("RiskRules.tsx") ? '<div className={inCard ? "" : "sm:px-3"}>' : '<div className="sm:px-3">');
       expect(read(file), file).not.toContain('<div className="px-3">');
     }
   });

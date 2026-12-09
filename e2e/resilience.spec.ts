@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { HOME_SIMPLE } from "../src/lib/config";
 import {
   ACCEPT_REQUOTE,
   GETTING_FUNDS,
@@ -567,7 +568,9 @@ test.describe("resilience", () => {
       return route.fulfill({ response: res, json: { ...json, events } });
     });
 
-    await openQuote(page);
+    // HOME_SIMPLE takes the feed off Get Covered; the same card is on Earn Yield.
+    if (HOME_SIMPLE) await page.goto("/earn");
+    else await openQuote(page);
     const feed = page.locator("[data-part='policy-feed']");
     const rows = feed.locator("li");
     // DECLUTTER_SPEC §5.3: the section is labelled once ("Sandbox · test wallets") and a row carries a chip only

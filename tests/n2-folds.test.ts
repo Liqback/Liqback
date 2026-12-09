@@ -101,7 +101,9 @@ describe("RR1: the safety rules are one row", () => {
     const rules = read("src/components/RiskRules.tsx");
     expect(rules).toContain('aria-label="Risk rules" data-part="risk-rules" data-tour="rules">');
     expect(rules).toContain('<Fold part="rules-fold" label={rulesRowLabel(v.rules.length)} note={rulesRowNote(maxPayout, loading)} defaultOpen={pauseOn}> {body} </Fold>');
-    expect(rules).toContain('const pauseOn = !loading && v.rows.some((row) => row.key === "pause" && row.tone === "warn");');
+    // Inside HOME_SIMPLE's "More about Liqback" card (inCard) it stays closed through a pause (Nathan, Dec 9).
+    expect(rules).toContain('const pauseOn = !inCard && !loading && v.rows.some((row) => row.key === "pause" && row.tone === "warn");');
+    expect(read("src/components/HomeMore.tsx")).toContain("<RiskRules inCard />");
     expect(rules).toContain("{v.rules.map((line) => ( <li key={line}>{line}</li> ))}");
     expect(count(rules, "data-risk={r.key}")).toBe(1);
   });

@@ -19,8 +19,12 @@ const TONE: Record<string, string> = {
 /** Finding 7: a pause sentence is body text; an orange underline under a paragraph reads as an alarm. A rule mark beside it instead. */
 const PAUSE_TEXT = "text-ink border-l-2 border-orange pl-2";
 
-/** The sale rules and the keeper's live risk numbers (DEV_POLISH_ROUND P0-3). A failed read says "unavailable". */
-export function RiskRules() {
+/**
+ * The sale rules and the keeper's live risk numbers (DEV_POLISH_ROUND P0-3). A failed read says "unavailable".
+ * `inCard`: a row inside another card (HOME_SIMPLE's "More about Liqback"), with no card of its own; there it
+ * stays closed through a pause too, since the breaker banner and the cover card's chips already say so.
+ */
+export function RiskRules({ inCard = false }: { inCard?: boolean } = {}) {
   const { keeper, keeperUnreachable } = useApp();
   const loading = keeper === undefined && !keeperUnreachable;
   const v = riskRulesView(keeper, keeperUnreachable);
@@ -46,10 +50,10 @@ export function RiskRules() {
   // DECLUTTER_SPEC RR1: one row, "Safety rules (8) · max payout $500 per cover"; the live numbers and the rule
   // lines are inside, word for word. A pause is live state: while one is on, the row starts open.
   const maxPayout = v.rows.find((row) => row.key === "max-payout")?.value ?? UNAVAILABLE;
-  const pauseOn = !loading && v.rows.some((row) => row.key === "pause" && row.tone === "warn");
+  const pauseOn = !inCard && !loading && v.rows.some((row) => row.key === "pause" && row.tone === "warn");
   return (
-    <section className={`card mt-5 px-5 sm:px-7 ${DECLUTTER_N2 ? "py-2" : "py-4"}`} aria-label="Risk rules" data-part="risk-rules" data-tour="rules">
-      <div className="sm:px-3">
+    <section className={inCard ? "" : `card mt-5 px-5 sm:px-7 ${DECLUTTER_N2 ? "py-2" : "py-4"}`} aria-label="Risk rules" data-part="risk-rules" data-tour="rules">
+      <div className={inCard ? "" : "sm:px-3"}>
         {DECLUTTER_N2 ? (
           <Fold part="rules-fold" label={rulesRowLabel(v.rules.length)} note={rulesRowNote(maxPayout, loading)} defaultOpen={pauseOn}>
             {body}

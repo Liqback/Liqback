@@ -113,6 +113,14 @@ export const DECLUTTER_V2: boolean = true;
  * puts all of that back as the first pass left it, and leaves DECLUTTER_V2 as it is.
  */
 export const DECLUTTER_N2: boolean = true;
+/**
+ * The simpler Get Covered page (Nathan, Dec 9: "too much stuff on the get covered screen"): the hero drops its
+ * three-fact list; the Earn / Replay cards and the live activity feed leave the page (the header, the footer
+ * and Earn Yield keep them); the safety rules, the latest liquidations, "How it works" and "What is real here" are
+ * closed rows in one "More about Liqback" card; on a phone the quick bar (price, payout, Activate) shows from
+ * the first screen. Needs DECLUTTER_N2. `false` puts the page back as it was.
+ */
+export const HOME_SIMPLE: boolean = true;
 
 /** The one-line money disclosure in the footer. */
 export const FUNDS_DISCLOSURE = "Devnet test funds only — no real money.";

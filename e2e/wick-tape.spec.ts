@@ -3,7 +3,8 @@ import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { readPage, summarizeTape, type FillsPage, type TapeSnapshot } from "../src/lib/tape/tape";
 import { TAPE_STALE_SECS, TAPE_WINDOW_SECS } from "../src/config/tape";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { HOME_SIMPLE } from "../src/lib/config";
+import { expectNoHorizontalOverflow, openFold, trackPageErrors } from "./helpers";
 import { SCREENSHOT_DIR } from "./paths";
 
 /**
@@ -57,6 +58,8 @@ async function openTape(page: Page) {
   await expect(stat).toBeVisible();
   await expect(stat).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
   const list = listMount(page);
+  // HOME_SIMPLE: the latest liquidations are a closed row of "More about Liqback".
+  if (HOME_SIMPLE) await openFold(page.locator('[data-part="wick-tape-mount"]'));
   await list.scrollIntoViewIfNeeded();
   await expect(list).toBeVisible();
   await expect(list).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DECLUTTER_N2 } from "../src/lib/config";
+import { DECLUTTER_N2, HOME_SIMPLE } from "../src/lib/config";
 import { REAL_ROW_LABEL, TAPE_FOLD_ROWS, TRUST_NOTE, TRUST_ROW_LABEL } from "../src/lib/folds";
 import { RISK_RULE_LINES } from "../src/lib/risk/panel";
 import { activateKey, CTA, expectNoHorizontalOverflow, openFold, QUICK_ACTIVATE, shot, trackPageErrors } from "./helpers";
@@ -103,7 +103,7 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     expect(errors, "uncaught page errors").toEqual([]);
   });
 
-  test("7: a pause is live state, so the safety rules start open while one is on", async ({ page }) => {
+  test("7: a pause is live state: the safety rules start open while one is on (on Get Covered under HOME_SIMPLE they stay closed and the banner says it)", async ({ page }) => {
     test.skip(!DECLUTTER_N2, OFF_NOTE);
     await blockFunding(page);
     const haltReason = "New SOL cover is paused (market volatility): the price is moving too fast. Covers already bought keep tracking and settle as usual.";
@@ -114,7 +114,13 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     await page.goto("/?tour=0");
     const section = page.locator("[data-part='risk-rules']");
     const fold = section.locator("details[data-part='rules-fold']");
-    await expect(fold).toHaveJSProperty("open", true, { timeout: 30_000 });
+    if (HOME_SIMPLE) {
+      // Nathan, Dec 9: closed through a pause in "More about Liqback"; the banner over the position says it.
+      await expect(page.locator("[data-part='crisis-banner']")).toBeVisible({ timeout: 30_000 });
+      await expect(section.locator("[data-risk='pause'] dd")).toContainText("Circuit breaker on SOL", { timeout: 30_000 });
+      expect(await isOpen(fold), "closed through the pause").toBe(false);
+      await openFold(section);
+    } else await expect(fold).toHaveJSProperty("open", true, { timeout: 30_000 });
     await section.scrollIntoViewIfNeeded();
     await expect(section.locator("[data-risk='pause'] dd")).toBeVisible();
     await expect(section.locator("[data-risk='pause'] dd")).toContainText("Circuit breaker on SOL");
@@ -123,8 +129,10 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
   test("7: the feeds are one card, Live activity, with the trades and the settled pools as its two lists", async ({ page }, info) => {
     test.skip(!DECLUTTER_N2, OFF_NOTE);
     const errors = trackPageErrors(page);
-    await openHome(page);
-    const card = page.locator("section[aria-label='Live policy feed']");
+    // HOME_SIMPLE takes the feed off Get Covered; the same card is on Earn Yield (and the figures on /stats).
+    if (HOME_SIMPLE) await page.goto("/earn");
+    else await openHome(page);
+    const card = page.locator("[data-part='policy-feed']");
     await card.scrollIntoViewIfNeeded();
     await expect(card.locator(".label").first()).toHaveText("Live activity");
     await expect(card.locator("[data-part='feed-section-chip']")).toHaveText("Sandbox · test wallets");
@@ -169,6 +177,8 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     const mount = page.locator("#wick-tape");
     await mount.scrollIntoViewIfNeeded();
     await expect(mount).toHaveAttribute("data-tour", "wick-tape");
+    // HOME_SIMPLE: a closed row of "More about Liqback".
+    if (HOME_SIMPLE) await openFold(mount);
     const view = mount.locator("[data-part='wick-tape'][data-mode='list']");
     await expect(view).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
     const label = view.locator("[data-part='wick-tape-label']");
@@ -216,6 +226,8 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     await openHome(page);
     const how = page.locator("#how-it-works");
     await how.scrollIntoViewIfNeeded();
+    // HOME_SIMPLE: "How it works" and "What is real here" are rows of "More about Liqback"; the first opens here.
+    if (HOME_SIMPLE) await openFold(how);
     const items = how.locator("details[data-part='how-item']");
     await expect(items).toHaveCount(3);
     await expect(items.locator("summary h3")).toHaveText([
@@ -236,11 +248,12 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
     // The math is still its own disclosure, closed.
     expect(await isOpen(how.locator("details[data-part='for-nerds']"))).toBe(false);
 
-    const real = how.locator("details[data-part='real-fold']");
+    const realScope = HOME_SIMPLE ? page.locator("[data-part='what-is-real']") : how;
+    const real = realScope.locator("details[data-part='real-fold']");
     await expect(real).toHaveCount(1);
     expect(await isOpen(real), "closed on load").toBe(false);
     await expect(real.locator("summary")).toHaveText(REAL_ROW_LABEL);
-    const authority = how.getByText("On devnet the keeper is the market authority", { exact: false });
+    const authority = realScope.getByText("On devnet the keeper is the market authority", { exact: false });
     await expect(authority).toBeHidden();
     await real.locator("summary").click();
     await expect(authority).toBeVisible();

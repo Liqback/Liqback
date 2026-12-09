@@ -18,6 +18,7 @@ import { Footer, JUDGES_FOOTER_LABEL } from "@/components/Footer";
 import { AT_A_GLANCE, Hero } from "@/components/Hero";
 import { LiquidationTapeView, rovingTarget } from "@/components/LiquidationTape";
 import { TAPE_PAUSED_LEAD, tape24h, tapeFeedPaused } from "@/lib/home/strip";
+import { HOME_SIMPLE } from "@/lib/config";
 import type { TapeRow, TapeSnapshot } from "@/lib/tape/tape";
 
 const ROOT = join(__dirname, "..");
@@ -52,9 +53,13 @@ describe("#16: one call to action in the hero", () => {
 
   it("the trust tick says there is no wallet to connect (the header already shows one)", () => {
     expect(AT_A_GLANCE).toEqual(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
-    const facts = hero.slice(hero.indexOf('aria-label="At a glance"'));
-    expect(facts).toContain("No wallet to connect</li>");
-    expect(facts).not.toMatch(/no wallet needed/i);
+    // HOME_SIMPLE (Nathan, Dec 9) drops the three facts from the hero: the key already says it.
+    if (HOME_SIMPLE) expect(hero).not.toContain('aria-label="At a glance"');
+    else {
+      const facts = hero.slice(hero.indexOf('aria-label="At a glance"'));
+      expect(facts).toContain("No wallet to connect</li>");
+      expect(facts).not.toMatch(/no wallet needed/i);
+    }
     // The call to action keeps its words.
     expect(hero).toContain(">Try it now — no wallet needed</button>");
   });

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { DECLUTTER_N2 } from "../src/lib/config";
+import { DECLUTTER_N2, HOME_SIMPLE } from "../src/lib/config";
 import { expectNoHorizontalOverflow, SOLSCAN_DEVNET_TX, trackPageErrors, tractionBar } from "./helpers";
 
 /**
@@ -161,11 +161,12 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
   });
 
   test("live feed: recent settled pools with devnet links even with no policy, one sandbox label on the section, live pools marked", async ({ page }) => {
-    await page.goto("/");
+    // HOME_SIMPLE takes the feed off Get Covered; the same card is on Earn Yield.
+    await page.goto(HOME_SIMPLE ? "/earn" : "/");
     const settled = page.locator("[data-part='settled-feed']").first();
     // DECLUTTER_SPEC F2: the settled pools are the second list of the "Live activity" card, one tap away.
     if (DECLUTTER_N2) {
-      const lists = page.locator("section[aria-label='Live policy feed']").getByRole("group", { name: "Feed", exact: true });
+      const lists = page.locator("[data-part='policy-feed']").getByRole("group", { name: "Feed", exact: true });
       await lists.scrollIntoViewIfNeeded();
       await lists.getByRole("button", { name: "Settled" }).click();
     }
@@ -180,7 +181,7 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
     }
     // DECLUTTER_SPEC §5.3: the section says "Sandbox · test wallets" once; a row carries a chip only where it
     // differs. A sandbox pool's row has none, a live pool's says Live, and each row still says which it is.
-    const feedCard = page.locator("section[aria-label='Live policy feed']");
+    const feedCard = page.locator("[data-part='policy-feed']");
     await expect(feedCard.locator("[data-part='feed-section-chip']")).toHaveCount(1);
     await expect(feedCard.locator("[data-part='feed-section-chip']")).toHaveText("Sandbox · test wallets");
     await expect(feedCard.locator("[data-part='demo-tag']")).toHaveCount(0);

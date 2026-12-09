@@ -2,7 +2,7 @@
 
 import { useAppMaybe } from "@/lib/app-context";
 import { brandFor } from "@/lib/brand";
-import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
+import { GET_COVERED_SUBTITLE, HOME_SIMPLE, TAGLINE } from "@/lib/config";
 import { VENUE_META } from "@/lib/venues/meta";
 
 /** From this width the cover card sits beside the hero (Tailwind's `lg`), so the CTA has nowhere to scroll to. */
@@ -72,7 +72,7 @@ export function Hero() {
       <p className="mono text-[12px] font-bold tracking-[0.1em] text-ink-2" data-part="hero-brand">
         {brandFor(VENUE_META[app?.shownVenue ?? "phoenix"].name).toUpperCase()}
       </p>
-      <h1 className="font-display mt-[18px] text-[clamp(44px,11.5vw,80px)] font-bold leading-[0.96] tracking-[-0.035em] text-ink lg:text-[clamp(44px,12cqi,80px)]">
+      <h1 className={`font-display mt-[18px] ${HOME_SIMPLE ? "text-[clamp(36px,9.6vw,80px)]" : "text-[clamp(44px,11.5vw,80px)]"} font-bold leading-[0.96] tracking-[-0.035em] text-ink lg:text-[clamp(44px,12cqi,80px)]`}>
         {accented ? TAGLINE.slice(0, -TAGLINE_ACCENT.length) : TAGLINE}
         {accented && <span className="text-orange">{TAGLINE_ACCENT}</span>}
       </h1>
@@ -95,7 +95,9 @@ export function Hero() {
           How it works
         </button>
       </div>
-      {/* One column on a phone (three short lines), one row from `sm` up. */}
+      {/* One column on a phone (three short lines), one row from `sm` up. HOME_SIMPLE leaves it out: the key
+          already says "no wallet needed", and "How a payout happens" says the rest. */}
+      {!HOME_SIMPLE && (
       <ul aria-label="At a glance" data-part="at-a-glance" className="mono mt-[26px] flex flex-col gap-x-[26px] gap-y-2 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2 sm:flex-row sm:flex-wrap">
         {AT_A_GLANCE.map((fact) => (
           <li key={fact} className="flex items-center gap-2">
@@ -104,6 +106,7 @@ export function Hero() {
           </li>
         ))}
       </ul>
+      )}
     </section>
   );
 }

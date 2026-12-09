@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { DECLUTTER_N2, DECLUTTER_V2, PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
+import { DECLUTTER_N2, DECLUTTER_V2, HOME_SIMPLE, PARAMETRIC_LINE, SETTLEMENT_LINE, solscanTx } from "@/lib/config";
 import {
   adjustChanged,
   adjustLabel,
@@ -850,7 +850,8 @@ function useQuickBar(): boolean {
       if (!key || !instrument) return setShow(false);
       const k = key.getBoundingClientRect();
       const keyVisible = k.top < window.innerHeight - 8 && k.bottom > 72;
-      const reached = instrument.getBoundingClientRect().top < window.innerHeight * 0.6;
+      // HOME_SIMPLE: from the first screen, so a phone sees the price, the payout and the key without scrolling.
+      const reached = HOME_SIMPLE || instrument.getBoundingClientRect().top < window.innerHeight * 0.6;
       // Never sit on top of the footer's protocol line.
       const footer = document.querySelector("footer");
       const atFooter = footer ? footer.getBoundingClientRect().top < window.innerHeight : false;

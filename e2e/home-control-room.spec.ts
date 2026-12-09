@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { assetStripStatus, tape24h, tapeFeedPaused, tapeRead } from "../src/lib/home/strip";
+import { HOME_SIMPLE } from "../src/lib/config";
 import { STORY_STEP_MS, STORY_STILL_MS } from "../src/lib/home/story";
 import type { TapeRow, TapeSnapshot } from "../src/lib/tape/tape";
 import type { KeeperState } from "../src/lib/types";
@@ -394,6 +395,8 @@ test.describe("the control-room home page", () => {
     const list = page.locator("#wick-tape");
     await expect(list).toHaveAttribute("data-part", "wick-tape-mount");
     await expect(list).toBeInViewport();
+    // HOME_SIMPLE: the list is a row of "More about Liqback"; arriving by the link opens it.
+    if (HOME_SIMPLE) await expect(list.locator("details[data-part='tape-fold']")).toHaveJSProperty("open", true);
     // Let the scroll come to rest before measuring where it stopped.
     let lastY = Number.NaN;
     await expect
@@ -795,10 +798,10 @@ test.describe("the control-room home page", () => {
       await expect(mainNav(page), at).not.toBeInViewport();
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 
-      // Hero: the three facts one under another.
+      // Hero: the three facts one under another (HOME_SIMPLE, Nathan Dec 9: none).
       const facts = await page.locator("[data-part='at-a-glance'] li").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
-      expect(facts, at).toHaveLength(3);
-      expect(new Set(facts).size, `the facts are one column ${at}: ${facts.join(", ")}`).toBe(1);
+      expect(facts, at).toHaveLength(HOME_SIMPLE ? 0 : 3);
+      if (!HOME_SIMPLE) expect(new Set(facts).size, `the facts are one column ${at}: ${facts.join(", ")}`).toBe(1);
 
       // The liquidation tape under the hero: its label is two lines, so what follows it (the first liquidation, or
       // "unavailable") starts on screen, well clear of the edge; what the edge still cuts fades out. A paused feed

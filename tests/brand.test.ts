@@ -17,7 +17,7 @@ import { SponsorStrip } from "@/components/SponsorStrip";
 import { HowItWorks } from "@/components/WhyPmAmm";
 import { PRIVATE_ROBOTS, SEARCH_INDEXING } from "@/config/launch";
 import { PAGE_TITLE } from "@/lib/brand";
-import { BRAND, BRAND_LINE, TAGLINE } from "@/lib/config";
+import { BRAND, BRAND_LINE, HOME_SIMPLE, TAGLINE } from "@/lib/config";
 import { STORY_BEATS } from "@/lib/home/story";
 import { SITE_DESCRIPTION } from "@/lib/seo";
 
@@ -150,7 +150,9 @@ describe("the first screen and how it works (P0-7)", () => {
     expect(STORY_BEATS[2].note).toMatch(/^Cash at expiry, from 5\sminutes\.$/);
     // The hero's short form of it says minutes, never "instant".
     const hero = renderToStaticMarkup(createElement(Hero));
-    expect(hero).toContain("Pays in minutes");
+    // HOME_SIMPLE drops the hero's three facts, "Pays in minutes" with them; the story says "from 5 minutes".
+    if (HOME_SIMPLE) expect(hero).not.toContain("At a glance");
+    else expect(hero).toContain("Pays in minutes");
     expect(hero + story).not.toMatch(/instant/i);
     // FINAL_SWEEP B8: "minutes after the wick, not tomorrow" overstated a 1h or 24h cover.
     expect(hero + story).not.toMatch(/not tomorrow|minutes after the wick/i);
@@ -164,12 +166,16 @@ describe("the first screen and how it works (P0-7)", () => {
     // In order: the headline, the plain sentence, the call to action, "How it works", three facts. The judges' tour
     // is in the footer and the tour starts from the header (trader walkthrough #16): nothing else in the button row.
     const at = (s: string) => hero.indexOf(s);
-    const order = ["<h1", "page-subtitle", "Try it now — no wallet needed", "How it works", `aria-label="At a glance"`];
+    // HOME_SIMPLE: no three facts after the keys (the key says "no wallet needed"; the story says the rest).
+    const order = ["<h1", "page-subtitle", "Try it now — no wallet needed", "How it works", ...(HOME_SIMPLE ? [] : [`aria-label="At a glance"`])];
     for (const s of order) expect(at(s), s).toBeGreaterThan(-1);
     expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
     const facts = hero.match(/<ul aria-label="At a glance"[^>]*>([\s\S]*?)<\/ul>/);
-    expect(facts, "the three facts are a list").not.toBeNull();
-    expect([...facts![1].matchAll(/<\/svg>([^<]+)<\/li>/g)].map((m) => m[1])).toEqual(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
+    if (HOME_SIMPLE) expect(facts, "no three facts in the simpler hero").toBeNull();
+    else {
+      expect(facts, "the three facts are a list").not.toBeNull();
+      expect([...facts![1].matchAll(/<\/svg>([^<]+)<\/li>/g)].map((m) => m[1])).toEqual(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
+    }
     expect(hero).not.toMatch(/Judges: 60-second tour|20-second tour|tour-hint|judges-link/);
     // The strip the hero used to carry is the story panel now, said once: not in the hero as well.
     expect(hero).not.toContain("arm-wick-paid");
