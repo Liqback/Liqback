@@ -127,6 +127,24 @@ export const EARN_YIELD_SUBTITLE = "Back the payouts and earn the premiums trade
  * nothing: the form also needs a deposit handler, which only Y4 can give it.
  */
 export const EARN_TRANCHE_DEPOSITS: boolean = false;
+/**
+ * Backing a cover pool with test money (E:\Claude\scratch\liqback-underwriting\DESIGN.md): Earn's direct-pool
+ * section opens as its own step, offers live pools only while the keeper is still in them, shows each pool's
+ * real result each way it can settle and the visitor's part of it, caps deposits and follows the keeper out.
+ * Off: Earn is as it was. Stays off through judging (Dec 15); only the owner turns it on.
+ */
+export const EARN_POOL_BACKING: boolean = false;
+/**
+ * A local build can switch it on to test it (`NEXT_PUBLIC_EARN_POOL_BACKING=1 npm run build`), but only a build
+ * with no hosted keeper (NEXT_PUBLIC_KEEPER_URL empty: the e2e and dev builds). The deployed site always has
+ * one, so a stray variable on Vercel cannot open it there.
+ */
+export const poolBackingOn = (
+  env: { flag?: string; keeperUrl?: string } = {
+    flag: process.env.NEXT_PUBLIC_EARN_POOL_BACKING,
+    keeperUrl: process.env.NEXT_PUBLIC_KEEPER_URL,
+  },
+): boolean => EARN_POOL_BACKING || (env.flag === "1" && !(env.keeperUrl ?? "").trim());
 
 export const solscanTx = (sig: string) => `https://solscan.io/tx/${sig}?cluster=devnet`;
 export const solscanAccount = (addr: string) =>
