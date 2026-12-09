@@ -17,7 +17,9 @@ const fmtDate = (ts: number) =>
 const linkClass = "mono text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange";
 
 /** The Solscan links behind one number: newest first, the total always given. Zero is zero. */
-function LinkList({ list, now }: { list: StatList; now: number }) {
+function LinkList({ list, now }: { list?: StatList; now: number }) {
+  // Until the stats arrive, the toggle's height is held, so its arrival moves nothing under it.
+  if (!list) return <div aria-hidden className="mt-1 h-11 lg:h-6" data-part="stat-list-space" />;
   if (list.total === 0) return <p className="mono mt-1 text-[11px] text-ink-3">Nothing on record yet.</p>;
   const shown = list.items.length;
   return (
@@ -134,7 +136,7 @@ export function StatsView() {
         note="Pools are on-chain facts whoever traded in them, so these count every pool, demo pools included."
       >
         <Stat id="pools-created" label="Pools created" value={v(f?.created)} sub={s && (s.scope === "recent" ? `${fmtNum(s.pools.demo, 0)} demo pools in the last ${fmtNum(s.pools.counted, 0)}` : `${fmtNum(s.pools.demo, 0)} of them demo pools`)}>
-          {s && <LinkList list={s.lists.pools} now={now} />}
+          <LinkList list={s?.lists.pools} now={now} />
         </Stat>
         <Stat
           id="settled"
@@ -142,7 +144,7 @@ export function StatsView() {
           value={v(f?.settled)}
           sub={s && `YES ${fmtNum(s.pools.settledYes, 0)} · NO ${fmtNum(s.pools.settledNo, 0)} · ${fmtNum(s.pools.open, 0)} open`}
         >
-          {s && <LinkList list={s.lists.settled} now={now} />}
+          <LinkList list={s?.lists.settled} now={now} />
         </Stat>
         <Stat
           id="settle-lag"
@@ -192,25 +194,25 @@ export function StatsView() {
           value={v(count(t?.wallets))}
           sub="devnet wallets that bought cover; identity not verified: one person can hold many wallets"
         >
-          {s && <LinkList list={s.lists.wallets} now={now} />}
+          <LinkList list={s?.lists.wallets} now={now} />
         </Stat>
         <Stat id="covers" label="Covers bought" value={v(count(t?.policies))}>
-          {s && <LinkList list={s.lists.covers} now={now} />}
+          <LinkList list={s?.lists.covers} now={now} />
         </Stat>
         <Stat id="cover-volume" label="Cover volume" value={v(usd(t?.coverUsd))} sub="payout bought, in mUSDC">
-          {s && <LinkList list={s.lists.covers} now={now} />}
+          <LinkList list={s?.lists.covers} now={now} />
         </Stat>
         <Stat id="premiums" label="Premiums paid" value={v(usd(t?.premiumsUsd))}>
-          {s && <LinkList list={s.lists.covers} now={now} />}
+          <LinkList list={s?.lists.covers} now={now} />
         </Stat>
         <Stat id="fees" label="Fees paid" value={v(usd(t?.feesUsd))} sub="pm-AMM's 2% swap fee">
-          {s && <LinkList list={s.lists.swaps} now={now} />}
+          <LinkList list={s?.lists.swaps} now={now} />
         </Stat>
         <Stat id="locked" label="Payouts locked" value={v(usd(t?.payoutsLockedUsd))} sub="cover held when the price touched">
-          {s && <LinkList list={s.lists.locked} now={now} />}
+          <LinkList list={s?.lists.locked} now={now} />
         </Stat>
         <Stat id="claimed" label="Payouts claimed" value={v(usd(t?.payoutsClaimedUsd))}>
-          {s && <LinkList list={s.lists.claims} now={now} />}
+          <LinkList list={s?.lists.claims} now={now} />
         </Stat>
         <Stat id="underwriters" label="Underwriter wallets" value={v(count(t?.underwriters))} sub="wallets that funded a live pool" />
         <div className="min-w-0 min-[420px]:col-span-2 lg:col-span-4" data-part="stats-rule">
@@ -246,16 +248,16 @@ export function StatsView() {
         note="Every Liqback cover is its own pm-AMM market: the premium is a swap into YES, and the payout is the market settling YES."
       >
         <Stat id="pm-markets" label="pm-AMM markets created" value={v(count(s?.pmAmm.markets))}>
-          {s && <LinkList list={s.lists.pools} now={now} />}
+          <LinkList list={s?.lists.pools} now={now} />
           <a href={solscanAccount(config.programId)} target="_blank" rel="noreferrer" className={`${linkClass} mt-1 flex min-h-[44px] w-fit items-center text-[11px] lg:min-h-6`} data-part="stat-link">
             pm-AMM program ↗
           </a>
         </Stat>
         <Stat id="pm-swaps" label="Swaps" value={v(count(s?.pmAmm.swaps))} sub="by outside wallets on live pools: the swaps traction counts">
-          {s && <LinkList list={s.lists.swaps} now={now} />}
+          <LinkList list={s?.lists.swaps} now={now} />
         </Stat>
         <Stat id="pm-volume" label="Swap volume" value={v(usd(s?.pmAmm.volumeUsd))}>
-          {s && <LinkList list={s.lists.swaps} now={now} />}
+          <LinkList list={s?.lists.swaps} now={now} />
         </Stat>
         <Stat
           id="pm-fees"
