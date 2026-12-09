@@ -36,3 +36,20 @@ describe("3. a cover card that cannot be bought gives a way forward", () => {
     expect(card).toMatch(/fund\.request\(\);\s+p\.onTouched\(\);\s+f\(v\);/);
   });
 });
+
+describe("4. Stop Guardian can be read on the orange strip", () => {
+  const panel = read("src/components/GuardianPanel.tsx");
+  const css = read("src/styles/globals.css");
+
+  it("is ink text with an ink border on transparent, in both themes", () => {
+    expect(panel).toMatch(/className="key key-on-orange[^"]*"[^>]*onClick=\{g\.turnOff\}>\s*Stop Guardian/);
+    expect(css).toMatch(/\.key-on-orange \{ background: transparent; color: var\(--on-orange\); border: 1\.5px solid var\(--on-orange\); \}/);
+    // --on-orange is the same dark ink in both themes; on #FF4D00 that is 5.7:1.
+    expect(css).toMatch(/--on-orange: #111111;/);
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((s) => (s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    expect((lum("#FF4D00") + 0.05) / (lum("#111111") + 0.05)).toBeGreaterThan(4.5);
+  });
+});

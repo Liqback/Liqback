@@ -64,7 +64,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
             <span data-part="guardian-strip" className="mono text-[12px] font-bold uppercase tracking-wider">
               GUARDIAN ARMED · watching {plural(g.watched.length, "position")} · tab must stay open
             </span>
-            <button type="button" className="key key-ink px-3 py-1.5 text-[12.5px]" onClick={g.turnOff}>
+            <button type="button" className="key key-on-orange px-3 py-1.5 text-[12.5px]" data-part="guardian-stop" onClick={g.turnOff}>
               Stop Guardian
             </button>
           </div>

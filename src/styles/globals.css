@@ -273,6 +273,10 @@ body * {
 .key-outline { background: transparent; color: var(--ink); }
 .key-outline:hover:not(:disabled) { background: var(--card); }
 .key-ink { background: var(--ink); color: var(--bone); }
+/* A key on an orange surface (the Guardian strip): ink text and a 1.5px ink border on transparent, in
+   both themes (a key-ink there turns near-black on black in the dark theme, 1.1:1). */
+.key-on-orange { background: transparent; color: var(--on-orange); border: 1.5px solid var(--on-orange); }
+.key-on-orange:hover:not(:disabled) { background: color-mix(in srgb, var(--on-orange) 12%, transparent); }
 .key-ink:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 84%, var(--bone)); }
 
 .badge {
