@@ -1,16 +1,23 @@
 "use client";
 
+import { lazy, Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Wallet } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { useTxBusy } from "@/lib/in-flight";
 import { AirbagLockup } from "./AirbagLogo";
 import { CircuitBreakerBanner } from "./CircuitBreaker";
-import { SolflareMark } from "./SolflareMark";
 import { StatusStrip } from "./StatusStrip";
 import { ThemeToggle } from "./ThemeToggle";
 import { TourButton } from "./tour/TourButton";
 import { WalletPill } from "./WalletPill";
+
+/**
+ * The wallet picker, fetched the first time it opens (with the Wallet Standard discovery code it uses), so a
+ * visitor who stays on the test wallet never downloads either.
+ */
+const WalletPicker = lazy(() => import("./WalletPicker"));
 
 /** The two pages, as plain links: the trader's flow is the home page, underwriting has its own. */
 export const NAV: { href: string; label: string }[] = [
@@ -44,7 +51,7 @@ function NavLink({ href, label, active, tab, onClick }: { href: string; label: s
  * hero, so its first screen stays the hero and its buttons.
  */
 export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: string; banner?: boolean } = {}) {
-  const { walletKind, solflare, funding } = useApp();
+  const { walletKind, external, funding } = useApp();
   const pathname = usePathname();
   const txBusy = useTxBusy();
 
@@ -91,15 +98,14 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
                 <button
                   type="button"
                   className="bar-key gap-2 px-3 text-[12px] font-semibold"
-                  // Not locked while waiting: a closed Solflare window never answers, so a second tap must be able to ask again.
+                  // Not locked while waiting: a closed wallet window never answers, so a second tap must be able to ask again.
                   disabled={txBusy}
-                  aria-busy={solflare.connecting}
-                  onClick={() => void solflare.connect()}
-                  aria-label="Connect Solflare"
+                  aria-busy={Boolean(external.connecting)}
+                  onClick={external.openPicker}
+                  aria-label="Connect wallet"
                 >
-                  {/* Solflare's own app icon, 16px, left of the label (lib/solflare-icon.ts names the file). */}
-                  <SolflareMark />
-                  {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}
+                  <Wallet size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+                  {external.connecting ? `Waiting for ${external.connecting}…` : "Connect wallet"}
                 </button>
               </span>
             )}
@@ -109,9 +115,9 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
           </div>
         </div>
 
-        {solflare.connectError && (
+        {external.connectError && !external.pickerOpen && (
           <p role="alert" className="mx-auto max-w-[1240px] px-4 pb-2 text-right text-[12px] text-red sm:px-6">
-            {solflare.connectError}
+            {external.connectError}
           </p>
         )}
       </div>
@@ -122,6 +128,11 @@ export function TopBar({ width = "max-w-[1240px]", banner = true }: { width?: st
         ))}
       </nav>
     </header>
+      {external.pickerOpen && (
+        <Suspense fallback={null}>
+          <WalletPicker />
+        </Suspense>
+      )}
       {banner && (
         <div className={`mx-auto ${width} px-4 sm:px-6`}>
           <CircuitBreakerBanner />

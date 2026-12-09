@@ -42,7 +42,7 @@ import { FundingNotice } from "./FundingNotice";
 import { InfoTip, TIP_LINK } from "./InfoTip";
 import { PreviewCycle } from "./PreviewCycle";
 import { RegimeChips } from "./RegimeChip";
-import { SolflareReconnect } from "./SolflareReconnect";
+import { WalletReconnect } from "./WalletReconnect";
 import { TestFundsOffer } from "./TestFundsOffer";
 import { Card, Pills, TxLink } from "./ui";
 import { WickTool } from "./WickTool";
@@ -1054,7 +1054,7 @@ function PolicyPanel({
             </button>
             <p className="mono mt-2 text-[11px] text-ink-3">$1.00 per YES · resolved YES by the keeper</p>
             {!v.ownsWallet && <p className="mt-2 text-[12.5px] text-ink-2">This policy belongs to a different wallet ({shortAddr(policy.wallet)}).</p>}
-            {!v.ownsWallet && <SolflareReconnect wallet={policy.wallet} className="mt-2" />}
+            {!v.ownsWallet && <WalletReconnect wallet={policy.wallet} className="mt-2" />}
           </>
         )}
         {v.status === "claimed" && (

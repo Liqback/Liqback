@@ -17,7 +17,7 @@ import { asKeeperState, feedHealth, settleQuietly, type FeedHealth } from "./eng
 import type { FundingNotice, FundingStatus } from "./funding";
 import { useFunding, type Funding } from "./use-funding";
 import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
-import { useSolflare } from "./use-solflare";
+import { useWallet, type WalletChoice } from "./use-wallet";
 
 export interface HistoryPoint {
   t: number;
@@ -34,13 +34,14 @@ interface PriceResponse {
   now?: number;
 }
 
-export type WalletKind = "burner" | "solflare";
+/** Which wallet is active: the test (burner) wallet, or the visitor's own, connected through the picker. */
+export type WalletKind = "burner" | "connected";
 
 /** The active wallet as the page sees it: its funding status includes "waiting" (see ./funding). */
 export type ActiveWallet = Omit<LazyWallet, "status" | "refresh"> & { status: FundingStatus; refresh: () => Promise<void> };
 
 interface AppCtx {
-  /** The ACTIVE wallet: the burner (funded on the first tap), or Solflare once connected. */
+  /** The ACTIVE wallet: the burner (funded on the first tap), or the visitor's own wallet once connected. */
   burner: ActiveWallet;
   /** Funding: lazy on the first tap, with Liqback's own test funds when Predict's faucet refuses (./use-funding). */
   funding: {
@@ -55,16 +56,32 @@ interface AppCtx {
     setCoverCost: (usdc: number | null) => void;
   };
   walletKind: WalletKind;
-  solflare: {
-    available: boolean;
-    connecting: boolean;
+  /** The visitor's own wallet (Phantom, Solflare, Backpack, any Wallet Standard wallet): see ./use-wallet. */
+  external: {
+    /** The wallets found in this browser; null until the picker has looked. */
+    wallets: WalletChoice[] | null;
+    /** Look for wallets now (loads the discovery code the first time). */
+    discover: () => Promise<unknown>;
+    /** The wallet being asked to connect, by name, while it is asked. */
+    connecting: string | null;
     connectError: string | null;
-    /** The Solflare address this browser used last; null once the user disconnects it here. */
+    /** The connected wallet's own name and icon; null on the test wallet. */
+    name: string | null;
+    icon: string | null;
+    /** Set while the connected account is on a network other than devnet: nothing is asked of it then. */
+    networkWarning: string | null;
+    /** The wallet this browser used last (address and name); null once the user disconnects it here. */
     lastAddress: string | null;
-    connect: () => Promise<boolean>;
+    lastName: string | null;
+    /** Connect a wallet by name, or the one remembered here. */
+    connect: (name?: string) => Promise<boolean>;
     disconnect: () => Promise<void>;
-    /** Re-run the faucet check for the connected Solflare wallet. */
+    /** Re-run the faucet check for the connected wallet. */
     refund: () => void;
+    /** The wallet picker ("Connect wallet"): one for the whole page. */
+    pickerOpen: boolean;
+    openPicker: () => void;
+    closePicker: () => void;
   };
   prices: Partial<Record<Sym, PriceTick>>;
   history: HistoryPoint[];
@@ -120,9 +137,12 @@ function loadPolicies(): PolicyReceipt[] {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const burnerWallet = useLazyBurner({ storageKey: "airbag", rpc: config.rpcUrl });
-  const sf = useSolflare(config.rpcUrl);
-  const walletKind: WalletKind = sf.connected ? "solflare" : "burner";
-  const rawBurner: LazyWallet = sf.connected ? sf.wallet : burnerWallet;
+  const ext = useWallet(config.rpcUrl);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const openPicker = useCallback(() => setPickerOpen(true), []);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+  const walletKind: WalletKind = ext.connected ? "connected" : "burner";
+  const rawBurner: LazyWallet = ext.connected ? ext.wallet : burnerWallet;
   const [historySymbol, setHistorySymbol] = useState<Sym>("SOL");
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [policies, setPolicies] = useState<PolicyReceipt[]>([]);
@@ -214,10 +234,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---- wallet funding ------------------------------------------------------
   // Lazy (the first tap to trade asks Predict's faucet, not the page load), with Liqback's own test
   // funds when the faucet refuses, and the keeper's fee grant for mUSDC without SOL. Connecting
-  // Solflare is itself a tap, so it funds at once.
+  // a wallet is itself a tap, so it funds at once.
   const fundingState = useFunding(rawBurner, {
     keeperConfigured: keeper ? Boolean(keeper.configured) : null,
-    alwaysWanted: sf.connected,
+    alwaysWanted: ext.connected,
     coverCostUsdc: coverCost,
   });
   // Every caller fires the balance refresh without awaiting it (after a buy, a claim, a deposit, from the
@@ -259,14 +279,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     burner,
     funding: { notice: fundingState.notice, request: requestFunds, getTestFunds, testFunds: fundingState.testFunds, setCoverCost },
     walletKind,
-    solflare: {
-      available: sf.available,
-      connecting: sf.connecting,
-      connectError: sf.connectError,
-      lastAddress: sf.lastAddress,
-      connect: sf.connect,
-      disconnect: sf.disconnect,
-      refund: sf.refund,
+    external: {
+      wallets: ext.wallets,
+      discover: ext.discover,
+      connecting: ext.connecting,
+      connectError: ext.connectError,
+      name: ext.name,
+      icon: ext.icon,
+      networkWarning: ext.networkWarning,
+      lastAddress: ext.lastAddress,
+      lastName: ext.lastName,
+      connect: ext.connect,
+      disconnect: ext.disconnect,
+      refund: ext.refund,
+      pickerOpen,
+      openPicker,
+      closePicker,
     },
     prices,
     history,

@@ -82,7 +82,7 @@ function useNarrow(): boolean {
 }
 
 export function PositionCard(p: Props) {
-  const { history, walletKind, burner, feed, refreshPrices } = useApp();
+  const { history, walletKind, burner, external, feed, refreshPrices } = useApp();
   // Health of the feed this card is drawn from: the selected position's symbol, or SOL for the demo.
   const health = feed[p.position?.symbol ?? "SOL"];
   const feedNote: { title: string; body: string } | null =
@@ -97,8 +97,8 @@ export function PositionCard(p: Props) {
     </CalmNotice>
   );
   const demoName = `25x ${sideLabel(p.demoSide)} SOL`;
-  // A connected Solflare wallet is a real mainnet address: its Phoenix perps can be read directly.
-  const connected = walletKind === "solflare" ? (burner.publicKey?.toBase58() ?? null) : null;
+  // A connected wallet (Phantom, Solflare, …) is a real mainnet address: its Phoenix perps can be read directly.
+  const connected = walletKind === "connected" ? (burner.publicKey?.toBase58() ?? null) : null;
   const [draft, setDraft] = useState(p.authority);
   // The wallet can also be set from outside the field: opening a policy bought on a Phoenix position.
   useEffect(() => {
@@ -423,7 +423,7 @@ export function PositionCard(p: Props) {
                   p.onAuthority(connected);
                 }}
               >
-                Read my connected Solflare wallet ({shortAddr(connected)})
+                Read my connected {external.name ?? "wallet"} wallet ({shortAddr(connected)})
               </button>
             )}
             {/* A pasted wallet keeps the promise at the field; for the real trader the line above and its tap say it (C6). */}

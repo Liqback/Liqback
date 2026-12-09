@@ -7,7 +7,7 @@ import { alertsOn, alertsSupported, announce, setAlerts } from "@/lib/alerts";
 import { useApp } from "@/lib/app-context";
 import { policyTotals } from "@/lib/engine/guards";
 import { fmtAgo, fmtCountdown, fmtPrice, fmtUsd } from "@/lib/format";
-import { SolflareReconnect } from "./SolflareReconnect";
+import { WalletReconnect } from "./WalletReconnect";
 import type { PolicyReceipt, PolicyStatus } from "@/lib/types";
 import { usePolicy } from "@/lib/use-policy";
 
@@ -86,8 +86,8 @@ function PolicyRow({ policy, current, onOpen }: { policy: PolicyReceipt; current
       </div>
 
       <div className="order-4 ml-auto flex items-center gap-2 sm:order-none">
-        {/* Bought with Solflare, and a reload put the page back on the burner: offer the way back. */}
-        {!v.ownsWallet && v.status !== "claimed" && v.status !== "expired" && v.status !== "exited" && <SolflareReconnect wallet={policy.wallet} />}
+        {/* Bought with the visitor's own wallet, and a reload put the page back on the test wallet: offer the way back. */}
+        {!v.ownsWallet && v.status !== "claimed" && v.status !== "expired" && v.status !== "exited" && <WalletReconnect wallet={policy.wallet} />}
         {v.status === "claimable" && v.ownsWallet && (
           <button type="button" data-avoid-overlay="claim" className="key key-primary px-3.5 py-2 text-[12.5px]" onClick={() => void v.claim()} disabled={v.busy !== null}>
             {v.busy === "claim" ? "Claiming…" : `Claim ${payout}`}

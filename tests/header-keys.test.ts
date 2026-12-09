@@ -1,11 +1,8 @@
-// The header's four keys (Connect Solflare, Tour, the theme switch, the wallet) are one shape, pinned in source.
+// The header's four keys (Connect wallet, Tour, the theme switch, the wallet) are one shape, pinned in source.
 // Drawn on a real screen: e2e/visual-audit.spec.ts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { SolflareMark } from "@/components/SolflareMark";
 import { SOLFLARE_ICON } from "@/lib/solflare-icon";
 
 const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8").replace(/\s+/g, " ");
@@ -34,7 +31,7 @@ describe("the header's keys are one shape", () => {
     expect(theme).toContain('className="hit bar-key w-9"');
     expect(wallet).toContain('className="hit bar-key mono flex gap-1.5 px-2.5 text-[11.5px] max-[379px]:h-auto max-[379px]:min-h-9 sm:gap-2 sm:px-3"');
     for (const [name, src] of [
-      ["Connect Solflare", bar.slice(bar.indexOf('className="bar-key'), bar.indexOf("<TourButton"))],
+      ["Connect wallet", bar.slice(bar.indexOf('className="bar-key'), bar.indexOf("<TourButton"))],
       ["Tour", tour.slice(tour.indexOf("export function TourButton"))],
       ["the theme switch", theme],
       ["the wallet", wallet.slice(wallet.indexOf('aria-haspopup="dialog"'), wallet.indexOf("<span className={`h-2 w-2"))],
@@ -45,7 +42,7 @@ describe("the header's keys are one shape", () => {
     expect(bar).not.toContain("key key-outline");
   });
 
-  it("Tour is a drawn compass, sized and stroked like the sun and moon, with its word set like Connect Solflare", () => {
+  it("Tour is a drawn compass, sized and stroked like the sun and moon, with its word set like Connect wallet", () => {
     expect(tour).toContain(
       '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" data-part="tour-icon"> <circle cx="12" cy="12" r="9" /> <path d="m15.5 8.5-2.1 5-4.9 2 2.1-5z" /> </svg>',
     );
@@ -59,27 +56,33 @@ describe("the header's keys are one shape", () => {
     expect(count(bar, "<TourButton />")).toBe(1);
   });
 
-  it("Connect Solflare shows Solflare's own app icon at 16px left of the label: the unmodified file, as an image", () => {
+  it("Connect wallet opens the picker: a drawn wallet icon at 16px, left of the label, in the header key and the wallet menu", () => {
+    expect(bar).toContain('<Wallet size={16} strokeWidth={1.75} aria-hidden className="shrink-0" /> {external.connecting ? `Waiting for ${external.connecting}…` : "Connect wallet"}');
+    expect(wallet).toContain('<Wallet size={14} aria-hidden /> {external.connecting ? `Waiting for ${external.connecting}…` : "Connect wallet"}');
+    expect(count(bar, 'aria-label="Connect wallet"')).toBe(1);
+    expect(count(wallet, 'aria-label="Connect wallet"')).toBe(1);
+    expect(count(bar, "onClick={external.openPicker}")).toBe(1);
+    // The picker is its own chunk, fetched when it first opens.
+    expect(bar).toContain('const WalletPicker = lazy(() => import("./WalletPicker"));');
+    expect(bar).toContain("{external.pickerOpen && ( <Suspense fallback={null}> <WalletPicker /> </Suspense> )}");
+    // Nothing is drawn by hand in the bar.
+    expect(count(bar, "<svg")).toBe(0);
+    expect(count(bar, "<path")).toBe(0);
+  });
+
+  it("Solflare's own app icon is the unmodified file, shown only in the picker beside Solflare's name", () => {
     expect(SOLFLARE_ICON).toBe("/brand/solflare.svg");
-    // Decorative (the label names the wallet), 16px, a plain <img> of the file, with no preload beside it.
-    expect(renderToStaticMarkup(createElement(SolflareMark))).toBe('<img src="/brand/solflare.svg" alt="" width="16" height="16" loading="lazy" class="shrink-0" data-part="solflare-icon"/>');
     // The file is Solflare's, as downloaded: 1,643 bytes, paths only, no script and nothing fetched from elsewhere.
     const file = readFileSync(join(__dirname, "..", "public/brand/solflare.svg"), "utf8").replace(/\r\n/g, "\n");
     expect(file.length).toBe(1643);
     expect(file.startsWith('<svg width="290" height="290" viewBox="0 0 290 290" fill="none" xmlns="http://www.w3.org/2000/svg">')).toBe(true);
     expect(file).toContain('fill="#FFEF46" stroke="#EEDA0F"');
     expect(file).not.toMatch(/<script|href=|url\((?!#)|<image|<foreignObject|\son\w+=/i);
-    // In the header's key and in the wallet menu's row (a phone's way to connect), each left of an unchanged label.
-    expect(bar).toContain('<SolflareMark /> {solflare.connecting ? "Waiting for Solflare…" : "Connect Solflare"}');
-    expect(wallet).toContain('<SolflareMark /> {solflare.connecting ? "Waiting for Solflare… tap to ask again" : "Connect Solflare"}');
-    expect(count(bar, 'aria-label="Connect Solflare"')).toBe(1);
-    expect(count(wallet, 'aria-label="Connect Solflare"')).toBe(1);
-    // Nothing of Solflare's is drawn by hand: no inline drawing in the bar, and the mark is used nowhere else.
-    expect(count(bar, "<svg")).toBe(0);
-    expect(count(bar, "<path")).toBe(0);
-    expect(count(bar, "<SolflareMark")).toBe(1);
-    expect(count(wallet, "<SolflareMark")).toBe(1);
+    const picker = read("src/components/WalletPicker.tsx");
+    expect(picker).toContain('icon={w.name === "Solflare" ? SOLFLARE_ICON : null}');
+    expect(bar).not.toContain("SOLFLARE_ICON");
+    expect(wallet).not.toContain("SOLFLARE_ICON");
     // The README says whose it is.
-    expect(read("README.md")).toContain("belongs to Solflare. It is shown only beside \"Connect Solflare\", to identify the wallet.");
+    expect(read("README.md")).toContain("belongs to Solflare. It is shown only in the wallet picker, beside Solflare's name, to identify the wallet.");
   });
 });

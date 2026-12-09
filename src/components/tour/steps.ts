@@ -39,7 +39,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: "wallet",
     anchors: ["wallet", "beta"],
     title: "You already have a free test wallet.",
-    body: "We made a throwaway devnet wallet and filled it with 1,000 test mUSDC. Nothing here uses real money. You can connect Solflare instead if you prefer.",
+    body: "We made a throwaway devnet wallet and filled it with 1,000 test mUSDC. Nothing here uses real money. You can connect your own wallet instead if you prefer.",
   },
   {
     id: "position",

@@ -63,7 +63,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
 /**
  * The header's "Take the tour" key (§1.2): a drawn compass in a 36 px key, the same shape as the theme
- * switch beside it, with "Tour" beside the mark from 1024 px, set like "Connect Solflare". Not a toggle: no
+ * switch beside it, with "Tour" beside the mark from 1024 px, set like "Connect wallet". Not a toggle: no
  * aria-pressed (the theme switch stays the header's only toggle).
  */
 export function TourButton({ className = "" }: { className?: string }) {

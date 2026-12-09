@@ -245,22 +245,20 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(page.locator("footer [data-part='cluster-line']")).toHaveText(CLUSTER_LABEL);
     await expect(header.getByText("POLICIES")).toHaveCount(0);
     await expect(tractionBar(page).getByText("POLICIES")).toBeVisible();
-    // The header's own Solflare key is for wide screens; a phone connects from the wallet menu.
+    // The header's own Connect wallet key is for wide screens; a phone connects from the wallet menu.
     // (It used to show on phones too, and pushed the wallet onto a row of its own.)
-    const headerSolflare = page.locator("header").getByRole("button", { name: "Connect Solflare" });
-    if (phone) await expect(headerSolflare).toBeHidden();
+    const headerConnect = page.locator("header").getByRole("button", { name: "Connect wallet" });
+    if (phone) await expect(headerConnect).toBeHidden();
     else {
-      await expect(headerSolflare).toBeVisible();
-      // Solflare's own icon, 16px, left of the label: the site's own file, and it loads.
-      const mark = headerSolflare.locator("img[data-part='solflare-icon']");
-      await expect(mark).toHaveAttribute("src", "/brand/solflare.svg");
-      await expect.poll(() => mark.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: "Solflare's icon loads" }).toBeGreaterThan(0);
-      const [markBox, keyBox] = [(await mark.boundingBox())!, (await headerSolflare.boundingBox())!];
+      await expect(headerConnect).toBeVisible();
+      // A drawn wallet icon, 16px, left of the label.
+      const mark = headerConnect.locator("svg");
+      const [markBox, keyBox] = [(await mark.boundingBox())!, (await headerConnect.boundingBox())!];
       expect([markBox.width, markBox.height], "the icon is 16px").toEqual([16, 16]);
       expect(markBox.x - keyBox.x, "the icon is at the key's left").toBeLessThan(20);
-      await expect(headerSolflare).toHaveText("Connect Solflare");
+      await expect(headerConnect).toHaveText("Connect wallet");
     }
-    // The bar's keys (Connect Solflare on a wide screen, Tour, the theme switch, the wallet) are one shape: 36px
+    // The bar's keys (Connect wallet on a wide screen, Tour, the theme switch, the wallet) are one shape: 36px
     // tall, one radius, one border, their middles on one line, the same gap between each.
     const keys = await bar.locator(".bar-key").evaluateAll((els) =>
       els

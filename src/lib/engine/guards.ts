@@ -101,11 +101,11 @@ export async function settleQuietly(
 
 /**
  * Errors that mean the transaction was never sent: no point looking for it on-chain.
- * Messages that start with "Solflare" are raised by the app's own signing wrapper,
- * before anything reaches the network.
+ * The app's own signing wrapper (src/lib/wallet-core.ts) ends every message it raises with
+ * "Nothing was sent.", before anything reaches the network: a wallet only signs, Liqback sends.
  */
 export function neverSent(message: string): boolean {
-  return /user rejected|rejected the request|denied|cancell?ed|simulation failed|custom program error|^solflare\b/i.test(message);
+  return /user rejected|rejected the request|denied|cancell?ed|simulation failed|custom program error|nothing was sent\.?$/i.test(message);
 }
 
 /**

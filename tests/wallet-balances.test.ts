@@ -209,7 +209,7 @@ describe("another wallet shows no balances until it is read (a Solflare account 
     // effects in the order they are declared).
     const firstRead: Record<string, RegExp> = {
       "src/lib/burner-wallet.ts": /\/\/ First load, and whenever the wallet changes/,
-      "src/lib/use-solflare.ts": /setLastFund\(null\);\s+void fund\(\);/,
+      "src/lib/use-wallet.ts": /setLastFund\(null\);\s+void fund\(\);/,
     };
     for (const [f, marker] of Object.entries(firstRead)) {
       const w = src(f);
@@ -221,7 +221,7 @@ describe("another wallet shows no balances until it is read (a Solflare account 
 });
 
 describe("both wallets read through useBalanceReads (src/lib/use-balance-reads.ts)", () => {
-  for (const f of ["src/lib/burner-wallet.ts", "src/lib/use-solflare.ts"]) {
+  for (const f of ["src/lib/burner-wallet.ts", "src/lib/use-wallet.ts"]) {
     it(f, () => {
       const s = src(f);
       expect(s).toMatch(/useBalanceReads\(connection, publicKey, setBalances, setStatus, setError\)/);

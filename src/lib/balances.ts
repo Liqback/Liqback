@@ -1,5 +1,5 @@
 /**
- * Wallet balance reads, for both wallets (the burner and Solflare).
+ * Wallet balance reads, for both wallets (the burner and a connected wallet).
  *
  * `refresh()` runs after every trade as `void wallet.refresh()`. A devnet RPC refusal (429) there used to
  * throw out of it uncaught, as an unhandled rejection on the page. A re-read that fails now keeps the last

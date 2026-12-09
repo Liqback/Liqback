@@ -142,7 +142,7 @@ The keeper needs about 2 devnet SOL, from https://faucet.solana.com. The other c
 - **[Pyth](https://pyth.network)** — optional third price source via Hermes. It is off on the public beta.
 - **[Helius](https://helius.dev)** and **[OrbitFlare](https://orbitflare.com)** — hackathon RPC sponsors. On the public beta the keeper reads through Helius's devnet RPC; the site and visitors' browsers use the public devnet RPC, and OrbitFlare is not in use.
 - **Solana Spark** — the PREDICT bounty.
-- **[Solflare](https://solflare.com)** — the Solflare mark (`public/brand/solflare.svg`, Solflare's own app icon, unmodified) belongs to Solflare. It is shown only beside "Connect Solflare", to identify the wallet.
+- **[Solflare](https://solflare.com)** — the Solflare mark (`public/brand/solflare.svg`, Solflare's own app icon, unmodified) belongs to Solflare. It is shown only in the wallet picker, beside Solflare's name, to identify the wallet.
 
 On-chain addresses (Solana devnet): pm-AMM program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` · mUSDC mint `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`. Liqback deploys no program of its own.
 

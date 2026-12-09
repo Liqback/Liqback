@@ -28,7 +28,7 @@ Open the site. A short guided tour starts on your first visit (7 steps, skippabl
 
 **1. Check the badge.** Look for `PUBLIC BETA · DEVNET` at the top. That means test money only.
 
-**2. Your free test wallet.** The site creates a throwaway devnet wallet in your browser and fills it with 1,000 test mUSDC. You'll see it in the top right (for example `39VZ…sJFr 1,000.00 mUSDC`). You can connect Solflare instead if you prefer (set Solflare to Devnet). Clearing your browser data deletes the throwaway wallet, which is fine because it's test money.
+**2. Your free test wallet.** The site creates a throwaway devnet wallet in your browser and fills it with 1,000 test mUSDC. You'll see it in the top right (for example `39VZ…sJFr 1,000.00 mUSDC`). You can connect your own wallet instead if you prefer: Connect wallet lists the Solana wallets in your browser, such as Phantom, Solflare or Backpack (set yours to Devnet). Clearing your browser data deletes the throwaway wallet, which is fine because it's test money.
 
 **3. Pick a position** on **Get Covered**:
 - **Demo position:** a simulated 25x Long or Short SOL, labelled `SIMULATED · DEMO`.

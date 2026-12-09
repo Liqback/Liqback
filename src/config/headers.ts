@@ -15,7 +15,8 @@
  *   img      'self', data: and blob: (generated icons, the share card drawn on a canvas).
  *   font     'self' (next/font serves the brand fonts from /_next/static, the embed's from /embed/fonts).
  *   frame    'self': /embed/docs shows the live /embed card in an iframe.
- * The Solflare extension injects its provider from the extension, which page CSP does not govern.
+ * Wallet extensions (Wallet Standard, or Solflare's and Phantom's injected providers) inject from the extension,
+ * which page CSP does not govern; their icons are data: URIs, which img-src already allows.
  * /embed is left out: it has its own enforced policy (no script at all).
  */
 

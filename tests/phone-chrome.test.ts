@@ -69,7 +69,7 @@ describe("the header on a phone", () => {
     expect(sticky).toBeGreaterThan(-1);
     expect(tabs).toBeGreaterThan(sticky);
     // The sticky box closes (its alert is its last child) before the tab row opens.
-    expect(bar.slice(sticky, tabs)).toMatch(/\{solflare\.connectError\} <\/p> \)\} <\/div> \{\/\*[^*]*\*\/\} <nav aria-label="Main" data-tour="nav" $/);
+    expect(bar.slice(sticky, tabs)).toMatch(/\{external\.connectError\} <\/p> \)\} <\/div> \{\/\*[^*]*\*\/\} <nav aria-label="Main" data-tour="nav" $/);
     expect(count(bar, "sticky")).toBe(1);
   });
 });
