@@ -393,9 +393,11 @@ describe("two words the site never uses for the product", () => {
     const allowed = (hit: string) =>
       hit === `src/app/guide/guideContent.ts: export const NOT_COVER_OF_ACCOUNT = "${guide.NOT_COVER_OF_ACCOUNT}";` ||
       // `behavior: "instant"` is the scroll option's own value (and the comment that says why), not copy.
-      (hit.startsWith("src/lib/viewport.ts: ") && hit.includes('"instant"'));
+      (hit.startsWith("src/lib/viewport.ts: ") && hit.includes('"instant"')) ||
+      // The trigger moment's own ban list for alert copy names the words in order to refuse them.
+      hit.startsWith("src/lib/trigger/moment.ts: export const ALERT_BANNED = /");
     expect(hits.filter((h) => !allowed(h))).toEqual([]);
-    expect(hits.filter(allowed)).toHaveLength(3);
+    expect(hits.filter(allowed)).toHaveLength(4);
   });
 
   it("the four lines that had them say cover", () => {
