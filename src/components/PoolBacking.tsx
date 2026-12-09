@@ -118,6 +118,8 @@ export function BackingIntro({ ledger, read }: { ledger: LedgerPool[] | null; re
 /** On one pool card: the pool's real result each way, your part of it, and why the pool is closed to you if it is. */
 export function BackingView({ card, amountUsd }: { card: BackingCard; amountUsd: number }) {
   const l = card.ledger;
+  // The worst case is all you have in; with nothing in, all a deposit you could still make here. A closed pool shows none.
+  const worst = card.you ? card.you.worstUsd : !card.block && amountUsd > 0 ? -amountUsd : null;
   return (
     <div className="mt-4 rounded-[8px] border-[1.5px] border-ink px-3 py-3" data-part="backing-view">
       <div className="label">Pool now · read from devnet</div>
@@ -134,8 +136,8 @@ export function BackingView({ card, amountUsd }: { card: BackingCard; amountUsd:
         <thead>
           <tr className="text-left text-ink-3">
             <th className="pb-1 font-normal">Settles</th>
-            <th className="pb-1 text-right font-normal">Pool</th>
-            <th className="pb-1 text-right font-normal">
+            <th className="pb-1 pl-3 text-right font-normal">Pool</th>
+            <th className="whitespace-nowrap pb-1 pl-3 text-right font-normal">
               You{" "}
               <span className="badge badge-muted !px-1.5 !py-0.5 !text-[9px]" data-part="backing-estimate">
                 Estimate
@@ -164,8 +166,8 @@ export function BackingView({ card, amountUsd }: { card: BackingCard; amountUsd:
           </tr>
           <tr data-part="backing-worst">
             <td className="py-0.5">Worst case</td>
-            <td className="py-0.5 text-right text-ink-3">all deposits</td>
-            <td className="py-0.5 text-right font-bold text-red">{card.you ? signedUsd(card.you.worstUsd) : amountUsd > 0 ? signedUsd(-amountUsd) : "—"}</td>
+            <td className="py-0.5 pl-3 text-right text-ink-3">all deposits</td>
+            <td className={`py-0.5 text-right font-bold ${worst == null ? "text-ink-3" : "text-red"}`}>{worst == null ? "—" : signedUsd(worst)}</td>
           </tr>
         </tbody>
       </table>

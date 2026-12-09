@@ -169,6 +169,8 @@ describe("the pool's result each way, and your part (DESIGN.md's worked example)
     expect(p.ifNotUsd).toBeCloseTo(33.388428, 6);
     expect(poolOutcomes(null)).toBeNull();
     expect(poolOutcomes({ ...EXAMPLE, owedUsd: null })).toBeNull();
+    // Every LP has left (the keeper pulled and nobody else is in): no LP result, whatever the vault still backs.
+    expect(poolOutcomes({ ...EXAMPLE, seedUsd: 0, keeperSeedUsd: 0, backingUsd: 100, owedUsd: 100 })).toBeNull();
   });
 
   it("you, with $250 of $1,250 in: −$13.32 if touched, +$6.68 if not, −$250 at worst", () => {
@@ -280,6 +282,8 @@ describe("the copy", () => {
     expect(c.withDeposit).toBe(false);
     const html = renderToStaticMarkup(createElement(BackingView, { card: c, amountUsd: 100 }));
     expect(html).toContain('data-block="sandbox"');
+    // Nothing in and nothing it can take: no worst case shown.
+    expect(html).toMatch(/data-part="backing-worst".*text-ink-3[^>]*>—</s);
     expect(html).toContain(BACKING_BLOCK_TEXT.sandbox);
   });
 

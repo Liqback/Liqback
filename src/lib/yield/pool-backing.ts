@@ -101,9 +101,14 @@ export function backingBlock(a: BackingInput): BackingBlock | null {
   return null;
 }
 
-/** The pool's LP result each way it can settle, from the ledger (negative is a loss). Null when not read. */
+/**
+ * The pool's LP result each way it can settle, from the ledger (negative is a loss). Null when not read, and when
+ * no LP is left in the pool (every one withdrew): then its vault only backs cover already sold, and there is no
+ * LP result to show.
+ */
 export function poolOutcomes(l: BackingInput["ledger"]): { ifTouchedUsd: number; ifNotUsd: number } | null {
   if (!l || !num(l.backingUsd) || !num(l.owedUsd) || !num(l.owedIfNotUsd) || !num(l.seedUsd)) return null;
+  if (l.seedUsd <= DUST_USD) return null;
   return {
     ifTouchedUsd: l.backingUsd - l.owedUsd - l.seedUsd,
     ifNotUsd: l.backingUsd - l.owedIfNotUsd - l.seedUsd,

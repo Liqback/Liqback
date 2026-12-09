@@ -93,7 +93,7 @@ function fixtures(now: number) {
     pools: [
       row(SANDBOX, true),
       row(LIVE, false, { backingUsd: 1033.632171, owedUsd: 100, premiumsUsd: 33.632171, lpIfTouchedUsd: -66.367829, maxLpLossUsd: 66.367829 }),
-      row(PULLED, false, { symbol: "BTC", seedUsd: 0, keeperSeedUsd: 0, pulled: true, keeperShare: 0 }),
+      row(PULLED, false, { symbol: "BTC", seedUsd: 0, keeperSeedUsd: 0, backingUsd: 0, pulled: true, keeperShare: 0, lpIfTouchedUsd: 0, maxLpLossUsd: 0 }),
     ],
     totals: {},
     keeper: {},
@@ -177,6 +177,9 @@ test.describe("Back a cover pool with test money", () => {
     await expect(liveCard.getByRole("button", { name: /^Deposit \$300/ })).toBeDisabled();
 
     await expect(views.nth(1).locator("[data-part='backing-block']")).toHaveAttribute("data-block", "keeper-out");
+    // No LP left in the pulled pool: no pool result, and nothing for you to lose there.
+    await expect(views.nth(1).locator("[data-part='backing-if-touched'] td").nth(1)).toHaveText("—");
+    await expect(views.nth(1).locator("[data-part='backing-worst'] td").nth(2)).toHaveText("—");
     await expect(views.nth(2).locator("[data-part='backing-block']")).toHaveAttribute("data-block", "sandbox");
     for (const i of [1, 2]) await expect(views.nth(i).locator("xpath=..").getByRole("button", { name: /^Deposit / })).toBeDisabled();
 
