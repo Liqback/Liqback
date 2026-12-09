@@ -29,7 +29,7 @@ import {
 import { BRAND, GET_COVERED_SUBTITLE, PARAMETRIC_LINE } from "@/lib/config";
 import { STATUS_LABEL } from "@/lib/engine/policy";
 import { QUOTE_KEY_LABEL } from "@/lib/server/quote-token";
-import { LAST_SOLFLARE_KEY } from "@/lib/solflare-core";
+import { LAST_WALLET_KEY } from "@/lib/wallet-core";
 import { TEST_FUNDS_LABEL } from "@/lib/test-funds";
 import { THEME_KEY } from "@/lib/theme";
 
@@ -184,7 +184,7 @@ describe("internal identifiers did not move (Rule 0): a wallet or a setting save
     expect(read("src/lib/app-context.tsx")).toContain('const POLICY_KEY = "airbag.policies.v1";');
     expect(TOUR_STORAGE_KEY).toBe("airbag.tour.v1");
     expect(THEME_KEY).toBe("airbag-theme");
-    expect(LAST_SOLFLARE_KEY).toBe("airbag.solflare.last");
+    expect(LAST_WALLET_KEY).toBe("airbag.solflare.last");
     expect(INFOTIP_CLOSE).toBe("airbag:infotip-close");
     expect(QUOTE_KEY_LABEL).toBe("airbag/cover-quote/v1");
     const view = read("src/components/ProtectView.tsx");

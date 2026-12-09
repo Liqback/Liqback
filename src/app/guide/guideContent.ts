@@ -166,7 +166,7 @@ export function getCoveredSteps(n: GuideNumbers): GuideStep[] {
     },
     {
       title: "Your devnet wallet.",
-      body: "Liqback makes a throwaway wallet in your browser and funds it with test mUSDC from Predict's devnet faucet, plus a little devnet SOL for fees. Prefer your own? Connect Solflare, and switch Solflare's network to Devnet to see the balances there. The throwaway wallet lives in this browser only: clearing site data deletes it, which is fine because it is test money.",
+      body: "Liqback makes a throwaway wallet in your browser and funds it with test mUSDC from Predict's devnet faucet, plus a little devnet SOL for fees. Prefer your own? Connect wallet lists the Solana wallets in your browser (Phantom, Solflare, Backpack and others); switch yours to Devnet to see the balances there. The throwaway wallet lives in this browser only: clearing site data deletes it, which is fine because it is test money.",
       see: "a pill like 39VZ…sJFr 1,000.00 mUSDC in the top right.",
     },
     {

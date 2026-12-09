@@ -350,7 +350,7 @@ body * {
 @layer components {
   .hit { position: relative; }
 
-  /* The header's four keys (Connect Solflare, Tour, the theme switch, the wallet) are one shape: 36px tall,
+  /* The header's four keys (Connect wallet, Tour, the theme switch, the wallet) are one shape: 36px tall,
      a 10px radius, the card's fill, and the same edge as every other key on the page (1.5px on paper, 1px in
      the control room). In `components`, so a key's own padding, width and type utilities still apply. */
   .bar-key {

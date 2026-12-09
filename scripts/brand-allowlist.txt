@@ -16,7 +16,7 @@
 ^e2e/ :: e\.name === "airbag"
 # localStorage keys (tour, policies, auto-renew, Guardian, demo anchor, current policy, alerts): saved state survives the rename.
 ^(src|e2e|tests)/ :: airbag\.(tour|renew|policies|guardian\.lease|guardian|demo\.anchor|current-policy|alerts)\.v1
-# localStorage key: the last Solflare wallet connected in this browser.
+# localStorage key: the last wallet connected in this browser (any wallet now; the Solflare-era name is kept so it is still found).
 ^(src|e2e|tests)/ :: airbag\.solflare\.last
 # localStorage key and window event for the light/dark choice.
 ^(src|e2e|tests)/ :: airbag-theme

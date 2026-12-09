@@ -9,7 +9,7 @@
  * wait joins it: one read, one faucet ask.
  *
  * The wallet below is a model of the wallet hooks (src/lib/burner-wallet.ts `useLazyBurner`, the same rules in
- * src/lib/use-solflare.ts, reads from src/lib/use-balance-reads.ts): `refresh` joins the read in flight or
+ * src/lib/use-wallet.ts, reads from src/lib/use-balance-reads.ts): `refresh` joins the read in flight or
  * starts one, the first good read settles the status ("unfunded" when low, else "ready"), a read whose re-reads
  * all fail leaves it "error" with no balances, and `fund` reads again and asks the faucet only if low, one run
  * at a time. After every change of the wallet's status the test calls `settle`, as the hook's effect does.

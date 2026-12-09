@@ -9,7 +9,7 @@ import { PoolNotFound } from "@/components/PoolNotFound";
 import { pythKnownOff } from "@/components/PythCredit";
 import { ShareCard } from "@/components/ShareCard";
 import { TopBar } from "@/components/TopBar";
-import { SolflareReconnect } from "@/components/SolflareReconnect";
+import { WalletReconnect } from "@/components/WalletReconnect";
 import { Card, Stat, TxLink } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
 import { predictMarketUrl, SETTLEMENT_LINE, solscanAccount, solscanTx } from "@/lib/config";
@@ -299,7 +299,7 @@ export default function PolicyPage() {
                       </p>
                     )}
                     {!v.ownsWallet && <p className="mt-3 text-[12.5px] text-ink-2">Bought by {shortAddr(policy.wallet)}, which is not the wallet connected here now.</p>}
-                    {!v.ownsWallet && <SolflareReconnect wallet={policy.wallet} className="mt-2" />}
+                    {!v.ownsWallet && <WalletReconnect wallet={policy.wallet} className="mt-2" />}
                     {v.error && (
                       <p role="alert" className="mt-3 text-[13px] text-red">
                         {v.error}

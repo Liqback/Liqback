@@ -255,7 +255,7 @@ test.describe("resilience", () => {
     const wallet = page.getByRole("dialog", { name: "Burner wallet" });
     await expect(wallet.getByText("A transaction is in flight. Wallet changes unlock when it lands.")).toBeVisible({ timeout: 20_000 });
     await expect(wallet.getByRole("button", { name: "Reset wallet" })).toBeDisabled();
-    await expect(wallet.getByRole("button", { name: "Connect Solflare" })).toBeDisabled();
+    await expect(wallet.getByRole("button", { name: "Connect wallet" })).toBeDisabled();
 
     const armed = page.getByText("LIQBACK ARMED", { exact: true });
     const accept = page.getByRole("button", { name: ACCEPT_REQUOTE }).first();

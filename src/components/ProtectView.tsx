@@ -287,7 +287,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
   }, [policy, renew, policyView.status, now, setCurrent, setRenew]);
 
   // 2. As soon as the same cover is quoted again, buy it. The burner signs
-  //    silently; a connected Solflare wallet asks, as it does for any trade.
+  //    silently; a connected wallet asks, as it does for any trade.
   useEffect(() => {
     if (renewing.current !== "waiting" || policy || !renew || !position) return;
     const stop = (why: string) => {

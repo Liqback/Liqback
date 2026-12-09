@@ -1,25 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Coins, Copy, KeyRound, LogOut, RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronDown, Coins, Copy, KeyRound, LogOut, RefreshCw, RotateCcw, Wallet } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { solscanAccount } from "@/lib/config";
 import { fmtNum, shortAddr } from "@/lib/format";
 import { useTxBusy } from "@/lib/in-flight";
 import { BALANCE_UNAVAILABLE_LABEL } from "@/lib/funding";
 import { FundingNotice } from "./FundingNotice";
-import { SolflareMark } from "./SolflareMark";
 import { TestFundsOffer, TestFundsToast } from "./TestFundsOffer";
 
 /**
  * The active wallet. Default: a devnet burner, funded on the first tap to trade (truncated address,
- * mUSDC, SOL, export / reset). One tap switches to Solflare and back. A wallet waiting for Predict's
+ * mUSDC, SOL, export / reset). "Connect wallet" opens the picker (Phantom, Solflare, Backpack, any Wallet
+ * Standard wallet); one tap goes back to the burner. A wallet waiting for Predict's
  * faucet shows an amber dot, never red, and the way to Liqback's own test funds, which the menu also offers
  * whenever the wallet holds less than one cover costs. The toast after a claim shows from here.
  */
 export function WalletPill() {
-  const { burner, walletKind, solflare, funding, retryFunding } = useApp();
-  const isSolflare = walletKind === "solflare";
+  const { burner, walletKind, external, funding, retryFunding } = useApp();
+  const isConnected = walletKind === "connected";
+  const walletName = external.name ?? "Wallet";
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -58,7 +59,7 @@ export function WalletPill() {
     unavailable: BALANCE_UNAVAILABLE_LABEL,
     waiting: "Waiting for faucet",
     error: (burner.balances?.usdc ?? 0) > 0 ? "Needs fee SOL" : "Not funded",
-    ready: isSolflare ? "Solflare" : "Burner",
+    ready: isConnected ? walletName : "Burner",
   };
   const label = labels[burner.status];
 
@@ -102,14 +103,19 @@ export function WalletPill() {
       {open && (
         <div
           role="dialog"
-          aria-label={isSolflare ? "Solflare wallet" : "Burner wallet"}
+          aria-label={isConnected ? `${walletName} wallet` : "Burner wallet"}
           className="absolute right-0 z-30 mt-2 w-[300px] rounded-xl border-[1.5px] border-ink bg-card p-4"
         >
           <div className="flex items-center justify-between">
-            <span className="label">{isSolflare ? "Solflare · devnet" : "Devnet burner wallet"}</span>
+            <span className="label">{isConnected ? `${walletName} · devnet` : "Devnet burner wallet"}</span>
             <span className="badge badge-muted">{label}</span>
           </div>
           <p className="mono mt-3 break-all text-[11.5px] leading-relaxed text-ink">{addr ?? "—"}</p>
+          {external.networkWarning && (
+            <p role="alert" className="mt-2 text-[12px] leading-snug text-red" data-part="wallet-network-warning">
+              {external.networkWarning}
+            </p>
+          )}
           <dl className="mono mt-3 grid grid-cols-2 gap-2 text-[12px]">
             <div className="rounded-lg border border-ink/20 p-2">
               <dt className="text-ink-3">mUSDC</dt>
@@ -153,7 +159,7 @@ export function WalletPill() {
                 <RefreshCw size={14} aria-hidden /> Retry funding
               </button>
             )}
-            {!isSolflare && (
+            {!isConnected && (
               <>
             <button
               type="button"
@@ -182,21 +188,24 @@ export function WalletPill() {
                   type="button"
                   className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold hover:bg-bone disabled:opacity-50"
                   disabled={txBusy}
-                  aria-busy={solflare.connecting}
-                  aria-label="Connect Solflare"
-                  onClick={() => void solflare.connect().then((ok) => ok && setOpen(false))}
+                  aria-busy={Boolean(external.connecting)}
+                  aria-label="Connect wallet"
+                  onClick={() => {
+                    external.openPicker();
+                    setOpen(false);
+                  }}
                 >
-                  <SolflareMark /> {solflare.connecting ? "Waiting for Solflare… tap to ask again" : "Connect Solflare"}
+                  <Wallet size={14} aria-hidden /> {external.connecting ? `Waiting for ${external.connecting}…` : "Connect wallet"}
                 </button>
               </>
             )}
-            {isSolflare && (
+            {isConnected && (
               <button
                 type="button"
                 className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-bone disabled:opacity-50"
                 disabled={txBusy}
                 onClick={() => {
-                  void solflare.disconnect();
+                  void external.disconnect();
                   setOpen(false);
                 }}
               >
@@ -204,7 +213,7 @@ export function WalletPill() {
               </button>
             )}
             {txBusy && <p className="px-1 text-[12px] leading-snug text-ink-2">A transaction is in flight. Wallet changes unlock when it lands.</p>}
-            {solflare.connectError && <p className="px-1 text-[12px] leading-snug text-red">{solflare.connectError}</p>}
+            {external.connectError && <p className="px-1 text-[12px] leading-snug text-red">{external.connectError}</p>}
             {addr && (
               <a className="mono mt-1 px-1 text-[11px] text-ink-3 underline underline-offset-2" href={solscanAccount(addr)} target="_blank" rel="noreferrer">
                 View on Solscan (devnet) ↗
@@ -212,8 +221,8 @@ export function WalletPill() {
             )}
           </div>
           <p className="mt-3 text-[11px] leading-snug text-ink-3">
-            {isSolflare
-              ? "Liqback only asks Solflare to sign devnet transactions, and funds this address with test mUSDC from Predict's faucet (or Liqback's own test funds when the faucet is busy). Switch Solflare's network to Devnet to see the balances there."
+            {isConnected
+              ? `Liqback only asks ${walletName} to sign devnet transactions, exactly as quoted, and funds this address with test mUSDC from Predict's faucet (or Liqback's own test funds when the faucet is busy). Switch ${walletName} to Devnet to see the balances there.`
               : "Created in this browser and funded on your first tap with test mUSDC from Predict's devnet faucet (or Liqback's own test funds when the faucet is busy). Test funds only — never send real assets here."}
           </p>
           {note && <p className="mono mt-2 text-[11px] text-green">{note}</p>}

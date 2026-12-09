@@ -1,6 +1,6 @@
 "use client";
 /**
- * Funding for the active wallet (burner or Solflare), on top of what the wallet hooks read:
+ * Funding for the active wallet (burner or a connected wallet), on top of what the wallet hooks read:
  *   - lazily: nothing asks Predict's faucet, or the keeper for fee SOL, until the visitor taps to trade
  *     (`requestFunds`), FINAL_SWEEP P2-3;
  *   - a refused faucet is asked again after its retry-after, a few times per page view;
@@ -35,7 +35,7 @@ const GAS_MAX_TRIES = 8;
 const TOAST_MS = 6000;
 const GAS_RETRY_MS = 12_000;
 
-/** What the funding hook needs from a wallet hook (the burner's, or Solflare's). */
+/** What the funding hook needs from a wallet hook (the burner's, or the connected wallet's). */
 export type FundableWallet = Pick<LazyWallet, "publicKey" | "client" | "balances" | "status" | "error" | "refresh" | "fund"> & {
   lastFund: FaucetAnswer | null;
 };
