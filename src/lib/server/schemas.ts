@@ -1,12 +1,30 @@
 import { z } from "zod";
 import { isSolanaAddress } from "../engine/guards";
 import { MOVE_OPTIONS } from "../engine/strikes";
+import { VENUES } from "../../config/venues";
 
 /** Largest request body the API reads (bytes). Anything larger is refused with 413. */
 export const MAX_BODY_BYTES = 4096;
 
 /** A Solana address: 32 to 44 base58 characters. */
 const address = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+
+/** A Hyperliquid account: a 0x EVM address, read in lower case. */
+const evmAddress = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{40}$/)
+  .transform((s) => s.toLowerCase());
+/** A live position's account on its venue: base58 for Phoenix, 0x for Hyperliquid (matched to `venue` by `venueFits`). */
+const account = z.union([address, evmAddress]);
+/** The venue of a live position (absent: Phoenix). */
+const venue = z.enum(["phoenix", "hyperliquid"]).optional();
+/**
+ * A Hyperliquid request only with VENUES.HYPERLIQUID_ENABLED on, and only with a 0x account; a Phoenix one only with a
+ * base58 account (which can never start "0x": base58 has no 0). With the switch off this refuses every 0x account, as
+ * the base58 rule did before.
+ */
+const venueFits = (v: { venue?: "phoenix" | "hyperliquid"; authority?: string }): boolean =>
+  v.venue === "hyperliquid" ? VENUES.HYPERLIQUID_ENABLED && (v.authority == null || v.authority.startsWith("0x")) : v.authority == null || !v.authority.startsWith("0x");
 
 export const coverMarketSchema = z
   .object({
@@ -26,14 +44,16 @@ export const coverMarketSchema = z
     duration: z.enum(["5m", "15m", "1h", "24h"]),
     demo: z.boolean().default(false),
     findOnly: z.boolean().optional(),
-    /** The Phoenix trader account of a live position: the keeper reads the position from Phoenix itself. */
-    authority: address.optional(),
+    /** The Phoenix trader account of a live position: the keeper reads the position from Phoenix itself. A 0x account for Hyperliquid. */
+    authority: account.optional(),
+    venue,
     /** A sale: the wallet about to buy (bound into the signed quote, and checked against the keeper's per-wallet sale caps). */
     buyer: address.optional(),
     /** A sale: the signed quote from /api/cover/quote (src/lib/server/quote-token.ts). */
     quote: z.string().max(2048).optional(),
   })
-  .refine((v) => v.liqPrice != null || v.movePct != null, { message: "liqPrice or movePct is required" });
+  .refine((v) => v.liqPrice != null || v.movePct != null, { message: "liqPrice or movePct is required" })
+  .refine(venueFits, { message: "venue and account do not match" });
 
 /**
  * POST /api/cover/quote: the server reads the position from Phoenix itself and signs a quote bound
@@ -51,13 +71,15 @@ export const coverQuoteSchema = z
       .optional(),
     duration: z.enum(["5m", "15m", "1h", "24h"]),
     demo: z.boolean().default(false),
-    authority: address.optional(),
+    authority: account.optional(),
+    venue,
     /** The pool the page found (null: the keeper opens one at `strike`). */
     pool: address.nullable().optional(),
     strike: z.number().positive().finite(),
     payoutUsdc: z.number().positive().finite().max(1_000_000),
   })
-  .refine((v) => v.demo || v.authority != null, { message: "authority is required for a live position" });
+  .refine((v) => v.demo || v.authority != null, { message: "authority is required for a live position" })
+  .refine(venueFits, { message: "venue and account do not match" });
 
 export const simWickSchema = z.object({
   market: address,

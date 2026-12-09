@@ -16,7 +16,7 @@ import { useLazyBurner, type LazyWallet } from "./burner-wallet";
 import { asKeeperState, feedHealth, settleQuietly, type FeedHealth } from "./engine/guards";
 import type { FundingNotice, FundingStatus } from "./funding";
 import { useFunding, type Funding } from "./use-funding";
-import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym } from "./types";
+import { SYMBOLS, type KeeperState, type PolicyReceipt, type PriceTick, type Sym, type VenueId } from "./types";
 import { useWallet, type WalletChoice } from "./use-wallet";
 
 export interface HistoryPoint {
@@ -103,6 +103,9 @@ interface AppCtx {
   updatePolicy: (id: string, patch: Partial<PolicyReceipt>) => void;
   /** Unix seconds, ticking once a second. */
   now: number;
+  /** The venue of the position on screen (the hero and footer name it); Phoenix when none is. */
+  shownVenue: VenueId;
+  setShownVenue: (v: VenueId) => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -146,6 +149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [historySymbol, setHistorySymbol] = useState<Sym>("SOL");
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [policies, setPolicies] = useState<PolicyReceipt[]>([]);
+  const [shownVenue, setShownVenue] = useState<VenueId>("phoenix");
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   // What one cover costs (the cover card's quote, to the cent): under it, Liqback's test funds are on offer.
   const [coverCost, setCoverCostRaw] = useState<number | null>(null);
@@ -311,6 +315,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addPolicy,
     updatePolicy,
     now,
+    shownVenue,
+    setShownVenue,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

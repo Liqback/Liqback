@@ -82,8 +82,10 @@ export const config: AppConfig = {
   sourceUrl: sourceLink(env.sourceUrl),
 };
 
-export const CLUSTER_LABEL =
-  "Position: Phoenix mainnet (read-only) · Cover: Solana devnet (mUSDC)";
+/** Where the position is read and where the cover lives, for the venue of the position on screen. */
+export const clusterLabelFor = (venueName: string): string =>
+  `Position: ${venueName} mainnet (read-only) · Cover: Solana devnet (mUSDC)`;
+export const CLUSTER_LABEL = clusterLabelFor("Phoenix");
 
 export const TAGLINE = "One tap and your liquidation pays you.";
 /**

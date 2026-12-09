@@ -23,8 +23,27 @@ export function policySteps(status: PolicyStatus, touched: boolean): readonly [S
   return null;
 }
 
-/** Armed: what is being watched, and that there is nothing to press while it is. */
-export const keeperWatchLine = (pyth: boolean) => `The keeper is watching Phoenix mark and oracle${pyth ? " and Pyth" : ""}. Nothing to do for now.`;
+/**
+ * Armed: what is being watched, and that there is nothing to press while it is. A Hyperliquid policy's pool settles on
+ * Hyperliquid's mark alone (two samples at or through the trigger, keeper/hl-watch.ts): Pyth plays no part in it.
+ */
+export const keeperWatchLine = (pyth: boolean, venue: "phoenix" | "hyperliquid" = "phoenix") =>
+  venue === "hyperliquid"
+    ? "The keeper is watching Hyperliquid's mark. Nothing to do for now."
+    : `The keeper is watching Phoenix mark and oracle${pyth ? " and Pyth" : ""}. Nothing to do for now.`;
+
+/** The venue whose price settles a policy's pool, from its receipt: Hyperliquid's for cover bought on a Hyperliquid position. */
+export const policyVenue = (p: { positionSource: string }): "phoenix" | "hyperliquid" => (p.positionSource === "hyperliquid-live" ? "hyperliquid" : "phoenix");
+
+/** How a Hyperliquid pool is touched (keeper/hl-watch.ts): said on its policy page in place of Phoenix's rule. */
+export const HL_TOUCH_RULE =
+  "Touch rule: this pool follows Hyperliquid's mark, the price Hyperliquid liquidates on, as the keeper samples it about every 2 seconds. A down barrier is touched when the mark is at or below the strike in two samples at least 2 seconds apart, on different seconds of Hyperliquid's own clock; an up barrier the same way, at or above it. A stretch of more than 90 seconds without samples is judged from Hyperliquid's 1-minute trade candles, and one that cannot be judged holds the pool for review instead of paying NO. /proof checks every result against Hyperliquid's trades.";
+
+/** What a real pool resolves from, said under an armed policy. */
+export const realPoolLine = (venue: "phoenix" | "hyperliquid") =>
+  venue === "hyperliquid"
+    ? "This is a real pool: it resolves from the keeper's recorded Hyperliquid mark samples only, and /proof checks each result against Hyperliquid's trades. There is no simulator on it."
+    : "This is a real pool: it resolves from recorded Phoenix prices only. There is no simulator on it.";
 
 /** The wick key's one label, and what its info tap says (the key's own title, then the two limits). */
 export const WICK_TOOL_LABEL = "Demo tool";

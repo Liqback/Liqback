@@ -11,6 +11,9 @@ export const MEMO_TAG = "ABG-TOUCH/1";
  * The fields after `sim` are optional and only written when the receipt has them (the two-sample touch rule):
  * `rule` (mark | 2of3), `cts`/`cpx` (keeper time and deciding price at the confirming sample), and the source
  * times of the first sample: `mts` (Phoenix mark), `ots` (Phoenix oracle), `pts` (Pyth publish_time), unix s.
+ * Hyperliquid receipts (src=hyperliquid-mark) add `cmts`, the venue's time for the mark at the confirming sample, and
+ * `ep`, the endpoint the prices were read from; their `mts` is the venue's time at the first sample. Phoenix
+ * receipts never carry `cmts` or `ep`, so their memo text is unchanged.
  * A decoder that predates them ignores keys it does not know, and this one reads memos without them.
  */
 export function encodeTouchMemo(m: { name: string }, p: TouchProof): string {
@@ -33,6 +36,8 @@ export function encodeTouchMemo(m: { name: string }, p: TouchProof): string {
     ...opt("mts", p.markTs),
     ...opt("ots", p.oracleTs),
     ...opt("pts", p.pythTs),
+    ...opt("cmts", p.confirmMarkTs),
+    ...opt("ep", p.endpoint),
   ].join("|");
 }
 
@@ -71,6 +76,8 @@ export function decodeTouchMemo(memo: string): { name: string; proof: TouchProof
       markTs: opt("mts"),
       oracleTs: opt("ots"),
       pythTs: opt("pts"),
+      confirmMarkTs: opt("cmts"),
+      endpoint: kv.get("ep") || undefined,
     },
   };
 }

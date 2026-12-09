@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSolanaAddress } from "@/lib/engine/guards";
-import { readTraderPositions } from "@/lib/server/phoenix-positions";
+import { phoenixVenue } from "@/lib/venues/phoenix";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "Enter a valid Solana wallet address." }, { status: 400 });
   }
 
-  const r = await readTraderPositions(authority);
+  // Phoenix through the venue layer: the same cached read (readTraderPositions) as before.
+  const r = await phoenixVenue.positions(authority);
   if (r.ok) {
     if (r.noAccount) {
       return NextResponse.json({ ok: true, authority, positions: [], note: "No Phoenix trader account for this wallet." });

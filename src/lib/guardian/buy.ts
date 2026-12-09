@@ -14,13 +14,15 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { PmAmmClient } from "@pm-amm/sdk";
 import { GUARDIAN } from "@/config/guardian";
 import { coverBase } from "@/lib/engine/cover-base";
-import { errorText, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap } from "@/lib/engine/guards";
+import { errorText, fundsBlocker, neverSent, recoverLandedSwap } from "@/lib/engine/guards";
 import { NO_NEW_POOL } from "@/lib/engine/keeper-status";
-import { floorMultFrom, modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "@/lib/engine/model-floor";
+import { modelFloorRefusal, poolClosedText } from "@/lib/engine/model-floor";
 import { landingNow, quoteCover } from "@/lib/engine/quote";
 import { saleQuote } from "@/lib/engine/sale-quote";
 import type { CoverMarketResponse, KeeperState, PerpPosition, PolicyReceipt, PriceTick, SignedQuoteResponse, Sym } from "@/lib/types";
 import { friendlyError } from "@/lib/use-cover";
+import { receiptSource } from "@/lib/venues/meta";
+import { floorInputs, hlFeedBlocker, hlSaleHold, saleAuthority, saleVenue } from "@/lib/venues/hl-sale";
 
 export interface BuyDeps {
   client: PmAmmClient;
@@ -29,7 +31,7 @@ export interface BuyDeps {
   balanceUsd: number | null;
   maxPayoutUsdc: number;
   /** The keeper state (its σ_eff for the model floor) and the live prices, as Activate reads them. */
-  keeper: Pick<KeeperState, "risk"> | null | undefined;
+  keeper: Pick<KeeperState, "risk" | "hlRisk"> | null | undefined;
   prices: Partial<Record<Sym, PriceTick>>;
   /** Guardian's own caps, applied to the fresh premium before anything is signed (null: go ahead). */
   premiumCheck: (premiumUsd: number) => string | null;
@@ -44,16 +46,26 @@ const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
 
 export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<BuyResult> {
   if (position.liqPrice == null || !Number.isFinite(position.liqPrice)) return { ok: false, reason: "This position has no liquidation price." };
+  // Cover is sold on Phoenix and simulated positions, and on Hyperliquid's with VENUES.HYPERLIQUID_ENABLED on
+  // (src/lib/venues/hl-sale.ts): nothing is bought for any other venue.
+  const venue = saleVenue(position);
+  if (!venue) return { ok: false, reason: "Cover is not sold on this venue's positions yet." };
+  const hl = venue === "hyperliquid";
+  // A Hyperliquid cover needs Hyperliquid's price fresh (the model floor applies none without it) and the keeper selling.
+  const hlHeld = hl ? (hlFeedBlocker(d.keeper, position.symbol) ?? hlSaleHold(d.keeper, position.symbol, GUARDIAN.DURATION)) : null;
+  if (hlHeld) return { ok: false, reason: hlHeld };
   const demo = position.source === "simulated";
-  const authority = !demo && isSolanaAddress(position.authority) ? position.authority : null;
+  const authority = demo ? null : saleAuthority(position);
   const lookup = {
     symbol: position.symbol,
     side: position.side,
     liqPrice: Number(position.liqPrice.toFixed(4)),
     duration: GUARDIAN.DURATION,
     demo,
-    // A live position names its Phoenix account: the keeper reads it from Phoenix itself.
+    // A live position names its account on its venue: the keeper reads it from that venue itself.
     ...(authority ? { authority } : {}),
+    // A Hyperliquid position is matched only to Hyperliquid pools, settled on Hyperliquid's mark.
+    ...(hl ? { venue: "hyperliquid" as const } : {}),
   };
   try {
     const base = coverBase(position, null);
@@ -74,6 +86,7 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       duration: GUARDIAN.DURATION,
       demo,
       ...(authority ? { authority } : {}),
+      ...(hl ? { venue: "hyperliquid" as const } : {}),
       pool,
       strike,
       payoutUsdc: Number(target.toFixed(6)),
@@ -88,6 +101,8 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
     });
     if (!res.ok) return { ok: false, reason: res.code === "underfunded" ? NO_NEW_POOL : res.error };
     const market = res.market;
+    // Never a pool that settles on another venue's price than the position's own.
+    if ((market.venue ?? "phoenix") !== venue) return { ok: false, reason: "The keeper named a pool on another venue's price. Nothing was bought." };
     // A pool the keeper has closed (touched, halt zone, crisis) is never bought from.
     const closed = poolClosedText(market);
     if (closed) return { ok: false, reason: closed };
@@ -105,14 +120,16 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       now: landingNow(),
     });
     if (!q) return { ok: false, reason: "The pool is too thin to fill this cover right now." };
-    // Model floor (R-PRICE-1), as Activate applies it: never buy cover cheaper than the odds of a touch.
+    // Model floor (R-PRICE-1), as Activate applies it: never buy cover cheaper than the odds of a touch, on the venue
+    // whose price settles the pool.
+    const at = floorInputs(market, d.keeper, d.prices);
     const floor = modelFloorRefusal({
       poolPrice: q.poolPrice,
-      spot: spotTowardStrike(market.dir, d.prices[market.symbol]),
+      spot: at.spot,
       strike: market.strike,
-      sigma: sigmaEffFrom(d.keeper, market.symbol),
+      sigma: at.sigma,
       secsLeft: market.endTs - landingNow(),
-      mult: floorMultFrom(d.keeper, market),
+      mult: at.mult,
     });
     if (floor) return { ok: false, reason: floor };
     const capped = d.premiumCheck(q.premiumUsdc);
@@ -154,10 +171,10 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       strike: market.strike,
       endTs: market.endTs,
       demo: market.demo,
-      positionSource: position.source,
-      // A Phoenix position's wallet, id and size; a simulation's own id, so its cover never reads as another's.
-      ...(position.source === "phoenix-live"
-        ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }
+      positionSource: receiptSource(position.source),
+      // A live position's account on its venue, id and size; a simulation's own id, so its cover never reads as another's.
+      ...(authority
+        ? { positionAuthority: authority, positionId: position.id, sizeBase: position.sizeBase }
         : { positionId: position.id }),
       ...(position.marginShared != null && position.marginShared > 1 ? { marginShared: position.marginShared } : {}),
       leverage: position.leverage,

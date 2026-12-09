@@ -85,7 +85,8 @@ export function coveredByPolicy(
       r.side === p.side &&
       r.positionId != null &&
       r.positionId === p.id &&
-      r.positionSource === (p.source === "simulated" ? "simulated" : "phoenix-live"),
+      // The receipt's source is the position's own (a Phoenix read never matches a Hyperliquid receipt, or back).
+      r.positionSource === p.source,
   );
 }
 

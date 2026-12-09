@@ -17,6 +17,8 @@ import { fmtUsd } from "@/lib/format";
 import { singleFlight } from "@/lib/in-flight";
 import type { PerpPosition } from "@/lib/types";
 import { guardianBuy } from "./buy";
+import { positionsUrl } from "@/lib/venues/meta";
+import { hlFeedBlocker, hlSaleHold } from "@/lib/venues/hl-sale";
 import {
   candidates,
   coveredByPolicy,
@@ -137,7 +139,16 @@ export interface GuardianView {
   coverAll: () => Promise<void>;
 }
 
-export function useGuardian({ mode, authority }: { mode: "demo" | "live"; authority: string | null }): GuardianView {
+export function useGuardian({
+  mode,
+  authority,
+  venue = "phoenix",
+}: {
+  mode: "demo" | "live";
+  authority: string | null;
+  /** Where the account's positions are read: Phoenix, or Hyperliquid (only with VENUES.HYPERLIQUID_ENABLED on). */
+  venue?: "phoenix" | "hyperliquid";
+}): GuardianView {
   const { burner, keeper, prices, policies, addPolicy, refreshKeeper, now } = useApp();
   const tab = useRef(`tab-${Math.random().toString(36).slice(2, 10)}`).current;
   const [state, setState] = useState<GuardianState>(emptyState);
@@ -172,13 +183,13 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
 
   // ---- what is watched -------------------------------------------------------
   const { data: live } = useSWR<LiveRead>(
-    mode === "live" && authority ? `/api/phoenix/position?authority=${encodeURIComponent(authority)}` : null,
+    mode === "live" && authority ? positionsUrl(venue, authority) : null,
     (url: string) => fetch(url, { cache: "no-store" }).then((r) => r.json() as Promise<LiveRead>),
     { refreshInterval: GUARDIAN.POLL_MS, keepPreviousData: true },
   );
   const sol = prices.SOL;
   const positions = useMemo<PerpPosition[]>(() => {
-    if (mode === "live") return live?.ok && live.authority === authority ? (live.positions ?? []) : [];
+    if (mode === "live") return live?.ok && live.authority?.toLowerCase() === authority?.toLowerCase() ? (live.positions ?? []) : [];
     if (!sol) return [];
     return state.sims.map((s) => ({ ...demoPosition({ entryPrice: s.entryPrice, openedAt: s.openedAt }, sol.mark, sol.oracle), id: s.id, authority: `demo-${s.id}` }));
   }, [mode, live, authority, sol, state.sims]);
@@ -237,7 +248,11 @@ export function useGuardian({ mode, authority }: { mode: "demo" | "live"; author
           const base = { id: `${at.toString(36)}-${t.key}`, wallet: c.wallet, positionKey: t.key, label, simulated: t.simulated };
           // A crisis pause on this position's asset (pull-halt), or its volatility still being measured after
           // a keeper restart (live positions only): skip it, and look again in 5 minutes.
-          const paused = riskHold(guardianRisk(live$.current.keeper, t.position.symbol, { simulated: t.simulated }));
+          // A Hyperliquid position answers to the keeper's Hyperliquid view (its own refusal and its price's age), never Phoenix's.
+          const paused =
+            t.position.source === "hyperliquid-live"
+              ? (hlFeedBlocker(live$.current.keeper, t.position.symbol) ?? hlSaleHold(live$.current.keeper, t.position.symbol, GUARDIAN.DURATION))
+              : riskHold(guardianRisk(live$.current.keeper, t.position.symbol, { simulated: t.simulated }));
           if (paused) {
             setState(update((cur) => withAction(cur, { ...base, ts: Date.now(), kind: "skipped", reason: paused })));
             continue;

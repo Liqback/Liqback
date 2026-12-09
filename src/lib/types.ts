@@ -16,10 +16,21 @@ export type CoverPct = 50 | 80 | 100;
 export const dirForSide = (side: Side): Dir => (side === "long" ? "DN" : "UP");
 export const sideForDir = (dir: Dir): Side => (dir === "DN" ? "long" : "short");
 
+/** A perp venue Liqback can read. Phoenix is the original one; a position or pool that names no venue is Phoenix's. */
+export type VenueId = "phoenix" | "hyperliquid" | "pacifica" | "jupiter";
+
+/**
+ * A venue a cover pool can settle on: one whose price the keeper samples. Pacifica and Jupiter are read-only (positions
+ * shown, no cover sold), so no pool name, store entry or memo can name them.
+ */
+export type PoolVenueId = "phoenix" | "hyperliquid";
+
 export interface PerpPosition {
   id: string;
-  source: "phoenix-live" | "simulated";
-  /** Mainnet pubkey, or "demo" for the simulated preset. */
+  source: "phoenix-live" | "hyperliquid-live" | "pacifica-live" | "jupiter-live" | "simulated";
+  /** Where the position lives. Absent on everything read before venues existed: Phoenix. */
+  venue?: VenueId;
+  /** Mainnet pubkey (Phoenix, Pacifica, Jupiter), lower-case 0x address (Hyperliquid), or "demo" for the simulated preset. */
   authority: string;
   symbol: Sym;
   side: Side;
@@ -66,7 +77,15 @@ export interface PriceTick {
   ts: number;
 }
 
-export type PriceSource = "phoenix-mark" | "phoenix-oracle" | "pyth" | "demo-sim";
+export type PriceSource =
+  | "phoenix-mark"
+  | "phoenix-oracle"
+  | "pyth"
+  | "demo-sim"
+  | "hyperliquid-mark"
+  | "hyperliquid-oracle"
+  /** A Hyperliquid 1-minute TRADE candle, read only to fill a gap in the keeper's mark samples (docs/MULTI_VENUE.md). */
+  | "hyperliquid-trade";
 
 /**
  * Which live touch rule fired: "mark" when the Phoenix mark (what Phoenix liquidates on) held at or through K,
@@ -104,6 +123,13 @@ export interface TouchProof {
   oracleTs?: number;
   /** Pyth's publish_time (unix s) at the first sample, when Pyth counted. */
   pythTs?: number;
+  /**
+   * The venue's own time (unix s) for the mark at the CONFIRMING sample. Hyperliquid only: its info API gives no
+   * time with the mark, so this and `markTs` are its server clock (the HTTP Date header of the answer the mark came in).
+   */
+  confirmMarkTs?: number;
+  /** Where the deciding prices were read, e.g. "hl/info:metaAndAssetCtxs". Hyperliquid only; Phoenix receipts omit it. */
+  endpoint?: string;
 }
 
 export interface KeeperMarket {
@@ -132,6 +158,19 @@ export interface KeeperMarket {
    * cover from the keeper's seed. Cover already bought still pays if the pool is touched.
    */
   pull?: PoolPull;
+  /** The venue whose price settles the pool (absent: Phoenix). Set only for an `ABG-HL:` pool, which exists only with VENUES.HYPERLIQUID_ENABLED on. */
+  venue?: PoolVenueId;
+  /** Hyperliquid pools: the independent re-derivation from public trade candles once resolved (keeper/hl-watch.ts). Shown on /proof. */
+  crossCheck?: CrossCheck;
+}
+
+/** A resolved Hyperliquid pool checked against public trade candles (src/lib/venues/hyperliquid-check.ts `crossCheckResolution`). */
+export interface CrossCheck {
+  /** agrees / disagrees with the side the pool resolved to; unknown: the trades cannot settle it either way. */
+  verdict: "agrees" | "disagrees" | "unknown";
+  reason: string;
+  /** Unix seconds. */
+  checkedAt: number;
 }
 
 /**
@@ -200,6 +239,25 @@ export interface AssetRisk {
    * `crisis` alone describe the asset.
    */
   mode?: AssetMode | null;
+}
+
+/**
+ * One asset as Hyperliquid cover sees it (keeper/hl-risk.ts): the volatility its pools are seeded and floored with,
+ * the keeper's own refusal while it holds (a move crisis, a volatility crisis, volatility not yet measured), and the
+ * last Hyperliquid mark and oracle the keeper read, with their age.
+ */
+export interface HlAssetRisk {
+  /** max(base σ, 1.25 × 15-minute realized σ on Hyperliquid's mark), annualised. */
+  sigmaEff: number;
+  realizedSigma: number | null;
+  /** The keeper's refusal for new Hyperliquid cover on this asset, word for word; null while it sells. */
+  block: string | null;
+  /** The last read (null before the first): Hyperliquid's mark and oracle, and its server time (unix s, or null). */
+  mark: number | null;
+  oracle: number | null;
+  hlTs: number | null;
+  /** Seconds since the keeper read that price; null before the first read. */
+  feedAgeSecs: number | null;
 }
 
 /** NORMAL / ELEVATED / CRISIS (SOLVENCY_ANTIGAMING_SPEC R-VOL-1). */
@@ -391,6 +449,11 @@ export interface KeeperState {
   error?: string;
   /** Per asset: the volatility the model floor uses, and any crisis pause. Absent on older keepers. */
   risk?: Partial<Record<Sym, AssetRisk>>;
+  /**
+   * Hyperliquid's own risk view per asset (keeper/hl-risk.ts `hlRiskView`): what a Hyperliquid cover is priced and
+   * held on, never Phoenix's. Present only while the keeper runs with VENUES.HYPERLIQUID_ENABLED on.
+   */
+  hlRisk?: Partial<Record<Sym, HlAssetRisk>>;
   /** The worst regime over the three assets; null when none is measured. Absent on older keepers. */
   regime?: Regime | null;
   /** Seed deployed against the global seed cap; null when the keeper's balance is not known. */
@@ -473,9 +536,10 @@ export interface PolicyReceipt {
   strike: number;
   endTs: number;
   demo: boolean;
-  positionSource: "phoenix-live" | "simulated";
+  /** "hyperliquid-live" only for cover bought with VENUES.HYPERLIQUID_ENABLED on (src/lib/venues/hl-sale.ts). */
+  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated";
   /**
-   * For a Phoenix position: the mainnet wallet it was read from, its id in that wallet, and its size.
+   * For a Phoenix position (or a Hyperliquid one: its 0x account in lower case): the mainnet wallet it was read from, its id in that wallet, and its size.
    * Public addresses only; kept in this browser so the policy can be shown beside its own position
    * again after a reload. Absent on receipts written before 2026-12-04 and on simulated positions, except
    * `positionId` on a Guardian simulation's receipt (from 2026-12-06): its own id, so its cover is its alone.

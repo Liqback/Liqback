@@ -93,6 +93,9 @@ export const toPublic = (m: KeeperMarket): KeeperMarket => {
     residualsClaimed: m.residualsClaimed,
     ...(m.standing ? { standing: true } : {}),
     ...(m.pull ? { pull: publicPull(m.pull) } : {}),
+    // Hyperliquid pools only (absent on every Phoenix pool, so its /state answer is unchanged).
+    ...(m.venue ? { venue: m.venue } : {}),
+    ...(m.crossCheck ? { crossCheck: m.crossCheck } : {}),
   };
 };
 

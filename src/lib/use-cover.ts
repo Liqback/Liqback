@@ -7,10 +7,10 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { mapAnchorError, type MarketAccount } from "@pm-amm/sdk";
 import { useApp } from "./app-context";
 import { coverBase, type CoverBaseKind } from "./engine/cover-base";
-import { errorText, feedBlocker, fundsBlocker, isSolanaAddress, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
+import { errorText, feedBlocker, fundsBlocker, neverSent, recoverLandedSwap, transportErrorCopy } from "./engine/guards";
 import { singleFlight } from "./in-flight";
 import { indicativeSeed, landingNow, quoteCover, syntheticMarket, type CoverQuote, type PoolSeed } from "./engine/quote";
-import { busyMultFrom, floorMultFrom, modelFloorRefusal, poolClosedText, sigmaEffFrom, spotTowardStrike } from "./engine/model-floor";
+import { busyMultFrom, modelFloorRefusal, poolClosedText, sigmaEffFrom } from "./engine/model-floor";
 import { DURATION_SECS, type Trigger } from "./engine/strikes";
 import { NO_NEW_POOL, newPoolBlocker } from "./engine/keeper-status";
 import { indicativeWhilePaused } from "./engine/indicative";
@@ -27,6 +27,8 @@ import type {
   PolicyReceipt,
   SignedQuoteResponse,
 } from "./types";
+import { receiptSource } from "@/lib/venues/meta";
+import { floorInputs, hlFeedBlocker, hlSaleHold, saleAuthority, saleVenue } from "@/lib/venues/hl-sale";
 
 export type ActivateStage = "idle" | "opening" | "quoting" | "signing" | "confirming";
 
@@ -117,6 +119,10 @@ export function useCover(
   const [poolRead, setPoolRead] = useState<{ pda: string; at: number } | null>(null);
 
   const demo = position?.source === "simulated";
+  // The venue whose pools sell this cover: Phoenix, or Hyperliquid (VENUES.HYPERLIQUID_ENABLED, off). Null: none.
+  const venue = position ? saleVenue(position) : null;
+  const hl = venue === "hyperliquid";
+  const posAccount = position && !demo ? saleAuthority(position) : null;
   const liq = position?.liqPrice ?? null;
   const movePct = trigger === "liq" ? null : trigger;
   const lookupBody = useMemo(
@@ -129,12 +135,14 @@ export function useCover(
             ...(movePct != null ? { movePct } : {}),
             duration,
             demo,
-            // A live position names its Phoenix account: before opening a pool the keeper reads the
-            // position from Phoenix itself instead of taking this page's liquidation price.
-            ...(!demo && isSolanaAddress(position.authority) ? { authority: position.authority } : {}),
+            // A live position names its account on its venue: before opening a pool the keeper reads the
+            // position from that venue itself instead of taking this page's liquidation price.
+            ...(posAccount ? { authority: posAccount } : {}),
+            // A Hyperliquid position is matched only to Hyperliquid pools, settled on Hyperliquid's mark.
+            ...(hl ? { venue: "hyperliquid" as const } : {}),
           }
         : null,
-    [position?.symbol, position?.side, position?.authority, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
+    [position?.symbol, position?.side, posAccount, hl, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Liquidation cover replaces the margin; price-move cover replaces the loss that move causes. On a
   // position that shares its collateral (cross margin) there is no margin of its own to replace:
@@ -146,31 +154,36 @@ export function useCover(
   const coverBaseUsd = base?.usd ?? null;
   const coverBaseKind: CoverBaseKind = base?.kind ?? "margin";
 
-  // A missing or stale Phoenix price blocks quoting and arming outright.
-  const stale = position ? feedBlocker(position.symbol, feed[position.symbol]) : null;
+  // A missing or stale price blocks quoting and arming outright: Phoenix's, or for a Hyperliquid position the
+  // Hyperliquid mark the keeper last read (its pools settle on that, never on Phoenix's).
+  const stale = position ? (hl ? hlFeedBlocker(keeper, position.symbol) : feedBlocker(position.symbol, feed[position.symbol])) : null;
   // P0-3: no sale on a price older than 10 s (R-DATA-1), and none while the asset is in CRISIS (R-VOL-1).
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   // RISK_MODES_V2: the asset's mode on /state (absent with the flag off: every rule as today).
-  const assetMode = position ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
-  const regime = position ? keeper?.risk?.[position.symbol]?.regime : undefined;
+  // Phoenix's regime and modes are Phoenix's: a Hyperliquid cover answers to Hyperliquid's risk view (`hlRisk`) alone.
+  const assetMode = position && !hl ? (keeper?.risk?.[position.symbol]?.mode?.mode ?? null) : null;
+  const regime = position && !hl ? keeper?.risk?.[position.symbol]?.regime : undefined;
   // FINAL_SWEEP J3: the keeper's sandbox keeps selling during a circuit breaker (devnet only, /state demoInCrisis).
   const sandboxInCrisis = demo && regime === "CRISIS" && keeper?.demoSimEnabled === true && keeper?.demoInCrisis === true;
   // The circuit breaker's own refusal (CRISIS), apart from the other holds, so the card can tell it apart.
-  const crisisHold = position ? regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) : null;
+  const crisisHold = position && !hl ? regimeRefusal(position.symbol, { regime: regime ?? null, reason: keeper?.risk?.[position.symbol]?.regimeReason ?? null }) : null;
   // After a keeper restart, while the asset's volatility is measured again: no live cover (the sandbox sells).
   // Any regime the keeper reports as not measured (null) holds, with or without a time, as the keeper's own
   // guard does; a keeper that reports no regime at all (an older one) is not held here.
   const measuringHold =
-    position && !demo && regime === null
+    position && !demo && !hl && regime === null
       ? unmeasuredLiveRefusal(position.symbol, keeper?.risk?.[position.symbol] ?? { regime: null }, Math.floor(Date.now() / 1000))
       : null;
-  const saleHold = position
-    ? (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
+  const saleHold = !position
+    ? null
+    : hl
+      ? // The keeper's own refusal for the asset on Hyperliquid (a move or volatility crisis, volatility being measured), or 24h.
+        hlSaleHold(keeper, position.symbol, duration)
+      : (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
       (sandboxInCrisis ? null : crisisHold) ??
       measuringHold ??
       dayCoverBlocker(position.symbol, duration, demo, regime) ??
-      surgeWindowBlocker(position.symbol, assetMode, duration, demo))
-    : null;
+      surgeWindowBlocker(position.symbol, assetMode, duration, demo));
 
   // The seed of the last "no pool yet" answer, filed under the exact cover it answered (see indicativeSeed).
   const lookupKey = lookupBody ? JSON.stringify(lookupBody) : null;
@@ -250,25 +263,26 @@ export function useCover(
   const indicative = !(pool && account) && Boolean(synthetic);
   // A pool the keeper has closed is never quoted; a live pool priced under the model floor does not sell.
   const closedText = pool ? poolClosedText(pool) : null;
-  const sigmaEff = position ? sigmaEffFrom(keeper, position.symbol) : null;
+  // On the venue that settles the pool: Hyperliquid's price and σ for a Hyperliquid pool, Phoenix's otherwise.
+  const floorAt = pool ? floorInputs(pool, keeper, prices) : null;
   const floorText =
-    pool && account && quote && !requote && sigmaEff != null
+    pool && account && quote && !requote && floorAt
       ? modelFloorRefusal({
           poolPrice: quote.poolPrice,
-          spot: spotTowardStrike(pool.dir, prices[pool.symbol]),
+          spot: floorAt.spot,
           strike: pool.strike,
-          sigma: sigmaEff,
+          sigma: floorAt.sigma,
           secsLeft: pool.endTs - now,
-          mult: floorMultFrom(keeper, pool),
+          mult: floorAt.mult,
         })
       : null;
   // REGIME_BACKTEST §5 item 5: the busy-side multiplier on this cover's side, for the quote breakdown (1 = none).
-  const busyMult = position && !(pool?.demo ?? demo) ? busyMultFrom(keeper, position.symbol, position.side === "long" ? "DN" : "UP") : 1;
+  const busyMult = position && !hl && !(pool?.demo ?? demo) ? busyMultFrom(keeper, position.symbol, position.side === "long" ? "DN" : "UP") : 1;
   // R-HALT-3: the last minute before a pool's end sells nothing.
   const lastMinute = pool ? lastMinuteBlocker(pool.endTs, now) : null;
   // R-GAME-1/2: the server's margin check, run early on this page's copy of the position so the card
   // says why before Activate (the server runs it again on its own Phoenix read). Not for the simulated preset.
-  const marginCheck = position && position.source === "phoenix-live" ? verifyMargin({ positions: [position], symbol: position.symbol, side: position.side, payoutUsdc: 1 }) : null;
+  const marginCheck = position && (position.source === "phoenix-live" || (hl && position.source === "hyperliquid-live")) ? verifyMargin({ positions: [position], symbol: position.symbol, side: position.side, payoutUsdc: 1, ...(hl ? { venueName: "Hyperliquid" } : {}) }) : null;
   const marginText = marginCheck && !marginCheck.ok ? marginCheck.error : null;
   const blocker =
     !position
@@ -323,6 +337,9 @@ export function useCover(
 
   const activate = useCallback(async (): Promise<PolicyReceipt | null> => {
     if (busy.current || !position || !lookupBody) return null;
+    // Cover is sold on Phoenix and simulated positions, and on Hyperliquid's with VENUES.HYPERLIQUID_ENABLED on
+    // (src/lib/venues/hl-sale.ts): nothing is bought for any other venue.
+    if (!venue) return null;
     if (!client || !burner.publicKey) {
       setError("The wallet is still loading.");
       return null;
@@ -353,6 +370,7 @@ export function useCover(
         duration: lookupBody.duration,
         demo: lookupBody.demo,
         ...(lookupBody.authority ? { authority: lookupBody.authority } : {}),
+        ...(lookupBody.venue ? { venue: lookupBody.venue } : {}),
         pool: pool?.pda ?? null,
         strike,
         payoutUsdc: Number(target.toFixed(6)),
@@ -378,6 +396,11 @@ export function useCover(
         return null;
       }
       const market = res.market;
+      // Never a pool that settles on another venue's price than the position's own.
+      if ((market.venue ?? "phoenix") !== venue) {
+        setError("The keeper named a pool on another venue's price. Nothing was bought. Tap again.");
+        return null;
+      }
       const closed = poolClosedText(market) ?? lastMinuteBlocker(market.endTs, landingNow());
       if (closed) {
         setError(closed);
@@ -406,14 +429,16 @@ export function useCover(
         setError("This pool is too thin to fill the cover right now. Underwriters can deepen it.");
         return null;
       }
-      // Model floor (R-PRICE-1): never sell cover cheaper than the odds of a touch at the live price.
+      // Model floor (R-PRICE-1): never sell cover cheaper than the odds of a touch at the live price, on the venue
+      // whose price settles the pool.
+      const at = floorInputs(market, keeper, prices);
       const floor = modelFloorRefusal({
         poolPrice: q.poolPrice,
-        spot: spotTowardStrike(market.dir, prices[market.symbol]),
+        spot: at.spot,
         strike: market.strike,
-        sigma: sigmaEffFrom(keeper, market.symbol),
+        sigma: at.sigma,
         secsLeft: market.endTs - landingNow(),
-        mult: floorMultFrom(keeper, market),
+        mult: at.mult,
       });
       if (floor) {
         setError(floor);
@@ -475,9 +500,10 @@ export function useCover(
         strike: market.strike,
         endTs: market.endTs,
         demo: market.demo,
-        positionSource: position.source,
-        ...(position.source === "phoenix-live"
-          ? { positionAuthority: position.authority, positionId: position.id, sizeBase: position.sizeBase }
+        positionSource: receiptSource(position.source),
+        // A live position's account on its venue (0x in lower case on Hyperliquid), its id and size.
+        ...(position.source !== "simulated" && posAccount
+          ? { positionAuthority: posAccount, positionId: position.id, sizeBase: position.sizeBase }
           : {}),
         ...(position.marginShared != null && position.marginShared > 1 ? { marginShared: position.marginShared } : {}),
         leverage: position.leverage,
@@ -506,7 +532,7 @@ export function useCover(
       setStage("idle");
     }
     });
-  }, [position, lookupBody, stale, saleHold, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper, keeper, prices, strike, pool]);
+  }, [position, venue, posAccount, lookupBody, stale, saleHold, client, burner, alpha, maxPayoutUsdc, requote, quote, coverPct, movePct, coverBaseUsd, addPolicy, refreshLookup, refreshKeeper, keeper, prices, strike, pool]);
 
   return {
     pool,
@@ -516,7 +542,7 @@ export function useCover(
     poolReadAt: pool && account && poolRead?.pda === pool.pda ? poolRead.at : null,
     insurable: Boolean(position && lookupBody && !blocker),
     openAssets:
-      position && !demo && blocker
+      position && !demo && !hl && blocker
         ? openAssetsLine(position.symbol, keeper?.risk, (s) => feedBlocker(s, feed[s]) == null && saleFeedBlocker(s, feed[s]?.ageSecs) == null)
         : null,
     blocker,

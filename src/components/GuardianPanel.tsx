@@ -17,9 +17,9 @@ import { Fold } from "./Fold";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; authority: string | null }) {
+export function GuardianPanel({ mode, authority, venue = "phoenix" }: { mode: "demo" | "live"; authority: string | null; venue?: "phoenix" | "hyperliquid" }) {
   const { now } = useApp();
-  const g = useGuardian({ mode, authority });
+  const g = useGuardian({ mode, authority, venue });
   if (mode === "live" && !authority) return null;
 
   const caps = [
@@ -85,7 +85,7 @@ export function GuardianPanel({ mode, authority }: { mode: "demo" | "live"; auth
 
         {g.on && g.watched.length === 0 && (
           <p data-part="guardian-empty" className="mono mt-3 text-[11px] leading-snug text-ink-3">
-            {mode === "demo" ? "No simulated positions yet: open one with the demo tool below." : "No open positions on this Phoenix account right now."}
+            {mode === "demo" ? "No simulated positions yet: open one with the demo tool below." : `No open positions on this ${venue === "hyperliquid" ? "Hyperliquid" : "Phoenix"} account right now.`}
           </p>
         )}
 

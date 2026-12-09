@@ -8,7 +8,8 @@ import { DECLUTTER_N2, DECLUTTER_V2 } from "@/lib/config";
 import { NO_MARGIN_CHECK, practiceBody, REAL_TRADER_LINE, realTraderPicked, realTraderWhy, TIPS } from "@/lib/cover-face";
 import type { RealTraderSource } from "@/lib/engine/real-trader";
 import { fmtLeverage, fmtNum, fmtPct, fmtPrice, fmtUsd, serial, shortAddr, sideLabel } from "@/lib/format";
-import type { PerpPosition, Side, Sym } from "@/lib/types";
+import type { PerpPosition, Side, Sym, VenueId } from "@/lib/types";
+import { positionVenue, VENUE_META, venuePriceNote } from "@/lib/venues/meta";
 import { CalmNotice } from "./CalmNotice";
 import { InfoTip } from "./InfoTip";
 import { PriceChart, type WickView } from "./PriceChart";
@@ -61,6 +62,11 @@ interface Props {
   liveNote: string | null;
   liveLoading: boolean;
   onSelect: (id: string) => void;
+  /** The venue the pasted address is read on (Phoenix unless another venue is on: src/config/venues.ts). */
+  venue?: VenueId;
+  /** Venues the paste flow offers; a picker shows only when there is more than one. */
+  venues?: VenueId[];
+  onVenue?: (v: VenueId) => void;
 }
 
 /** The demo position's label by its headline. */
@@ -105,6 +111,12 @@ export function PositionCard(p: Props) {
     if (p.authority) setDraft(p.authority);
   }, [p.authority]);
   const pos = p.position;
+  const venue = p.venue ?? "phoenix";
+  const venueName = VENUE_META[venue].name;
+  /** More than one venue on: every live position says which one it is on. */
+  const multiVenue = (p.venues?.length ?? 1) > 1;
+  /** The position on the card is on another venue than Phoenix: the site's prices, chart and feed notices are Phoenix's. */
+  const offVenue = pos != null && positionVenue(pos) !== "phoenix";
   const shares = (x: PerpPosition | null) => (x?.marginShared ?? 1) > 1;
   const cross = shares(pos);
   const wickView: WickView | null = p.wick?.showCandle ? { phase: p.wick.phase, lowPx: p.wick.lowPx, atMs: p.wick.atMs } : null;
@@ -163,7 +175,15 @@ export function PositionCard(p: Props) {
               </>
             ) : pos?.recorded ? (
               // Not a live read: the position as the policy's receipt recorded it.
-              <span className="badge" data-part="position-recorded">Phoenix · as covered</span>
+              <span className="badge" data-part="position-recorded">{VENUE_META[positionVenue(pos)].name} · as covered</span>
+            ) : pos && offVenue ? (
+              <span className="badge badge-green" data-part="venue-badge">
+                {VENUE_META[positionVenue(pos)].name} · Mainnet read
+              </span>
+            ) : pos && multiVenue ? (
+              <span className="badge badge-green" data-part="venue-badge">
+                Phoenix · Mainnet read
+              </span>
             ) : pos ? (
               <span className="badge badge-green">On-chain · Mainnet read</span>
             ) : null}
@@ -186,6 +206,12 @@ export function PositionCard(p: Props) {
         </div>
         {pos && <span className="mono rounded-full border border-ink/25 px-2.5 py-1 text-[11px] text-ink-2">{serial(pos.symbol, pos.leverage)}</span>}
       </header>
+
+      {offVenue && pos && (
+        <p className="mono mx-3 mt-3 text-[11.5px] leading-snug text-ink-2" data-part="venue-label">
+          {VENUE_META[positionVenue(pos)].label}
+        </p>
+      )}
 
       {pos && (
         <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 px-3 sm:grid-cols-4">
@@ -242,7 +268,7 @@ export function PositionCard(p: Props) {
       {pos?.recorded && (
         <p role="status" className="mx-3 mt-4 rounded-lg border-[1.5px] border-ink/25 px-3 py-2 text-[12.5px] leading-snug text-ink-2" data-part="position-note">
           {pos.recorded === "gone"
-            ? "Phoenix no longer lists this position: it was closed or liquidated after the cover was bought. Size, entry, margin and liquidation line are shown as they stood at purchase; prices are live."
+            ? `${VENUE_META[positionVenue(pos)].name} no longer lists this position: it was closed or liquidated after the cover was bought. Size, entry, margin and liquidation line are shown as they stood at purchase; prices are live.`
             : "Shown as it stood when the cover was bought: size, entry, margin and liquidation line. Prices are live."}
         </p>
       )}
@@ -256,11 +282,17 @@ export function PositionCard(p: Props) {
         </div>
       )}
 
-      {pos && feedNotice && <div className="mx-3 mt-4">{feedNotice}</div>}
+      {pos && !offVenue && feedNotice && <div className="mx-3 mt-4">{feedNotice}</div>}
 
       {/* The chart takes whatever height the row has spare, so this card ends level with the cover card. */}
-      <div id="wick-stage" className="relative mt-5 flex min-h-[300px] flex-1 flex-col">
-        {pos ? (
+      <div id="wick-stage" className={`relative mt-5 flex flex-col ${pos && offVenue ? "" : "min-h-[300px] flex-1"}`}>
+        {pos && offVenue ? (
+          // The chart draws the site's own price history, which is Phoenix's: not this position's prices.
+          // A one-line note in place of the chart, so the card leaves no tall empty stage.
+          <p className="mono px-3 text-[12px] leading-snug text-ink-3" data-part="venue-no-chart">
+            No chart for {VENUE_META[positionVenue(pos)].name} positions yet. {venuePriceNote(positionVenue(pos))}
+          </p>
+        ) : pos ? (
           <PriceChart
             symbol={pos.symbol}
             side={pos.side}
@@ -286,7 +318,9 @@ export function PositionCard(p: Props) {
                     ? "Reading a public Phoenix trader's open position from mainnet…"
                     : "Reading Phoenix…"
                   : p.mode !== "demo"
-                    ? "Paste a Phoenix wallet, or switch back to the demo position."
+                    ? multiVenue
+                      ? `Paste a ${venueName} address, or switch back to the demo position.`
+                      : "Paste a Phoenix wallet, or switch back to the demo position."
                     : "Waiting for the Phoenix price…"}
               </span>
             )}
@@ -330,7 +364,7 @@ export function PositionCard(p: Props) {
             Try a real trader
           </button>
           <button type="button" className="pill" aria-pressed={p.mode === "live"} disabled={p.sourceLocked} onClick={() => p.onMode("live")}>
-            Paste Phoenix wallet
+            {multiVenue ? "Paste wallet" : "Paste Phoenix wallet"}
           </button>
         </div>
         {/* GUIDE_AND_TOUR_SPEC §3.3: Replay, next to the real traders, so it is not buried. */}
@@ -392,6 +426,19 @@ export function PositionCard(p: Props) {
             </p>
           ))}
 
+        {p.mode === "live" && !p.sourceLocked && multiVenue && p.onVenue && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="label">Venue</span>
+            <div className="pill-group" role="group" aria-label="Venue">
+              {(p.venues ?? []).map((v) => (
+                <button key={v} type="button" className="pill" aria-pressed={venue === v} onClick={() => p.onVenue?.(v)}>
+                  {VENUE_META[v].name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {p.mode !== "demo" && !p.sourceLocked && !(p.mode === "real" && p.realBusy) && (
           <div>
             <form
@@ -404,8 +451,8 @@ export function PositionCard(p: Props) {
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Phoenix trader wallet (mainnet pubkey)"
-                aria-label="Phoenix trader wallet address"
+                placeholder={multiVenue ? VENUE_META[venue].placeholder : "Phoenix trader wallet (mainnet pubkey)"}
+                aria-label={multiVenue ? `${venueName} address` : "Phoenix trader wallet address"}
                 spellCheck={false}
                 autoComplete="off"
                 className="mono min-w-0 flex-1 rounded-[10px] border-[1.5px] border-ink bg-bone px-3 py-2.5 text-[12.5px] text-ink placeholder:text-ink-3"
@@ -414,7 +461,7 @@ export function PositionCard(p: Props) {
                 <Search size={15} aria-hidden /> Read
               </button>
             </form>
-            {connected && connected !== p.authority && (
+            {connected && connected !== p.authority && venue === "phoenix" && (
               <button
                 type="button"
                 className="mono mt-2 text-[12px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
@@ -433,7 +480,7 @@ export function PositionCard(p: Props) {
               </p>
             )}
 
-            {p.liveLoading && <p className="mono mt-3 text-[12px] text-ink-3">Reading Phoenix…</p>}
+            {p.liveLoading && <p className="mono mt-3 text-[12px] text-ink-3">Reading {venueName}…</p>}
             {p.liveNote && !p.liveLoading && (
               <p className="mono mt-3 text-[12px] text-ink-3" role="status" data-part="live-retrying">
                 {p.liveNote}
@@ -463,10 +510,22 @@ export function PositionCard(p: Props) {
                         <span className="font-display text-[15px] font-bold">
                           {shares(lp) ? "" : `${fmtLeverage(lp.leverage)} `}
                           {sideLabel(lp.side)} {lp.symbol}
+                          {multiVenue && (
+                            <span className="mono ml-2 text-[11px] font-normal text-ink-2" data-part="venue-name">
+                              {VENUE_META[positionVenue(lp)].name}
+                            </span>
+                          )}
                         </span>
                         <span className="mono text-[11.5px] text-ink-2">
                           {shares(lp) ? `position ${fmtUsd(lp.notionalUsd)}` : `margin ${fmtUsd(lp.collateralUsd)}`} · entry {fmtPrice(lp.symbol, lp.entryPrice)} ·{" "}
-                          {hasLiq && (lp.distanceToLiqPct ?? 0) <= 15 ? (
+                          {positionVenue(lp) !== "phoenix" ? (
+                            // Cover is not sold on this venue yet: the line only, no cover offer.
+                            hasLiq ? (
+                              `liq ${fmtPrice(lp.symbol, lp.liqPrice)} (${(lp.distanceToLiqPct ?? 0) > 100 ? "100%+" : fmtPct(lp.distanceToLiqPct, 1)} away)`
+                            ) : (
+                              "no liq price"
+                            )
+                          ) : hasLiq && (lp.distanceToLiqPct ?? 0) <= 15 ? (
                             <span className="text-red">
                               liq {fmtPrice(lp.symbol, lp.liqPrice)} ({fmtPct(lp.distanceToLiqPct, 1)})
                             </span>

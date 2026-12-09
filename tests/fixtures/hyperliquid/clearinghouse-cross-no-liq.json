@@ -1,0 +1,46 @@
+{
+  "_note": "RECORDED from POST https://api.hyperliquid.xyz/info {\"type\":\"clearinghouseState\",\"user\":\"0xb4d6fe0f1504a55c65a986ef55b9148a6f0dae7a\"} on 2026-12-08 ~18:50 CST, unedited. The address is a public trader taken from that minute's recentTrades for SOL/BTC: one cross SOL long whose liquidationPx is null (the account cannot be liquidated at any positive price).",
+  "user": "0xb4d6fe0f1504a55c65a986ef55b9148a6f0dae7a",
+  "response": {
+    "marginSummary": {
+      "accountValue": "3070.649801",
+      "totalNtlPos": "2782.25145",
+      "totalRawUsd": "288.398351",
+      "totalMarginUsed": "139.112572"
+    },
+    "crossMarginSummary": {
+      "accountValue": "3070.649801",
+      "totalNtlPos": "2782.25145",
+      "totalRawUsd": "288.398351",
+      "totalMarginUsed": "139.112572"
+    },
+    "crossMaintenanceMarginUsed": "69.556286",
+    "withdrawable": "2670.724777",
+    "assetPositions": [
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "SOL",
+          "szi": "46.35",
+          "leverage": {
+            "type": "cross",
+            "value": 20
+          },
+          "entryPx": "60.0004",
+          "positionValue": "2782.25145",
+          "unrealizedPnl": "1.232079",
+          "returnOnEquity": "0.0088606287",
+          "liquidationPx": null,
+          "marginUsed": "139.112572",
+          "maxLeverage": 20,
+          "cumFunding": {
+            "allTime": "3.806283",
+            "sinceOpen": "0.0",
+            "sinceChange": "0.0"
+          }
+        }
+      }
+    ],
+    "time": 1796777449713
+  }
+}

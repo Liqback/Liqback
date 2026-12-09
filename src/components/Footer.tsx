@@ -1,10 +1,11 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { BRAND, CLUSTER_LABEL, config, DECLUTTER_N2, FUNDS_DISCLOSURE } from "@/lib/config";
+import { config, DECLUTTER_N2, FUNDS_DISCLOSURE } from "@/lib/config";
 import { BRAND_NAME, X_HANDLE, X_URL } from "@/lib/brand";
 import { TRUST_NOTE, TRUST_ROW_LABEL } from "@/lib/folds";
 import { SponsorStrip } from "./SponsorStrip";
 import { TouchAlerts } from "./TouchAlerts";
+import { VenueBrandName, VenueClusterLine } from "./VenueBrand";
 
 /** The strip's text links: at least 44px a side to tap on a phone and a tablet, like the X link beside them; their own line from `lg`. */
 const FOOT_LINK =
@@ -23,7 +24,9 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
     <footer className="mt-16 border-t-[1.5px] border-ink bg-bone">
       <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
         <p className="text-[15px] leading-snug text-ink-2" data-part="brand">
-          <b className="font-display font-bold text-ink">{BRAND}</b> · Built on Predict&apos;s pm-AMM — no new on-chain program.
+          <b className="font-display font-bold text-ink">
+            <VenueBrandName />
+          </b> · Built on Predict&apos;s pm-AMM — no new on-chain program.
         </p>
         {sponsors && <SponsorStrip className="mt-2" />}
         <p className="mt-3 text-[13px] font-semibold text-ink" data-part="funds-disclosure">
@@ -31,7 +34,7 @@ export function Footer({ sponsors = true, trustOpen = false }: { sponsors?: bool
         </p>
         {/* Where the position is read and where the cover lives: on every page, here (it left the header: DECLUTTER_SPEC H7). */}
         <p className="mono mt-1.5 text-[10.5px] leading-[1.4] text-ink-3" data-part="cluster-line">
-          {CLUSTER_LABEL}
+          <VenueClusterLine />
         </p>
         {DECLUTTER_N2 ? (
           <details className="group mt-2 max-w-[92ch]" data-part="trust-note" open={trustOpen}>

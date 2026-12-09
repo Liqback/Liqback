@@ -56,7 +56,7 @@ export function anchorIsStale(anchor: DemoAnchor | null, mark: number, nowSecs: 
  * Null for a live Phoenix position, and for receipts written before the entry was recorded.
  */
 export function policyAnchor(
-  policy: { positionSource: "phoenix-live" | "simulated"; entryPrice?: number; createdAt: number } | null,
+  policy: { positionSource: "phoenix-live" | "hyperliquid-live" | "simulated"; entryPrice?: number; createdAt: number } | null,
 ): DemoAnchor | null {
   if (!policy || policy.positionSource !== "simulated") return null;
   const entry = policy.entryPrice;
@@ -67,7 +67,7 @@ export function policyAnchor(
 /** What a receipt records about the position its cover was bought for. */
 export interface PolicyPositionRecord {
   id: string;
-  positionSource: "phoenix-live" | "simulated";
+  positionSource: "phoenix-live" | "hyperliquid-live" | "simulated";
   positionAuthority?: string;
   positionId?: string;
   sizeBase?: number;
@@ -97,7 +97,8 @@ export function recordedPosition(
   tick: { mark: number; oracle: number } | null | undefined,
   recorded: "gone" | "as-bought",
 ): PerpPosition | null {
-  if (policy.positionSource !== "phoenix-live" || !tick) return null;
+  // A live position on its own venue: Phoenix's, or Hyperliquid's (its tick is then Hyperliquid's, from the caller).
+  if (policy.positionSource === "simulated" || !tick) return null;
   const entry = policy.entryPrice;
   if (entry == null || !Number.isFinite(entry) || !(entry > 0)) return null;
   const sizeBase =
@@ -107,7 +108,8 @@ export function recordedPosition(
   const liqPrice = policy.liqPrice != null && Number.isFinite(policy.liqPrice) ? policy.liqPrice : null;
   return {
     id: policy.positionId ?? `receipt:${policy.id}`,
-    source: "phoenix-live",
+    source: policy.positionSource,
+    ...(policy.positionSource === "hyperliquid-live" ? { venue: "hyperliquid" as const } : {}),
     authority: policy.positionAuthority ?? "",
     symbol: policy.symbol,
     side: policy.side,

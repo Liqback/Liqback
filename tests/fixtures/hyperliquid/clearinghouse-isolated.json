@@ -1,0 +1,47 @@
+{
+  "_note": "RECORDED from POST https://api.hyperliquid.xyz/info {\"type\":\"clearinghouseState\",\"user\":\"0xc7248c27ef69b5970e498dbd23ac2fdda1efb6a1\"} on 2026-12-08 ~18:50 CST, unedited. The address is a public trader taken from that minute's recentTrades for SOL/BTC: one isolated 40x BTC long; liquidationPx given.",
+  "user": "0xc7248c27ef69b5970e498dbd23ac2fdda1efb6a1",
+  "response": {
+    "marginSummary": {
+      "accountValue": "43.643233",
+      "totalNtlPos": "1884.12544",
+      "totalRawUsd": "-1840.482207",
+      "totalMarginUsed": "43.643233"
+    },
+    "crossMarginSummary": {
+      "accountValue": "0.0",
+      "totalNtlPos": "0.0",
+      "totalRawUsd": "0.0",
+      "totalMarginUsed": "0.0"
+    },
+    "crossMaintenanceMarginUsed": "0.0",
+    "withdrawable": "0.0",
+    "assetPositions": [
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "BTC",
+          "szi": "0.03968",
+          "leverage": {
+            "type": "isolated",
+            "value": 40,
+            "rawUsd": "-1840.482207"
+          },
+          "entryPx": "47527.0",
+          "positionValue": "1884.12544",
+          "unrealizedPnl": "-1.74592",
+          "returnOnEquity": "-0.037031582",
+          "liquidationPx": "46970.2482390772",
+          "marginUsed": "43.643233",
+          "maxLeverage": 40,
+          "cumFunding": {
+            "allTime": "0.437818",
+            "sinceOpen": "0.0",
+            "sinceChange": "0.0"
+          }
+        }
+      }
+    ],
+    "time": 1796777459111
+  }
+}

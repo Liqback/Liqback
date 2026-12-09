@@ -164,7 +164,8 @@ describe("traction bar and tab names", () => {
     expect(read("src/components/ProofStrip.tsx")).toContain("<TractionBar ");
     expect(read("src/components/TopBar.tsx")).not.toMatch(/aria-label="On-chain traction"|keeper\?\.traction|CLUSTER_LABEL/);
     // Where the cover lives is on every page still: in the footer.
-    expect(read("src/components/Footer.tsx")).toContain("{CLUSTER_LABEL}");
+    expect(read("src/components/Footer.tsx")).toContain("<VenueClusterLine />");
+    expect(read("src/components/VenueBrand.tsx")).toContain("clusterLabelFor(useShownVenueName())");
     expect(TRACTION_EXCLUDES_NOTE).toBe(
       "Only real use counts: our test runs, pools with a simulated wick, the keeper and wallets over the cap are left out. The rule is on /stats.",
     );

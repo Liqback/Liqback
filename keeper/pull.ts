@@ -595,6 +595,8 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
   const jobs: { m: StoredMarket; reason: PullReason; detail?: PullDetail }[] = [];
   const fresh: string[] = [];
   for (const m of markets) {
+    // A Hyperliquid pool is guarded on Hyperliquid's prices and risk state (./hl-watch `guardHlPools`), never on Phoenix's.
+    if ((m.venue ?? "phoenix") !== "phoenix") continue;
     if (m.resolved || now >= m.endTs) {
       if (m.pull?.state === "pending") {
         m.pull.state = "expired";
@@ -760,7 +762,8 @@ export function crisisNow(symbol: Sym, nowMs: number = Date.now()): AssetCrisis 
     regime: regimeFor(symbol, nowMs),
     move: c && inCrisis(c, now) ? c : null,
     vol: volMarkOf(symbol),
-    pools: Object.values(d.markets),
+    // Phoenix's crisis counts Phoenix's pools only: a Hyperliquid pool is pulled on Hyperliquid's own state (./hl-watch).
+    pools: Object.values(d.markets).filter((m) => (m.venue ?? "phoenix") === "phoenix"),
     now,
     // RISK_MODES_V2: the HARD mode is the pause (null with the flag off).
     mode: assetModeNow(symbol, nowMs),
