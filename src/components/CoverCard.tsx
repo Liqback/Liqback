@@ -39,6 +39,7 @@ import { AirbagLogo } from "./AirbagLogo";
 import { CalmNotice } from "./CalmNotice";
 import { CashOutPanel } from "./CashOutPanel";
 import { FundingNotice } from "./FundingNotice";
+import { FUND_FIRST_LABEL, fundsFirst, fundsFirstLine } from "@/lib/funding";
 import { InfoTip, TIP_LINK } from "./InfoTip";
 import { PreviewCycle } from "./PreviewCycle";
 import { RegimeChips } from "./RegimeChip";
@@ -224,8 +225,21 @@ function QuotePanel(p: Props & AdjustState) {
   // the key stays live (DECLUTTER_SPEC §4.6): its tap uses Liqback's backup when it is on offer, or retries funding.
   const noFunds = burner.status === "waiting" || burner.status === "error";
   const keeperDown = keeper != null && !keeper.configured;
-  const blocked = busy || funding || !cover.insurable || !q || keeperDown;
-  const onActivate = needsFunds ? fund.request : noFunds ? (fund.notice?.offerFallback ? fund.getTestFunds : retryFunding) : p.onActivate;
+  // Finding 6: a wallet that holds less than this cover costs sees why before any tap, and the one orange key
+  // gets the test funds ("Get test funds to activate"); once funded it is "Activate Liqback" again.
+  const usdcHeld = burner.balances?.usdc;
+  const lowFunds = q != null && typeof usdcHeld === "number" && Number.isFinite(usdcHeld) && usdcHeld < q.premiumUsdc;
+  const fallbackSending = fund.testFunds.phase === "sending" || fund.notice?.kind === "fallback-sending";
+  const fundFirst = fundsFirst({
+    lowFunds,
+    unfunded: burner.status === "unfunded" || noFunds,
+    busy: busy || funding,
+    held: cover.tooSmall || cover.pausedByBreaker || keeperDown,
+  });
+  const fallbackSpent = fund.testFunds.phase === "refused" && !fund.testFunds.retryable;
+  const fundTap = (fund.notice?.offerFallback || fund.testFunds.offer) && !fallbackSpent ? fund.getTestFunds : noFunds ? retryFunding : fund.request;
+  const blocked = busy || funding || !cover.insurable || !q || keeperDown || (fundFirst && fallbackSending);
+  const onActivate = fundFirst ? fundTap : needsFunds ? fund.request : noFunds ? (fund.notice?.offerFallback ? fund.getTestFunds : retryFunding) : p.onActivate;
   const quickBar = useQuickBar();
   const endsAt = cover.pool
     ? cover.pool.endTs
@@ -395,11 +409,13 @@ function QuotePanel(p: Props & AdjustState) {
       <AirbagLogo size={22} title="" />
       {cover.pausedByBreaker && !busy
         ? PAUSED_BY_BREAKER
-        : funding
+        : funding || (fundFirst && fallbackSending)
           ? GETTING_FUNDS
-          : cover.requote && !busy
-            ? acceptLabel(fmtUsd(q?.premiumUsdc))
-            : STAGE_LABEL[cover.stage]}
+          : fundFirst
+            ? FUND_FIRST_LABEL
+            : cover.requote && !busy
+              ? acceptLabel(fmtUsd(q?.premiumUsdc))
+              : STAGE_LABEL[cover.stage]}
     </button>
   );
   // What went wrong with the tap or the wallet, right under the key in both layouts.
@@ -420,7 +436,11 @@ function QuotePanel(p: Props & AdjustState) {
         </p>
       )}
       {fund.notice ? (
-        <FundingNotice part="wallet-funding" className="mt-3" retry />
+        <FundingNotice part="wallet-funding" className="mt-3" retry keyAbove={fundFirst} />
+      ) : fundFirst && q ? (
+        <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="funds-first">
+          {fundsFirstLine(lowFunds ? usdcHeld : null, q.premiumUsdc)}
+        </p>
       ) : burner.status === "funding" ? (
         <p className="mt-3 text-[12.5px] leading-snug text-ink-2" role="status" data-part="wallet-funding-progress">
           Getting free test funds for this devnet wallet…
@@ -439,7 +459,7 @@ function QuotePanel(p: Props & AdjustState) {
           </CalmNotice>
         )
       )}
-      <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" />
+      <TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" keyAbove={fundFirst} />
     </>
   );
   // Liqback and a stop-loss, by what this cover is a share of.
@@ -715,7 +735,12 @@ function QuotePanel(p: Props & AdjustState) {
                 if {position.symbol} touches {fmtPrice(position.symbol, cover.strike)} · {DURATION_LABEL[duration]}
               </div>
             </div>
-            {noFunds && fund.notice?.offerFallback ? (
+            {fundFirst ? (
+              // Finding 6: the one tap here gets the test funds; Activate comes back once they land.
+              <button type="button" className="key key-primary shrink-0 px-4 py-3 text-[14px]" onClick={onActivate} disabled={blocked} data-part="quick-fund-first">
+                {fallbackSending ? GETTING_FUNDS : FUND_FIRST_LABEL}
+              </button>
+            ) : noFunds && fund.notice?.offerFallback ? (
               // The faucet refused: the one tap here is Liqback's own test funds, not a dead key.
               <button type="button" className="key key-primary shrink-0 px-4 py-3 text-[14px]" onClick={fund.getTestFunds}>
                 Get test funds

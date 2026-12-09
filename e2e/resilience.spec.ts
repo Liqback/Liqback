@@ -109,7 +109,7 @@ test.describe("resilience", () => {
     await page.goto("/");
     await expect(page.locator("#instrument").getByText(/^Phoenix is not answering\. Retrying every 2 seconds/)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#instrument [data-part='feed-notice']").getByRole("button", { name: "Retry now" })).toBeEnabled();
-    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Liqback|${GETTING_FUNDS})$`));
+    await expect(page.locator("#activate-key")).toHaveText(new RegExp(`^(Activate Liqback|Get test funds to activate|${GETTING_FUNDS})$`));
     await expect(page.locator("#activate-key")).toBeDisabled();
     await expect(page.getByText("You pay")).toHaveCount(0);
 
@@ -340,10 +340,10 @@ test.describe("resilience", () => {
     await fresh.getByRole("button", { name: /Try it now/ }).click();
     const notice = fresh.locator("[data-part='wallet-funding']");
     await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 90_000 });
-    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toBeEnabled();
     expect(faucetPosts).toBe(1);
-    // DECLUTTER_SPEC §4.6: the key stays live; its tap uses Liqback's test funds (not part of this spec).
-    await expect(activateKey(fresh)).toBeEnabled();
+    // Finding 6: the card's one key gets Liqback's test funds (not part of this spec); the notice only says why.
+    await expect(fresh.locator("#activate-key")).toHaveText("Get test funds to activate");
+    await expect(fresh.locator("#activate-key")).toBeEnabled();
     // The rest of the page is alive: live price, chart, quote.
     await expect(fresh.locator("#instrument").getByRole("heading", { name: "25x Long SOL" })).toBeVisible();
     await expect(fresh.getByText("You pay")).toBeVisible();
@@ -358,7 +358,7 @@ test.describe("resilience", () => {
     await askedAgain;
     // Refused again, as it would be for an hour: still calm, still offering the way past it.
     await expect(notice).toContainText("Predict's test-money faucet is busy.", { timeout: 30_000 });
-    await expect(notice.getByRole("button", { name: "Get test funds from Liqback" })).toBeEnabled();
+    await expect(fresh.locator("#activate-key")).toBeEnabled();
     await shot(fresh, info, "resilience-faucet-limited");
     expect(errors, "uncaught page errors").toEqual([]);
     await context.close();

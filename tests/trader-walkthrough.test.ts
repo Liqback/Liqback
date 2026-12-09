@@ -148,3 +148,30 @@ describe("8. Cash-Out frames the value against what was paid, in a trader's word
     expect(panel).toMatch(/paidUsd: policy\.premiumRaw \/ 1_000_000/);
   });
 });
+
+describe("6. an unfunded wallet sees why before tapping, and one orange key gets the funds", async () => {
+  const { FUND_FIRST_LABEL, fundsFirst, fundsFirstLine } = await import("@/lib/funding");
+
+  it("the key gets test funds first while the wallet holds less than the cover costs", () => {
+    expect(FUND_FIRST_LABEL).toBe("Get test funds to activate");
+    expect(fundsFirst({ lowFunds: true, unfunded: false, busy: false, held: false })).toBe(true);
+    expect(fundsFirst({ lowFunds: false, unfunded: true, busy: false, held: false })).toBe(true);
+    expect(fundsFirst({ lowFunds: false, unfunded: false, busy: false, held: false })).toBe(false);
+    expect(fundsFirst({ lowFunds: true, unfunded: false, busy: true, held: false })).toBe(false);
+    expect(fundsFirst({ lowFunds: true, unfunded: false, busy: false, held: true })).toBe(false);
+  });
+
+  it("says why before any tap, in mUSDC, zero as zero", () => {
+    expect(fundsFirstLine(0, 19.03)).toBe("This wallet holds 0.00 mUSDC and this cover costs 19.03 mUSDC. Test funds are free on devnet.");
+    expect(fundsFirstLine(null, 19.03)).toBe("This wallet has no test funds yet and this cover costs 19.03 mUSDC. Test funds are free on devnet.");
+  });
+
+  it("the card wires it: one key, the notices step aside", () => {
+    const card = read("src/components/CoverCard.tsx");
+    expect(card).toMatch(/const onActivate = fundFirst \? fundTap/);
+    expect(card).toMatch(/<FundingNotice part="wallet-funding" className="mt-3" retry keyAbove=\{fundFirst\} \/>/);
+    expect(card).toMatch(/<TestFundsOffer variant="card" part="cover-test-funds" className="mt-3" keyAbove=\{fundFirst\} \/>/);
+    expect(card).toMatch(/data-part="funds-first"/);
+    expect(read("src/components/FundingNotice.tsx")).toMatch(/\(n\.offerFallback \|\| sending\) && !keyAbove/);
+  });
+});

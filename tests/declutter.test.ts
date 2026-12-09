@@ -29,7 +29,8 @@ describe("§4.5: one name for the key that buys cover", () => {
     expect(card).not.toMatch(/and arm`|Funding wallet…|"Funding…"/);
     // Both keys take their words from the same three names.
     expect(card.match(/acceptLabel\(fmtUsd\(/g)).toHaveLength(2);
-    expect(card.match(/\? GETTING_FUNDS/g)).toHaveLength(2);
+    // Three: the card's key, the quick bar's key, and the quick bar's get-funds key (finding 6).
+    expect(card.match(/\? GETTING_FUNDS/g)).toHaveLength(3);
   });
 
   it("the busy labels are unchanged", () => {
