@@ -71,6 +71,22 @@ export const adminKillSchema = z.object({
   reason: z.string().max(200).optional(),
 });
 
+/** POST /api/profile: a wallet's signed display name and colour (src/lib/profile). The keeper checks the signature again. */
+export const profileSchema = z.object({
+  wallet: address,
+  name: z.string().max(64).nullable().optional(),
+  colour: z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable().optional(),
+  issuedAt: z.number().int().positive(),
+  /** 64 bytes, base58 (or base64). */
+  signature: z.string().min(80).max(120),
+});
+
+/** POST /api/admin/profile: hide (or show again) a wallet's name and colour. The kill switch's gate. */
+export const adminProfileSchema = z.object({
+  wallet: address,
+  hidden: z.boolean(),
+});
+
 export const gasSchema = z.object({
   wallet: address,
 });

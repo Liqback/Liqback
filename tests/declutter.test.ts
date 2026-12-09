@@ -259,4 +259,45 @@ describe("§6: #FF4D00 is the only accent, and it means what to do or where you 
     expect(card).toContain('<dd className="mono mt-1 text-[15px] font-bold text-ink">{fmtPrice(policy.symbol, policy.strike)}</dd>');
     expect(card).not.toMatch(/(?<![:\w-])text-orange/);
   });
+
+  // A visitor may pick their own accent (src/lib/accent.ts). It reaches the page only through the accent's CSS
+  // variables, set on <html> in the browser; the source still hard-codes no accent but rescue orange.
+  it("no accent but #FF4D00 is hard-coded in source: a visitor's own colour arrives through the CSS variables", () => {
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(join(ROOT, dir))) {
+        const rel = `${dir}/${name}`;
+        if (statSync(join(ROOT, rel)).isDirectory()) walk(rel);
+        else if (/\.(tsx?|css)$/.test(rel)) files.push(rel);
+      }
+    };
+    walk("src");
+    // The site's palette: rescue orange and its hover, the semantic red and green, the papers, inks and grays.
+    const palette = new Set(
+      "FF4D00 E04300 DC2626 F87171 059669 34D399 ECFDF5 0F2A21 FFFFFF 000000 111111 F4F1EA FAF8F3 E5E0D5 525252 6B645F 1C1B19 23221F 252420 F4F1EA C8C2B6 A8A196 3A3733 6B665E 4A4640 34322E".split(" "),
+    );
+    // The picker's swatches are offered in one place, and only there.
+    const accentModule = "src/lib/accent.ts";
+    const swatches = (readFileSync(join(ROOT, accentModule), "utf8").match(/hex: "#([0-9A-F]{6})"/g) ?? []).map((m) => m.slice(7, 13));
+    expect(swatches.length).toBeGreaterThanOrEqual(6);
+    const strays: string[] = [];
+    for (const f of files) {
+      const text = readFileSync(join(ROOT, f), "utf8");
+      const hexes = [...text.matchAll(/#([0-9A-Fa-f]{6})\b/g)].map((m) => m[1].toUpperCase());
+      const rgbs = [...text.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/g)].map((m) => m.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, "0")).join("").toUpperCase());
+      for (const c of [...hexes, ...rgbs]) {
+        if (palette.has(c)) continue;
+        if (f === accentModule && swatches.includes(c)) continue;
+        strays.push(`${f}: #${c}`);
+      }
+      // Only the accent module writes the accent's variables from script.
+      if (f !== accentModule) expect(text, f).not.toMatch(/setProperty\(\s*["'`]--(orange|on-orange|orange-hover|hatch)/);
+      // No stylesheet or style object gives the accent's variables a colour of their own.
+      for (const m of text.matchAll(/--(orange|orange-hover)\s*:\s*(#[0-9A-Fa-f]{3,8})/g)) expect(["#FF4D00", "#E04300"], `${f}: ${m[0]}`).toContain(m[2].toUpperCase());
+    }
+    expect(strays).toEqual([]);
+    // The stylesheet still sets rescue orange as the accent, once; the logo and every server-drawn image keep it.
+    expect(css.match(/--orange: #FF4D00;/g)).toHaveLength(1);
+    expect(read("src/lib/logo.ts")).toContain('export const LOGO_ORANGE = "#FF4D00";');
+  });
 });

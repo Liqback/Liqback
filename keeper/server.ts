@@ -12,13 +12,18 @@
  *   POST /sim/wick   DEMO TOOL — simulated touch on a ":D" pool
  *   GET  /yield/state the devnet house book, Safe/Boost (./yield); read-only, 503 when unavailable
  *   POST /admin/kill kill switch on/off (KEEPER_ADMIN_TOKEN from an ADMIN_IP_ALLOWLIST address; ./kill)
+ *   GET  /activity   every indexed event flagged by the traction rule, their pools and the public profiles
+ *                    (./core getActivity): the site's /profile/[wallet] and /leaderboard
+ *   POST /profile    a wallet's signed display name and colour (./profiles)
+ *   POST /admin/profile hide or show a wallet's name and colour (the kill switch's gate; ./profiles)
  *
  * Bodies are capped at 4 KB. The spending endpoints are rate-limited per caller
  * and globally (./limits); a refusal carries `retryAfter` and a Retry-After header.
  */
 import http from "node:http";
-import { adminKillSchema, coverMarketSchema, gasSchema, MAX_BODY_BYTES, simWickSchema } from "../src/lib/server/schemas";
-import { findOrCreateMarket, getHealth, getMarket, getState, getStats, requestTick, sendTestFunds, simulateWick, sponsorGas } from "./core";
+import { adminKillSchema, adminProfileSchema, coverMarketSchema, gasSchema, MAX_BODY_BYTES, profileSchema, simWickSchema } from "../src/lib/server/schemas";
+import { findOrCreateMarket, getActivity, getHealth, getMarket, getState, getStats, requestTick, sendTestFunds, simulateWick, sponsorGas } from "./core";
+import { adminHideProfile, saveProfile } from "./profiles";
 import { healthHttpStatus, liveness } from "./health";
 import { loadStore } from "./store";
 import { keeperEnv } from "./env";
@@ -87,6 +92,19 @@ export function startServer(port: number): http.Server {
       }
       if (req.method === "GET" && url.pathname === "/state") return send(res, 200, await getState());
       if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, await getStats());
+      if (req.method === "GET" && url.pathname === "/activity") return send(res, 200, getActivity());
+      if (req.method === "POST" && url.pathname === "/profile") {
+        const parsed = profileSchema.safeParse(await readJson(req));
+        if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
+        const r = saveProfile(parsed.data, callerOf(req), Math.floor(Date.now() / 1000));
+        return send(res, r.ok ? 200 : r.status, r);
+      }
+      if (req.method === "POST" && url.pathname === "/admin/profile") {
+        const parsed = adminProfileSchema.safeParse(await readJson(req));
+        if (!parsed.success) return send(res, 400, { ok: false, error: "Invalid request." });
+        const r = adminHideProfile({ caller: callerOf(req), token: header(req, "x-admin-token"), wallet: parsed.data.wallet, hidden: parsed.data.hidden, now: Math.floor(Date.now() / 1000) });
+        return send(res, r.ok ? 200 : r.status, r);
+      }
       if (req.method === "GET" && url.pathname === "/yield/state") {
         const y = getYieldState();
         return y.ok ? send(res, 200, y.state) : send(res, y.status, { ok: false, error: y.error });

@@ -12,7 +12,7 @@ function LogoMark({ size }: { size: number }) {
   const k = size / 128;
   return (
     <g transform={`translate(${-size / 2} ${-size / 2}) scale(${k})`}>
-      <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} className="stroke-ink" strokeWidth={1.5 / k} />
+      <rect width="128" height="128" rx={LOGO_TILE_RX} fill={LOGO_ORANGE} style={{ fill: `var(--orange, ${LOGO_ORANGE})` }} className="stroke-ink" strokeWidth={1.5 / k} />
       <path d={LOGO_MARK_PATH} fill="#FFFFFF" />
     </g>
   );
@@ -213,8 +213,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
       <svg width={width} height={height} className="max-w-full" role="img" aria-label={`${symbol} mark price against the liquidation line`}>
         <defs>
           <pattern id="airbag-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="9" height="9" fill="rgba(255, 77, 0, 0.06)" />
-            <rect width="3.2" height="9" fill="rgba(255, 77, 0, 0.26)" />
+            {/* The accent at 6% and 26%: rescue orange unless the visitor picked their own (lib/accent.ts). */}
+            <rect width="9" height="9" fill="var(--orange)" fillOpacity="0.06" />
+            <rect width="3.2" height="9" fill="var(--orange)" fillOpacity="0.26" />
           </pattern>
           <clipPath id="airbag-plot">
             <rect x={pad.l} y={pad.t} width={model.plotW} height={model.plotH} />

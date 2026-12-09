@@ -87,6 +87,8 @@ import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
 import { computeStats, markExcluded, type PublicStats } from "./stats";
+import { slimMarket, type Activity, type ActivityMarket } from "../src/lib/stats/activity";
+import { publicProfiles } from "./profiles";
 import {
   assetModeNow,
   busyFor,
@@ -866,6 +868,24 @@ export async function getStats(): Promise<PublicStats> {
     exclude: notUsers(),
     maxPayoutUsdc: env.maxPayoutUsdc,
   });
+}
+
+/**
+ * Every indexed event, flagged with the traction rule /stats uses (./stats `markExcluded`), the pools they
+ * are on (archived ones too, so an old cover keeps its row), and the public profiles (GET /activity): the
+ * site's /profile/[wallet] and /leaderboard. Read-only.
+ */
+export function getActivity(): Activity {
+  const d = loadStore();
+  const archive = loadArchive().markets;
+  const events = markExcluded(d.events, tractionRules()).sort((a, b) => a.ts - b.ts);
+  const markets: Record<string, ActivityMarket> = {};
+  for (const e of events) {
+    if (markets[e.market]) continue;
+    const m = d.markets[e.market] ?? archive[e.market];
+    if (m) markets[e.market] = slimMarket(m);
+  }
+  return { ok: true, now: nowSecs(), scope: "all-time", keeper: keeperPubkey()?.toBase58() ?? null, markets, events, profiles: publicProfiles() };
 }
 
 /**

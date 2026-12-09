@@ -21,6 +21,7 @@ import type { CrisisMark, ModeMark } from "./halt";
 import type { VolMark } from "../src/lib/risk/regime";
 import type { ModeDay } from "./modes";
 import type { KillStore } from "./kill";
+import type { StoredProfile } from "./profiles";
 import type { RateLog, SaleRecord } from "./limits";
 import type { RecycleBook } from "./recycle";
 import type { TapeJobState } from "./tape";
@@ -125,6 +126,8 @@ export interface StoreData {
   solMovesGapAt?: number;
   /** Set while the last pass left transactions to read (its cap, or a refused read): how far it got. */
   solMovesBehind?: SolLedgerBehind | null;
+  /** Opt-in wallet profiles: a signed display name and colour per wallet (./profiles). Absent until the first. */
+  profiles?: Record<string, StoredProfile>;
   /** Kill switch and the daily loss stop's book samples (./kill). */
   kill?: KillStore;
   /** Sales let through for a named buyer, for the per-wallet caps (./sales). */
