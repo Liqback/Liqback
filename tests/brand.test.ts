@@ -161,14 +161,16 @@ describe("the first screen and how it works (P0-7)", () => {
   it("the hero keeps its plain sentence and its keys; Arm → Wick → Paid is the three-step story panel after it", () => {
     const hero = renderToStaticMarkup(createElement(Hero));
     expect(hero).toContain(`data-part="page-subtitle">Pay a small premium. If you get liquidated, Liqback pays you.</p>`);
-    // In order: the headline, the plain sentence, the call to action, "How it works", the judges' link, three facts.
+    // In order: the headline, the plain sentence, the call to action, "How it works", three facts. The judges' tour
+    // is in the footer and the tour starts from the header (trader walkthrough #16): nothing else in the button row.
     const at = (s: string) => hero.indexOf(s);
-    const order = ["<h1", "page-subtitle", "Try it now — no wallet needed", "How it works", "Judges: 60-second tour →", `aria-label="At a glance"`];
+    const order = ["<h1", "page-subtitle", "Try it now — no wallet needed", "How it works", `aria-label="At a glance"`];
     for (const s of order) expect(at(s), s).toBeGreaterThan(-1);
     expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
     const facts = hero.match(/<ul aria-label="At a glance"[^>]*>([\s\S]*?)<\/ul>/);
     expect(facts, "the three facts are a list").not.toBeNull();
-    expect([...facts![1].matchAll(/<\/svg>([^<]+)<\/li>/g)].map((m) => m[1])).toEqual(["No wallet needed", "Settles on-chain", "Pays in minutes"]);
+    expect([...facts![1].matchAll(/<\/svg>([^<]+)<\/li>/g)].map((m) => m[1])).toEqual(["No wallet to connect", "Settles on-chain", "Pays in minutes"]);
+    expect(hero).not.toMatch(/Judges: 60-second tour|20-second tour|tour-hint|judges-link/);
     // The strip the hero used to carry is the story panel now, said once: not in the hero as well.
     expect(hero).not.toContain("arm-wick-paid");
     const story = renderToStaticMarkup(createElement(PayoutStory));

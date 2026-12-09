@@ -105,14 +105,13 @@ test.describe("E1: /guide#judges, the 404 and the roadmap line", () => {
     await expect(page.getByText(/Multi-venue|Hyperliquid/)).toHaveCount(0);
   });
 
-  test("Home and the footer link the judge path", async ({ page, isMobile }) => {
+  test("the footer links the judge path (the hero no longer does: trader walkthrough #16)", async ({ page }) => {
     await page.goto("/?tour=0");
-    const judges = page.getByRole("link", { name: "Judges: 60-second tour →" });
-    await expect(judges).toHaveAttribute("href", "/guide#judges");
-    if (!isMobile) await expect(judges, "beside the hero's buttons, on the first screen").toBeInViewport();
+    await expect(page.locator("[data-part='hero'] a[href='/guide#judges']")).toHaveCount(0);
     const footer = page.getByRole("contentinfo");
     await expect(footer.getByRole("link", { name: "GUIDE", exact: true })).toHaveAttribute("href", "/guide");
-    await expect(footer.getByRole("link", { name: "JUDGING? START HERE" })).toHaveAttribute("href", "/guide#judges");
+    const judges = footer.getByRole("link", { name: "JUDGES: 60-SECOND TOUR →" });
+    await expect(judges).toHaveAttribute("href", "/guide#judges");
     // The hero's own "How it works" button stays the only control with that name (GUIDE_AND_TOUR_SPEC §0).
     await expect(page.getByRole("button", { name: "How it works", exact: true })).toHaveCount(1);
 
@@ -232,7 +231,8 @@ test.describe("T2: /guide", () => {
 test.describe("T1: the guided tour", () => {
   test.beforeEach(async ({ page }) => noFunding(page));
 
-  // DECLUTTER_SPEC §1.5 (decided Dec 6): the tour is manual. A first visit shows a small hint chip and nothing else.
+  // DECLUTTER_SPEC §1.5 (decided Dec 6): the tour is manual. The first-visit hint chip is retired (trader walkthrough
+  // #16): the header's Tour key is the one way in.
   const hint = (page: Page) => page.locator("[data-part='tour-hint']");
   /** A first visit: whatever an earlier run stored under the tour's key is gone before the page under test loads. */
   const asFirstVisit = async (page: Page) => {
@@ -253,97 +253,24 @@ test.describe("T1: the guided tour", () => {
     expect(await stored(page)).toBeNull();
   });
 
-  test("a first visit shows the hint chip on Home only: one quiet chip, two names, covering nothing", async ({ page }, info) => {
+  test("a first visit shows no hint chip: the header's Tour key starts the tour, and Skip stores skipped (trader walkthrough #16)", async ({ page }) => {
     const errors = trackPageErrors(page);
     await asFirstVisit(page);
     await page.goto("/");
-    const chip = hint(page);
-    await expect(chip).toBeVisible();
-    // Exactly its two controls, and no other words.
-    await expect(chip.getByRole("button")).toHaveCount(2);
-    await expect(chip.getByRole("button", { name: "New here? 20-second tour", exact: true })).toBeVisible();
-    await expect(chip.getByRole("button", { name: "Dismiss tour hint", exact: true })).toHaveText("×");
-    await expect(chip).toHaveText("New here? 20-second tour×");
-    // Quiet: an outline, not an orange block; not a dialog.
-    expect(await chip.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgb(255, 77, 0)");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    // In the hero, under or beside its keys, and over neither the call to action nor the proof row.
-    const box = (await chip.boundingBox())!;
-    const overlaps = async (sel: string) => {
-      const b = await page.locator(sel).first().boundingBox();
-      return b != null && box.x < b.x + b.width && b.x < box.x + box.width && box.y < b.y + b.height && b.y < box.y + box.height;
-    };
-    await expect(page.locator("[data-part='hero'] [data-part='tour-hint']")).toHaveCount(1);
-    expect(await overlaps("#activate-key"), "over Activate Liqback").toBe(false);
-    expect(await overlaps("[data-part='proof-strip']"), "over the proof row").toBe(false);
-    expect(box.y, "below the call to action's top").toBeGreaterThanOrEqual((await page.getByRole("button", { name: "Try it now — no wallet needed" }).boundingBox())!.y);
-    await expectNoHorizontalOverflow(page);
-    await shot(page, info, "tour-hint");
-    // Not on the other pages, and not with ?tour=0 or ?tour=1.
-    for (const url of ["/guide", "/earn", "/stats", "/?tour=0"]) {
-      await page.goto(url);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(hint(page), url).toHaveCount(0);
-    }
-    await page.goto("/?tour=1");
-    await expect(page.locator("[data-part='tour-card']")).toBeVisible({ timeout: 15_000 });
-    await expect(hint(page)).toHaveCount(0);
-    expect(errors, "uncaught page errors").toEqual([]);
-  });
-
-  test("the chip opens the tour at step 1 and is hidden while it is open; Skip stores skipped and the chip stays away", async ({ page }) => {
-    await asFirstVisit(page);
-    await page.goto("/");
-    await hint(page).getByRole("button", { name: "New here? 20-second tour", exact: true }).click();
-    const dlg = page.locator("[data-part='tour-card']");
-    await expect(dlg).toBeVisible();
-    await expect(dlg).toContainText("STEP 1 OF 7");
-    await expect(hint(page)).toBeHidden();
-    await dlg.getByRole("button", { name: "Skip tour" }).click();
-    await expect(dlg).toHaveCount(0);
-    await expect(hint(page)).toHaveCount(0);
-    const record = await stored(page);
-    expect(record?.state).toBe("skipped");
-    expect(typeof record?.at).toBe("number");
-    await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForTimeout(1500);
     await expect(hint(page)).toHaveCount(0);
-    await expect(dlg).toHaveCount(0);
-  });
-
-  test("× dismisses the hint without opening the tour, stores { hint: dismissed, at }, and it does not return", async ({ page }) => {
-    await asFirstVisit(page);
-    await page.goto("/");
-    await hint(page).getByRole("button", { name: "Dismiss tour hint" }).click();
-    await expect(hint(page)).toHaveCount(0);
-    await expect(page.locator("[data-part='tour-card']")).toHaveCount(0);
-    const record = await stored(page);
-    expect(record?.hint).toBe("dismissed");
-    expect(record?.state).toBeUndefined();
-    expect(typeof record?.at).toBe("number");
-    await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await page.waitForTimeout(1500);
-    await expect(hint(page)).toHaveCount(0);
-    // The header's key still opens the tour, and finishing it keeps the hint dismissed.
+    await expect(page.getByText("20-second tour")).toHaveCount(0);
     await page.locator("header [data-part='tour-button']:visible").click();
     const dlg = page.locator("[data-part='tour-card']");
     await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText("STEP 1 OF 7");
     await dlg.getByRole("button", { name: "Skip tour" }).click();
-    expect(await stored(page)).toMatchObject({ state: "skipped", hint: "dismissed" });
-  });
-
-  test("the hint is not on screen while the wallet menu is open", async ({ page }) => {
-    await asFirstVisit(page);
-    await page.goto("/");
-    await expect(hint(page)).toBeVisible();
-    await page.locator("header button[aria-haspopup='dialog']").click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(hint(page)).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(hint(page)).toBeVisible();
+    await expect(dlg).toHaveCount(0);
+    const record = await stored(page);
+    expect(record?.state).toBe("skipped");
+    expect(typeof record?.at).toBe("number");
+    expect(errors, "uncaught page errors").toEqual([]);
   });
 
   test("re-opens from the header button and walks all 7 steps with the target on screen", async ({ page }, info) => {

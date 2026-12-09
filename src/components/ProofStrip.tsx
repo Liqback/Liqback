@@ -61,7 +61,7 @@ export function ProofLinks({ proof }: { proof: ProofPool }) {
             rel="noreferrer"
             data-part="proof-link"
             data-step={key}
-            className="mono whitespace-nowrap text-[11.5px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
+            className="hit mono whitespace-nowrap text-[11.5px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
           >
             {label} ↗
           </a>

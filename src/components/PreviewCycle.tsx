@@ -68,7 +68,7 @@ export function PreviewCycle({ why }: { why: string }) {
                   <span className="font-semibold">{s.word}</span>
                   <span className="min-w-0 flex-1">{s.line(proof)}</span>
                   {sig ? (
-                    <a href={solscanTx(sig)} target="_blank" rel="noreferrer" className="mono text-[11px] underline decoration-ink/30 underline-offset-2 hover:decoration-orange" data-part="preview-link">
+                    <a href={solscanTx(sig)} target="_blank" rel="noreferrer" className="hit mono text-[11px] underline decoration-ink/30 underline-offset-2 hover:decoration-orange" data-part="preview-link">
                       {s.link} ↗
                     </a>
                   ) : (

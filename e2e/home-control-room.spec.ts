@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { assetStripStatus, tape24h, tapeRead } from "../src/lib/home/strip";
+import { assetStripStatus, tape24h, tapeFeedPaused, tapeRead } from "../src/lib/home/strip";
 import { STORY_STEP_MS, STORY_STILL_MS } from "../src/lib/home/story";
 import type { TapeRow, TapeSnapshot } from "../src/lib/tape/tape";
 import type { KeeperState } from "../src/lib/types";
@@ -170,20 +170,23 @@ test.describe("the control-room home page", () => {
       expect(text.trim().toLowerCase()).toMatch(/^(normal|elevated|surge|hard|crisis|paused|not measured|measuring|unavailable)$/);
     }
 
-    // Phoenix liquidations over 24 hours: the Wick Tape's own snapshot, or the honest word for its state.
+    // Phoenix liquidations over 24 hours: the Wick Tape's own snapshot, or the honest word for its state. A feed older
+    // than 30 minutes is paused: the item is left out (trader walkthrough #21).
     const liq = s.locator("[data-part='strip-liq24']");
     await expect(liq).not.toHaveAttribute("data-state", "loading", { timeout: 30_000 });
     await expect
       .poll(
         async () => {
           const state = await keeperState(page);
-          const want = tape24h(state.tape, state.now ?? Math.floor(Date.now() / 1000), false);
+          const now = state.now ?? Math.floor(Date.now() / 1000);
+          if (tapeFeedPaused(state.tape, now)) return (await liq.count()) === 0;
+          const want = tape24h(state.tape, now, false);
           return (await liq.locator("dd").innerText()).trim().toLowerCase() === want.text.toLowerCase() && (await liq.getAttribute("data-state")) === want.state;
         },
         { message: "the 24h figure is the keeper's tape", timeout: 45_000 },
       )
       .toBe(true);
-    await expect(liq.locator("dt")).toHaveText("Phoenix liquidations 24h");
+    if (await liq.count()) await expect(liq.locator("dt")).toHaveText("Phoenix liquidations 24h");
 
     // The release label: what this is, once on the page.
     const release = page.locator("[data-part='release']:visible");
@@ -330,8 +333,13 @@ test.describe("the control-room home page", () => {
     for (const href of await t.locator("[data-part='liq-tape-chip']").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) {
       expect(href).toMatch(SOLSCAN_MAINNET_TX);
     }
-    await expect(t).toContainText("LATEST PHOENIX LIQUIDATIONS");
-    await expect(t).toContainText("MAINNET");
+    if ((await t.getAttribute("data-state")) === "stale") {
+      // A feed older than 30 minutes: one line, and the way to the Wick Tape (trader walkthrough #21).
+      await expect(t).toHaveText("Phoenix liquidations: feed paused · see Wick Tape");
+    } else {
+      await expect(t).toContainText("LATEST PHOENIX LIQUIDATIONS");
+      await expect(t).toContainText("MAINNET");
+    }
     // It sits between the hero and the position card.
     const [hero, tapeBox, position] = [
       (await page.locator("[data-part='hero']").boundingBox())!,
@@ -354,6 +362,19 @@ test.describe("the control-room home page", () => {
       await expect(chip).toHaveAttribute("target", "_blank");
       await expect(chip).toHaveAttribute("rel", "noreferrer");
     }
+    // One Tab stop for the six (trader walkthrough #25): the arrow keys move between them, End and Home to the ends.
+    expect(await chips.evaluateAll((as) => as.map((a) => a.getAttribute("tabindex")))).toEqual(["0", "-1", "-1", "-1", "-1", "-1"]);
+    await chips.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(chips.nth(1)).toBeFocused();
+    await expect(chips.nth(1)).toHaveAttribute("tabindex", "0");
+    await expect(chips.first()).toHaveAttribute("tabindex", "-1");
+    await page.keyboard.press("End");
+    await expect(chips.nth(5)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(chips.first()).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(t.locator("[data-part='liq-tape-more']"), "Tab leaves the chips for the Wick Tape link").toBeFocused();
     // The status strip counts the same snapshot.
     await expect(strip(page).locator("[data-part='strip-liq24'] dd")).toHaveText("1,204 fills · $1.32M", { ignoreCase: true });
     // One row; on a phone it scrolls sideways inside itself.
@@ -388,12 +409,15 @@ test.describe("the control-room home page", () => {
     expect((await list.boundingBox())!.y, "the list's top is below the pinned header").toBeGreaterThanOrEqual(pinned.y + pinned.height - 1);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 
-    // A stale snapshot says so and when it was read; an empty window says so in a sentence.
+    // A snapshot older than 30 minutes collapses the tape to one line pointing at the Wick Tape, and the status strip
+    // leaves its 24h item out (trader walkthrough #21); an empty window says so in a sentence.
     await withTape(page, (now) => snapshot(now, { asOf: now - 3 * 3600 }));
     await page.goto("/");
     await expect(t).toHaveAttribute("data-state", "stale", { timeout: 30_000 });
-    await expect(t.locator("[data-part='liq-tape-state']")).toContainText(/^stale · last read /);
-    await expect(strip(page).locator("[data-part='strip-liq24'] dd")).toHaveText("stale", { ignoreCase: true });
+    await expect(t).toHaveText("Phoenix liquidations: feed paused · see Wick Tape");
+    await expect(t.locator("[data-part='liq-tape-chip']")).toHaveCount(0);
+    await expect(t.getByRole("link", { name: "Wick Tape" })).toHaveAttribute("href", "#wick-tape");
+    await expect(strip(page).locator("[data-part='strip-liq24']")).toHaveCount(0);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await withTape(page, (now) => snapshot(now, { latest: [], total: { fills: 0, txs: 0, notionalUsd: 0, complete: true } }));
     await page.goto("/");
@@ -640,11 +664,10 @@ test.describe("the control-room home page", () => {
     await expect(page.locator("#instrument").getByText("Mark", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText("You pay")).toBeVisible({ timeout: 90_000 });
 
-    // Controls drawn at their full size: the hero's keys and link, the step buttons, the tape, the cards' pills and key.
+    // Controls drawn at their full size: the hero's keys, the step buttons, the tape, the cards' pills and key.
     const drawn: [string, Locator][] = [
       ["the call to action", page.getByRole("button", { name: CTA })],
       ["How it works", page.getByRole("button", { name: "How it works", exact: true })],
-      ["the judges' link", page.locator("[data-part='judges-link']")],
       ["the tape's chips and its link", tape(page).locator("a")],
       ["the story's step buttons", stepButtons(page)],
       ["the story's link", story(page).locator("a")],
@@ -706,7 +729,7 @@ test.describe("the control-room home page", () => {
 
       // Status strip: the release label at the left and the keeper's word at the right, both whole; the mainnet
       // note is for wider screens. No word is cut by the edge: each is wholly on screen, or starts in the fade
-      // (the row's last 28px) or beyond it.
+      // (the row's last 48px) or beyond it.
       const s = strip(page);
       await expect(s.locator("[data-part='keeper-status'] [data-part='skeleton']"), at).toHaveCount(0, { timeout: 30_000 });
       await expect(s.locator("[data-part='release-badge']"), at).toBeInViewport({ ratio: 1 });
@@ -716,7 +739,7 @@ test.describe("the control-room home page", () => {
         const edge = row.getBoundingClientRect().right;
         return Array.from(row.querySelectorAll("dt, dd"))
           .map((el) => ({ text: el.textContent, r: el.getBoundingClientRect() }))
-          .filter((m) => m.r.left < edge - 28 && m.r.right > edge)
+          .filter((m) => m.r.left < edge - 48 && m.r.right > edge)
           .map((m) => m.text);
       });
       expect(cut, `strip words cut by the edge ${at}`).toEqual([]);
@@ -740,9 +763,11 @@ test.describe("the control-room home page", () => {
       const [logoBox, tourBox] = [(await page.locator("header a[aria-label='Liqback home']").boundingBox())!, (await page.locator("header [data-part='tour-button']:visible").boundingBox())!];
       expect(logoBox.width, `the logo's width ${at}`).toBeGreaterThanOrEqual(36);
       expect(tourBox.x - (logoBox.x + logoBox.width), `the gap between the logo and the tour key ${at}`).toBeGreaterThanOrEqual(6);
-      // With a balance of up to four figures in the pill there is room from 390 up: the wordmark is beside the mark.
+      // The pill always carries its unit ("0.00 mUSDC", trader walkthrough #20); on a phone the unit takes the chevron's
+      // room. With a balance of up to three figures there is room from 390 up: the wordmark is beside the mark.
       const pillText = (await page.locator("header button[aria-haspopup='dialog']").innerText()).trim();
-      if (width >= 390 && /^[\d,.]{1,8}$/.test(pillText)) {
+      if (/^[\d,.]+$/.test(pillText.split(" ")[0])) expect(pillText, `the pill's unit ${at}`).toMatch(/ mUSDC$/);
+      if (width >= 390 && /^[\d.]{1,6} mUSDC$/.test(pillText)) {
         const word = await page.locator("header a[aria-label='Liqback home']").evaluate((a) => {
           const lockup = a.firstElementChild!;
           const w = lockup.lastElementChild!.getBoundingClientRect();
@@ -770,29 +795,29 @@ test.describe("the control-room home page", () => {
       await expect(mainNav(page), at).not.toBeInViewport();
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 
-      // Hero: the three facts one under another; from 390 wide the two tour links (when the hint is up) share a row.
+      // Hero: the three facts one under another.
       const facts = await page.locator("[data-part='at-a-glance'] li").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
       expect(facts, at).toHaveLength(3);
       expect(new Set(facts).size, `the facts are one column ${at}: ${facts.join(", ")}`).toBe(1);
-      const hint = page.locator("[data-part='hero'] [data-part='tour-hint']");
-      if (width >= 390 && (await hint.isVisible())) {
-        const [a, b] = [(await page.locator("[data-part='judges-link']").boundingBox())!, (await hint.boundingBox())!];
-        expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)), `the two tour links share a row ${at}`).toBeLessThanOrEqual(3);
-      }
 
       // The liquidation tape under the hero: its label is two lines, so what follows it (the first liquidation, or
-      // "unavailable") starts on screen, well clear of the edge; what the edge still cuts fades out.
-      const tapeRow = await tape(page).evaluate((row) => {
-        const r = row.getBoundingClientRect();
-        const label = row.children[0].getBoundingClientRect();
-        const next = row.children[1].getBoundingClientRect();
-        const cs = getComputedStyle(row);
-        return { width: r.width, label: label.width, labelHeight: label.height, nextLeft: next.left - r.left, fade: cs.maskImage || cs.webkitMaskImage };
-      });
-      expect(tapeRow.labelHeight, `the tape's label is two lines ${at}: ${tapeRow.labelHeight}px tall`).toBeGreaterThan(24);
-      expect(tapeRow.label, `the tape's label ${at}: ${tapeRow.label}px of ${tapeRow.width}px`).toBeLessThan(tapeRow.width * 0.6);
-      expect(tapeRow.nextLeft, `what follows the tape's label starts on screen ${at}: at ${tapeRow.nextLeft}px of ${tapeRow.width}px`).toBeLessThan(tapeRow.width - 68);
-      expect(tapeRow.fade, `the tape fades out at the edge ${at}`).toContain("linear-gradient");
+      // "unavailable") starts on screen, well clear of the edge; what the edge still cuts fades out. A paused feed
+      // (older than 30 minutes) is one line that wraps instead, wholly on screen (trader walkthrough #21).
+      if ((await tape(page).getAttribute("data-state")) === "stale") {
+        await expect(tape(page).locator("[data-part='liq-tape-paused']"), at).toBeInViewport({ ratio: 1 });
+      } else {
+        const tapeRow = await tape(page).evaluate((row) => {
+          const r = row.getBoundingClientRect();
+          const label = row.children[0].getBoundingClientRect();
+          const next = row.children[1].getBoundingClientRect();
+          const cs = getComputedStyle(row);
+          return { width: r.width, label: label.width, labelHeight: label.height, nextLeft: next.left - r.left, fade: cs.maskImage || cs.webkitMaskImage };
+        });
+        expect(tapeRow.labelHeight, `the tape's label is two lines ${at}: ${tapeRow.labelHeight}px tall`).toBeGreaterThan(24);
+        expect(tapeRow.label, `the tape's label ${at}: ${tapeRow.label}px of ${tapeRow.width}px`).toBeLessThan(tapeRow.width * 0.6);
+        expect(tapeRow.nextLeft, `what follows the tape's label starts on screen ${at}: at ${tapeRow.nextLeft}px of ${tapeRow.width}px`).toBeLessThan(tapeRow.width - 68);
+        expect(tapeRow.fade, `the tape fades out at the edge ${at}`).toContain("linear-gradient");
+      }
 
       // The position card: text 16 to 22px from the card's edge, no corner marks, and the chart's plot running that
       // text column edge to edge with the K / LIQ tags and the axis prices inside it.

@@ -114,7 +114,8 @@ export function TxLink({ href, children }: { href: string; children: ReactNode }
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="mono text-[12px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
+      // A 44px place to tap around a 17px line (`.hit`, trader walkthrough #19).
+      className="hit mono text-[12px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-orange"
     >
       {children}
     </a>

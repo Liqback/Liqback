@@ -3,7 +3,7 @@
 import { useApp } from "@/lib/app-context";
 import { RELEASE_LABEL, RELEASE_NOTE } from "@/lib/config";
 import { keeperStatus, type KeeperTone } from "@/lib/engine/keeper-status";
-import { assetStripStatus, tape24h, type StripTone } from "@/lib/home/strip";
+import { assetStripStatus, tape24h, tapeFeedPaused, type StripTone } from "@/lib/home/strip";
 import { SYMBOLS } from "@/lib/types";
 import { Skeleton } from "./Skeleton";
 import { WARN_TEXT } from "./ui";
@@ -23,7 +23,8 @@ const TONE: Record<StripTone, string> = {
 
 /**
  * The control room's status strip, above the header on every page: the keeper, each asset's cover right
- * now, Phoenix liquidations over 24 hours, and the release label (what this is: a public beta on devnet).
+ * now, Phoenix liquidations over 24 hours (left out while that feed is paused), and the release label
+ * (what this is: a public beta on devnet).
  * Every value is live, from the keeper state the app already polls (src/lib/home/strip.ts): a first read
  * in flight is a grey bar or "reading…", a failed one says "unavailable", zero is 0.
  *
@@ -41,6 +42,9 @@ export function StatusStrip() {
   // Ticking is not the whole of "live": a keeper under its SOL floors refuses what a tap asks of it.
   const status = keeperStatus(keeper, keeperUnreachable);
   const liq = tape24h(keeper?.tape, now, !keeper && !keeperUnreachable);
+  // A feed older than 30 minutes is not news to put above the header: the item goes, and the hero's tape says
+  // "feed paused" once, with the way to the Wick Tape (trader walkthrough #21).
+  const liqPaused = tapeFeedPaused(keeper?.tape, now);
 
   return (
     <div className="border-b border-line bg-bone" data-part="control-strip">
@@ -82,11 +86,13 @@ export function StatusStrip() {
               </div>
             );
           })}
-          <div className="flex items-center gap-1.5" data-part="strip-liq24" data-state={liq.state}>
-            <dt>Phoenix liquidations 24h</dt>
-            <span aria-hidden>·</span>
-            <dd className={`font-bold ${TONE[liq.tone]}`}>{liq.text}</dd>
-          </div>
+          {!liqPaused && (
+            <div className="flex items-center gap-1.5" data-part="strip-liq24" data-state={liq.state}>
+              <dt>Phoenix liquidations 24h</dt>
+              <span aria-hidden>·</span>
+              <dd className={`font-bold ${TONE[liq.tone]}`}>{liq.text}</dd>
+            </div>
+          )}
         </dl>
       </div>
     </div>

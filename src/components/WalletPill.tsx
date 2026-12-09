@@ -86,17 +86,19 @@ export function WalletPill() {
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
         <span className="hidden sm:inline">{addr ? shortAddr(addr) : label}</span>
         <span className="text-ink-2">
-          {/* On a phone the figure alone: the unit is in the menu, and the bar stays one row. */}
+          {/* The figure always carries its unit, a phone's too: "0.00" alone said nothing (trader walkthrough #20).
+              Zero reads "0.00 mUSDC". */}
           {burner.balances ? (
             <>
               {fmtNum(burner.balances.usdc, 2)}
-              <span className="hidden sm:inline"> mUSDC</span>
+              <span> mUSDC</span>
             </>
           ) : (
             label
           )}
         </span>
-        <ChevronDown size={13} aria-hidden />
+        {/* On a phone the unit takes the chevron's room, so the wordmark keeps its place beside the logo. */}
+        <ChevronDown size={13} aria-hidden className="max-sm:hidden" />
       </button>
 
       {open && (

@@ -383,10 +383,12 @@ describe("the tape of the latest Phoenix liquidations", () => {
     expect(chipsIn(down)).toHaveLength(0);
     expect(down).not.toContain("liq-tape-empty");
 
+    // Older than 30 minutes: the row collapses to one line pointing at the Wick Tape (trader walkthrough #21).
     const old = view(snapshot({ asOf: NOW - TAPE_STALE_SECS - 60 }));
     expect(old).toContain(`data-state="stale"`);
-    // DECLUTTER_SPEC §6: a small warning is ink with the accent under it, not orange text.
-    expect(old).toMatch(/data-part="liq-tape-state"><span class="font-bold text-ink underline decoration-orange decoration-2 underline-offset-\[3px\]">stale<\/span> · last read /);
+    expect(old).toMatch(/data-part="liq-tape-paused"[^>]*>Phoenix liquidations: feed paused · see <a href="#wick-tape" data-part="liq-tape-more"[^>]*>Wick Tape<\/a><\/span><\/section>$/);
+    expect(chipsIn(old)).toHaveLength(0);
+    expect(old).not.toMatch(/last read|LATEST PHOENIX/);
 
     const empty = view(snapshot({ latest: [] }));
     expect(empty).toContain(`data-state="fresh"`);

@@ -65,6 +65,20 @@ export function tapeRead(tape: TapeSnapshot | null | undefined, nowSecs: number,
   return loading && !isTapeSnapshot(tape) ? "loading" : tapeStatus(tape, nowSecs);
 }
 
+/** What the hero's tape says, whole, while the feed is paused; "Wick Tape" is the link to the full list. */
+export const TAPE_PAUSED_LEAD = "Phoenix liquidations: feed paused · see";
+
+/**
+ * Whether the liquidation feed is paused for the first screen (trader walkthrough #21): a snapshot older than
+ * 30 minutes (TAPE_STALE_SECS, the tape's own "stale" rule). Then the hero's tape collapses to one line
+ * pointing at the Wick Tape, and the status strip drops its 24h item, so a visitor's first sight beside the
+ * call to action is not old data. No snapshot, or a first read in flight, is not a pause: those keep saying
+ * "unavailable" and "reading…".
+ */
+export function tapeFeedPaused(tape: TapeSnapshot | null | undefined, nowSecs: number): boolean {
+  return tapeStatus(tape, nowSecs) === "stale";
+}
+
 /**
  * Phoenix liquidations over the last 24 hours, for the strip: "1,204 fills · $1.32M". A pass that ran
  * out of its request budget is a lower bound ("≥"). Stale or missing carries no number.

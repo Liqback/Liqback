@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useAppMaybe } from "@/lib/app-context";
 import { GET_COVERED_SUBTITLE, TAGLINE } from "@/lib/config";
-import { TourHint } from "./tour/TourHint";
 
 /** From this width the cover card sits beside the hero (Tailwind's `lg`), so the CTA has nowhere to scroll to. */
 const BESIDE = "(min-width: 1024px)";
@@ -40,8 +38,11 @@ const toCover = () => {
   target?.focus({ preventScroll: true });
 };
 
-/** What a first-time visitor asks before tapping, each one true of the product as it runs today. */
-const AT_A_GLANCE = ["No wallet needed", "Settles on-chain", "Pays in minutes"];
+/**
+ * What a first-time visitor asks before tapping, each one true of the product as it runs today. "No wallet to
+ * connect", not "no wallet needed": the header's wallet pill already shows a devnet burner and its balance.
+ */
+export const AT_A_GLANCE = ["No wallet to connect", "Settles on-chain", "Pays in minutes"];
 
 function Check() {
   return (
@@ -53,9 +54,10 @@ function Check() {
 
 /**
  * The control room's hero: who it is for, the headline (what it does for you, in orange), one sentence,
- * the two keys and the judges' link, then three facts at a glance. The cover card sits beside it from
- * `lg` up (src/components/ProtectView.tsx places both), so the headline is sized to its own column
- * there (`cqi`), and to the screen below that.
+ * the two keys, then three facts at a glance. Nothing else competes with "Try it now": the tour starts from
+ * the header's Tour key, and the judges' 60-second tour is in the footer (src/components/Footer.tsx).
+ * The cover card sits beside it from `lg` up (src/components/ProtectView.tsx places both), so the
+ * headline is sized to its own column there (`cqi`), and to the screen below that.
  *
  * Arm → Wick → Paid is the story panel lower on the page (src/components/PayoutStory.tsx), which
  * "How it works" opens.
@@ -88,19 +90,6 @@ export function Hero() {
         <button type="button" className="key key-outline w-full px-6 py-4 text-[16px] sm:w-auto" onClick={() => scrollTo("how")}>
           How it works
         </button>
-        {/* GUIDE_AND_TOUR_SPEC §3.2 / §5: in the button row, so the first screen keeps its height.
-            On a phone the two tour links share one row, in one style (`.tour-links` in globals.css). */}
-        <div className="tour-links contents">
-          <Link
-            href="/guide#judges"
-            data-part="judges-link"
-            className="inline-flex min-h-[44px] items-center px-1 text-[14px] font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange"
-          >
-            Judges: 60-second tour →
-          </Link>
-          {/* DECLUTTER_SPEC §1.5: the first-visit hint, on this row's line where it fits and under it where it does not. */}
-          <TourHint />
-        </div>
       </div>
       {/* One column on a phone (three short lines), one row from `sm` up. */}
       <ul aria-label="At a glance" data-part="at-a-glance" className="mono mt-[26px] flex flex-col gap-x-[26px] gap-y-2 text-[12px] font-medium uppercase tracking-[0.06em] text-ink-2 sm:flex-row sm:flex-wrap">

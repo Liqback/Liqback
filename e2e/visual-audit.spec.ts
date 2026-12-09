@@ -474,6 +474,71 @@ test.describe("visual audit: the control room (dark by default) and Option D (th
     await expect(page.getByRole("button", { name: CTA }), "the hero stays on screen").toBeInViewport();
   });
 
+  test("keyboard: the first Tab stop is Skip to cover, drawn with the orange ring, and it lands in the cover card @desktop-only", async ({ page }) => {
+    // Trader walkthrough #25: 13 stops (the strip, the header, the hero, six liquidation chips) came before the card.
+    await page.goto("/");
+    await expect(page.locator("#cover-quote")).toBeVisible({ timeout: 60_000 });
+    const skip = page.getByRole("link", { name: "Skip to cover" });
+    await expect(skip, "out of sight until it has the focus").not.toBeInViewport();
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(skip).toHaveCSS("outline-color", ORANGE);
+    await expect(skip).toHaveCSS("outline-width", "2px");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#cover-quote :focus"), "the next Tab is inside the cover card").toHaveCount(1);
+  });
+
+  test("phone: each control drawn under 44px has a 44px place to tap, and keeps its look @mobile-only", async ({ page }) => {
+    // Trader walkthrough #19. The place to tap is `.hit`'s ::after (or the link's own min-height), which a bounding
+    // box does not show: so a tap is simulated at the four edges of a 44px box centred on each control, 1px inside
+    // it, and must land on the control (elementFromPoint gives a pseudo-element's own element).
+    await page.goto("/");
+    await expect(page.locator("#instrument").getByText("Mark", { exact: true })).toBeVisible({ timeout: 60_000 });
+    const groups: [string, string][] = [
+      ["the header's Tour key", "header [data-part='tour-button']"],
+      ["the theme switch", "header [data-part='theme-toggle']"],
+      ["the wallet pill", "header button[aria-haspopup='dialog']"],
+      ["the info keys", "[data-part='info-tip-key']"],
+      ["the tx links", "[data-part='proof-link'], [data-part='preview-link'], [data-part='settled-link'], [data-part='wick-tape-tx']"],
+      [
+        "the footer's links",
+        "footer [data-part$='footer-link'], footer [data-part='safety-link'], footer [data-part='source-link'], footer [data-part='x-link']",
+      ],
+    ];
+    for (const [name, sel] of groups) {
+      expect(await page.locator(sel).count(), name).toBeGreaterThan(0);
+      const misses: string[] = [];
+      for (const el of await page.locator(sel).all()) {
+        if (!(await el.isVisible())) continue; // folded away, or drawn for another width
+        // Centred, clear of the bar that follows the scroll at the top.
+        await el.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest" }));
+        const miss = await el.evaluate((node) => {
+          const r = node.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          for (const [dx, dy] of [[-21, 0], [21, 0], [0, -21], [0, 21]]) {
+            const at = document.elementFromPoint(cx + dx, cy + dy);
+            if (!at || !(at === node || node.contains(at))) {
+              const label = (node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 24);
+              return `${label} at (${dx}, ${dy}): ${at ? at.tagName.toLowerCase() + (at.getAttribute("data-part") ? `[${at.getAttribute("data-part")}]` : "") : "nothing"}`;
+            }
+          }
+          return null;
+        });
+        if (miss) misses.push(miss);
+      }
+      expect(misses, `${name}: a tap 22px from the centre lands elsewhere`).toEqual([]);
+    }
+    // The look is unchanged: the "i" is still an 18px ring, the header's keys still 36px.
+    const ring = await page.locator("[data-part='info-tip-key'] > span[aria-hidden]").first().boundingBox();
+    expect(Math.round(ring!.width)).toBe(18);
+    for (const sel of ["header [data-part='tour-button']", "header [data-part='theme-toggle']"]) {
+      expect(Math.round((await page.locator(sel).boundingBox())!.height), sel).toBe(36);
+    }
+  });
+
   test("reduced motion: the page still renders and the instrument is complete", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");

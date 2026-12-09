@@ -17,6 +17,10 @@ import { WickTape } from "@/components/WickTape";
 import { DECLUTTER_N2 } from "@/lib/config";
 import { TAPE_FOLD_ROWS } from "@/lib/folds";
 
+/** The cover card's column on this page (placed by ProtectView), where "Skip to cover" lands. */
+const COVER_ID = "cover-quote";
+const SKIP_TO_COVER = "Skip to cover";
+
 const ENTRY_LINK = "font-semibold text-ink underline decoration-orange decoration-[2px] underline-offset-[5px] hover:text-orange";
 
 /**
@@ -29,6 +33,11 @@ const ENTRY_LINK = "font-semibold text-ink underline decoration-orange decoratio
 export default function Home() {
   return (
     <>
+      {/* The first Tab stop: past the strip, the header and the hero to the cover card (trader walkthrough #25).
+          Out of sight until it has the focus (`.skip-link` in globals.css). */}
+      <a href={`#${COVER_ID}`} className="skip-link" data-part="skip-to-cover">
+        {SKIP_TO_COVER}
+      </a>
       {/* The circuit-breaker banner is placed here, not by the header: under the hero row (FINAL_SWEEP J2). */}
       <TopBar banner={false} />
       <main className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:pt-9">
