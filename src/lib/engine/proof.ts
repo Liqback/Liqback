@@ -13,7 +13,9 @@ export const MEMO_TAG = "ABG-TOUCH/1";
  * times of the first sample: `mts` (Phoenix mark), `ots` (Phoenix oracle), `pts` (Pyth publish_time), unix s.
  * Hyperliquid receipts (src=hyperliquid-mark) add `cmts`, the venue's time for the mark at the confirming sample, and
  * `ep`, the endpoint the prices were read from; their `mts` is the venue's time at the first sample. Phoenix
- * receipts never carry `cmts` or `ep`, so their memo text is unchanged.
+ * receipts never carry `cmts` or `ep`, so their memo text is unchanged. Jupiter receipts (src=jupiter-oracle) carry the
+ * same keys, with `ep` = `solana:<oracle account>` and `mts`/`cmts` the oracle's on-chain publish times, and add `slot`
+ * and `cslot`, the Solana slots the two deciding reads were answered at.
  * A decoder that predates them ignores keys it does not know, and this one reads memos without them.
  */
 export function encodeTouchMemo(m: { name: string }, p: TouchProof): string {
@@ -38,6 +40,8 @@ export function encodeTouchMemo(m: { name: string }, p: TouchProof): string {
     ...opt("pts", p.pythTs),
     ...opt("cmts", p.confirmMarkTs),
     ...opt("ep", p.endpoint),
+    ...opt("slot", p.slot),
+    ...opt("cslot", p.confirmSlot),
   ].join("|");
 }
 
@@ -78,6 +82,8 @@ export function decodeTouchMemo(memo: string): { name: string; proof: TouchProof
       pythTs: opt("pts"),
       confirmMarkTs: opt("cmts"),
       endpoint: kv.get("ep") || undefined,
+      slot: opt("slot"),
+      confirmSlot: opt("cslot"),
     },
   };
 }

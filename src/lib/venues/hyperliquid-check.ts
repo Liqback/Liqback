@@ -17,6 +17,10 @@
  * without a receipt is "unknown", never a match and never a mismatch. The band is a starting figure: the keeper
  * should record its own mark samples beside the trade candles and set it from the widest gap seen
  * (docs/MULTI_VENUE.md).
+ *
+ * The same rules check a Jupiter pool (keeper/jup-watch.ts) against Pyth's 1-minute candles, with `JUP_PYTH` as the
+ * source: Jupiter publishes no history of its oracle, and Pyth is one of the feeds that oracle is built from, so the
+ * band plays the same part (the two series are taken never to be more than the band apart in a minute).
  */
 import type { Dir } from "../types";
 import type { VenueCandle } from "./types";
@@ -26,6 +30,47 @@ const MINUTE = 60;
 const hhmm = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 
 export type Verdict = "yes" | "no" | "unknown";
+
+/** The candles a check reads, and the words it says them in. */
+export interface CheckSource {
+  basis: "trade" | "pyth";
+  /** The receipt source of a touch found in one of these candles in a gap. */
+  gapSource: "hyperliquid-trade" | "jupiter-pyth";
+  candle: string;
+  candles: string;
+  /** What moved in a candle: "traded" (Hyperliquid), "went" (Pyth). */
+  went: string;
+  go: string;
+  /** "traded within" / "came within" the band of the strike. */
+  near: string;
+  subject: string;
+  /** The price the keeper sampled and the receipt holds. */
+  sampled: string;
+}
+
+export const HL_TRADES: CheckSource = {
+  basis: "trade",
+  gapSource: "hyperliquid-trade",
+  candle: "trade candle",
+  candles: "trade candles",
+  went: "traded",
+  go: "trade",
+  near: "traded within",
+  subject: "trades",
+  sampled: "mark",
+};
+
+export const JUP_PYTH: CheckSource = {
+  basis: "pyth",
+  gapSource: "jupiter-pyth",
+  candle: "Pyth candle",
+  candles: "Pyth candles",
+  went: "went",
+  go: "go",
+  near: "came within",
+  subject: "Pyth's price",
+  sampled: "oracle",
+};
 
 export interface CheckPool {
   dir: Dir;
@@ -41,10 +86,11 @@ export function expectedOutcomeFromTrades(
   pool: CheckPool,
   candles: Pick<VenueCandle, "time" | "low" | "high" | "basis">[] | null,
   band: number = HL_TRADE_BAND_REL,
+  src: CheckSource = HL_TRADES,
 ): { verdict: Verdict; reason: string; minute?: number; price?: number } {
   if (pool.touched) return { verdict: "yes", reason: "a keeper touch receipt exists" };
   if (candles == null) return { verdict: "unknown", reason: "the candles could not be read" };
-  if (candles.some((c) => c.basis !== "trade")) return { verdict: "unknown", reason: "these are not trade candles" };
+  if (candles.some((c) => c.basis !== src.basis)) return { verdict: "unknown", reason: `these are not ${src.candles}` };
   const K = pool.strike;
   const dn = pool.dir === "DN";
   // How far through the strike a candle traded (> 0: through), relative to the strike.
@@ -67,15 +113,16 @@ export function expectedOutcomeFromTrades(
     const d = depth(c);
     if (d > band) {
       const price = dn ? c.low : c.high;
-      return { verdict: "yes", reason: `the ${hhmm(t)} UTC candle traded ${(d * 100).toFixed(2)}% through ${K}`, minute: t, price };
+      const what = src.basis === "trade" ? "candle" : src.candle;
+      return { verdict: "yes", reason: `the ${hhmm(t)} UTC ${what} ${src.went} ${(d * 100).toFixed(2)}% through ${K}`, minute: t, price };
     }
     if (d > -band) near += 1;
   }
   const edges = [firstFull - MINUTE, lastFullEnd].map((t) => byMinute.get(t)).filter((c): c is Pick<VenueCandle, "low" | "high"> => Boolean(c));
   if (edges.some((c) => depth(c) > -band)) return { verdict: "unknown", reason: "only a candle straddling the window's edge came near the strike" };
-  if (near > 0) return { verdict: "unknown", reason: `${near} minute(s) traded within ${(band * 100).toFixed(1)}% of the strike` };
+  if (near > 0) return { verdict: "unknown", reason: `${near} minute(s) ${src.near} ${(band * 100).toFixed(1)}% of the strike` };
   if (missing > 0) return { verdict: "unknown", reason: `${missing} minute(s) of the window have no candle` };
-  return { verdict: "no", reason: `every minute of the window is covered and none traded within ${(band * 100).toFixed(1)}% of the strike` };
+  return { verdict: "no", reason: `every minute of the window is covered and none ${src.near} ${(band * 100).toFixed(1)}% of the strike` };
 }
 
 // ---- gaps in the keeper's mark samples ------------------------------------------------------------------------
@@ -99,16 +146,17 @@ export function judgeGapFromTrades(
   to: number,
   candles: Pick<VenueCandle, "time" | "low" | "high" | "basis">[] | null,
   band: number = HL_TRADE_BAND_REL,
+  src: CheckSource = HL_TRADES,
 ): GapVerdict {
-  if (candles == null) return { kind: "open", reason: "the trade candles could not be read" };
+  if (candles == null) return { kind: "open", reason: `the ${src.candles} could not be read` };
   if (!(to > from)) return { kind: "clear", reason: "no time without a sample" };
-  const whole = expectedOutcomeFromTrades({ dir, strike, createdAt: from, endTs: to, touched: false }, candles, band);
+  const whole = expectedOutcomeFromTrades({ dir, strike, createdAt: from, endTs: to, touched: false }, candles, band, src);
   if (whole.verdict === "yes" && whole.minute != null && whole.price != null) return { kind: "touch", minute: whole.minute, price: whole.price, reason: whole.reason };
   // Every minute that overlaps the stretch, edges included, must be there: an edge minute is half the stretch.
   const have = new Set(candles.map((c) => Math.floor(Number(c.time) / 1000 / MINUTE) * MINUTE));
   let missing = 0;
   for (let t = Math.floor(from / MINUTE) * MINUTE; t < to; t += MINUTE) if (!have.has(t)) missing += 1;
-  if (missing > 0) return { kind: "open", reason: `${missing} minute(s) of ${hhmm(from)}–${hhmm(to)} UTC have no trade candle` };
+  if (missing > 0) return { kind: "open", reason: `${missing} minute(s) of ${hhmm(from)}–${hhmm(to)} UTC have no ${src.candle}` };
   if (whole.verdict === "no") return { kind: "clear", reason: whole.reason };
   return { kind: "open", reason: whole.reason };
 }
@@ -139,9 +187,14 @@ export interface CrossCheckVerdict {
  *
  * "unknown" is never a disagreement: it is shown as "trades cannot settle it", with the reason.
  */
-export function crossCheckResolution(pool: ResolvedPool, candles: Pick<VenueCandle, "time" | "low" | "high" | "basis">[] | null, band: number = HL_TRADE_BAND_REL): CrossCheckVerdict {
-  if (candles == null) return { verdict: "unknown", reason: "the trade candles could not be read" };
-  if (candles.some((c) => c.basis !== "trade")) return { verdict: "unknown", reason: "these are not trade candles" };
+export function crossCheckResolution(
+  pool: ResolvedPool,
+  candles: Pick<VenueCandle, "time" | "low" | "high" | "basis">[] | null,
+  band: number = HL_TRADE_BAND_REL,
+  src: CheckSource = HL_TRADES,
+): CrossCheckVerdict {
+  if (candles == null) return { verdict: "unknown", reason: `the ${src.candles} could not be read` };
+  if (candles.some((c) => c.basis !== src.basis)) return { verdict: "unknown", reason: `these are not ${src.candles}` };
   const K = pool.strike;
   const dn = pool.dir === "DN";
   const pct = (band * 100).toFixed(1);
@@ -152,7 +205,7 @@ export function crossCheckResolution(pool: ResolvedPool, candles: Pick<VenueCand
   }
   const depth = (c: Pick<VenueCandle, "low" | "high">) => (dn ? (K - c.low) / K : (c.high - K) / K);
   const r = pool.touch;
-  if (pool.side === "yes" && r && r.source !== "hyperliquid-trade") {
+  if (pool.side === "yes" && r && r.source !== src.gapSource) {
     // The receipt's own minutes, on Hyperliquid's clock when it gave one.
     const first = r.markTs ?? r.ts;
     const last = r.confirmMarkTs ?? r.confirmTs ?? first;
@@ -163,24 +216,25 @@ export function crossCheckResolution(pool: ResolvedPool, candles: Pick<VenueCand
       const c = byMinute.get(t);
       if (!c) continue;
       seen += 1;
-      if (depth(c) > -band) return { verdict: "agrees", reason: `trades in the ${hhmm(t)} UTC minute came within ${pct}% of ${K}, where the keeper's mark sample was ${r.price}` };
+      if (depth(c) > -band) return { verdict: "agrees", reason: `${src.subject} in the ${hhmm(t)} UTC minute came within ${pct}% of ${K}, where the keeper's ${src.sampled} sample was ${r.price}` };
     }
-    if (seen < minutes.length) return { verdict: "unknown", reason: `the receipt's minute has no trade candle` };
+    if (seen < minutes.length) return { verdict: "unknown", reason: `the receipt's minute has no ${src.candle}` };
     const c = byMinute.get(minutes[0])!;
     return {
       verdict: "disagrees",
-      reason: `the keeper's receipt has the mark at ${r.price} at ${hhmm(minutes[0])} UTC, but trades that minute stayed more than ${pct}% from ${K} (${dn ? "low" : "high"} ${dn ? c.low : c.high})`,
+      reason: `the keeper's receipt has the ${src.sampled} at ${r.price} at ${hhmm(minutes[0])} UTC, but ${src.subject} that minute stayed more than ${pct}% from ${K} (${dn ? "low" : "high"} ${dn ? c.low : c.high})`,
     };
   }
   if (pool.side === "yes" && r) {
     const t = Math.floor(r.ts / MINUTE) * MINUTE - MINUTE; // a trade receipt is stamped at its minute's end
     const c = byMinute.get(t);
-    if (!c) return { verdict: "unknown", reason: "the receipt's minute has no trade candle" };
+    if (!c) return { verdict: "unknown", reason: `the receipt's minute has no ${src.candle}` };
+    const what = src.basis === "trade" ? "candle" : src.candle;
     return depth(c) > band
-      ? { verdict: "agrees", reason: `the ${hhmm(t)} UTC candle traded through ${K} by more than ${pct}%` }
-      : { verdict: "disagrees", reason: `the receipt's ${hhmm(t)} UTC candle did not trade through ${K} by more than ${pct}%` };
+      ? { verdict: "agrees", reason: `the ${hhmm(t)} UTC ${what} ${src.went} through ${K} by more than ${pct}%` }
+      : { verdict: "disagrees", reason: `the receipt's ${hhmm(t)} UTC ${what} did not ${src.go} through ${K} by more than ${pct}%` };
   }
-  const w = expectedOutcomeFromTrades({ dir: pool.dir, strike: K, createdAt: pool.createdAt, endTs: pool.endTs, touched: false }, candles, band);
+  const w = expectedOutcomeFromTrades({ dir: pool.dir, strike: K, createdAt: pool.createdAt, endTs: pool.endTs, touched: false }, candles, band, src);
   if (w.verdict === "unknown") return { verdict: "unknown", reason: w.reason };
   return w.verdict === pool.side
     ? { verdict: "agrees", reason: w.reason }

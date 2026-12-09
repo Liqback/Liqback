@@ -26,13 +26,15 @@ The venue research (status, APIs, liquidation formulas, price history, rate limi
 | `/proof`: every resolved Hyperliquid pool and its cross-check, disagreements first | `src/app/proof/HlCrossCheck.tsx` | renders only when the keeper has a Hyperliquid pool |
 | `POST /api/cover/quote` and `/api/cover/market` with `venue: "hyperliquid"` and a 0x account | `src/lib/server/schemas.ts`, the quote route | refused while off, as any 0x account was before |
 | The page's side of Hyperliquid cover: the cover card's quote and Activate, the receipt, Guardian, the policy page | `src/lib/venues/hl-sale.ts`, `use-cover.ts`, `guardian/buy.ts`, `ProtectView`, `CoverCard`, the policy page; `/state` `hlRisk` | **built**, behind the same switch (section 4b) |
+| Keeper side of Jupiter pools (`ABG-JP:`): sampling the dovesAg oracle, the same touch rule with slots in the receipt, gaps from Pyth (key needed), resolution, pulls, risk state, open path, cross-check | `keeper/jup-watch.ts`, the shared code in `keeper/hl-watch.ts` and `hl-risk.ts`, `src/lib/venues/jupiter-check.ts`, `pyth-candles.ts` | **built**, behind `VENUES.JUPITER_ENABLED` (section 9b) |
+| The page's side of Jupiter cover: quote, Activate, receipt, Guardian, policy page, `/proof`; `/state` `jupRisk` | the same files as Hyperliquid's, by venue | **built**, behind the same switch (section 9b) |
 
 With the switch on, a Hyperliquid position is shown with the label "Hyperliquid mainnet, read-only; cover on Solana
 devnet, test money": the position is only read, and the cover is bought on Solana devnet with test money. The cover
 card quotes it and Activate buys it, Guardian can buy it, and the receipt records it (section 4b). With the switch off,
 both purchase paths (`useCover.activate`, `guardianBuy`) refuse a Hyperliquid position before anything is sent, and a
-receipt can record only a Phoenix or simulated position (`receiptSource`). Pacifica and Jupiter positions are never
-sold cover: the card says so in place of a quote.
+receipt can record only a Phoenix or simulated position (`receiptSource`). Jupiter works the same way behind its own
+switch (section 9b). Pacifica positions are never sold cover: the card says so in place of a quote.
 
 The position chart is hidden for a Hyperliquid position: it draws the site's own price history, which is Phoenix's.
 
@@ -344,7 +346,8 @@ re-read Dec 9 2026):
 ## 9. Jupiter Perps (read-only, built behind its own switch)
 
 This is the second Solana venue. It is behind `VENUES.JUPITER_ENABLED`, which is **off**. With the switch off the
-picker offers Phoenix only, `/api/venues/jupiter/position` answers 404, and nothing reads Jupiter. Only the JLP pool's
+picker offers Phoenix only, `/api/venues/jupiter/position` answers 404, and nothing reads Jupiter (the keeper's side,
+section 9b, sits behind the same switch). Only the JLP pool's
 SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
 
 **What is built:**
@@ -389,12 +392,8 @@ SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
 - **Leverage** is Jupiter's own measure, size over collateral in USD. Unrealised PnL is worked out from the entry and
   the oracle.
 - **No price history.** Jupiter publishes no oracle-price history (`candleBasis: "none"`; `candles` answers an empty
-  list). A Jupiter pool could not be checked after the fact. Its touch would have to rest on samples the keeper takes
-  of the oracle itself, as Hyperliquid's rests on the keeper's mark samples (§4).
-  - `readJupiterOracles` returns what such a sample would record: the value, Jupiter's on-chain time, the oracle
-    account, and the slot.
-  - Nothing samples it yet. The keeper never reads Jupiter (a test fails if any `keeper/*.ts` names it), and no pool
-    can settle on it.
+  list). So a Jupiter pool's touch rests on reads the keeper takes of the oracle itself, as Hyperliquid's rests on the
+  keeper's mark samples (§4). Section 9b says how, and what that leaves unchecked.
 - **Liquidation tape: not built.** Liquidations are on-chain events (`LiquidateFullPositionEvent`), read through the
   event authority's signatures.
 - **RPC.** The read uses the public endpoint `api.mainnet-beta.solana.com`, as the Wick Tape's trader search does.
@@ -415,6 +414,88 @@ SOL, ETH and BTC markets are covered. The Beta markets (GUM orderbook) are not.
   - Nothing at runtime calls it.
 - **Naming.** The page says "Jupiter Perps … read-only", so nothing suggests the cover is Jupiter's product. The
   licence's naming clause (§2.3) concerns its swap APIs, which are not used.
+
+## 9b. Jupiter cover: the keeper's side and the page's (built, behind the same switch)
+
+Everything here is behind `VENUES.JUPITER_ENABLED` (**off**). Off, the keeper reads no Jupiter account, skips any
+`ABG-JP:` pool it finds on chain, opens none, and `/state` has no `jupRisk`; the API refuses a `venue: "jupiter"`
+request; the page sells nothing on a Jupiter position. Defaults below are mine; the owner can change any of them.
+
+**How a Jupiter pool settles.**
+
+- **The price: Jupiter's dovesAg oracle**, the price Jupiter liquidates on, read by the keeper from the oracle account
+  over Solana RPC about every 2 seconds (`keeper/jup-watch.ts`). One `getMultipleAccounts` on the three oracle
+  accounts per pass; the custodies that name them are read once a minute. Each read checks the oracle's mint is the
+  market's own.
+- **A read counts** only if its oracle was written at most 30 s before it arrived, and not more than 5 s after (our
+  clock against Solana's).
+- **Touch rule: the same as Hyperliquid's** (`keeper/hl-watch.ts` with `JUP_WATCH`). The oracle at or through K in two
+  reads at least 2 s apart on the keeper's clock, with two different on-chain publish times. Two reads of the same
+  publish are one sample.
+- **The receipt** (the touch memo on chain) names both reads: price, publish time (`mts`, `cmts`), the oracle account
+  (`ep=solana:<account>`), and the slot each read was answered at (`slot`, `cslot`, new fields; a Phoenix or
+  Hyperliquid memo is unchanged). `src=jupiter-oracle`.
+- **Gaps.** A stretch of more than 90 s without a read is judged from Pyth's 1-minute candles for the same asset,
+  within the 0.5% band (`src/lib/venues/pyth-candles.ts`, `JUP_PYTH` in `hyperliquid-check.ts`). A touch found there
+  is `src=jupiter-pyth`, `ep=pyth/v1/real_time/history`.
+  - **Pyth's history now needs a key.** Hermes and the history endpoint answer 401 without one (checked Dec 8). The
+    keeper reads it only with `PYTH_HERMES_API_KEY` set, at `PYTH_HISTORY_URL` (default
+    `https://pyth.dourolabs.app/v1/real_time/history`, TradingView UDF format).
+  - **Without a key a gap stays open**, and at expiry the pool is held for review. It never resolves NO on a stretch
+    nobody read.
+- **Risk state:** Jupiter's own (`venueRiskState("jupiter")` in `keeper/hl-risk.ts`, kept under `venueRisk.jupiter`):
+  the 5-minute move pause, the volatility pause, and no sale until volatility is measured. Phoenix's regime, modes and
+  busy-side multiplier play no part.
+- **Open path:** the same function as Hyperliquid's (`findOrCreateHlMarket` with `JUP_SALE`). Live cover only, no
+  24-hour window. Before a pool is opened the keeper reads the position from Jupiter's accounts itself
+  (`verifiedJupLiq`, refusing a stale copy) and never takes the page's liquidation price.
+
+**What can be checked independently, and what cannot.** Plainly:
+
+- **Can, by anyone, from the chain alone:** that the receipt follows its own rule. Both reads through K, at least 2 s
+  apart, two different publish times, the confirming slot not before the first, an oracle account named.
+  `/proof` checks this for every resolved Jupiter pool (`jupRecordCheck`). For a NO, that the keeper's own recorded
+  low (or high) stayed on the safe side of K.
+- **Can, with a Pyth key:** whether Pyth's 1-minute candles agree with the result, within 0.5%
+  (`jupCrossCheck`). Pyth is a proxy here: Jupiter's dovesAg oracle is Jupiter's own feed, not Pyth's price, so
+  the band is there to absorb the difference, and a disagreement means "look at this pool", not "the keeper lied".
+- **Cannot, as built:** that the oracle account really held those prices at those slots. That needs the account's
+  history. Public RPC keeps only the current state. Two ways to get it, neither built:
+  - an archive node (or a provider's account-history API) read at the two slots;
+  - scanning the oracle's update transactions for the window and decoding the price each one wrote.
+- **Cannot:** anything in a gap when the keeper has no Pyth key. Such a pool is held, never paid NO.
+- **Cannot:** that the keeper read often enough between gaps. The keeper's own `hlCover` record says when it read;
+  nothing outside the keeper confirms it.
+
+So a Jupiter result is checkable to the same standard as a Hyperliquid one only with a Pyth key, and less than
+Phoenix's: Phoenix's candles are the price the pool settles on, Pyth's are not.
+
+**The page's side.** The same files as Hyperliquid's, by venue (`SampledVenue` in `src/lib/venues/hl-sale.ts`):
+
+- the cover card's quote and Activate (`use-cover.ts`) and Guardian (`guardian/buy.ts`, `use-guardian.ts`) read
+  Jupiter's price, holds and σ from `/state` `jupRisk`, never `hlRisk` or Phoenix's;
+- the quote route reads the position from Jupiter's accounts (`readJupiterPositions`) with "Jupiter" in its words;
+- the receipt records `positionSource: "jupiter-live"` and the base58 wallet, and the policy is rebuilt on Jupiter's
+  oracle as the keeper last read it;
+- the policy page states Jupiter's touch rule (`JUP_TOUCH_RULE`), the cover card and armed line say "Jupiter's
+  oracle", and `/proof` lists Jupiter pools in their own panel, with the archive-node limit said in it;
+- the position list shows the cover line for any position whose cover is on sale (`saleVenue`), not Phoenix's only.
+
+**Checked:**
+
+- `tests/jup-keeper.test.ts`: the oracle read on the recorded accounts; the touch with slots and its memo round trip;
+  one publish read twice is one sample; a gap with no key stays open and the pool is held (no request is made); a
+  gap settled from Pyth candles, and a touch found in them; NO and YES resolutions; a pool never read is held; both
+  cross-checks; Jupiter's risk state and `jupRisk`. Phoenix's watcher and verifier never take a Jupiter pool.
+- `tests/jup-buy.test.ts`: the page's side on the recorded 49x SOL long, as `tests/hl-buy.test.ts` does for
+  Hyperliquid, including Guardian's buy end to end against stubbed keeper routes, and a Phoenix or Hyperliquid pool
+  refused.
+- **The Pyth answers in the tests are synthetic**, in Pyth's documented UDF shape. No real Pyth history could be
+  recorded without a key, and this repo never holds one.
+
+**Not checked:** any live read of Jupiter or Pyth through the keeper (no keeper was run, the switch is off); a devnet
+purchase (the faucet is blocked; the screenshots use stubbed keeper answers); the open path end to end; the band's
+size against Jupiter's oracle (Pyth was not readable to compare).
 
 ## 10. Bullet: checked before starting, not built
 

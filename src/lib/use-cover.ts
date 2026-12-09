@@ -28,7 +28,7 @@ import type {
   SignedQuoteResponse,
 } from "./types";
 import { receiptSource } from "@/lib/venues/meta";
-import { floorInputs, hlFeedBlocker, hlSaleHold, saleAuthority, saleVenue } from "@/lib/venues/hl-sale";
+import { floorInputs, hlFeedBlocker, hlSaleHold, saleAuthority, saleVenue, saleVenueName, type SampledVenue } from "@/lib/venues/hl-sale";
 
 export type ActivateStage = "idle" | "opening" | "quoting" | "signing" | "confirming";
 
@@ -121,7 +121,9 @@ export function useCover(
   const demo = position?.source === "simulated";
   // The venue whose pools sell this cover: Phoenix, or Hyperliquid (VENUES.HYPERLIQUID_ENABLED, off). Null: none.
   const venue = position ? saleVenue(position) : null;
-  const hl = venue === "hyperliquid";
+  // A pool on a venue whose price the keeper samples itself (Hyperliquid, Jupiter: VENUES switches, off), not Phoenix's.
+  const sampled: SampledVenue | null = venue === "hyperliquid" || venue === "jupiter" ? venue : null;
+  const hl = sampled != null;
   const posAccount = position && !demo ? saleAuthority(position) : null;
   const liq = position?.liqPrice ?? null;
   const movePct = trigger === "liq" ? null : trigger;
@@ -139,7 +141,7 @@ export function useCover(
             // position from that venue itself instead of taking this page's liquidation price.
             ...(posAccount ? { authority: posAccount } : {}),
             // A Hyperliquid position is matched only to Hyperliquid pools, settled on Hyperliquid's mark.
-            ...(hl ? { venue: "hyperliquid" as const } : {}),
+            ...(sampled ? { venue: sampled } : {}),
           }
         : null,
     [position?.symbol, position?.side, posAccount, hl, liq, movePct, duration, demo], // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,7 +158,7 @@ export function useCover(
 
   // A missing or stale price blocks quoting and arming outright: Phoenix's, or for a Hyperliquid position the
   // Hyperliquid mark the keeper last read (its pools settle on that, never on Phoenix's).
-  const stale = position ? (hl ? hlFeedBlocker(keeper, position.symbol) : feedBlocker(position.symbol, feed[position.symbol])) : null;
+  const stale = position ? (sampled ? hlFeedBlocker(keeper, position.symbol, sampled) : feedBlocker(position.symbol, feed[position.symbol])) : null;
   // P0-3: no sale on a price older than 10 s (R-DATA-1), and none while the asset is in CRISIS (R-VOL-1).
   // REGIME_BACKTEST §5 item 4: no live 24h cover while the asset is ELEVATED.
   // RISK_MODES_V2: the asset's mode on /state (absent with the flag off: every rule as today).
@@ -178,7 +180,7 @@ export function useCover(
     ? null
     : hl
       ? // The keeper's own refusal for the asset on Hyperliquid (a move or volatility crisis, volatility being measured), or 24h.
-        hlSaleHold(keeper, position.symbol, duration)
+        hlSaleHold(keeper, position.symbol, duration, sampled ?? undefined)
       : (saleFeedBlocker(position.symbol, feed[position.symbol]?.ageSecs) ??
       (sandboxInCrisis ? null : crisisHold) ??
       measuringHold ??
@@ -282,7 +284,10 @@ export function useCover(
   const lastMinute = pool ? lastMinuteBlocker(pool.endTs, now) : null;
   // R-GAME-1/2: the server's margin check, run early on this page's copy of the position so the card
   // says why before Activate (the server runs it again on its own Phoenix read). Not for the simulated preset.
-  const marginCheck = position && (position.source === "phoenix-live" || (hl && position.source === "hyperliquid-live")) ? verifyMargin({ positions: [position], symbol: position.symbol, side: position.side, payoutUsdc: 1, ...(hl ? { venueName: "Hyperliquid" } : {}) }) : null;
+  const marginCheck =
+    position && (position.source === "phoenix-live" || (sampled && position.source === `${sampled}-live`))
+      ? verifyMargin({ positions: [position], symbol: position.symbol, side: position.side, payoutUsdc: 1, ...(sampled ? { venueName: saleVenueName(sampled) } : {}) })
+      : null;
   const marginText = marginCheck && !marginCheck.ok ? marginCheck.error : null;
   const blocker =
     !position

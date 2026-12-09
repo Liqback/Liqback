@@ -22,6 +22,7 @@ import { refuseForeign } from "./scope";
 import { flushStore, markDirty, type StoredMarket } from "./store";
 import { applyCandles, fetchCandles, type Candle } from "./watcher";
 import { weighHlWindow } from "./hl-watch";
+import { JUP_WATCH } from "./jup-watch";
 
 /**
  * Seconds past endTs before a pool with no touch on record is judged: the minute containing endTs has to
@@ -161,6 +162,12 @@ async function weighEvidence(m: StoredMarket, nowSecs: number): Promise<Evidence
   if (m.venue === "hyperliquid") {
     const hl = await weighHlWindow(m, nowSecs);
     return hl.side === "no" ? { ...hl, candles: [] } : hl;
+  }
+  // A Jupiter pool settles on the keeper's samples of Jupiter's oracle; a stretch without one is judged from Pyth's
+  // candles, or held for review when they cannot be read (./jup-watch).
+  if (m.venue === "jupiter") {
+    const jp = await weighHlWindow(m, nowSecs, JUP_WATCH.read, JUP_WATCH);
+    return jp.side === "no" ? { ...jp, candles: [] } : jp;
   }
 
   let candles: Candle[];

@@ -23,6 +23,8 @@ export interface HlSample {
   /** Our clock when the answer arrived (unix ms): orders samples and measures PERSIST_MS. */
   readMs: number;
   endpoint: string;
+  /** Jupiter: the Solana slot the read was answered at (written into the receipt). */
+  slot?: number;
 }
 
 export interface HlCrossStart {
@@ -34,6 +36,7 @@ export interface HlCrossStart {
   oracle: number;
   hlTs: number;
   endpoint: string;
+  slot?: number;
 }
 
 /** What the rule carries from one sample to the next (kept with the market, so a restart keeps it). */
@@ -44,7 +47,7 @@ export interface HlCrossState {
 
 export interface HlFired {
   first: HlCrossStart;
-  confirm: { price: number; atMs: number; hlTs: number };
+  confirm: { price: number; atMs: number; hlTs: number; slot?: number };
 }
 
 export const hlThrough = (dir: Dir, strike: number, px: number): boolean => (dir === "DN" ? px <= strike : px >= strike);
@@ -69,19 +72,22 @@ export function stepHlMark(
   const fresh = prev.lastMs == null || s.readMs - prev.lastMs <= PERSIST_MAX_GAP_MS;
   const open = fresh ? prev.mark : undefined;
   if (!open) {
-    next.mark = { atMs: s.readMs, ts: nowSecs, mark: s.mark, oracle: s.oracle, hlTs: s.hlTs, endpoint: s.endpoint };
+    next.mark = { atMs: s.readMs, ts: nowSecs, mark: s.mark, oracle: s.oracle, hlTs: s.hlTs, endpoint: s.endpoint, ...(s.slot != null ? { slot: s.slot } : {}) };
     return { state: next, through, fired: null };
   }
   next.mark = open;
   const held = s.readMs - open.atMs >= PERSIST_MS && s.hlTs > open.hlTs;
-  return { state: next, through, fired: held ? { first: open, confirm: { price: s.mark, atMs: s.readMs, hlTs: s.hlTs } } : null };
+  return { state: next, through, fired: held ? { first: open, confirm: { price: s.mark, atMs: s.readMs, hlTs: s.hlTs, ...(s.slot != null ? { slot: s.slot } : {}) } } : null };
 }
 
-/** The receipt for a fired touch. `min`/`max` are the pool's mark path including this sample. */
-export function hlTouchProof(f: HlFired, ext: { minPx: number; maxPx: number }, nowSecs: number): TouchProof {
+/**
+ * The receipt for a fired touch. `min`/`max` are the pool's mark path including this sample. The same rule settles a
+ * Jupiter pool on its oracle (`source` "jupiter-oracle", keeper/jup-watch.ts), whose receipt adds the two slots.
+ */
+export function hlTouchProof(f: HlFired, ext: { minPx: number; maxPx: number }, nowSecs: number, source: "hyperliquid-mark" | "jupiter-oracle" = "hyperliquid-mark"): TouchProof {
   return {
     price: f.first.mark,
-    source: "hyperliquid-mark",
+    source,
     ts: f.first.ts,
     mark: f.first.mark,
     oracle: f.first.oracle,
@@ -94,6 +100,8 @@ export function hlTouchProof(f: HlFired, ext: { minPx: number; maxPx: number }, 
     markTs: f.first.hlTs,
     confirmMarkTs: f.confirm.hlTs,
     endpoint: f.first.endpoint,
+    ...(f.first.slot != null ? { slot: f.first.slot } : {}),
+    ...(f.confirm.slot != null ? { confirmSlot: f.confirm.slot } : {}),
   };
 }
 
@@ -101,6 +109,6 @@ export function hlTouchProof(f: HlFired, ext: { minPx: number; maxPx: number }, 
  * The receipt for a touch found in a trade candle while the keeper had no samples (a gap), stamped at the end of that
  * minute. `mark` and `oracle` hold the candle's price: the source (`hyperliquid-trade`) says it is a trade, not a mark.
  */
-export function hlTradeProof(minute: number, price: number, ext: { minPx: number; maxPx: number }, endpoint: string): TouchProof {
-  return { price, source: "hyperliquid-trade", ts: minute + 60, mark: price, oracle: price, min: ext.minPx, max: ext.maxPx, simulated: false, endpoint };
+export function hlTradeProof(minute: number, price: number, ext: { minPx: number; maxPx: number }, endpoint: string, source: "hyperliquid-trade" | "jupiter-pyth" = "hyperliquid-trade"): TouchProof {
+  return { price, source, ts: minute + 60, mark: price, oracle: price, min: ext.minPx, max: ext.maxPx, simulated: false, endpoint };
 }

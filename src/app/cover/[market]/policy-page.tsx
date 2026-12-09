@@ -17,13 +17,15 @@ import { STATUS_LABEL } from "@/lib/engine/policy";
 import { fmtCountdown, fmtCstDateTime, fmtPrice, fmtUsd, shortAddr } from "@/lib/format";
 import { useMarket } from "@/lib/use-market";
 import { usePolicy } from "@/lib/use-policy";
-import { HL_TOUCH_RULE } from "@/lib/policy-face";
+import { HL_TOUCH_RULE, JUP_TOUCH_RULE } from "@/lib/policy-face";
 
 const SOURCE_LABEL: Record<string, string> = {
   "phoenix-mark": "Phoenix mark price",
   "phoenix-oracle": "Phoenix oracle price",
   "hyperliquid-mark": "Hyperliquid mark price",
   "hyperliquid-trade": "Hyperliquid trade candles (a gap in the samples)",
+  "jupiter-oracle": "Jupiter oracle price",
+  "jupiter-pyth": "Pyth candles (a gap in the oracle reads)",
   pyth: "Pyth Hermes",
   "demo-sim": "Wick simulator (not a real price)",
 };
@@ -218,12 +220,17 @@ export default function PolicyPage() {
                 <Stat label="Direction" value={dir === "DN" ? "Down barrier" : "Up barrier"} sub={dir === "DN" ? "protects longs" : "protects shorts"} />
                 <Stat label="Path min" value={market?.minPx != null ? fmtPrice(symbol, market.minPx, 2) : "—"} />
                 <Stat label="Path max" value={market?.maxPx != null ? fmtPrice(symbol, market.maxPx, 2) : "—"} />
-                <Stat label="Samples" value={market ? String(market.samples) : "—"} sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : "mark + oracle"} />
+                <Stat label="Samples" value={market ? String(market.samples) : "—"} sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : market?.venue === "jupiter" ? "Jupiter oracle" : "mark + oracle"} />
               </div>
               {market?.venue === "hyperliquid" ? (
                 // A Hyperliquid pool (VENUES.HYPERLIQUID_ENABLED): keeper/hl-watch.ts, docs/MULTI_VENUE.md §4.
                 <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3" data-part="touch-rule-hl">
                   {HL_TOUCH_RULE}
+                </p>
+              ) : market?.venue === "jupiter" ? (
+                // A Jupiter pool (VENUES.JUPITER_ENABLED): keeper/jup-watch.ts, docs/MULTI_VENUE.md §9b.
+                <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3" data-part="touch-rule-jp">
+                  {JUP_TOUCH_RULE}
                 </p>
               ) : (
               <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">

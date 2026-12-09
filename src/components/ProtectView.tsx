@@ -198,7 +198,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
     }
     setMode("live");
     // A policy's position is read on the venue it was bought on: Hyperliquid's for a "hyperliquid-live" receipt.
-    setVenue(policy.positionSource === "hyperliquid-live" ? "hyperliquid" : "phoenix");
+    setVenue(policy.positionSource === "hyperliquid-live" ? "hyperliquid" : policy.positionSource === "jupiter-live" ? "jupiter" : "phoenix");
     if (policy.positionAuthority) {
       setAuthority(policy.positionAuthority);
       if (policy.positionId) setSelectedId(policy.positionId);
@@ -210,9 +210,16 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       return policyPosition({
         policy,
         // Only a read of the policy's own wallet can say its position is gone.
-        live: policy.positionAuthority && policy.positionAuthority === authority.trim().toLowerCase() && mode !== "demo" ? livePositions : null,
+        live:
+          policy.positionAuthority && policy.positionAuthority.toLowerCase() === authority.trim().toLowerCase() && mode !== "demo" ? livePositions : null,
         // Its own venue's price: Hyperliquid's mark as the keeper last read it, for a Hyperliquid policy.
-        tick: policy.positionSource === "hyperliquid-live" ? hlTick(keeper, policy.symbol) : prices[policy.symbol],
+        // Jupiter's oracle as the keeper last read it, for a Jupiter policy.
+        tick:
+          policy.positionSource === "hyperliquid-live"
+            ? hlTick(keeper, policy.symbol)
+            : policy.positionSource === "jupiter-live"
+              ? hlTick(keeper, policy.symbol, "jupiter")
+              : prices[policy.symbol],
         anchor,
       });
     }
@@ -680,7 +687,7 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
       {/* "Try a real trader" is read like a pasted wallet, so Guardian treats it as live (still only with its toggle on). */}
       <GuardianPanel
         mode={mode === "demo" ? "demo" : "live"}
-        venue={venue === "hyperliquid" ? "hyperliquid" : "phoenix"}
+        venue={venue === "hyperliquid" || venue === "jupiter" ? venue : "phoenix"}
         authority={
           mode === "demo"
             ? null
@@ -689,7 +696,10 @@ export function ProtectView({ lead, ticker }: { lead?: ReactNode; ticker?: React
               : // Guardian watches a Hyperliquid account only where its cover is sold (VENUES.HYPERLIQUID_ENABLED).
                 venue === "hyperliquid" && venues.includes("hyperliquid") && saleVenue({ source: "hyperliquid-live" }) && isEvmAddress(authority)
                 ? authority.trim().toLowerCase()
-                : null
+                : // A Jupiter account the same way (VENUES.JUPITER_ENABLED): a Solana wallet.
+                  venue === "jupiter" && venues.includes("jupiter") && saleVenue({ source: "jupiter-live" }) && isSolanaAddress(authority)
+                  ? authority.trim()
+                  : null
         }
       />
       <MyPolicies currentId={currentId} onOpen={onOpenPolicy} />

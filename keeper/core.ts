@@ -144,7 +144,10 @@ import { VENUES } from "../src/config/venues";
 import { decodeVenueMarketName, encodeVenueMarketName } from "../src/lib/venues/pool-name";
 import { isEvmAddress } from "../src/lib/venues/meta";
 import { readHyperliquidPositions } from "../src/lib/venues/hyperliquid";
-import { crossCheckHlPools, guardHlPools, hlMarksCached, hlMarksNow, isHlPool, sampleHlMarkets } from "./hl-watch";
+import { crossCheckHlPools, guardHlPools, hlMarksCached, hlMarksNow, isVenuePool, sampleHlMarkets } from "./hl-watch";
+import { crossCheckJupPools, JUP_RISK, JUP_WATCH, jupOracleUsable, jupTicksCached, jupTicksNow } from "./jup-watch";
+import { readJupiterPositions } from "../src/lib/venues/jupiter";
+import { isSolanaAddress } from "../src/lib/engine/guards";
 import { hlFeedBlock, hlRiskBlock, hlRiskView, hlSigmaEff, noteHlPrices } from "./hl-risk";
 
 const DISCOVER_EVERY_MS = 60_000;
@@ -264,11 +267,13 @@ async function discover(): Promise<void> {
   const fresh: StoredMarket[] = [];
   for (const { publicKey, account } of all) {
     const name = nameFromBytes(account.name as unknown as number[]);
-    // An `ABG-HL:` pool is adopted only with VENUES.HYPERLIQUID_ENABLED on. Off, it fails both decoders and is
-    // skipped, as every keeper before the venue layer skips it: it can never be resolved on Phoenix prices.
+    // An `ABG-HL:` pool is adopted only with VENUES.HYPERLIQUID_ENABLED on, an `ABG-JP:` one only with
+    // VENUES.JUPITER_ENABLED on. Off, it is skipped, as every keeper before the venue layer skips it: it can never be
+    // resolved on Phoenix prices.
     const phoenix = decodeMarketName(name);
-    const venued = !phoenix && VENUES.HYPERLIQUID_ENABLED ? decodeVenueMarketName(name) : null;
-    const decoded = phoenix ?? (venued?.venue === "hyperliquid" ? venued : null);
+    const named = phoenix ? null : decodeVenueMarketName(name);
+    const venued = named && ((named.venue === "hyperliquid" && VENUES.HYPERLIQUID_ENABLED) || (named.venue === "jupiter" && VENUES.JUPITER_ENABLED)) ? named : null;
+    const decoded = phoenix ?? venued;
     if (!decoded) continue;
     const pda = publicKey.toBase58();
     const known = d.markets[pda];
@@ -293,7 +298,7 @@ async function discover(): Promise<void> {
           ? { side: account.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs }
           : null,
         adoptedAt: now,
-        ...(venued ? { venue: "hyperliquid" as const } : {}),
+        ...(venued ? { venue: venued.venue } : {}),
       });
     } else if (account.resolved && !known.resolved) {
       known.resolved = { side: account.winningSide === 1 ? "yes" : "no", sig: null, ts: endTs };
@@ -405,6 +410,26 @@ async function runTick(): Promise<TickResult> {
       await guardHlPools(markets, hl, now);
     } catch (e) {
       rt.lastError = `hyperliquid: ${redactError((e as Error).message ?? String(e))}`;
+    }
+  }
+
+  // 1j. Jupiter (VENUES.JUPITER_ENABLED, off): the same, on Jupiter's dovesAg oracle read over Solana RPC (./jup-watch).
+  if (VENUES.JUPITER_ENABLED) {
+    try {
+      const jp = await jupTicksNow(0);
+      JUP_RISK.note(jp);
+      const jpTouches = await sampleHlMarkets(markets, jp, now, JUP_WATCH.read, JUP_WATCH, jupOracleUsable);
+      for (const { market, proof } of jpTouches) {
+        result.touched.push(market.name);
+        console.log(`[keeper] TOUCH ${market.name} @ ${proof.price} (${proof.source})`);
+      }
+      await pullThenPublish(
+        jpTouches.map((t) => t.market),
+        publishTouchProof,
+      );
+      await guardHlPools(markets, jp, now, JUP_WATCH);
+    } catch (e) {
+      rt.lastError = `jupiter: ${redactError((e as Error).message ?? String(e))}`;
     }
   }
 
@@ -738,7 +763,7 @@ function checkResolutions(markets: StoredMarket[], now: number): void {
   rt.verifierBusy = true;
   rt.lastVerifyMs = Date.now();
   // Phoenix pools are re-derived from Phoenix mark candles; a Hyperliquid pool from Hyperliquid trade candles (below).
-  const pools = poolsToVerify(markets.filter((m) => !isHlPool(m)), now);
+  const pools = poolsToVerify(markets.filter((m) => !isVenuePool(m)), now);
   const symbolOf = new Map(pools.map((m) => [m.pda, m.symbol]));
   verifyPools(
     pools,
@@ -760,6 +785,14 @@ function checkResolutions(markets: StoredMarket[], now: number): void {
         run.checked += hl.checked;
         run.mismatches += hl.disagreements;
         run.unknown += hl.unknown;
+      }
+      // Jupiter pools: the keeper's own record against its rule, then Pyth's candles (./jup-watch).
+      if (VENUES.JUPITER_ENABLED) {
+        const jp = await crossCheckJupPools(markets, now);
+        for (const m of jp.details) console.error(`[keeper] RESOLUTION MISMATCH ${m.name} (Jupiter): resolved ${m.resolved}, ${m.reason}`);
+        run.checked += jp.checked;
+        run.mismatches += jp.disagreements;
+        run.unknown += jp.unknown;
       }
       rt.verifier = { lastRunTs: run.lastRunTs, checked: run.checked, mismatches: run.mismatches, unknown: run.unknown };
     })
@@ -878,6 +911,7 @@ export async function getState(): Promise<KeeperState> {
     risk,
     // Hyperliquid cover's own risk view (VENUES.HYPERLIQUID_ENABLED, off): absent with the switch off.
     ...(VENUES.HYPERLIQUID_ENABLED ? { hlRisk: hlRiskView(hlMarksCached()) } : {}),
+    ...(VENUES.JUPITER_ENABLED ? { jupRisk: JUP_RISK.riskView(jupTicksCached()) } : {}),
     // P0-3: the regime (worst asset; per asset in `risk`), seed against its cap, and what is paused.
     regime: worstRegime(Object.values(regimes).map((v) => v?.regime)),
     utilization: utilizationOf(deployedNow(b)),
@@ -924,7 +958,7 @@ export function getMarket(pda: unknown): { market: KeeperMarket; now: number; ma
   const market = lookupMarket(loadStore().markets, pda) ?? lookupMarket(loadArchive().markets, pda);
   if (!market) return null;
   // RISK_MODES_V2 SURGE: one-third of the usual size on a live pool, so the page offers what the sale will accept.
-  const mode = market.demo || market.venue === "hyperliquid" ? null : (assetModeNow(market.symbol)?.mode ?? null);
+  const mode = market.demo || isVenuePool(market) ? null : (assetModeNow(market.symbol)?.mode ?? null);
   return { market, now: nowSecs(), maxPayoutUsdc: modePayoutCap(livePayoutCap(rt.balances ?? null), mode) };
 }
 
@@ -946,8 +980,8 @@ export interface CoverMarketRequest {
   findOnly?: boolean;
   /** The Phoenix trader account of a live position (required to open a pool for one); a 0x address for Hyperliquid. */
   authority?: string;
-  /** The venue of the position (absent: Phoenix). "hyperliquid" only with VENUES.HYPERLIQUID_ENABLED on. */
-  venue?: "phoenix" | "hyperliquid";
+  /** The venue of the position (absent: Phoenix). "hyperliquid" or "jupiter" only with that venue's switch on. */
+  venue?: "phoenix" | "hyperliquid" | "jupiter";
   /** A sale: the wallet about to buy (checked against the per-wallet sale caps, ./sales), and the signed quote for it (./quote-check). */
   buyer?: string;
   quote?: string;
@@ -976,7 +1010,7 @@ function reusableSandboxPool(req: CoverMarketRequest, strike: number, liqPrice: 
   return near.find((p) => !saleClosed(p, tick, now) && !sandboxPoolTaken(d.events, p.pda, keeper)) ?? null;
 }
 
-function candidates(venue: "phoenix" | "hyperliquid" = "phoenix"): PoolCandidate[] {
+function candidates(venue: "phoenix" | "hyperliquid" | "jupiter" = "phoenix"): PoolCandidate[] {
   // A pool the keeper has pulled its liquidity from (touch, halt zone, crisis, or a sandbox pool that went
   // unsold: ./unsold) is never offered again, from the moment the pull is recorded, before it lands;
   // nor an adopted one the keeper that opened it had pulled (./adopt). A process kept to its own pools
@@ -1008,7 +1042,7 @@ function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; 
   if (m && touchUnread(m, now)) return "This pool's history is still being read after a keeper restart. Try again in a minute.";
   // RISK_MODES_V2: a live pool's zone is its asset's mode's (1.5% ELEVATED, 2.5% SURGE), as keeper/pull.ts pulls it.
   // A Hyperliquid pool has no RISK_MODES_V2 mode (./hl-risk): its zone is the base one, on Hyperliquid's price.
-  const mode = m && !m.demo && !isHlPool(m) ? (assetModeNow(m.symbol, now * 1000)?.mode ?? null) : null;
+  const mode = m && !m.demo && !isVenuePool(m) ? (assetModeNow(m.symbol, now * 1000)?.mode ?? null) : null;
   const h = m ? haltCheck(m, tick, mode ? modeHaltPct(mode, haltPctFromEnv()) : haltPctFromEnv()) : null;
   if (h?.halt) {
     return `Too close to the trigger: ${m!.symbol} is ${Math.max(0, h.distPct).toFixed(2)}% from the strike (halt zone ${h.haltPct.toFixed(2)}%), so this pool sells no more cover. Cover already bought still pays if it is touched.`;
@@ -1083,13 +1117,15 @@ async function createPool(
   demo: boolean,
   /** The price the pool is opened on: placed and checked against the mark, priced at the feed nearest the trigger. */
   tick: { mark: number; oracle: number },
-  opts: { seedUsdc?: number; standing?: boolean; venue?: "hyperliquid" } = {},
+  opts: { seedUsdc?: number; standing?: boolean; venue?: "hyperliquid" | "jupiter" } = {},
 ): Promise<StoredMarket> {
   const spot = tick.mark;
-  const hl = opts.venue === "hyperliquid";
-  if (hl && (!VENUES.HYPERLIQUID_ENABLED || demo)) throw new Error("Hyperliquid cover is switched off on this deployment.");
-  // A Hyperliquid pool answers to Hyperliquid's own risk state (./hl-risk: crisis, volatility, measuring), never Phoenix's.
-  const hlBlocked = hl ? hlRiskBlock(symbol) : null;
+  // `hl`: a pool on another venue's price (Hyperliquid or Jupiter). Each answers to its own risk state, never Phoenix's.
+  const venue = opts.venue ?? null;
+  const hl = venue != null;
+  if (venue === "hyperliquid" && (!VENUES.HYPERLIQUID_ENABLED || demo)) throw new Error("Hyperliquid cover is switched off on this deployment.");
+  if (venue === "jupiter" && (!VENUES.JUPITER_ENABLED || demo)) throw new Error("Jupiter cover is switched off on this deployment.");
+  const hlBlocked = venue === "hyperliquid" ? hlRiskBlock(symbol) : venue === "jupiter" ? JUP_RISK.riskBlock(symbol) : null;
   if (hlBlocked) throw new Error(hlBlocked);
   // No pool opens on an asset in a crisis pause, whoever asks (a visitor or the standing job), except a
   // sandbox pool while the sandbox runs during a circuit breaker (FINAL_SWEEP J3, devnet only).
@@ -1161,11 +1197,11 @@ async function createPool(
   // was refused by its own buyer whenever the oracle sat nearer the trigger.
   // Busy-side pricing reads Phoenix's last-hour move, so a Hyperliquid pool opens without it (docs/MULTI_VENUE.md).
   const busy = demo || hl ? 1 : busyFor(symbol, side).mult;
-  const sigma = hl ? hlSigmaEff(symbol) : sigmaEffFor(symbol);
+  const sigma = venue === "hyperliquid" ? hlSigmaEff(symbol) : venue === "jupiter" ? JUP_RISK.sigmaEff(symbol) : sigmaEffFor(symbol);
   const priceBps = openingPriceBps({ dir: dirForSide(side), tick, strike, sigma, secs: durationSecs, mult: seedMult(demo, busy, modePriceMult(mode, demo)) });
   const endTs = nowSecs() + durationSecs;
-  const name = hl
-    ? encodeVenueMarketName({ venue: "hyperliquid", symbol, dir: dirForSide(side), strike, endTs, demo })
+  const name = venue
+    ? encodeVenueMarketName({ venue, symbol, dir: dirForSide(side), strike, endTs, demo })
     : encodeMarketName({ symbol, dir: dirForSide(side), strike, endTs, demo });
 
   // Same instructions as send.createMarket, but with an endTs we choose so the
@@ -1196,7 +1232,7 @@ async function createPool(
     createSig: signature,
     seedUsdc: seed,
     ...(opts.standing ? { standing: true } : {}),
-    ...(hl ? { venue: "hyperliquid" as const } : {}),
+    ...(venue ? { venue } : {}),
     openDistPct: openDistancePct(spot, strike) ?? undefined,
     minPx: null,
     maxPx: null,
@@ -1234,7 +1270,8 @@ async function verifiedLiq(
 }
 
 export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller): Promise<CoverMarketResponse> {
-  if (req.venue === "hyperliquid") return findOrCreateHlMarket(req, caller);
+  if (req.venue === "hyperliquid") return findOrCreateHlMarket(req, caller, HL_SALE);
+  if (req.venue === "jupiter") return findOrCreateHlMarket(req, caller, JUP_SALE);
   const env = keeperEnv();
   // Kill switch: no lookup to quote from, no new pool, no sale. Before any network call.
   const killed = killActive();
@@ -1464,18 +1501,81 @@ async function verifiedHlLiq(
 }
 
 /**
- * findOrCreateMarket for a Hyperliquid position (docs/MULTI_VENUE.md §4 step 6). The same gates in the same order,
- * on Hyperliquid's price and Hyperliquid's own risk state (./hl-risk), matched only to `ABG-HL:` pools. Defaults the
- * owner can change: live cover only (the simulated position is Phoenix's), no 24-hour cover, no RISK_MODES_V2 modes,
- * no busy-side multiplier. Refused outright while VENUES.HYPERLIQUID_ENABLED is off.
+ * The liquidation price the keeper trusts for a Jupiter position: ours, worked out from Jupiter's accounts read now
+ * (src/lib/venues/jupiter.ts; Jupiter publishes none). A stale copy is refused. The browser's figure is never used.
  */
-async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller): Promise<CoverMarketResponse> {
+async function verifiedJupLiq(
+  req: CoverMarketRequest,
+): Promise<{ ok: true; liqPrice: number | null } | { ok: false; res: CoverMarketResponse }> {
+  const wallet = req.authority?.trim();
+  if (!wallet || !isSolanaAddress(wallet)) {
+    return { ok: false, res: { ok: false, code: "uninsurable", error: "Load the Jupiter position again to open a cover pool for it." } };
+  }
+  const read = await readJupiterPositions(wallet);
+  if (!read.ok || read.stale) {
+    return read.ok || read.busy
+      ? { ok: false, res: { ok: false, code: "busy", error: "Solana RPC is busy reading Jupiter. Try again in a few seconds.", retryAfter: (!read.ok && read.retryAfterSecs) || 5 } }
+      : { ok: false, res: { ok: false, code: "error", error: "Could not read the position from Jupiter right now." } };
+  }
+  const pos = read.positions.find((p) => p.symbol === req.symbol && p.side === req.side);
+  if (!pos) {
+    return { ok: false, res: { ok: false, code: "uninsurable", error: `Jupiter shows no open ${req.symbol} ${req.side} position for this account.` } };
+  }
+  const liq = pos.liqPrice != null && Number.isFinite(pos.liqPrice) && pos.liqPrice > 0 ? pos.liqPrice : null;
+  return { ok: true, liqPrice: liq };
+}
+
+/** What the open path reads per venue: its switch, its price, its risk state, and the position's liquidation price. */
+interface VenueSale {
+  venue: "hyperliquid" | "jupiter";
+  name: string;
+  on: () => boolean;
+  ticksNow: () => Promise<Partial<Record<Sym, { mark: number; oracle: number; readMs: number; hlTs: number | null }>>>;
+  feedBlock: (sym: Sym, t: { mark: number; oracle: number; readMs: number; hlTs: number | null } | undefined) => string | null;
+  riskBlock: (sym: Sym) => string | null;
+  sigmaEff: (sym: Sym) => number;
+  verifiedLiq: (req: CoverMarketRequest) => Promise<{ ok: true; liqPrice: number | null } | { ok: false; res: CoverMarketResponse }>;
+  /** The in-flight key's prefix. */
+  key: string;
+}
+
+const HL_SALE: VenueSale = {
+  venue: "hyperliquid",
+  name: "Hyperliquid",
+  on: () => VENUES.HYPERLIQUID_ENABLED,
+  ticksNow: () => hlMarksNow(),
+  feedBlock: (s, t) => hlFeedBlock(s, t),
+  riskBlock: (s) => hlRiskBlock(s),
+  sigmaEff: (s) => hlSigmaEff(s),
+  verifiedLiq: verifiedHlLiq,
+  key: "HL",
+};
+
+const JUP_SALE: VenueSale = {
+  venue: "jupiter",
+  name: "Jupiter",
+  on: () => VENUES.JUPITER_ENABLED,
+  ticksNow: () => jupTicksNow(),
+  feedBlock: (s, t) => JUP_RISK.feedBlock(s, t),
+  riskBlock: (s) => JUP_RISK.riskBlock(s),
+  sigmaEff: (s) => JUP_RISK.sigmaEff(s),
+  verifiedLiq: verifiedJupLiq,
+  key: "JP",
+};
+
+/**
+ * findOrCreateMarket for a Hyperliquid or Jupiter position (docs/MULTI_VENUE.md §4 step 6, §9b). The same gates in the
+ * same order, on that venue's price and its own risk state (./hl-risk), matched only to that venue's pools (`ABG-HL:`,
+ * `ABG-JP:`). Defaults the owner can change: live cover only (the simulated position is Phoenix's), no 24-hour cover,
+ * no RISK_MODES_V2 modes, no busy-side multiplier. Refused outright while the venue's switch is off.
+ */
+async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller, v: VenueSale = HL_SALE): Promise<CoverMarketResponse> {
   const env = keeperEnv();
-  if (!VENUES.HYPERLIQUID_ENABLED) return { ok: false, code: "unconfigured", error: "Hyperliquid cover is switched off on this deployment." };
+  if (!v.on()) return { ok: false, code: "unconfigured", error: `${v.name} cover is switched off on this deployment.` };
   const killed = killActive();
   if (!killAllows("create", killed) || !killAllows("sell", killed)) return { ok: false, code: "paused", error: KILL_MESSAGE };
-  if (req.demo) return { ok: false, code: "uninsurable", error: "The simulated position is on Phoenix only. Hyperliquid cover is for a real Hyperliquid position." };
-  if (req.duration === "24h") return { ok: false, code: "uninsurable", error: "24-hour cover is not offered on Hyperliquid positions yet. Pick a shorter window." };
+  if (req.demo) return { ok: false, code: "uninsurable", error: `The simulated position is on Phoenix only. ${v.name} cover is for a real ${v.name} position.` };
+  if (req.duration === "24h") return { ok: false, code: "uninsurable", error: `24-hour cover is not offered on ${v.name} positions yet. Pick a shorter window.` };
   const sale = checkSaleQuote(req, env.proxySecret, nowSecs(), env.maxPayoutUsdc);
   if (!sale.ok) return { ok: false, code: "quote", error: sale.error };
   if (!req.findOnly) {
@@ -1490,20 +1590,20 @@ async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller): Pr
       if (!shrunk.ok) return { ok: false, code: "quote", error: shrunk.error };
     }
   }
-  const ticks = await hlMarksNow().catch(() => ({}) as Awaited<ReturnType<typeof hlMarksNow>>);
+  const ticks = await v.ticksNow().catch(() => ({}) as Awaited<ReturnType<VenueSale["ticksNow"]>>);
   const tick = ticks[req.symbol];
-  const feed = hlFeedBlock(req.symbol, tick);
-  if (!tick || feed) return { ok: false, code: "error", error: feed ?? `No live ${req.symbol} price from Hyperliquid right now.` };
+  const feed = v.feedBlock(req.symbol, tick);
+  if (!tick || feed) return { ok: false, code: "error", error: feed ?? `No live ${req.symbol} price from ${v.name} right now.` };
   const spot = tick.mark;
   const now = nowSecs();
-  const risk = hlRiskBlock(req.symbol);
+  const risk = v.riskBlock(req.symbol);
   if (risk) return { ok: false, code: "uninsurable", error: risk, spot };
 
   let liqPrice = req.liqPrice ?? null;
   if (!req.findOnly) {
-    const v = await verifiedHlLiq(req);
-    if (!v.ok) return { ...v.res, spot } as CoverMarketResponse;
-    liqPrice = v.liqPrice;
+    const vl = await v.verifiedLiq(req);
+    if (!vl.ok) return { ...vl.res, spot } as CoverMarketResponse;
+    liqPrice = vl.liqPrice;
   }
   const choice = chooseStrike({
     symbol: req.symbol,
@@ -1514,7 +1614,7 @@ async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller): Pr
     duration: req.duration,
     demo: false,
     now,
-    pools: candidates("hyperliquid"),
+    pools: candidates(v.venue),
   });
   if (choice.kind === "uninsurable") return { ok: false, code: "uninsurable", error: choice.reason, spot };
   if (choice.kind === "existing") {
@@ -1532,7 +1632,7 @@ async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller): Pr
     dir: dirForSide(req.side),
     tick,
     strike: choice.strike,
-    sigma: hlSigmaEff(req.symbol),
+    sigma: v.sigmaEff(req.symbol),
     secs: window + CREATE_PAD_SECS,
     mult: seedMult(false, 1, modePriceMult(null, false)),
   });
@@ -1552,7 +1652,7 @@ async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller): Pr
   if (unresolved.length >= env.maxOpenMarkets) {
     return { ok: false, code: "busy", error: "Too many open cover pools right now. Try again in a minute.", strike: choice.strike, spot, retryAfter: 60 };
   }
-  const key = `HL:${req.symbol}:${req.side}:${choice.strike}:${req.duration}:R`;
+  const key = `${v.key}:${req.symbol}:${req.side}:${choice.strike}:${req.duration}:R`;
   let pending = rt.creating.get(key);
   if (!pending) {
     const limits = poolLimits(caller, false);
@@ -1560,7 +1660,7 @@ async function findOrCreateHlMarket(req: CoverMarketRequest, caller: Caller): Pr
     if (!slot.ok) {
       return { ok: false, code: "busy", error: `New cover pools are rate-limited. Try again in ${waitWords(slot.retryAfter)}.`, strike: choice.strike, spot, retryAfter: slot.retryAfter };
     }
-    pending = createPool(req.symbol, req.side, choice.strike, req.duration, false, tick, { venue: "hyperliquid" })
+    pending = createPool(req.symbol, req.side, choice.strike, req.duration, false, tick, { venue: v.venue })
       .catch((e: unknown) => {
         forgetEvent(loadStore().rate, limits, now);
         markDirty();

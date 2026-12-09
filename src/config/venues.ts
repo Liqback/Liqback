@@ -7,9 +7,10 @@
  *   - the keeper's Hyperliquid side (keeper/hl-watch.ts, keeper/hl-risk.ts): it samples Hyperliquid's mark every pass,
  *     adopts and opens `ABG-HL:` pools, resolves them on that mark (owner's decision, Dec 8: "Mark price,
  *     cross-check"), and cross-checks each resolution against Hyperliquid's public trade candles for /proof;
- *   - Hyperliquid requests at POST /api/cover/quote and /api/cover/market (0x account, `venue: "hyperliquid"`).
- * The cover card still does not offer cover on a Hyperliquid position: it says so in place of a quote. See
- * docs/MULTI_VENUE.md. Off until the owner turns it on.
+ *   - Hyperliquid requests at POST /api/cover/quote and /api/cover/market (0x account, `venue: "hyperliquid"`);
+ *   - the buy side: the cover card quotes and sells cover on a Hyperliquid position, and Guardian watches its account.
+ * `JUPITER_ENABLED` does the same for Jupiter Perps on Jupiter's dovesAg oracle (keeper/jup-watch.ts, `ABG-JP:` pools,
+ * base58 account, `venue: "jupiter"`). See docs/MULTI_VENUE.md. Both off until the owner turns them on.
  */
 export const VENUES = Object.freeze({
   /** Read Hyperliquid positions in the paste flow. Off: nothing about Hyperliquid shows, and its route answers 404. */
@@ -26,7 +27,8 @@ export const VENUES = Object.freeze({
   /**
    * Read Jupiter Perps positions (the JLP pool's SOL, ETH and BTC markets) in the paste flow, read-only: straight from
    * the position accounts over Solana RPC, with our liquidation price worked out the way Jupiter's own code does. Off:
-   * nothing about Jupiter shows, and its route answers 404. The keeper never reads Jupiter.
+   * nothing about Jupiter shows, its route answers 404, and the keeper neither reads Jupiter's oracle nor adopts or
+   * opens `ABG-JP:` pools. On: the keeper samples the oracle every pass and cover is sold on Jupiter positions.
    */
   JUPITER_ENABLED: false,
   /** Solana mainnet RPC for Jupiter's accounts (public endpoint; getMultipleAccounts only). */
@@ -55,5 +57,5 @@ export const PACIFICA_COVER_HOLD = "Cover for Pacifica positions is not on sale 
 /** What the page says beside a Jupiter Perps position, wherever one is shown. */
 export const JUPITER_LABEL = "Jupiter Perps on Solana mainnet, read-only; cover on Solana devnet, test money";
 
-/** Said in place of a quote on a Jupiter position: the keeper does not sample Jupiter's oracle. */
+/** Said in place of a quote on a Jupiter position while its cover is not sold (never with VENUES.JUPITER_ENABLED on). */
 export const JUPITER_COVER_HOLD = "Cover for Jupiter positions is not on sale on this page yet.";

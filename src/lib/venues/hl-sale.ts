@@ -1,5 +1,7 @@
 /**
- * Selling cover on a Hyperliquid position, the page's side (VENUES.HYPERLIQUID_ENABLED, off). The steps are
+ * Selling cover on a Hyperliquid or Jupiter position, the page's side (VENUES.HYPERLIQUID_ENABLED and
+ * VENUES.JUPITER_ENABLED, both off). Every helper takes the venue last (Hyperliquid by default) and reads that venue's
+ * view on /state (`hlRisk`, `jupRisk`); what is said below of Hyperliquid holds for Jupiter on its oracle. The steps are
  * Activate's and Guardian's own (src/lib/use-cover.ts, src/lib/guardian/buy.ts); what differs by venue is here, so
  * both read it the same way:
  *
@@ -27,47 +29,62 @@ export const HL_SALE_STALE_SECS = 10;
 
 /** The keeper's words for a 24-hour window on a Hyperliquid position (keeper/core.ts `findOrCreateHlMarket`). */
 export const HL_NO_DAY_COVER = "24-hour cover is not offered on Hyperliquid positions yet. Pick a shorter window.";
+/** The same, on a Jupiter position. */
+export const JUP_NO_DAY_COVER = "24-hour cover is not offered on Jupiter positions yet. Pick a shorter window.";
+
+/** A venue whose pools settle on a price the keeper samples itself (not Phoenix's). */
+export type SampledVenue = "hyperliquid" | "jupiter";
+const NAME: Record<SampledVenue, string> = { hyperliquid: "Hyperliquid", jupiter: "Jupiter" };
+type VenueView = Pick<KeeperState, "hlRisk" | "jupRisk">;
+/** The keeper's view of a venue's prices and risk on /state. */
+const viewOf = (keeper: VenueView | null | undefined, venue: SampledVenue) => (venue === "jupiter" ? keeper?.jupRisk : keeper?.hlRisk);
 
 /** The venue whose pools sell cover on this position, or null when the page sells none for it. */
 export function saleVenue(p: Pick<PerpPosition, "source">, flags: VenueFlags = VENUES): PoolVenueId | null {
   if (p.source === "phoenix-live" || p.source === "simulated") return "phoenix";
   if (p.source === "hyperliquid-live" && flags.HYPERLIQUID_ENABLED) return "hyperliquid";
+  if (p.source === "jupiter-live" && flags.JUPITER_ENABLED) return "jupiter";
   return null;
 }
 
-/** The account the keeper reads a live position from (base58 on Phoenix, 0x in lower case on Hyperliquid), or null. */
+/** "Hyperliquid", "Jupiter", "Phoenix": the venue's name, for the words the page says. */
+export const saleVenueName = (venue: PoolVenueId): string => (venue === "phoenix" ? "Phoenix" : NAME[venue]);
+
+/** The account the keeper reads a live position from (base58 on Phoenix and Jupiter, 0x in lower case on Hyperliquid), or null. */
 export function saleAuthority(p: Pick<PerpPosition, "source" | "authority">): string | null {
-  if (p.source === "phoenix-live") return isSolanaAddress(p.authority) ? p.authority : null;
+  if (p.source === "phoenix-live" || p.source === "jupiter-live") return isSolanaAddress(p.authority) ? p.authority.trim() : null;
   if (p.source === "hyperliquid-live") return isEvmAddress(p.authority) ? p.authority.trim().toLowerCase() : null;
   return null;
 }
 
-/** Hyperliquid's last mark and oracle on /state, as a tick the model floor reads; null without both. */
-export function hlTick(keeper: Pick<KeeperState, "hlRisk"> | null | undefined, symbol: Sym): Pick<PriceTick, "mark" | "oracle"> | null {
-  const r = keeper?.hlRisk?.[symbol];
+/** The venue's last price on /state (Hyperliquid's mark and oracle; Jupiter's oracle in both), as a tick the model floor reads; null without one. */
+export function hlTick(keeper: VenueView | null | undefined, symbol: Sym, venue: SampledVenue = "hyperliquid"): Pick<PriceTick, "mark" | "oracle"> | null {
+  const r = viewOf(keeper, venue)?.[symbol];
   if (!r || r.mark == null || !(r.mark > 0)) return null;
   // An oracle missing from the read leaves the mark alone to stand for it (spotTowardStrike takes the usable feeds).
   return { mark: r.mark, oracle: r.oracle != null && r.oracle > 0 ? r.oracle : r.mark };
 }
 
-/** Why no Hyperliquid price can be sold on right now (the keeper's words, keeper/hl-risk.ts `hlFeedBlock`), or null. */
-export function hlFeedBlocker(keeper: Pick<KeeperState, "hlRisk"> | null | undefined, symbol: Sym): string | null {
-  if (keeper && !keeper.hlRisk) return "The keeper is not selling Hyperliquid cover right now.";
-  const r = keeper?.hlRisk?.[symbol];
-  if (!r || r.mark == null || !(r.mark > 0) || r.feedAgeSecs == null) return `No live ${symbol} price from Hyperliquid right now.`;
-  if (r.feedAgeSecs > HL_SALE_STALE_SECS) return `The ${symbol} price from Hyperliquid is more than ${HL_SALE_STALE_SECS} s old.`;
+/** Why no price of this venue can be sold on right now (the keeper's words, keeper/hl-risk.ts `feedBlock`), or null. */
+export function hlFeedBlocker(keeper: VenueView | null | undefined, symbol: Sym, venue: SampledVenue = "hyperliquid"): string | null {
+  const name = NAME[venue];
+  const view = viewOf(keeper, venue);
+  if (keeper && !view) return `The keeper is not selling ${name} cover right now.`;
+  const r = view?.[symbol];
+  if (!r || r.mark == null || !(r.mark > 0) || r.feedAgeSecs == null) return `No live ${symbol} price from ${name} right now.`;
+  if (r.feedAgeSecs > HL_SALE_STALE_SECS) return `The ${symbol} price from ${name} is more than ${HL_SALE_STALE_SECS} s old.`;
   return null;
 }
 
-/** Why the keeper sells no Hyperliquid cover on this asset and window now (its own words), or null. */
-export function hlSaleHold(keeper: Pick<KeeperState, "hlRisk"> | null | undefined, symbol: Sym, duration: DurationPreset): string | null {
-  if (duration === "24h") return HL_NO_DAY_COVER;
-  return keeper?.hlRisk?.[symbol]?.block ?? null;
+/** Why the keeper sells no cover of this venue on this asset and window now (its own words), or null. */
+export function hlSaleHold(keeper: VenueView | null | undefined, symbol: Sym, duration: DurationPreset, venue: SampledVenue = "hyperliquid"): string | null {
+  if (duration === "24h") return venue === "jupiter" ? JUP_NO_DAY_COVER : HL_NO_DAY_COVER;
+  return viewOf(keeper, venue)?.[symbol]?.block ?? null;
 }
 
-/** σ_eff for the model floor on a Hyperliquid pool: max(base σ, what the keeper reports for Hyperliquid). */
-export function hlSigma(keeper: Pick<KeeperState, "hlRisk"> | null | undefined, symbol: Sym): number {
-  const reported = keeper?.hlRisk?.[symbol]?.sigmaEff;
+/** σ_eff for the model floor on this venue's pool: max(base σ, what the keeper reports for the venue). */
+export function hlSigma(keeper: VenueView | null | undefined, symbol: Sym, venue: SampledVenue = "hyperliquid"): number {
+  const reported = viewOf(keeper, venue)?.[symbol]?.sigmaEff;
   const base = DEFAULT_VOL[symbol];
   return typeof reported === "number" && Number.isFinite(reported) ? Math.max(base, reported) : base;
 }
@@ -79,11 +96,12 @@ export function hlSigma(keeper: Pick<KeeperState, "hlRisk"> | null | undefined, 
  */
 export function floorInputs(
   pool: Pick<KeeperMarket, "symbol" | "dir" | "demo" | "venue">,
-  keeper: Pick<KeeperState, "risk" | "hlRisk"> | null | undefined,
+  keeper: Pick<KeeperState, "risk" | "hlRisk" | "jupRisk"> | null | undefined,
   prices: Partial<Record<Sym, Pick<PriceTick, "mark" | "oracle">>>,
 ): { spot: number | null; sigma: number; mult: number } {
-  if (pool.venue === "hyperliquid") {
-    return { spot: spotTowardStrike(pool.dir, hlTick(keeper, pool.symbol)), sigma: hlSigma(keeper, pool.symbol), mult: floorMult(false, 1, modePriceMult(null, false)) };
+  if (pool.venue === "hyperliquid" || pool.venue === "jupiter") {
+    const v = pool.venue;
+    return { spot: spotTowardStrike(pool.dir, hlTick(keeper, pool.symbol, v)), sigma: hlSigma(keeper, pool.symbol, v), mult: floorMult(false, 1, modePriceMult(null, false)) };
   }
   return { spot: spotTowardStrike(pool.dir, prices[pool.symbol]), sigma: sigmaEffFrom(keeper, pool.symbol), mult: floorMultFrom(keeper, pool) };
 }

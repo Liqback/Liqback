@@ -76,7 +76,7 @@ describe("the switch", () => {
   }, 30_000);
 
   it("no pool can settle on Pacifica, and the keeper never reads it", () => {
-    expect(Object.keys(VENUE_PREFIX)).toEqual(["phoenix", "hyperliquid"]);
+    expect(Object.keys(VENUE_PREFIX)).toEqual(["phoenix", "hyperliquid", "jupiter"]);
     expect(decodeVenueMarketName("ABG-PC:SOL:DN:59.7:1796782260")).toBeNull();
     for (const f of readdirSync(join(__dirname, "..", "keeper")).filter((n) => n.endsWith(".ts"))) {
       expect(readFileSync(join(__dirname, "..", "keeper", f), "utf8"), f).not.toMatch(/pacifica/i);

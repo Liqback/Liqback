@@ -146,8 +146,8 @@ export function useGuardian({
 }: {
   mode: "demo" | "live";
   authority: string | null;
-  /** Where the account's positions are read: Phoenix, or Hyperliquid (only with VENUES.HYPERLIQUID_ENABLED on). */
-  venue?: "phoenix" | "hyperliquid";
+  /** Where the account's positions are read: Phoenix, or Hyperliquid or Jupiter (only with that venue's switch on). */
+  venue?: "phoenix" | "hyperliquid" | "jupiter";
 }): GuardianView {
   const { burner, keeper, prices, policies, addPolicy, refreshKeeper, now } = useApp();
   const tab = useRef(`tab-${Math.random().toString(36).slice(2, 10)}`).current;
@@ -249,10 +249,11 @@ export function useGuardian({
           // A crisis pause on this position's asset (pull-halt), or its volatility still being measured after
           // a keeper restart (live positions only): skip it, and look again in 5 minutes.
           // A Hyperliquid position answers to the keeper's Hyperliquid view (its own refusal and its price's age), never Phoenix's.
-          const paused =
-            t.position.source === "hyperliquid-live"
-              ? (hlFeedBlocker(live$.current.keeper, t.position.symbol) ?? hlSaleHold(live$.current.keeper, t.position.symbol, GUARDIAN.DURATION))
-              : riskHold(guardianRisk(live$.current.keeper, t.position.symbol, { simulated: t.simulated }));
+          // A Jupiter one to the keeper's Jupiter view the same way.
+          const sampled = t.position.source === "hyperliquid-live" ? "hyperliquid" : t.position.source === "jupiter-live" ? "jupiter" : null;
+          const paused = sampled
+            ? (hlFeedBlocker(live$.current.keeper, t.position.symbol, sampled) ?? hlSaleHold(live$.current.keeper, t.position.symbol, GUARDIAN.DURATION, sampled))
+            : riskHold(guardianRisk(live$.current.keeper, t.position.symbol, { simulated: t.simulated }));
           if (paused) {
             setState(update((cur) => withAction(cur, { ...base, ts: Date.now(), kind: "skipped", reason: paused })));
             continue;

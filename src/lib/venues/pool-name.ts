@@ -6,6 +6,7 @@
  * A pool on another venue's price puts the venue in the prefix:
  *
  *   ABG-HL:{SYM}:{DN|UP}:{K}:{endTs}[:D]                  Hyperliquid
+ *   ABG-JP:{SYM}:{DN|UP}:{K}:{endTs}[:D]                  Jupiter Perps
  *
  * Why the prefix and not a new field: every reader deployed today (the keeper's discover, the resolver, the verifier,
  * /proof, /safety's `startsWith("ABG:")`) calls `decodeMarketName`, which answers null for any prefix but "ABG". So
@@ -20,6 +21,7 @@ import type { PoolVenueId } from "../types";
 export const VENUE_PREFIX: Record<PoolVenueId, string> = {
   phoenix: NAME_PREFIX,
   hyperliquid: `${NAME_PREFIX}-HL`,
+  jupiter: `${NAME_PREFIX}-JP`,
 };
 
 export interface VenueMarketName extends CoverMarketName {
@@ -45,10 +47,12 @@ export function decodeVenueMarketName(name: string): VenueMarketName | null {
   return decoded ? { ...decoded, venue } : null;
 }
 
-/** "Phoenix", "Hyperliquid": the venue a pool's price comes from, for any page that shows a pool. */
+const POOL_VENUE_NAME: Record<PoolVenueId, string> = { phoenix: "Phoenix", hyperliquid: "Hyperliquid", jupiter: "Jupiter" };
+
+/** "Phoenix", "Hyperliquid", "Jupiter": the venue a pool's price comes from, for any page that shows a pool. */
 export function poolVenueName(name: string): string | null {
   const v = decodeVenueMarketName(name)?.venue;
-  return v === "hyperliquid" ? "Hyperliquid" : v === "phoenix" ? "Phoenix" : null;
+  return v ? POOL_VENUE_NAME[v] : null;
 }
 
 export { formatStrike };

@@ -327,7 +327,7 @@ describe("a Hyperliquid policy's position and words", () => {
   it("its policy page states Hyperliquid's touch rule, and the numbers in it are the keeper's own", async () => {
     const page = readFileSync(join(__dirname, "..", "src", "app", "cover", "[market]", "policy-page.tsx"), "utf8").replace(/\s+/g, " ");
     expect(page).toContain('{market?.venue === "hyperliquid" ? ( // A Hyperliquid pool');
-    expect(page).toContain('sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : "mark + oracle"}');
+    expect(page).toContain('sub={market?.venue === "hyperliquid" ? "Hyperliquid mark" : market?.venue === "jupiter" ? "Jupiter oracle" : "mark + oracle"}');
     const { HL_GAP_SECS } = await import("../keeper/hl-watch");
     expect(HL_GAP_SECS).toBe(90);
     expect(HL_TOUCH_RULE).toContain("more than 90 seconds without samples");

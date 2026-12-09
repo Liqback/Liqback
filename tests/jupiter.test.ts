@@ -79,11 +79,20 @@ describe("the switch", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("no pool can settle on Jupiter, and the keeper never reads it", () => {
-    expect(Object.keys(VENUE_PREFIX)).toEqual(["phoenix", "hyperliquid"]);
-    for (const f of readdirSync(join(__dirname, "..", "keeper")).filter((n) => n.endsWith(".ts"))) {
-      expect(readFileSync(join(__dirname, "..", "keeper", f), "utf8"), f).not.toMatch(/jupiter/i);
-    }
+  it("the keeper reads Jupiter, adopts ABG-JP pools and sells their cover only behind the switch", () => {
+    expect(VENUE_PREFIX.jupiter).toBe("ABG-JP");
+    const core = readFileSync(join(__dirname, "..", "keeper", "core.ts"), "utf8").replace(/\s+/g, " ");
+    // The pass, the verifier and /state each sit behind it; discover adopts an ABG-JP pool only with it on.
+    expect(core.match(/if \(VENUES\.JUPITER_ENABLED\) \{/g)).toHaveLength(2);
+    expect(core).toContain("...(VENUES.JUPITER_ENABLED ? { jupRisk: JUP_RISK.riskView(jupTicksCached()) } : {}),");
+    expect(core).toContain('(named.venue === "jupiter" && VENUES.JUPITER_ENABLED)');
+    expect(core).toContain('if (venue === "jupiter" && (!VENUES.JUPITER_ENABLED || demo)) throw new Error("Jupiter cover is switched off on this deployment.");');
+    expect(core).toContain("on: () => VENUES.JUPITER_ENABLED,");
+    // Only these keeper files name Jupiter.
+    const naming = readdirSync(join(__dirname, "..", "keeper"))
+      .filter((n) => n.endsWith(".ts") && /jupiter/i.test(readFileSync(join(__dirname, "..", "keeper", n), "utf8")))
+      .sort();
+    expect(naming).toEqual(["core.ts", "hl-risk.ts", "hl-watch.ts", "jup-watch.ts", "resolver.ts", "store.ts"]);
     expect(() => receiptSource("jupiter-live")).toThrow("Cover is not sold on this venue's positions yet.");
   });
 });
