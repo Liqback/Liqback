@@ -6,11 +6,14 @@
  * no signing, no browser storage. Its one action is a link that opens Liqback in a new tab.
  *
  * The price on it is an estimate, and says so: what a new pool at the position's liquidation strike
- * would open at (the keeper's `seedPriceBps` over the cover window), plus the pool fee.
+ * would open at (the keeper's `seedPriceBps` over the cover window, through src/lib/risk/seed-floor.ts
+ * `seedPriceBpsWith` with the rule MODEL_SEED_FLOOR names here), plus the pool fee. The card's window is
+ * one hour, which the tail floor does not reprice: the rule only matters if the window is ever 5m or 15m.
  */
 import { EMBED } from "../../config/embed";
 import { BRAND_NAME } from "../brand";
-import { DEFAULT_VOL, seedPriceBps } from "../engine/barrier";
+import { DEFAULT_VOL } from "../engine/barrier";
+import { seedFloorRuleFrom, seedPriceBpsWith, type SeedFloorRule } from "../risk/seed-floor";
 import { coverBase } from "../engine/cover-base";
 import { LIQ_BUFFER, MAX_LIQ_DISTANCE, STRIKE_BAND_MIN, liqDistance, roundStrike } from "../engine/strikes";
 import { coverLinkHref } from "../cover-link";
@@ -77,12 +80,16 @@ export function embedStrike(symbol: Sym, side: Side, liqPrice: number): number {
 }
 
 /** The estimate for 100% liquidation cover over the window, or null when it cannot be priced. */
-export function embedQuote(p: PerpPosition, cfg: EmbedConfig = EMBED): EmbedQuote | null {
+export function embedQuote(
+  p: PerpPosition,
+  cfg: EmbedConfig = EMBED,
+  floor: SeedFloorRule = seedFloorRuleFrom(process.env.MODEL_SEED_FLOOR),
+): EmbedQuote | null {
   if (p.liqPrice == null || !(p.liqPrice > 0) || !(p.markPrice > 0)) return null;
   const strike = embedStrike(p.symbol, p.side, p.liqPrice);
   const base = coverBase(p, null).usd;
   if (!(base > 0)) return null;
-  const pricePerDollar = seedPriceBps(p.markPrice, strike, DEFAULT_VOL[p.symbol], cfg.windowSecs) / 10_000;
+  const pricePerDollar = seedPriceBpsWith(floor, p.markPrice, strike, DEFAULT_VOL[p.symbol], cfg.windowSecs) / 10_000;
   const wanted = base * (cfg.coverPct / 100);
   const payoutUsdc = round2(Math.min(cfg.maxPayoutUsdc, wanted));
   if (!(payoutUsdc > 0)) return null;

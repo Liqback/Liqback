@@ -102,6 +102,7 @@ import {
   crisisNow,
   guardOpenPools,
   keeperLiquidityIn,
+  measuredRegimeFor,
   measuringBlock,
   observePrices,
   pullKeeperLiquidity,
@@ -622,7 +623,8 @@ async function maintainStanding(now: number): Promise<void> {
 
 /**
  * The seed floor new pools open with: "fixed" (today's 3%) unless MODEL_SEED_FLOOR is "1" or "true", then
- * "tail" (src/lib/risk/seed-floor.ts), applied only while the asset's regime is NORMAL (`seedFloorNow`).
+ * "tail" (src/lib/risk/seed-floor.ts), applied only while σ is measured, the price fresh and both regime
+ * views NORMAL (`seedFloorNow` over `regimeFor` and `measuredRegimeFor`).
  * Read on each use, like RISK_MODES_V2.
  */
 export function seedFloorRule(): SeedFloorRule {
@@ -887,6 +889,8 @@ export async function getState(): Promise<KeeperState> {
     lastTickTs: d.lastTickTs,
     demoSimEnabled: env.demoSimEnabled,
     demoInCrisis: sandboxRunsInCrisis(env),
+    // MODEL_SEED_FLOOR: published only when on, so the page's paused-cover estimate prices as the keeper will.
+    ...(seedFloorRule() === "tail" ? { seedFloor: "tail" as const } : {}),
     pythEnabled: pythEnabled(),
     chainProvider: rpcSponsorNow(),
     markets,
@@ -1222,13 +1226,14 @@ async function createPool(
   // the mark alone: until Dec 7 a sandbox pool had no margin over its floor, and one seeded from the mark
   // was refused by its own buyer whenever the oracle sat nearer the trigger.
   // MODEL_SEED_FLOOR (off by default): the 3% floor on 5m and 15m pools becomes the tail floor read off
-  // real history (src/lib/risk/seed-floor.ts), while the asset's regime is NORMAL. Never above today's price.
-  // Phoenix pools only: the tail floor and the regime it reads are Phoenix's, so a Hyperliquid pool keeps the fixed
-  // floor, as its own quote does (findOrCreateHlMarket).
+  // real history (src/lib/risk/seed-floor.ts), while σ is measured, the price fresh and both regime views
+  // (the mode's and the measured one) NORMAL. Never above today's price.
+  // Phoenix pools only: the tail floor and the regime views it reads are Phoenix's, so a Hyperliquid pool keeps the
+  // fixed floor, as its own quote does (findOrCreateHlMarket).
   // Busy-side pricing reads Phoenix's last-hour move, so a Hyperliquid pool opens without it (docs/MULTI_VENUE.md).
   const busy = demo || hl ? 1 : busyFor(symbol, side).mult;
   const sigma = hl ? hlSigmaEff(symbol) : sigmaEffFor(symbol);
-  const floor = hl ? "fixed" : seedFloorNow(seedFloorRule(), regimeFor(symbol).regime);
+  const floor = hl ? "fixed" : seedFloorNow(seedFloorRule(), regimeFor(symbol), measuredRegimeFor(symbol));
   const priceBps = openingPriceBps({ dir: dirForSide(side), tick, strike, sigma, secs: durationSecs, mult: seedMult(demo, busy, modePriceMult(mode, demo)), floor });
   const endTs = nowSecs() + durationSecs;
   const name = hl
@@ -1434,7 +1439,7 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
     sigma: sigmaEffFor(req.symbol),
     secs: window + CREATE_PAD_SECS,
     mult: seedMult(demo, demo ? 1 : busyFor(req.symbol, req.side).mult, modePriceMult(mode, demo)),
-    floor: seedFloorNow(seedFloorRule(), regimeFor(req.symbol).regime),
+    floor: seedFloorNow(seedFloorRule(), regimeFor(req.symbol), measuredRegimeFor(req.symbol)),
   });
   if (req.findOnly) {
     const b = env.keypair ? await balances() : null;

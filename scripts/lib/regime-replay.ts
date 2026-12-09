@@ -349,7 +349,7 @@ export function replayRegime(input: ReplayInput) {
         const secs = DURATION_SECS[slot.duration];
         // keeper/core.ts `createPool`'s price (mark and oracle are the same price here, so this is
         // `seedPriceBps` at px), with the seed floor the replay runs under.
-        const bps = openingPriceBps({ dir: slot.side === "long" ? "DN" : "UP", tick, strike: choice.strike, sigma, secs, mult: seedMult(false, busy(slot.side).mult, modePriceMult(mode)), floor: input.seedFloorAnyRegime ? input.seedFloor : seedFloorNow(input.seedFloor, view.regime) });
+        const bps = openingPriceBps({ dir: slot.side === "long" ? "DN" : "UP", tick, strike: choice.strike, sigma, secs, mult: seedMult(false, busy(slot.side).mult, modePriceMult(mode)), floor: input.seedFloorAnyRegime ? input.seedFloor : seedFloorNow(input.seedFloor, view) });
         pools.push({
           pda: `pool-${++n}`,
           slot: key,

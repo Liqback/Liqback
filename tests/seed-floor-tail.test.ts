@@ -5,7 +5,9 @@
  * What must hold:
  * - flag off: every price is exactly today's;
  * - flag on: never above today's price, never under the model's (mult × p_model), never under 0.10%;
- *   1-hour and 24-hour pools exactly as today; only while the asset's regime is NORMAL;
+ *   1-hour and 24-hour pools exactly as today; only with σ measured, a fresh price and both regime views
+ *   NORMAL (so not in a keeper's first minutes after a restart with RISK_MODES_V2, review M1);
+ * - the paused-cover estimate and the embed card price through the same rule (review L5);
  * - a tail-floored pool is never refused by the buy page's model floor when it opens;
  * - the price the keeper names before a pool opens is the price the pool opens at (the page's estimate and
  *   the on-chain pool agree).
@@ -19,9 +21,13 @@ import { Keypair } from "@solana/web3.js";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerTick } from "../src/lib/adapters/price";
 import { DEFAULT_VOL, SEED_BPS_MAX, SEED_BPS_MIN, seedPriceBps, touchProbability } from "../src/lib/engine/barrier";
+import { EMBED } from "../src/config/embed";
+import { embedQuote, type EmbedConfig } from "../src/lib/embed/card";
+import { indicativeWhilePaused, type IndicativeInput } from "../src/lib/engine/indicative";
+import { RISK } from "../src/lib/risk/config";
 import { floorMult, seedMult } from "../src/lib/risk/pricing";
 import { modelFloorRefusal, openingPriceBps } from "../src/lib/engine/model-floor";
-import { CREATE_PAD_SECS, DURATION_SECS } from "../src/lib/engine/strikes";
+import { chooseStrike, CREATE_PAD_SECS, DURATION_SECS } from "../src/lib/engine/strikes";
 import {
   seedFloorNow,
   seedFloorRuleFrom,
@@ -34,7 +40,7 @@ import {
   tailFloorBps,
   windowOfLife,
 } from "../src/lib/risk/seed-floor";
-import type { DurationPreset, Sym } from "../src/lib/types";
+import type { DurationPreset, PerpPosition, Sym } from "../src/lib/types";
 
 const fake = vi.hoisted(() => ({
   opened: [] as { name: string; initialPriceBps: number }[],
@@ -127,8 +133,8 @@ delete process.env.RISK_MODES_V2;
 delete process.env.MODEL_SEED_FLOOR;
 delete (globalThis as { __airbagStore?: unknown }).__airbagStore;
 
-const { findOrCreateMarket, seedFloorRule } = await import("../keeper/core");
-const { regimeFor } = await import("../keeper/pull");
+const { findOrCreateMarket, getState, seedFloorRule } = await import("../keeper/core");
+const { measuredRegimeFor, regimeFor } = await import("../keeper/pull");
 const { OPERATOR } = await import("../keeper/limits");
 
 afterAll(() => {
@@ -271,14 +277,82 @@ describe("MODEL_SEED_FLOOR on: the tail floor", () => {
   });
 });
 
-describe("the tail floor applies only in a NORMAL regime", () => {
-  it("flag on and NORMAL: tail; ELEVATED, CRISIS or not measured: today's floor; flag off: today's floor", () => {
-    expect(seedFloorNow("tail", "NORMAL")).toBe("tail");
-    for (const r of ["ELEVATED", "CRISIS", null, undefined] as const) expect(seedFloorNow("tail", r)).toBe("fixed");
-    for (const r of ["NORMAL", "ELEVATED", "CRISIS", null] as const) {
-      expect(seedFloorNow("fixed", r)).toBe("fixed");
-      expect(seedFloorNow(undefined, r)).toBe("fixed");
-    }
+describe("the tail floor applies only with σ measured, a fresh price and every regime view NORMAL (M1)", () => {
+  const normal = { regime: "NORMAL" as const, sigmaRatio: 1.1, feedAgeSecs: 2 };
+  it("flag on: tail only when every reading is NORMAL, measured and fresh", () => {
+    expect(seedFloorNow("tail", normal)).toBe("tail");
+    expect(seedFloorNow("tail", normal, normal)).toBe("tail");
+    for (const r of ["ELEVATED", "CRISIS", null] as const) expect(seedFloorNow("tail", { ...normal, regime: r })).toBe("fixed");
+    // RISK_MODES_V2 after a restart: the mode reads NORMAL while σ is not measured yet.
+    expect(seedFloorNow("tail", { ...normal, sigmaRatio: null })).toBe("fixed");
+    expect(seedFloorNow("tail", { ...normal, sigmaRatio: Number.NaN })).toBe("fixed");
+    expect(seedFloorNow("tail", { ...normal, feedAgeSecs: null })).toBe("fixed");
+    expect(seedFloorNow("tail", { ...normal, feedAgeSecs: RISK.STALE_CRISIS_SECS })).toBe("tail");
+    expect(seedFloorNow("tail", { ...normal, feedAgeSecs: RISK.STALE_CRISIS_SECS + 1 })).toBe("fixed");
+    // Both views must agree: the mode's NORMAL is not enough when the measured view is not.
+    expect(seedFloorNow("tail", normal, { regime: null, sigmaRatio: null, feedAgeSecs: 2 })).toBe("fixed");
+    expect(seedFloorNow("tail", normal, null)).toBe("fixed");
+    expect(seedFloorNow("tail")).toBe("fixed");
+  });
+  it("flag off: today's floor whatever the readings", () => {
+    expect(seedFloorNow("fixed", normal, normal)).toBe("fixed");
+    expect(seedFloorNow(undefined, normal)).toBe("fixed");
+  });
+});
+
+describe("the paused-cover estimate and the embed card price through the same rule (L5)", () => {
+  const NOW = 1796560319;
+  const base: IndicativeInput = {
+    symbol: "SOL",
+    side: "long",
+    duration: "5m",
+    liqPrice: null,
+    movePct: 2,
+    spot: 100,
+    spotAgeSecs: 2,
+    sigmaEff: 0.85,
+    sigmaAgeSecs: 3,
+    payoutUsd: 200,
+    now: NOW,
+  };
+  it("the estimate: no rule or \"fixed\" is today's price; \"tail\" is the tail floor's, at the same strike", () => {
+    const choice = chooseStrike({ symbol: "SOL", side: "long", liqPrice: null, movePct: 2, spot: 100, duration: "5m", demo: false, now: NOW, pools: [] });
+    const strike = choice.kind === "uninsurable" ? NaN : choice.strike;
+    const today = indicativeWhilePaused(base);
+    expect(indicativeWhilePaused({ ...base, seedFloor: "fixed" })).toEqual(today);
+    expect(today.priceUsd).toBeCloseTo((200 * 300) / 10_000, 6);
+    const tail = indicativeWhilePaused({ ...base, seedFloor: "tail" });
+    expect(tail.strike).toBe(strike);
+    expect(tail.priceUsd).toBeCloseTo((200 * seedPriceBpsWith("tail", 100, strike, 0.85, DURATION_SECS["5m"], LIVE)) / 10_000, 6);
+    expect(tail.priceUsd!).toBeLessThan(today.priceUsd!);
+    expect(indicativeWhilePaused({ ...base, duration: "1h", movePct: 3, seedFloor: "tail" })).toEqual(indicativeWhilePaused({ ...base, duration: "1h", movePct: 3 }));
+  });
+  it("the embed card: its 1-hour window is priced as today under either rule; a 5-minute window would follow the rule", () => {
+    // A live SOL short 2.5% from liquidation (tests/embed.test.ts's own position).
+    const p: PerpPosition = {
+      id: "p1",
+      source: "phoenix-live",
+      authority: "HUByawMPk8FE8etvmHZUQgiYzvyEd6ibfz8JxsCjT1WU",
+      symbol: "SOL",
+      side: "short",
+      sizeBase: 4.8,
+      notionalUsd: 271,
+      entryPrice: 56.73,
+      markPrice: 56.53,
+      oraclePrice: 56.52,
+      leverage: 22,
+      collateralUsd: 12.08,
+      liqPrice: 57.97,
+      distanceToLiqPct: 2.5,
+      unrealizedPnlUsd: 0.9,
+    };
+    const q = embedQuote(p, EMBED, "fixed")!;
+    expect(q).not.toBeNull();
+    expect(embedQuote(p, EMBED, "tail")).toEqual(q);
+    const fiveMin = { ...EMBED, windowSecs: 300 } as unknown as EmbedConfig;
+    const q5 = embedQuote(p, fiveMin, "tail")!;
+    expect(q5.pricePerDollar).toBe(seedPriceBpsWith("tail", 56.53, q5.strike, DEFAULT_VOL.SOL, 300) / 10_000);
+    expect(q5.pricePerDollar).toBeLessThan(embedQuote(p, fiveMin, "fixed")!.pricePerDollar);
   });
 });
 
@@ -293,6 +367,7 @@ describe("the keeper's own sale path with MODEL_SEED_FLOOR", () => {
   });
   afterEach(() => {
     delete process.env.MODEL_SEED_FLOOR;
+    delete process.env.RISK_MODES_V2;
   });
 
   it("off (the default): the pool opens at the 3% floor, and /state carries no seed-floor field", async () => {
@@ -300,12 +375,24 @@ describe("the keeper's own sale path with MODEL_SEED_FLOOR", () => {
     const named = await lookup();
     expect(named.code).toBe("not-found");
     expect(named.seedBps).toBe(300);
+    expect((await getState()).seedFloor).toBeUndefined();
   });
 
   it("on, regime not measured yet: still the 3% floor", async () => {
     process.env.MODEL_SEED_FLOOR = "1";
     (globalThis as unknown as { __airbagPriceLog: Record<string, unknown[]> }).__airbagPriceLog.SOL = [];
     expect(regimeFor("SOL").regime).toBeNull();
+    expect((await lookup()).seedBps).toBe(300);
+  });
+
+  it("on, RISK_MODES_V2 right after a restart: the mode reads NORMAL before σ is measured, and the keeper still names 3% (M1)", async () => {
+    process.env.MODEL_SEED_FLOOR = "1";
+    process.env.RISK_MODES_V2 = "1";
+    // One fresh price, no σ yet: the state a keeper is in for its first minutes after a restart.
+    (globalThis as unknown as { __airbagPriceLog: Record<string, unknown[]> }).__airbagPriceLog.SOL = [{ t: Date.now(), mark: 100, oracle: 100 }];
+    expect(regimeFor("SOL")).toMatchObject({ regime: "NORMAL", sigmaRatio: null });
+    expect(measuredRegimeFor("SOL").regime).toBeNull();
+    // The price named here is the price the pool opens at (the NORMAL test below opens one).
     expect((await lookup()).seedBps).toBe(300);
   });
 
@@ -318,6 +405,7 @@ describe("the keeper's own sale path with MODEL_SEED_FLOOR", () => {
     for (let t = Date.now() - 900_000; t <= Date.now(); t += 10_000) log.push({ t, mark: 100, oracle: 100 });
     g.__airbagPriceLog.SOL = log; // the keeper holds this object: set its key, never replace it
     expect(regimeFor("SOL").regime).toBe("NORMAL");
+    expect(measuredRegimeFor("SOL").regime).toBe("NORMAL");
     const named = await lookup();
     expect(named.code).toBe("not-found");
     const secs = life("5m");
@@ -328,6 +416,7 @@ describe("the keeper's own sale path with MODEL_SEED_FLOOR", () => {
     expect(r.ok).toBe(true);
     expect(fake.opened).toHaveLength(1);
     expect(fake.opened[0].initialPriceBps).toBe(named.seedBps);
+    expect((await getState()).seedFloor).toBe("tail");
   });
 
   it("both ways the keeper prices a new pool pass the switch", () => {
@@ -335,8 +424,8 @@ describe("the keeper's own sale path with MODEL_SEED_FLOOR", () => {
     // Three with claude/multi-venue: the two Phoenix ways, and the Hyperliquid quote (findOrCreateHlMarket), which
     // keeps the fixed floor. createPool opens both venues' pools: the switch applies to Phoenix's only.
     expect(core.match(/openingPriceBps\(\{/g)).toHaveLength(3);
-    expect(core.match(/seedFloorNow\(seedFloorRule\(\), regimeFor\((symbol|req\.symbol)\)\.regime\)/g)).toHaveLength(2);
-    expect(core).toMatch(/floor: seedFloorNow\(seedFloorRule\(\), regimeFor\(req\.symbol\)\.regime\)/);
-    expect(core).toMatch(/const floor = hl \? "fixed" : seedFloorNow\(seedFloorRule\(\), regimeFor\(symbol\)\.regime\);/);
+    expect(core.match(/seedFloorNow\(seedFloorRule\(\), regimeFor\((symbol|req\.symbol)\), measuredRegimeFor\((symbol|req\.symbol)\)\)/g)).toHaveLength(2);
+    expect(core).toMatch(/floor: seedFloorNow\(seedFloorRule\(\), regimeFor\(req\.symbol\), measuredRegimeFor\(req\.symbol\)\)/);
+    expect(core).toMatch(/const floor = hl \? "fixed" : seedFloorNow\(seedFloorRule\(\), regimeFor\(symbol\), measuredRegimeFor\(symbol\)\);/);
   });
 });

@@ -2,7 +2,8 @@
  * FINAL_SWEEP §3 J4: "What you'd pay" while new cover on a live position's asset is paused. In place
  * of an empty quote, a greyed row with the price a new live pool would open at once cover resumes:
  * the keeper's own opening price (PRICE_MULT × the touch odds at the σ_eff it publishes,
- * `seedPriceBps`) for the strike it would choose (`chooseStrike`). It is a model figure, said to be
+ * `seedPriceBps`, with the seed floor the keeper publishes on /state: src/lib/risk/seed-floor.ts) for the
+ * strike it would choose (`chooseStrike`). It is a model figure, said to be
  * one, and not for sale. Pure.
  *
  * Never a number on a stale input: when the page's price or the keeper's price (σ_eff is worked out
@@ -10,8 +11,8 @@
  */
 import { fmtUsd } from "../format";
 import { RISK } from "../risk/config";
+import { seedPriceBpsWith, type SeedFloorRule } from "../risk/seed-floor";
 import type { DurationPreset, Side, Sym } from "../types";
-import { seedPriceBps } from "./barrier";
 import { chooseStrike, DURATION_LABEL, DURATION_SECS } from "./strikes";
 
 export const INDICATIVE_STALE = "Indicative price unavailable: the price feed is stale.";
@@ -34,6 +35,12 @@ export interface IndicativeInput {
   /** What the cover would pay if touched (USDC). */
   payoutUsd: number | null;
   now: number;
+  /**
+   * The seed floor the keeper publishes on /state (`seedFloor`): "tail" while it runs with MODEL_SEED_FLOOR,
+   * else "fixed" (today's 3%). The estimate is for when cover resumes, after the calm wait: it reads the
+   * rule as the keeper would apply it then, not the 3% it keeps during the pause itself.
+   */
+  seedFloor?: SeedFloorRule;
 }
 
 export interface Indicative {
@@ -53,7 +60,7 @@ export function indicativeWhilePaused(a: IndicativeInput): Indicative {
   if (a.payoutUsd == null || !(a.payoutUsd > 0)) return none(INDICATIVE_NO_SIZE);
   const choice = chooseStrike({ symbol: a.symbol, side: a.side, liqPrice: a.liqPrice, movePct: a.movePct, spot: a.spot, duration: a.duration, demo: false, now: a.now, pools: [] });
   if (choice.kind === "uninsurable") return none(`Indicative price unavailable: ${choice.reason.replace(/\.\s*$/, "")}.`);
-  const bps = seedPriceBps(a.spot, choice.strike, a.sigmaEff, DURATION_SECS[a.duration], RISK.PRICE_MULT);
+  const bps = seedPriceBpsWith(a.seedFloor, a.spot, choice.strike, a.sigmaEff, DURATION_SECS[a.duration], RISK.PRICE_MULT);
   const priceUsd = Math.round(a.payoutUsd * bps) / 10_000;
   return {
     text: `Indicative when cover resumes: ~${fmtUsd(priceUsd)} for ${fmtUsd(a.payoutUsd, a.payoutUsd >= 1000 ? 0 : 2)} of cover (${DURATION_LABEL[a.duration]}) · model at today's volatility × ${RISK.PRICE_MULT} · not for sale`,

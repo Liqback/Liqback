@@ -14,12 +14,14 @@
  *     price = clamp(max(mult × p_model, tailFloor(window, d)), TAIL_FLOOR_MIN_BPS..SEED_BPS_MAX)
  *
  * tailFloor is TAIL_FLOOR_MARGIN (2×) the highest real touch rate seen at that distance, over SOL, BTC and
- * ETH, in the FTX month (Nov 2022), the Aug 2024 crash and the twelve months to Nov 30 2026: Binance spot
- * 1-minute bars run through the keeper's own σ_eff and crisis rules (scripts/short-window-calibration.ts).
- * Between the measured distances it is interpolated on a log scale; it never rises with d.
+ * ETH, in the FTX month (Nov 2022), the Aug 2024 crash and the twelve months to Nov 30 2026, run through
+ * the keeper's own σ_eff and crisis rules (scripts/short-window-calibration.ts): Binance spot, widened by
+ * the measured gap to Phoenix's mark, and Phoenix's mark itself (`TAIL_TOUCH_RATES`). Between the measured
+ * distances it is interpolated on a log scale; it never rises with d.
  *
- * Only while the asset's volatility regime is NORMAL (`seedFloorNow`): ELEVATED, CRISIS and an unmeasured
- * regime keep the 3% floor, so a fast market prices as it does today.
+ * Only while the asset's volatility is measured, its price fresh and every regime reading the keeper has
+ * says NORMAL (`seedFloorNow`): ELEVATED, CRISIS, a stale feed and an unmeasured σ (a keeper restart, where
+ * RISK_MODES_V2's mode can read NORMAL before realized σ exists) keep the 3% floor.
  *
  * What the rule keeps:
  *   - never above today's price: the tail floor is at most SEED_BPS_MIN (3%), and the model part is today's;
@@ -30,7 +32,9 @@
  */
 import { SEED_BPS_MAX, SEED_BPS_MIN, SECONDS_PER_YEAR, seedPriceBps, touchProbability } from "../engine/barrier";
 import { DURATION_SECS } from "../engine/strikes";
-import type { DurationPreset, Regime } from "../types";
+import { RISK } from "./config";
+import type { RegimeView } from "./regime";
+import type { DurationPreset } from "../types";
 
 /** "fixed": today's 3% floor. "tail": the history-read floor on 5m and 15m pools (MODEL_SEED_FLOOR on). */
 export type SeedFloorRule = "fixed" | "tail";
@@ -41,12 +45,26 @@ export function seedFloorRuleFrom(raw: string | undefined | null): SeedFloorRule
   return v === "true" || v === "1" ? "tail" : "fixed";
 }
 
+/** What `seedFloorNow` reads of a regime view (src/lib/risk/regime.ts `RegimeView`). */
+export type RegimeReading = Pick<RegimeView, "regime" | "sigmaRatio" | "feedAgeSecs">;
+
 /**
- * The rule a new pool opens with now: "tail" only while the flag is on and the asset's regime is NORMAL.
- * ELEVATED (realized σ over 1.5× base) and CRISIS keep today's 3% floor, as does an unmeasured regime.
+ * The rule a new pool opens with now: "tail" only while the flag is on and every reading given says
+ * NORMAL with realized σ measured (sigmaRatio not null) and a fresh price (feedAgeSecs known and at most
+ * RISK.STALE_CRISIS_SECS). The keeper passes both its live view (with RISK_MODES_V2, the mode's) and the
+ * measured one (`regimeOf`, whatever RISK_MODES_V2 says), so a restart that reads NORMAL before σ is
+ * measured keeps today's 3% floor. ELEVATED, CRISIS, no reading at all: "fixed".
  */
-export function seedFloorNow(rule: SeedFloorRule | undefined, regime: Regime | null | undefined): SeedFloorRule {
-  return rule === "tail" && regime === "NORMAL" ? "tail" : "fixed";
+export function seedFloorNow(rule: SeedFloorRule | undefined, ...readings: (RegimeReading | null | undefined)[]): SeedFloorRule {
+  if (rule !== "tail" || readings.length === 0) return "fixed";
+  const ok = (v: RegimeReading | null | undefined) =>
+    v != null &&
+    v.regime === "NORMAL" &&
+    v.sigmaRatio != null &&
+    Number.isFinite(v.sigmaRatio) &&
+    v.feedAgeSecs != null &&
+    v.feedAgeSecs <= RISK.STALE_CRISIS_SECS;
+  return readings.every(ok) ? "tail" : "fixed";
 }
 
 /** The tail floor charges this multiple of the highest real touch rate seen at the same distance. */
@@ -55,35 +73,44 @@ export const TAIL_FLOOR_MARGIN = 2;
 export const TAIL_FLOOR_MIN_BPS = 10;
 
 /**
- * The highest real touch rate per distance bucket (centre of the bucket in σ_eff units → rate as a share of
- * $1), before the margin. From scripts/short-window-calibration.ts over nine runs (SOL, BTC and ETH, each
- * in Nov 2022, Aug 2024 and Dec 1 2025 to Nov 30 2026): per bucket the highest rate any run saw with at
- * least 3 touched samples, then raised where needed so it never rises with distance. Buckets are 1σ wide
- * to d = 6, then 6–8, 8–10, 10–14 and 14–20, each at its centre. Every row but the 15m tail comes from a
- * crash month; the run behind each is named. The calibration is on Binance spot; the keeper's touch rule
- * reads Phoenix's mark, which the 2× margin is also there for.
+ * The touch rate per distance bucket (centre of the bucket in σ_eff units → rate as a share of $1), before
+ * the margin. Buckets are 1σ wide to d = 6, then 6–8, 8–10, 10–14 and 14–20, each at its centre.
+ *
+ * Read off scripts/short-window-calibration.ts over twelve runs: Binance spot (SOL, BTC and ETH, each in
+ * Nov 2022, Aug 2024 and Dec 1 2025 to Nov 30 2026) and Phoenix's own mark candles, which are what the
+ * keeper's touch rule reads (SOL, BTC and ETH, Dec 1 2025 to Nov 30 2026: Phoenix has no history before
+ * Nov 18 2025, so no crash month). Per bucket, the highest rate any run saw with at least 3 touched
+ * samples, the Binance runs widened by the measured gap between Phoenix's mark and Binance spot over the
+ * year both have, whichever of two readings of it is wider:
+ *   - the touch-rate ratio: Phoenix-mark rate over Binance rate per bucket (≥ 10 touched samples), at
+ *     most 1.4× on 5m and 1.25× on 15m: Binance's rate × that ratio;
+ *   - the wick overshoot: how much farther the mark reaches than spot over the window, in windows that
+ *     moved 2σ or more, p99 over the three assets, 0.9σ on 5m and 1.0σ on 15m: Binance's rate read that
+ *     much nearer the trigger.
+ * Then raised where needed so it never rises with distance. Every row is set by a crash month (Nov 2022 or
+ * Aug 2024) widened this way; Phoenix's own rates over its calm year sit under them in every bucket.
  */
 export const TAIL_TOUCH_RATES: Partial<Record<DurationPreset, readonly (readonly [number, number])[]>> = {
   "5m": [
-    [2.5, 0.010885], // SOL Nov 2022
-    [3.5, 0.005837], // SOL Nov 2022
-    [4.5, 0.004778], // BTC Nov 2022
-    [5.5, 0.001165], // SOL Nov 2022
-    [7, 0.000646], // raised to the 8–10 bucket's
-    [9, 0.000646], // SOL Nov 2022
-    [12, 0.000072], // BTC Nov 2022
-    [17, 0.000017], // ETH, the year to Nov 2026
+    [2.5, 0.015239], // touch-rate ratio
+    [3.5, 0.010227], // wick overshoot
+    [4.5, 0.006689], // touch-rate ratio
+    [5.5, 0.004149], // wick overshoot
+    [7, 0.00092], // wick overshoot
+    [9, 0.000904], // touch-rate ratio
+    [12, 0.000139], // wick overshoot
+    [17, 0.000024], // touch-rate ratio (the 14–20 bucket's run: ETH, the year to Nov 2026)
   ],
   "15m": [
-    [1.5, 0.044336], // SOL Nov 2022
-    [2.5, 0.022022], // ETH Nov 2022
-    [3.5, 0.009311], // SOL Nov 2022
-    [4.5, 0.004246], // SOL Nov 2022
-    [5.5, 0.003112], // BTC Nov 2022
-    [7, 0.001082], // raised to the 8–10 bucket's
-    [9, 0.001082], // SOL Nov 2022
-    [12, 0.000579], // raised to the 14–20 bucket's
-    [17, 0.000579], // SOL Nov 2022
+    [1.5, 0.05542], // touch-rate ratio
+    [2.5, 0.044336], // wick overshoot
+    [3.5, 0.022022], // wick overshoot
+    [4.5, 0.009311], // wick overshoot
+    [5.5, 0.004246], // wick overshoot
+    [7, 0.002188], // wick overshoot
+    [9, 0.001352], // touch-rate ratio
+    [12, 0.000724], // touch-rate ratio
+    [17, 0.000724], // touch-rate ratio
   ],
 };
 
