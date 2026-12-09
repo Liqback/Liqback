@@ -13,7 +13,7 @@ import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { DAY, hashIp, toMicro, type Caller } from "../keeper/limits";
+import { DAY, hashIp, netKeyOf, toMicro, type Caller } from "../keeper/limits";
 import { addBookSample, BOOK_SAMPLE_SECS, bookMicro, ipAllowed, KILL_MESSAGE, killAllows, lossStopTripped, type BookSample } from "../keeper/kill";
 import { allowedOwners, WICK_SHARED_POOL, yesHeldByOthers } from "../keeper/wick-guard";
 
@@ -147,12 +147,34 @@ describe("the admin endpoint, in-process", () => {
     expect(off).toMatchObject({ ok: true, kill: { on: false, source: null } });
   });
 
-  it("counts every attempt before the token is checked: the eleventh in a minute waits", async () => {
+  it("counts an allow-listed caller's attempts before the token is checked: the eleventh in a minute waits", async () => {
+    const k = await fresh({ KEEPER_ADMIN_TOKEN: TOKEN, ADMIN_IP_ALLOWLIST: "203.0.113.7,2001:db8::1" });
+    for (let i = 0; i < 10; i++) expect(k.adminKill({ caller: allowed, token: "guess", on: true, now: NOW })).toMatchObject({ status: 401 });
+    expect(k.adminKill({ caller: allowed, token: TOKEN, on: true, now: NOW })).toMatchObject({ ok: false, status: 429 });
+    // Another allow-listed caller is not held up by the first.
+    const other: Caller = { ipKey: hashIp("2001:db8::1"), operator: false, netKey: netKeyOf("2001:db8::1") };
+    expect(k.adminKill({ caller: other, token: TOKEN, on: true, now: NOW })).toMatchObject({ ok: true });
+  });
+
+  it("refuses a stranger before the limit, and records nothing for it (SECURITY_REVIEW M4)", async () => {
     const k = await fresh({ KEEPER_ADMIN_TOKEN: TOKEN, ADMIN_IP_ALLOWLIST: "203.0.113.7" });
-    for (let i = 0; i < 10; i++) expect(k.adminKill({ caller: stranger, token: "guess", on: true, now: NOW })).toMatchObject({ status: 403 });
-    expect(k.adminKill({ caller: stranger, token: TOKEN, on: true, now: NOW })).toMatchObject({ ok: false, status: 429 });
-    // Another caller is not held up by the stranger.
+    for (let i = 0; i < 50; i++) {
+      const s: Caller = { ipKey: hashIp(`198.51.100.${i}`), operator: false, netKey: netKeyOf(`198.51.100.${i}`) };
+      expect(k.adminKill({ caller: s, token: "guess", on: true, now: NOW })).toMatchObject({ ok: false, status: 403 });
+    }
+    // Fifty strangers in a minute: never a 429, and the stored rate log holds none of them.
+    expect(k.adminKill({ caller: stranger, token: TOKEN, on: true, now: NOW })).toMatchObject({ ok: false, status: 403 });
+    const rate = (globalThis as { __airbagStore?: { data: { rate?: Record<string, number[]> } } }).__airbagStore?.data.rate ?? {};
+    expect(Object.keys(rate).filter((key) => key.startsWith("admin:"))).toEqual([]);
+    // The allow-listed caller still gets in.
     expect(k.adminKill({ caller: allowed, token: TOKEN, on: true, now: NOW })).toMatchObject({ ok: true });
+  });
+
+  it("refuses everything, and records nothing, when the endpoint is not configured", async () => {
+    const k = await fresh({ KEEPER_ADMIN_TOKEN: "", ADMIN_IP_ALLOWLIST: "" });
+    for (let i = 0; i < 20; i++) expect(k.adminKill({ caller: allowed, token: TOKEN, on: true, now: NOW })).toMatchObject({ status: 403 });
+    const rate = (globalThis as { __airbagStore?: { data: { rate?: Record<string, number[]> } } }).__airbagStore?.data.rate ?? {};
+    expect(Object.keys(rate).filter((key) => key.startsWith("admin:"))).toEqual([]);
   });
 
   it("ADMIN_KILL holds the switch on: the endpoint cannot turn it off", async () => {

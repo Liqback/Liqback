@@ -127,7 +127,7 @@ async function fund(connection: Connection, w: Keypair, label: string) {
   if (!f.funded) throw new Error(`faucet for ${label}: ${f.reason}`);
   let b = await getBalances(connection, w.publicKey);
   if (b.sol < 0.003) {
-    const gas = await sponsorGas(w.publicKey.toBase58());
+    const gas = await sponsorGas(w.publicKey.toBase58(), OPERATOR);
     if (!gas.ok) throw new Error(`fee sponsorship for ${label}: ${gas.error}`);
     b = await getBalances(connection, w.publicKey);
   }

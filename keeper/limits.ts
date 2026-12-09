@@ -69,6 +69,12 @@ export const SIM_PER_IP_PER_MINUTE = 10;
 /** POST /tick: a pass that ended this recently is shared instead of starting another. */
 export const TICK_COALESCE_SECS = 2;
 export const TICK_PER_IP_PER_MINUTE = 30;
+/**
+ * POST /gas and POST /faucet, each on its own (SECURITY_REVIEW M3): requests per caller's network and in all,
+ * counted before the route's first RPC read, so a flood of addresses cannot spend the keeper's RPC quota or the
+ * day's fee-grant budget from one connection. The operator's own server and scripts are exempt.
+ */
+export const FUNDING_LIMITS = { perNetPerMinute: 6, perNetPerHour: 20, globalPerMinute: 30, globalPerHour: 300 } as const;
 
 const IP_SALT = "airbag-rate-v1";
 
@@ -101,6 +107,12 @@ export function ipNetwork(ip: string): string {
 
 /** `Caller.netKey` for an IP. */
 export const netKeyOf = (ip: string): string => hashIp(ipNetwork(ip));
+
+/**
+ * The key a caller's per-caller limits are counted under: its network (an IPv6 /64, which one connection can
+ * rotate through), else its address. For IPv4 the two are the same hash, so IPv4 keys are unchanged.
+ */
+export const callerNet = (caller: Caller): string => caller.netKey ?? caller.ipKey;
 
 /** The operator's own scripts (seed, smoke), running the keeper in-process on this machine. */
 export const OPERATOR: Caller = { ipKey: "operator", operator: true };
@@ -199,15 +211,15 @@ export function poolLimits(caller: Caller, demo = false): Limit[] {
   if (caller.operator) return [perMinute];
   if (demo) {
     return [
-      { key: `pool:demo:ip:${caller.ipKey}:m`, max: DEMO_POOL_LIMITS.perIpPerMinute, windowSecs: MINUTE },
-      { key: `pool:demo:ip:${caller.ipKey}:h`, max: DEMO_POOL_LIMITS.perIpPerHour, windowSecs: HOUR },
+      { key: `pool:demo:ip:${callerNet(caller)}:m`, max: DEMO_POOL_LIMITS.perIpPerMinute, windowSecs: MINUTE },
+      { key: `pool:demo:ip:${callerNet(caller)}:h`, max: DEMO_POOL_LIMITS.perIpPerHour, windowSecs: HOUR },
       { key: "pool:demo:all:m", max: DEMO_POOL_LIMITS.globalPerMinute, windowSecs: MINUTE },
       { key: "pool:demo:all:h", max: DEMO_POOL_LIMITS.globalPerHour, windowSecs: HOUR },
     ];
   }
   return [
-    { key: `pool:ip:${caller.ipKey}:m`, max: POOL_LIMITS.perIpPerMinute, windowSecs: MINUTE },
-    { key: `pool:ip:${caller.ipKey}:h`, max: POOL_LIMITS.perIpPerHour, windowSecs: HOUR },
+    { key: `pool:ip:${callerNet(caller)}:m`, max: POOL_LIMITS.perIpPerMinute, windowSecs: MINUTE },
+    { key: `pool:ip:${callerNet(caller)}:h`, max: POOL_LIMITS.perIpPerHour, windowSecs: HOUR },
     perMinute,
     { key: "pool:all:h", max: POOL_LIMITS.globalPerHour, windowSecs: HOUR },
   ];
@@ -224,14 +236,28 @@ export function demoOpenRefusal(caller: Caller, openDemoPools: number): string |
 }
 
 export const simLimits = (caller: Caller): Limit[] =>
-  caller.operator ? [] : [{ key: `sim:ip:${caller.ipKey}`, max: SIM_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
+  caller.operator ? [] : [{ key: `sim:ip:${callerNet(caller)}`, max: SIM_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
 
 export const tickLimits = (caller: Caller): Limit[] =>
-  caller.operator ? [] : [{ key: `tick:ip:${caller.ipKey}`, max: TICK_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
+  caller.operator ? [] : [{ key: `tick:ip:${callerNet(caller)}`, max: TICK_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
 
-/** POST /admin/kill: per caller, counted before the token is checked. */
+/**
+ * POST /gas or POST /faucet (SECURITY_REVIEW M3): per network and in all, each route on its own,
+ * checked before any RPC read so a flood costs no RPC credits. The operator is exempt.
+ */
+export const fundingLimits = (route: "gas" | "faucet", caller: Caller): Limit[] =>
+  caller.operator
+    ? []
+    : [
+        { key: `${route}:net:${callerNet(caller)}:m`, max: FUNDING_LIMITS.perNetPerMinute, windowSecs: MINUTE },
+        { key: `${route}:net:${callerNet(caller)}:h`, max: FUNDING_LIMITS.perNetPerHour, windowSecs: HOUR },
+        { key: `${route}:all:m`, max: FUNDING_LIMITS.globalPerMinute, windowSecs: MINUTE },
+        { key: `${route}:all:h`, max: FUNDING_LIMITS.globalPerHour, windowSecs: HOUR },
+      ];
+
+/** POST /admin/kill: per allow-listed caller, counted before the token is checked. */
 export const ADMIN_PER_IP_PER_MINUTE = 10;
-export const adminLimits = (caller: Caller): Limit[] => [{ key: `admin:ip:${caller.ipKey}`, max: ADMIN_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
+export const adminLimits = (caller: Caller): Limit[] => [{ key: `admin:ip:${callerNet(caller)}`, max: ADMIN_PER_IP_PER_MINUTE, windowSecs: MINUTE }];
 
 // ---- deployment and sale caps (the PROFILE caps, ./profile) -----------------
 //

@@ -1,6 +1,6 @@
 import { sponsorGas } from "@keeper/core";
 import { forward, hasWorker } from "@/lib/server/keeper-proxy";
-import { clientIp, jsonAnswer, readJsonBody } from "@/lib/server/request";
+import { callerFromRequest, clientIp, jsonAnswer, readJsonBody } from "@/lib/server/request";
 import { gasSchema } from "@/lib/server/schemas";
 
 export const runtime = "nodejs";
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     return jsonAnswer(r.json, r.status);
   }
   try {
-    const res = await sponsorGas(parsed.data.wallet);
+    const res = await sponsorGas(parsed.data.wallet, callerFromRequest(req));
     return jsonAnswer(res, res.ok ? 200 : res.status);
   } catch {
     return jsonAnswer({ ok: false, error: "Fee sponsorship failed right now." }, 500);

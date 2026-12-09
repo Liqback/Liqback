@@ -249,7 +249,9 @@ Only what is in the code and logged in [`docs/BUILD_LOG.md`](BUILD_LOG.md) with 
 - **Fee sponsorship.** When Predict's faucet sends no devnet SOL, the keeper sends that burner 0.012 devnet SOL,
   only to wallets that already hold faucet mUSDC and are out of SOL: once per wallet per hour and at most 5 times per
   wallet ever, at most 60 grants an hour in total, within a daily budget of 0.25 SOL (`GAS_DAILY_BUDGET_SOL`), and
-  never below the keeper's own 1 SOL reserve.
+  never below the keeper's own 1 SOL reserve. Requests are held to 6 a minute and 20 an hour per network (an IPv6 /64
+  counts as one network) and 30 a minute and 300 an hour in all, before any chain read; test-funds requests have the
+  same limits, counted apart.
 - **Test funds from Liqback.** Whenever a wallet holds less than one cover costs, "Get test funds from Liqback"
   (`POST /api/cover/faucet`, keeper `POST /faucet`) sends it 100 test mUSDC, and 0.02 SOL for fees to a wallet holding
   less, in one transaction out of a separate test-funds wallet the keeper derives from its own key. The keeper's own

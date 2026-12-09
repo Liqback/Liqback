@@ -114,14 +114,35 @@ export function reserveClaim(log: TestFundsLog, claim: Omit<TestFundsClaim, "sig
   return c;
 }
 
-/** The claim's transaction landed: record its signature. */
-export function settleClaim(c: TestFundsClaim, sig: string): void {
+/**
+ * Where reservation `c` sits in `log`: the same object, or, when another request has rebuilt the log
+ * with `cleanTestFundsLog` since `c` was reserved, its unsettled copy (same wallet and time).
+ */
+function claimIndex(log: TestFundsLog, c: TestFundsClaim): number {
+  const same = log.claims.lastIndexOf(c);
+  if (same >= 0) return same;
+  for (let i = log.claims.length - 1; i >= 0; i--) {
+    const x = log.claims[i];
+    if (x.wallet === c.wallet && x.ts === c.ts && x.sig === null) return i;
+  }
+  return -1;
+}
+
+/**
+ * The claim's transaction landed: record its signature on `c` and, when `log` is given (the store's log
+ * as it is now, which may be a rebuilt copy by the time the send confirms), on its entry there too.
+ */
+export function settleClaim(c: TestFundsClaim, sig: string, log?: TestFundsLog): void {
+  if (log) {
+    const i = claimIndex(log, c);
+    if (i >= 0) log.claims[i].sig = sig;
+  }
   c.sig = sig;
 }
 
 /** Nothing landed: hand the reservation back, so it counts against no limit. */
 export function forgetClaim(log: TestFundsLog, c: TestFundsClaim, net: string | null): void {
-  const i = log.claims.lastIndexOf(c);
+  const i = claimIndex(log, c);
   if (i >= 0) log.claims.splice(i, 1);
   if (net == null) return;
   const ts = log.nets[net];
