@@ -132,6 +132,7 @@ export async function guardianBuy(position: PerpPosition, d: BuyDeps): Promise<B
       sigma: at.sigma,
       secsLeft: market.endTs - landingNow(),
       mult: at.mult,
+      lead: at.lead,
     });
     if (floor) return { ok: false, reason: floor };
     const capped = d.premiumCheck(q.premiumUsdc);

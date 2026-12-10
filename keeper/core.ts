@@ -97,6 +97,7 @@ import { profilesVersion, publicProfiles } from "./profiles";
 import {
   assetModeNow,
   busyFor,
+  cexLeadNow,
   crisesNow,
   crisisBlock,
   crisisNow,
@@ -117,6 +118,8 @@ import {
 } from "./pull";
 import { modeSummary } from "./modes";
 import { checkSaleQuote, quoteFitsPool } from "./quote-check";
+import { LP_LEVERS } from "../src/config/lp-levers";
+import { cexLeadRefusal } from "../src/lib/risk/cex-lead";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, resolveIfDue } from "./resolver";
 import { mayWrite, ownPoolsOnly, refuseForeign } from "./scope";
@@ -1118,6 +1121,12 @@ function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; 
   const h = m ? haltCheck(m, tick, mode ? modeHaltPct(mode, haltPctFromEnv()) : haltPctFromEnv()) : null;
   if (h?.halt) {
     return `Too close to the trigger: ${m!.symbol} is ${Math.max(0, h.distPct).toFixed(2)}% from the strike (halt zone ${h.haltPct.toFixed(2)}%), so this pool sells no more cover. Cover already bought still pays if it is touched.`;
+  }
+  // LP lever 2 (CEX_LEAD, off): Binance already in the zone, or running toward the trigger ahead of Phoenix. Live
+  // Phoenix pools only; with the lever off this never refuses.
+  if (h && m && !m.demo && !isVenuePool(m) && LP_LEVERS.CEX_LEAD.ENABLED) {
+    const lead = cexLeadRefusal(cexLeadNow(m, h.haltPct), m.symbol);
+    if (lead) return lead;
   }
   return null;
 }

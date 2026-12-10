@@ -301,6 +301,7 @@ export function useCover(
           sigma: floorAt.sigma,
           secsLeft: pool.endTs - now,
           mult: floorAt.mult,
+          lead: floorAt.lead,
         })
       : null;
   // REGIME_BACKTEST §5 item 5: the busy-side multiplier on this cover's side, for the quote breakdown (1 = none).
@@ -482,6 +483,7 @@ export function useCover(
         sigma: at.sigma,
         secsLeft: market.endTs - landingNow(),
         mult: at.mult,
+        lead: at.lead,
       });
       if (floor) {
         setError(floor);

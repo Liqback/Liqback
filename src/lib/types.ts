@@ -191,7 +191,8 @@ export interface CrossCheck {
  * Why the keeper pulled its liquidity from a pool. "unsold": a sandbox pool nobody bought into in its
  * first minutes gave its seed back (keeper/unsold.ts); no price or risk rule set it off.
  */
-export type PullReason = "touch" | "halt-zone" | "crisis" | "kill-switch" | "standing" | "manual" | "unsold";
+/** "lead-floor" and "cex-lead": LP levers 1 and 2 (src/config/lp-levers.ts), never set while they are off. */
+export type PullReason = "touch" | "halt-zone" | "crisis" | "kill-switch" | "standing" | "manual" | "unsold" | "lead-floor" | "cex-lead";
 
 /** A keeper liquidity pull, as `/state` shows it. */
 export interface PoolPull {
@@ -255,6 +256,11 @@ export interface AssetRisk {
    * `crisis` alone describe the asset.
    */
   mode?: AssetMode | null;
+  /**
+   * LP lever 1 (src/config/lp-levers.ts LEAD_FLOOR): each side's post-move surcharge on the model floor, 1 when none
+   * (src/lib/risk/lead-floor.ts). Present only while the lever is on; absent with it off and on older keepers.
+   */
+  leadFloor?: { long: number; short: number };
 }
 
 /**

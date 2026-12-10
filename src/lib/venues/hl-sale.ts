@@ -18,7 +18,7 @@
 import { VENUES, type VenueFlags } from "../../config/venues";
 import { DEFAULT_VOL } from "../engine/barrier";
 import { isSolanaAddress } from "../engine/guards";
-import { floorMultFrom, sigmaEffFrom, spotTowardStrike } from "../engine/model-floor";
+import { floorMultFrom, leadFrom, sigmaEffFrom, spotTowardStrike } from "../engine/model-floor";
 import { modePriceMult } from "../risk/modes";
 import { floorMult } from "../risk/pricing";
 import type { DurationPreset, KeeperMarket, KeeperState, PerpPosition, PoolVenueId, PriceTick, Sym } from "../types";
@@ -101,10 +101,12 @@ export function floorInputs(
   pool: Pick<KeeperMarket, "symbol" | "dir" | "demo" | "venue">,
   keeper: Pick<KeeperState, "risk" | "hlRisk" | "jupRisk"> | null | undefined,
   prices: Partial<Record<Sym, Pick<PriceTick, "mark" | "oracle">>>,
-): { spot: number | null; sigma: number; mult: number } {
+): { spot: number | null; sigma: number; mult: number; lead?: { surcharge: number } | null } {
   if (pool.venue === "hyperliquid" || pool.venue === "jupiter") {
     const v = pool.venue;
     return { spot: spotTowardStrike(pool.dir, hlTick(keeper, pool.symbol, v)), sigma: hlSigma(keeper, pool.symbol, v), mult: floorMult(false, 1, modePriceMult(null, false)) };
   }
-  return { spot: spotTowardStrike(pool.dir, prices[pool.symbol]), sigma: sigmaEffFrom(keeper, pool.symbol), mult: floorMultFrom(keeper, pool) };
+  // LP lever 1 (LEAD_FLOOR, off): the lead floor's inputs for a live Phoenix pool; absent while the lever is off.
+  const lead = leadFrom(keeper, pool);
+  return { spot: spotTowardStrike(pool.dir, prices[pool.symbol]), sigma: sigmaEffFrom(keeper, pool.symbol), mult: floorMultFrom(keeper, pool), ...(lead ? { lead } : {}) };
 }

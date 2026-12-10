@@ -30,12 +30,12 @@ import { fetchCandleWindow, type PhoenixCandle } from "../src/lib/adapters/phoen
 import { getTicksTogether, type ServerTick } from "../src/lib/adapters/price";
 import { DEFAULT_VOL } from "../src/lib/engine/barrier";
 import { RISK } from "../src/lib/risk/config";
-import { modeHaltPct, regimeOfMode } from "../src/lib/risk/modes";
-import { busySide, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
+import { modeHaltPct, modePriceMult, regimeOfMode } from "../src/lib/risk/modes";
+import { busySide, floorMult, soldPayoutBySide, type BusySide } from "../src/lib/risk/pricing";
 import { nextVolMark, regimeOf, regimeRefusal, unmeasuredLiveRefusal, volLevel, type RegimeView, type VolMark } from "../src/lib/risk/regime";
 import { markStuckWords } from "../src/lib/risk/stuck-mark";
 import { SYMBOLS, type AssetCrisis, type AssetMode, type AssetRisk, type PoolPull, type PullReason, type Side, type Sym, type TouchProof } from "../src/lib/types";
-import { chain, cuIx, keeperPubkey, sleep, withRpc } from "./chain";
+import { chain, cuIx, fetchMarketsBatch, keeperPubkey, sleep, withRpc } from "./chain";
 import { CONFIRM_DEADLINE_MS, confirmSignature, TransactionFailedError } from "./confirm";
 import { assetCrisisOf, crisisStateOfMode, noteCrisisHistory, openVolatilityMark } from "./crisis";
 import { keeperEnv } from "./env";
@@ -62,6 +62,10 @@ import {
   type PriceSample,
 } from "./halt";
 import { backfillShortRings, countModeMinutes, modeNow, noteModePrice, updateMode } from "./modes";
+import { LP_LEVERS } from "../src/config/lp-levers";
+import { sideSurcharges } from "../src/lib/risk/lead-floor";
+import { leadCheckFor, pollLead } from "./cex-lead";
+import { leadFloorBreaches, type FloorPool } from "./lead-floor";
 import { redactError } from "./public";
 import { adoptedEmpty } from "./adopt";
 import { mayWrite, refuseForeign } from "./scope";
@@ -598,6 +602,9 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
   const sandboxInCrisis = sandboxRunsInCrisis(keeperEnv());
   const jobs: { m: StoredMarket; reason: PullReason; detail?: PullDetail }[] = [];
   const fresh: string[] = [];
+  // LP levers 1 and 2 (off): the live pools the lead floor reads, and this pass's Binance read.
+  const floorPools: StoredMarket[] = [];
+  if (LP_LEVERS.CEX_LEAD.ENABLED) await pollLead().catch(() => undefined);
   for (const m of markets) {
     // A Hyperliquid pool is guarded on Hyperliquid's prices and risk state (./hl-watch `guardHlPools`), never on Phoenix's.
     if ((m.venue ?? "phoenix") !== "phoenix") continue;
@@ -662,6 +669,30 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
       console.log(`[keeper] HALT ${m.name}: spot ${h.distPct.toFixed(3)}% from the strike (halt distance ${h.haltPct.toFixed(3)}%)`);
       jobs.push({ m, reason: "halt-zone", detail: { distPct: round2(h.distPct), haltPct: round2(h.haltPct) } });
       fresh.push(m.name);
+      continue;
+    }
+    // LP lever 2 (CEX_LEAD, off): Binance in the halt zone, or running toward the trigger ahead of Phoenix. Live pools only.
+    if (h && !m.demo && LP_LEVERS.CEX_LEAD.ENABLED) {
+      const lead = leadCheckFor(m, h.haltPct, logFor(m.symbol));
+      if (lead.pull) {
+        console.log(`[keeper] CEX-LEAD ${m.name}: ${lead.why} (Binance ${lead.leadDistPct?.toFixed(3)}% from the strike, moved ${lead.leadMovePct?.toFixed(3) ?? "?"}% toward it, Phoenix ${lead.feedMovePct?.toFixed(3) ?? "?"}%)`);
+        jobs.push({ m, reason: "cex-lead", detail: { distPct: round2(lead.leadDistPct ?? h.distPct), haltPct: round2(h.haltPct) } });
+        fresh.push(m.name);
+        continue;
+      }
+    }
+    if (h && !m.demo && LP_LEVERS.LEAD_FLOOR.ENABLED) floorPools.push(m);
+  }
+  // LP lever 1 (LEAD_FLOOR, off): live pools priced under the lead floor, read at most once per CHECK_SECS.
+  if (floorPools.length > 0) {
+    const byPda = new Map(floorPools.map((m) => [m.pda, m]));
+    const breaches = await leadFloorBreaches(floorPools as FloorPool[], (s) => leadFloorInputs(s, ticks), fetchMarketsBatch).catch(() => []);
+    for (const b of breaches) {
+      const m = byPda.get(b.pda);
+      if (!m) continue;
+      console.log(`[keeper] LEAD-FLOOR ${m.name}: pool price ${b.price.toFixed(4)} under the lead floor ${b.floor.toFixed(4)}`);
+      jobs.push({ m, reason: "lead-floor" });
+      fresh.push(m.name);
     }
   }
   for (let i = 0; i < jobs.length; i += PULL_BATCH) {
@@ -671,6 +702,37 @@ export async function guardOpenPools(markets: StoredMarket[], ticks: Partial<Rec
   await preparePulls(markets, now).catch(() => undefined);
   return fresh;
 }
+
+/**
+ * LP lever 1 (LEAD_FLOOR): the lead floor's inputs for an asset's live pools, as the buy page takes them: the
+ * tick, σ_eff, the model floor multiplier (busy side and mode included) and the side's post-move surcharge.
+ */
+function leadFloorInputs(symbol: Sym, ticks: Partial<Record<Sym, ServerTick>>) {
+  const nowMs = Date.now();
+  const t = ticks[symbol];
+  const mode = assetModeNow(symbol, nowMs)?.mode ?? null;
+  const sur = sideSurcharges(movePoints(symbol), nowMs);
+  const sideOf = (dir: "DN" | "UP"): Side => (dir === "DN" ? "long" : "short");
+  return {
+    tick: t && nowMs - t.ts <= STALE_TICK_MS ? (markStuckNow(symbol) ? { mark: Number.NaN, oracle: t.oracle } : t) : null,
+    sigma: sigmaEffFor(symbol, nowMs),
+    mult: (dir: "DN" | "UP") => floorMult(false, busyFor(symbol, sideOf(dir), nowMs).mult, modePriceMult(mode, false)),
+    surcharge: (dir: "DN" | "UP") => sur[sideOf(dir)],
+  };
+}
+
+/** The keeper's price log for an asset as move points (the mark, or the oracle where the mark is missing). */
+function movePoints(symbol: Sym): { t: number; px: number }[] {
+  const out: { t: number; px: number }[] = [];
+  for (const x of logFor(symbol)) {
+    const px = x.mark > 0 ? x.mark : (x.oracle ?? 0);
+    if (px > 0) out.push({ t: x.t, px });
+  }
+  return out;
+}
+
+/** LP lever 2 (CEX_LEAD): the Binance rule for a pool at the sale boundary (keeper/core.ts `saleClosed`). */
+export const cexLeadNow = (m: { symbol: Sym; dir: "DN" | "UP"; strike: number }, zonePct: number) => leadCheckFor(m, zonePct, logFor(m.symbol));
 
 // ---- reads for the rest of the keeper -------------------------------------------------------------
 
@@ -878,6 +940,8 @@ export function riskView(nowMs: number = Date.now()): Partial<Record<Sym, AssetR
       // How many minutes back the 60-minute move rule sees: under 60 after a restart whose candle backfill failed.
       move60SeenMins: move60SeenMins(logFor(s), nowMs),
       busy: { long: busyFor(s, "long", nowMs), short: busyFor(s, "short", nowMs) },
+      // LP lever 1 (LEAD_FLOOR, off): each side's post-move surcharge on the model floor. Absent with the lever off.
+      ...(LP_LEVERS.LEAD_FLOOR.ENABLED ? { leadFloor: sideSurcharges(movePoints(s), nowMs) } : {}),
       // RISK_MODES_V2 (PAUSE_REDUCTION_SPEC §4): the asset's mode, trigger and calmAt. Absent with the flag off.
       ...(mode ? { mode } : {}),
     };

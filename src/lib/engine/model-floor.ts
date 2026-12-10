@@ -19,7 +19,9 @@
  * Closed pools: a pool the keeper has pulled its liquidity from (touched, halt zone, crisis, or a
  * sandbox pool that went unsold) is never quoted again; these are the words the page shows for it.
  */
+import { LP_LEVERS } from "../../config/lp-levers";
 import { fmtPct, fmtPrice } from "../format";
+import { leadFloor } from "../risk/lead-floor";
 import { modePriceMult } from "../risk/modes";
 import { floorMult } from "../risk/pricing";
 import { seedPriceBpsWith, type SeedFloorRule } from "../risk/seed-floor";
@@ -57,6 +59,16 @@ export function floorMultFrom(keeper: Pick<KeeperState, "risk"> | null | undefin
   return floorMult(pool.demo, busyMultFrom(keeper, pool.symbol, pool.dir), modePriceMult(modeFrom(keeper, pool.symbol), pool.demo));
 }
 
+/**
+ * LP lever 1 (src/config/lp-levers.ts LEAD_FLOOR): the post-move surcharge the keeper reports for the pool's side,
+ * or null while the lever is off and for a demo pool (exempt, as from every §5 rule). Null leaves the floor as it was.
+ */
+export function leadFrom(keeper: Pick<KeeperState, "risk"> | null | undefined, pool: Pick<KeeperMarket, "symbol" | "dir" | "demo">): { surcharge: number } | null {
+  if (!LP_LEVERS.LEAD_FLOOR.ENABLED || pool.demo) return null;
+  const s = keeper?.risk?.[pool.symbol]?.leadFloor?.[pool.dir === "DN" ? "long" : "short"];
+  return { surcharge: typeof s === "number" && Number.isFinite(s) && s >= 1 ? s : 1 };
+}
+
 /** The feed nearest the trigger: the lower of mark and oracle for a DN barrier, the higher for UP. */
 export function spotTowardStrike(dir: Dir, tick: { mark: number; oracle: number } | null | undefined): number | null {
   if (!tick) return null;
@@ -88,8 +100,13 @@ export function openingPriceBps(a: { dir: Dir; tick: { mark: number; oracle: num
 export const MODEL_FLOOR_TEXT =
   "This pool is priced below the current odds of a touch, so it is not selling cover right now. It sells again once the price moves away from the trigger; another window or trigger may have a pool.";
 
-/** The price the pool must be at or above: the touch probability times `mult` (1 when not given). */
-export function modelFloor(a: { spot: number; strike: number; sigma: number; secsLeft: number; mult?: number }): number {
+/**
+ * The price the pool must be at or above: the touch probability times `mult` (1 when not given). With `lead` (LP
+ * lever 1, only while it is on) the floor is src/lib/risk/lead-floor.ts `leadFloor`: that, times the side's
+ * post-move surcharge, plus what a one-minute head start is worth.
+ */
+export function modelFloor(a: { spot: number; strike: number; sigma: number; secsLeft: number; mult?: number; lead?: { surcharge?: number } | null }): number {
+  if (a.lead) return leadFloor({ spot: a.spot, strike: a.strike, sigma: a.sigma, secsLeft: a.secsLeft, mult: a.mult, surcharge: a.lead.surcharge });
   const mult = a.mult != null && Number.isFinite(a.mult) ? Math.max(1, a.mult) : 1;
   return touchProbability(a.spot, a.strike, a.sigma, a.secsLeft) * mult;
 }
@@ -98,9 +115,17 @@ export function modelFloor(a: { spot: number; strike: number; sigma: number; sec
 export const MODEL_FLOOR_TOLERANCE = 0.0001;
 
 /** The refusal for a pool priced under the model (by more than the tolerance), or null when it may sell. */
-export function modelFloorRefusal(a: { poolPrice: number; spot: number | null; strike: number; sigma: number; secsLeft: number; mult?: number }): string | null {
+export function modelFloorRefusal(a: {
+  poolPrice: number;
+  spot: number | null;
+  strike: number;
+  sigma: number;
+  secsLeft: number;
+  mult?: number;
+  lead?: { surcharge?: number } | null;
+}): string | null {
   if (a.spot == null || !(a.secsLeft > 0)) return null;
-  const floor = modelFloor({ spot: a.spot, strike: a.strike, sigma: a.sigma, secsLeft: a.secsLeft, mult: a.mult });
+  const floor = modelFloor({ spot: a.spot, strike: a.strike, sigma: a.sigma, secsLeft: a.secsLeft, mult: a.mult, lead: a.lead });
   return a.poolPrice >= floor - MODEL_FLOOR_TOLERANCE ? null : MODEL_FLOOR_TEXT;
 }
 
