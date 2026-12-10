@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DECLUTTER_N2, HOME_SIMPLE } from "../src/lib/config";
 import { REAL_ROW_LABEL, TAPE_FOLD_ROWS, TRUST_NOTE, TRUST_ROW_LABEL } from "../src/lib/folds";
 import { RISK_RULE_LINES } from "../src/lib/risk/panel";
-import { activateKey, CTA, expectNoHorizontalOverflow, openFold, QUICK_ACTIVATE, shot, trackPageErrors } from "./helpers";
+import { activateKey, CTA, expectNoHorizontalOverflow, openEarnFeed, openFold, QUICK_ACTIVATE, shot, trackPageErrors } from "./helpers";
 import { blockFunding, calmState, editKeeperState } from "./fixtures";
 
 /**
@@ -129,10 +129,11 @@ test.describe("DECLUTTER_SPEC N2 rank 7: sections that open on a tap", () => {
   test("7: the feeds are one card, Live activity, with the trades and the settled pools as its two lists", async ({ page }, info) => {
     test.skip(!DECLUTTER_N2, OFF_NOTE);
     const errors = trackPageErrors(page);
-    // HOME_SIMPLE takes the feed off Get Covered; the same card is on Earn Yield (and the figures on /stats).
-    if (HOME_SIMPLE) await page.goto("/earn");
+    // HOME_SIMPLE takes the feed off Get Covered; the same card is under Advanced on Earn Yield (and the figures on /stats).
+    if (HOME_SIMPLE) await openEarnFeed(page);
     else await openHome(page);
-    const card = page.locator("[data-part='policy-feed']");
+    // The card around the feed: its head and the trades are one block, the settled pools the next.
+    const card = page.locator("[data-part='policy-feed']").locator("xpath=..");
     await card.scrollIntoViewIfNeeded();
     await expect(card.locator(".label").first()).toHaveText("Live activity");
     await expect(card.locator("[data-part='feed-section-chip']")).toHaveText("Sandbox · test wallets");

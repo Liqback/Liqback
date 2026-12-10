@@ -9,6 +9,7 @@ import {
   goToEarnYield,
   goToGetCovered,
   openDirectPools,
+  openEarnFeed,
   pills,
   shot,
   trackPageErrors,
@@ -568,8 +569,8 @@ test.describe("resilience", () => {
       return route.fulfill({ response: res, json: { ...json, events } });
     });
 
-    // HOME_SIMPLE takes the feed off Get Covered; the same card is on Earn Yield.
-    if (HOME_SIMPLE) await page.goto("/earn");
+    // HOME_SIMPLE takes the feed off Get Covered; the same card is under Advanced on Earn Yield.
+    if (HOME_SIMPLE) await openEarnFeed(page);
     else await openQuote(page);
     const feed = page.locator("[data-part='policy-feed']");
     const rows = feed.locator("li");

@@ -3,7 +3,7 @@ import path from "node:path";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { DECLUTTER_N2, HOME_SIMPLE } from "../src/lib/config";
-import { expectNoHorizontalOverflow, SOLSCAN_DEVNET_TX, trackPageErrors, tractionBar } from "./helpers";
+import { expectNoHorizontalOverflow, openEarnFeed, SOLSCAN_DEVNET_TX, trackPageErrors, tractionBar } from "./helpers";
 
 /**
  * P0-5: the devnet proof strip on the first screen, the honest traction bar, the settled-pool feed
@@ -161,8 +161,9 @@ test.describe("P0-5: devnet proof, traction and /stats", () => {
   });
 
   test("live feed: recent settled pools with devnet links even with no policy, one sandbox label on the section, live pools marked", async ({ page }) => {
-    // HOME_SIMPLE takes the feed off Get Covered; the same card is on Earn Yield.
-    await page.goto(HOME_SIMPLE ? "/earn" : "/");
+    // HOME_SIMPLE takes the feed off Get Covered; the same card is under Advanced on Earn Yield.
+    if (HOME_SIMPLE) await openEarnFeed(page);
+    else await page.goto("/");
     const settled = page.locator("[data-part='settled-feed']").first();
     // DECLUTTER_SPEC F2: the settled pools are the second list of the "Live activity" card, one tap away.
     if (DECLUTTER_N2) {

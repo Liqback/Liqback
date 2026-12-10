@@ -595,11 +595,13 @@ test.describe("the control-room home page", () => {
       await expect(story(page), at).toBeVisible();
       await expectNoHorizontalOverflow(page);
 
-      // The headline: clamp(44px, 11.5vw, 80px) while the page is one column; beside the cover card it is sized
-      // to its own column, inside the same 44 to 80px.
+      // The headline: clamp(44px, 11.5vw, 80px) while the page is one column (HOME_SIMPLE: clamp(36px, 9.6vw, 80px),
+      // so a phone's first screen reaches the cover card); beside the cover card it is sized to its own column,
+      // inside the same floor to 80px.
+      const [floor, vw] = HOME_SIMPLE ? [36, 0.096] : [44, 0.115];
       const size = parseFloat(await h1.evaluate((el) => getComputedStyle(el).fontSize));
-      if (width < 1024) expect(Math.abs(size - Math.min(80, Math.max(44, width * 0.115))), `headline ${size}px ${at}`).toBeLessThan(0.6);
-      else expect(size >= 44 && size <= 80, `headline ${size}px ${at}`).toBe(true);
+      if (width < 1024) expect(Math.abs(size - Math.min(80, Math.max(floor, width * vw))), `headline ${size}px ${at}`).toBeLessThan(0.6);
+      else expect(size >= floor && size <= 80, `headline ${size}px ${at}`).toBe(true);
       const hero = (await page.locator("[data-part='hero']").boundingBox())!;
       const fits = await h1.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
       expect(fits, `no word of the headline is wider than its column ${at}`).toBe(true);

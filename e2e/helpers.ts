@@ -316,6 +316,21 @@ export const pills = (page: Page, group: string): Locator => page.getByRole("gro
  * what is inside: in a closed row that is in the page but not on screen. With DECLUTTER_N2 off there is no
  * row (the section is an open block) and this does nothing.
  */
+/** Earn Yield with the live activity feed on screen: the feed sits in the closed "Advanced" section there
+ *  (HOME_SIMPLE took it off Get Covered), so this opens that section. */
+export async function openEarnFeed(page: Page): Promise<Locator> {
+  await page.goto("/earn");
+  const advanced = directPools(page);
+  await expect(advanced).toHaveCount(1, { timeout: 30_000 });
+  await advanced.evaluate((el) => {
+    if (!(el as HTMLDetailsElement).open) el.querySelector<HTMLElement>(":scope > summary")?.click();
+  });
+  await expect(advanced).toHaveJSProperty("open", true);
+  const feed = page.locator("[data-part='policy-feed']");
+  await feed.scrollIntoViewIfNeeded();
+  return feed;
+}
+
 export async function openFold(section: Locator): Promise<void> {
   if (!DECLUTTER_N2) return;
   const fold = section.locator("details[data-fold]");
