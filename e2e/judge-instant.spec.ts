@@ -100,6 +100,7 @@ async function chartGeometry(page: Page) {
       zoneSide: zone?.getAttribute("data-side") ?? null,
       zonePinned: zone?.getAttribute("data-pinned") ?? null,
       pins,
+      tags: Array.from(document.querySelectorAll("#instrument [data-part='chart-tag'] > text")).map((t) => t.textContent ?? ""),
       zoneTop: num("[data-part='payout-zone']", "y"),
       zoneHeight: num("[data-part='payout-zone']", "height"),
       strikeY: num("[data-part='strike-line']", "y1"),
@@ -177,10 +178,21 @@ test.describe("instant judge path", () => {
       // The hatch is above the strike, the liquidation line inside it, the price under both. The scale is zoomed to the
       // last 30 minutes of prices, so a strike that far above (a 25x short's, ~3-4%) is usually off it: then no line is
       // drawn as if it were near; both tags are pinned to the top edge with their distance, the hatch a strip on that edge.
+      // The quote lookup keeps the previous answer while the new one loads (use-cover: SWR keepPreviousData), so for a
+      // moment the chart can still carry the earlier quote's strike: read it once it carries this short's own, above the price.
+      await expect
+        .poll(
+          async () => {
+            const now = await chartGeometry(page);
+            return now.strikeY != null ? now.strikeY < (now.liveY ?? -Infinity) : now.pins.some((p) => p.line === "strike" && p.edge === "top");
+          },
+          { message: "the chart carries this short's strike, above the price", timeout: 20_000 },
+        )
+        .toBe(true);
       const g = await chartGeometry(page);
       expect(g.zoneSide).toBe("short");
       if (g.strikeY == null) {
-        expect(g.pins.map((p) => [p.line, p.edge]), "K and LIQ pinned to the top").toEqual([
+        expect(g.pins.map((p) => [p.line, p.edge]), `K and LIQ pinned to the top: ${JSON.stringify(g)}`).toEqual([
           ["strike", "top"],
           ["liq", "top"],
         ]);
