@@ -87,7 +87,7 @@ import {
 import { dayCoverBlocker, lastMinuteBlocker, saleFeedBlocker, worstRegime } from "../src/lib/risk/regime";
 import { capitalUsdc, dayExposureAllows, dayExposureRefusal, daySeedOpen } from "../src/lib/risk/exposure";
 import { modeHaltPct, modePayoutCap, modePriceMult, surgeSaleBlocker, surgeSizeRefusal, surgeWindowBlocker } from "../src/lib/risk/modes";
-import { seedMult } from "../src/lib/risk/pricing";
+import { seedMult, soldPayoutBySide } from "../src/lib/risk/pricing";
 import { holdLease, readLease, tickBlocker } from "./lease";
 import { judgeProgram, PM_AMM_PIN, PROGRAM_CHECK_EVERY_MS, readProgram, type ProgramCheck } from "./program-watch";
 import { lookupMarket, redactError, stateMarkets, toPublic } from "./public";
@@ -120,13 +120,14 @@ import { modeSummary } from "./modes";
 import { checkSaleQuote, quoteFitsPool } from "./quote-check";
 import { LP_LEVERS } from "../src/config/lp-levers";
 import { cexLeadRefusal } from "../src/lib/risk/cex-lead";
+import { correlatedCapCheck, correlatedCapRefusal, type Outstanding } from "../src/lib/risk/correlated-caps";
 import { resolveSigDue } from "./resolve-log";
 import { ensureResolveSig, ensureTouchProof, publishTouchProof, resolveIfDue } from "./resolver";
 import { mayWrite, ownPoolsOnly, refuseForeign } from "./scope";
 import { flushStore, isArchived, loadArchive, loadStore, markDirty, upsertMarket, type StoredMarket } from "./store";
 import { applySimWick, fetchCandles, sampleOpenMarkets } from "./watcher";
 import { poolsToVerify, VERIFY_EVERY_MS, verifyPools } from "./verifier";
-import { houseCapacityUsdc, yieldStep } from "./yield/epoch";
+import { houseCapacityUsdc, loadLedger, yieldStep } from "./yield/epoch";
 import { solBurn } from "../src/lib/safety/runway";
 import { solSpend } from "./sol-ledger";
 import { tapeHealth } from "../src/lib/tape/tape";
@@ -1131,6 +1132,28 @@ function saleClosed(pool: { pda: string; endTs: number }, tick: { mark: number; 
   return null;
 }
 
+/**
+ * LP lever 5 (CORRELATED_CAPS): Boost's NAV from the house book, or, before the book exists, the keeper's capital
+ * (free + seeded) times BOOST_SHARE_FALLBACK.
+ */
+async function boostUsdcNow(): Promise<number> {
+  const led = loadLedger();
+  if (led) return Math.max(0, led.book.boost.nav);
+  const b = await balances();
+  const seeded = deployedSeeds().reduce((sum, d) => sum + d.seedUsdc, 0);
+  return capitalUsdc({ freeUsdc: b.usdc, seededOpenUsdc: seeded }) * LP_LEVERS.CORRELATED_CAPS.BOOST_SHARE_FALLBACK;
+}
+
+/** LP lever 5: why a live cover paying `payoutUsdc` on (symbol, side) would break a correlated-touch cap, or null. */
+async function correlatedCapBlock(symbol: Sym, side: Side, payoutUsdc: number): Promise<string | null> {
+  const d = loadStore();
+  const pools = Object.values(d.markets);
+  const outstanding: Outstanding = {};
+  for (const s of SYMBOLS) outstanding[s] = soldPayoutBySide(pools, d.events, s);
+  const check = correlatedCapCheck({ symbol, side, payoutUsdc, outstanding, boostUsdc: await boostUsdcNow() });
+  return correlatedCapRefusal(check, symbol, side);
+}
+
 /** The seed a new pool would get from `usdc` of free keeper mUSDC. */
 const seedFor = (usdc: number): number => Math.floor(Math.min(keeperEnv().seedUsdc, usdc * 0.5));
 
@@ -1401,6 +1424,12 @@ export async function findOrCreateMarket(req: CoverMarketRequest, caller: Caller
       const shrunk = checkSaleQuote(req, env.proxySecret, nowSecs(), cap);
       if (!shrunk.ok) return { ok: false, code: "quote", error: shrunk.error };
     }
+  }
+  // LP lever 5 (CORRELATED_CAPS, off): cover outstanding on this asset and side, and on this side across every
+  // asset, stays within its share of Boost. A live sale only; with the lever off nothing is read here.
+  if (!req.findOnly && !req.demo && sale.claims && LP_LEVERS.CORRELATED_CAPS.ENABLED) {
+    const refused = await correlatedCapBlock(req.symbol, req.side, sale.claims.payoutRaw / 1_000_000);
+    if (refused) return { ok: false, code: "capped", error: refused };
   }
   const tick = await getTick(req.symbol);
   // A pool is never opened or matched against a missing or stale price.
