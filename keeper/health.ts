@@ -35,7 +35,7 @@ import { KEEPER_MIN_SOL } from "./limits";
 import { keeperRunway, runwayAlert, type KeeperRunway } from "./runway";
 import type { SolBurn } from "../src/lib/safety/runway";
 import type { ProgramCheck } from "./program-watch";
-import { HOLD_REASONS, STANDING_REOPEN_GRACE_SECS, STANDING_SLOTS, standingCrisisHoldSecs, type HoldReason, type StandingStatus } from "./standing";
+import { HOLD_REASONS, STANDING_REOPEN_GRACE_SECS, standingCrisisHoldSecs, standingSlotCap, type HoldReason, type StandingStatus } from "./standing";
 import type { TapeHealth } from "../src/lib/tape/tape";
 import { claimsLeft, TEST_FUNDS_SOL, TEST_FUNDS_USDC, TEST_FUNDS_WARN_CLAIMS } from "../src/lib/test-funds";
 
@@ -426,7 +426,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
       const reopening = empty - (overdue ? 0 : held);
       if (held > 0 && !overdue) byDesign("standing", standingHeldWords(s));
       if (reopening > 0) warn("standing", `${reopening} of ${s.wanted} standing pools are being reopened.`);
-      if (s.dropped > 0) warn("standing", `${s.dropped} of ${STANDING_SLOTS.length} standing pools are paused to save SOL.`);
+      if (s.dropped > 0) warn("standing", `${s.dropped} of ${standingSlotCap()} standing pools are paused to save SOL.`);
     }
   } else if (i.openPools === 0) {
     page("standing", "No pool is open.");
@@ -500,7 +500,7 @@ export function healthOf(i: HealthInput, version = buildVersion()): KeeperHealth
       wanted: s?.wanted ?? 0,
       filled: s?.filled ?? 0,
       dropped: s?.dropped ?? 0,
-      slots: STANDING_SLOTS.length,
+      slots: standingSlotCap(),
       held: s?.heldEmpty ?? 0,
       heldUntil: (s?.heldEmpty ?? 0) > 0 ? (s?.heldUntil ?? null) : null,
     },

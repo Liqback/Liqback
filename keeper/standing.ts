@@ -20,6 +20,7 @@ import type { DurationPreset, Side, Sym } from "../src/lib/types";
 import { dirForSide } from "../src/lib/types";
 import { riskModesOn } from "./halt";
 import { KEEPER_MIN_SOL } from "./limits";
+import { LP_LEVERS } from "../src/config/lp-levers";
 
 export interface StandingSlot {
   symbol: Sym;
@@ -37,6 +38,16 @@ export const STANDING_SLOTS: readonly StandingSlot[] = [
   { symbol: "ETH", side: "long", movePct: 5, duration: "24h" },
   { symbol: "ETH", side: "short", movePct: 5, duration: "24h" },
 ];
+
+/**
+ * The standing slots kept at most: all of STANDING_SLOTS, or with LP lever 3 (src/config/lp-levers.ts FEWER_POOLS,
+ * off) its first STANDING_SLOTS (SOL long and short). Each slot opens about 1.5 pools a day whose rent never comes
+ * back (POOL_SOL_COST, TOUCH_ALLOWANCE).
+ */
+export function standingSlotCap(): number {
+  const f = LP_LEVERS.FEWER_POOLS;
+  return f.ENABLED ? Math.max(0, Math.min(STANDING_SLOTS.length, Math.floor(f.STANDING_SLOTS))) : STANDING_SLOTS.length;
+}
 
 /** Devnet SOL one new pool costs the keeper (rent that is never returned, plus fees). Measured Dec 5. */
 export const POOL_SOL_COST = 0.028;
@@ -108,7 +119,7 @@ export function affordableSlots(sol: number, now: number): number {
   const spare = sol - KEEPER_MIN_SOL - STANDING_HEADROOM_SOL;
   if (spare <= 0) return 0;
   const perSlot = days * (86_400 / DURATION_SECS["24h"]) * POOL_SOL_COST * (1 + TOUCH_ALLOWANCE);
-  return Math.max(0, Math.min(STANDING_SLOTS.length, Math.floor(spare / perSlot)));
+  return Math.max(0, Math.min(standingSlotCap(), Math.floor(spare / perSlot)));
 }
 
 /** Devnet SOL a day the standing set costs at `slots` slots (what docs/BUILD_LOG.md and /api/health report). */
@@ -221,7 +232,7 @@ export function standingStatus(
   return {
     wanted,
     filled: wanted - empty.length,
-    dropped: STANDING_SLOTS.length - wanted,
+    dropped: standingSlotCap() - wanted,
     next: empty.find((s) => reasonOf(s.symbol) == null) ?? null,
     heldEmpty: held.length,
     heldUntil: held.length > 0 ? heldUntil : null,

@@ -55,8 +55,13 @@ export const LP_LEVERS = Object.freeze({
     STANDING_SLOTS: 2,
     /** A price-move request joins an open pool whose move is within this share of its own (0.15 today). */
     MOVE_JOIN_TOLERANCE: 0.3,
-    /** A live request joins an open pool with at least this share of its window left (0.5 today). */
-    MIN_REMAINING_FRACTION: 0.25,
+    /**
+     * A live request joins an open pool with at least this share of its window left (0.5 today). Lower joins more
+     * often, but a buyer then gets less time than the window asked for (the page shows the pool's own end).
+     */
+    MIN_REMAINING_FRACTION: 0.4,
+    /** A live liquidation request joins a pool whose strike is up to this far past the 0.5% buffer (0.015 today). */
+    MAX_STRIKE_GAP: 0.025,
   }),
   EXIT_FEE: Object.freeze({
     ENABLED: false,

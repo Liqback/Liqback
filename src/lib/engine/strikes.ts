@@ -10,6 +10,7 @@
  * liquidation price: it is the least likely to touch, so it is the cheapest
  * cover that still pays whenever the position dies.
  */
+import { LP_LEVERS } from "../../config/lp-levers";
 import { RISK } from "../risk/config";
 import type { Dir, DurationPreset, Side, Sym } from "../types";
 
@@ -158,9 +159,29 @@ export function strikeInBand(symbol: Sym, side: Side, spot: number, strike: numb
   return pool ? newStrikeDistanceOk(pool.duration, pool.demo, dist) : true;
 }
 
-export function strikeQualifies(side: Side, liqPrice: number, strike: number): boolean {
-  const { lo, hi } = strikeBounds(side, liqPrice);
+export function strikeQualifies(side: Side, liqPrice: number, strike: number, maxGap: number = MAX_STRIKE_GAP): boolean {
+  const lo = side === "long" ? liqPrice * (1 + LIQ_BUFFER) : liqPrice * (1 - maxGap);
+  const hi = side === "long" ? liqPrice * (1 + maxGap) : liqPrice * (1 - LIQ_BUFFER);
   return strike >= lo - 1e-9 && strike <= hi + 1e-9;
+}
+
+/** The numbers a request's join rule uses. */
+export interface JoinRule {
+  minRemainingFraction: number;
+  moveJoinTolerance: number;
+  maxStrikeGap: number;
+}
+
+/**
+ * LP lever 3 (src/config/lp-levers.ts FEWER_POOLS, off): a live request joins an open pool more often (a wider move
+ * tolerance, a pool with less of its window left, a liquidation strike up to MAX_STRIKE_GAP from the line), so fewer
+ * pools open and fewer pay rent that never comes back. A sandbox request, and every request with the lever off,
+ * keeps today's rule.
+ */
+export function joinRule(demo: boolean): JoinRule {
+  const f = LP_LEVERS.FEWER_POOLS;
+  if (!f.ENABLED || demo) return { minRemainingFraction: MIN_REMAINING_FRACTION, moveJoinTolerance: MOVE_JOIN_TOLERANCE, maxStrikeGap: MAX_STRIKE_GAP };
+  return { minRemainingFraction: f.MIN_REMAINING_FRACTION, moveJoinTolerance: f.MOVE_JOIN_TOLERANCE, maxStrikeGap: f.MAX_STRIKE_GAP };
 }
 
 /** The bucket strikes for a window. The ±0.25% Fast bucket is offered for a demo 5m pool only. */
@@ -297,7 +318,8 @@ export function chooseStrike(req: StrikeRequest): StrikeChoice {
 
   const dir: Dir = side === "long" ? "DN" : "UP";
   const window = DURATION_SECS[duration];
-  const minLeft = Math.max(MIN_REMAINING_SECS, window * MIN_REMAINING_FRACTION);
+  const join = joinRule(demo);
+  const minLeft = Math.max(MIN_REMAINING_SECS, window * join.minRemainingFraction);
   const open = (p: PoolCandidate) =>
     p.symbol === symbol &&
     p.dir === dir &&
@@ -320,7 +342,7 @@ export function chooseStrike(req: StrikeRequest): StrikeChoice {
     if (beforeLiq) {
       const moveOf = (strike: number) => Math.abs(strike - spot) / spot;
       const joinable = pools
-        .filter((p) => open(p) && Math.abs(moveOf(p.strike) - m) <= m * MOVE_JOIN_TOLERANCE)
+        .filter((p) => open(p) && Math.abs(moveOf(p.strike) - m) <= m * join.moveJoinTolerance)
         .filter((p) => !hasLiq || (side === "long" ? p.strike >= strikeBounds(side, liqPrice).lo : p.strike <= strikeBounds(side, liqPrice).hi))
         .sort((a, b) => Math.abs(moveOf(a.strike) - m) - Math.abs(moveOf(b.strike) - m));
       if (joinable.length > 0) return { kind: "existing", pool: joinable[0], strike: joinable[0].strike };
@@ -349,7 +371,7 @@ export function chooseStrike(req: StrikeRequest): StrikeChoice {
   }
 
   const joinable = pools
-    .filter((p) => open(p) && strikeQualifies(side, liqPrice, p.strike))
+    .filter((p) => open(p) && strikeQualifies(side, liqPrice, p.strike, join.maxStrikeGap))
     .sort(byCloseness(side));
   if (joinable.length > 0) {
     return { kind: "existing", pool: joinable[0], strike: joinable[0].strike };
