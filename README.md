@@ -43,6 +43,10 @@ Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [
 
 ## What's new
 
+**Dec 9, a zoomed price chart (not deployed yet)**
+
+- **The chart's scale fits the price, so its moves show.** The scale is now set by the last 30 minutes of mark and oracle prices, centred on the live price, which fill about the middle 60% of the height (45% to 60%, so the gridlines land on round steps), and it is never narrower than 0.15% of the price. It has 4 or 5 gridlines on a round step (such as $0.25 on SOL or $100 on BTC). A trigger or liquidation line off the scale is not drawn; its tag is pinned to the chart's edge with its distance from the price, as the position card works it out ("3.97% ↓"), and the payout zone shows as a thin strip on that edge. When the price comes near, the lines and the zone are drawn where they are. During a simulated wick the scale takes in the wick, the trigger and the liquidation line, so the touch is drawn where it happened. Before, a 25x position's liquidation line, about 4% away, set the scale, and half an hour of SOL looked like a flat line.
+
 **Dec 9, simpler Get Covered (not deployed yet)**
 
 - **A shorter Get Covered page, and the price in the middle of its chart.** The chart's scale now centres on the live price; the trigger and liquidation lines stay on it when they are within 6% of the price, and a line further away keeps its tag on the chart's edge. Before, the liquidation line set the scale, so the price always sat at the top. Below the proof strip, the safety rules, the latest Phoenix liquidations, "How it works" and "What is real here" are now closed rows in one "More about Liqback" card. The Earn Yield and Replay cards and the live activity feed left the page: Earn Yield is in the header, Replay in the position card and the footer, and the feed is on Earn Yield, under "Advanced: back one pool directly". On a phone, the bar with the price, the payout and Activate Liqback shows from the first screen. The words shown on the page went from about 900 to about 350.

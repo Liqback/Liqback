@@ -8,6 +8,11 @@ export function fmtPrice(symbol: Sym, px: number | null | undefined, extra = 0):
   return `$${px.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 }
 
+/** A chart gridline's price: the asset's usual decimals, or more when the gridline step needs them (a $0.025 step on SOL). */
+export function fmtTick(symbol: Sym, px: number, stepDecimals: number): string {
+  return fmtPrice(symbol, px, Math.max(0, stepDecimals - PRICE_DECIMALS[symbol]));
+}
+
 export function fmtUsd(v: number | null | undefined, decimals = 2): string {
   if (v == null || !Number.isFinite(v)) return "—";
   const sign = v < 0 ? "−" : "";

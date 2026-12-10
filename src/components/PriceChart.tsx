@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryPoint } from "@/lib/app-context";
-import { candleX as placeCandle, markAt, priceDomain } from "@/lib/chart";
-import { fmtPrice } from "@/lib/format";
+import { candleX as placeCandle, layoutTags, markAt, pinOf, priceScale, type Pin, type TagBlock } from "@/lib/chart";
+import { fmtPrice, fmtTick } from "@/lib/format";
 import { LOGO_MARK_PATH, LOGO_ORANGE, LOGO_TILE_RX } from "@/lib/logo";
 import type { Side, Sym } from "@/lib/types";
 
@@ -60,8 +60,12 @@ const PAD = { l: 10, r: 100, t: 16, b: 24 };
 const PAD_NARROW = { l: 12, r: 12, t: 16, b: 24 };
 /** Width of a tag or an axis price in the mono face (0.6em a character), with its side padding. */
 const textW = (chars: number, fontSize: number, pad: number) => Math.ceil(chars * fontSize * 0.6 + pad);
-/** An axis price closer than this to a K / LIQ tag is dropped, so the tag never sits on it. */
+/** An axis price closer than this to a K / LIQ tag's row is dropped, so the tag never sits on it. */
 const TAG_CLEARANCE = 18;
+/** A pinned tag's distance row sits this far under the tag's own row. */
+const PIN_ROW = 15;
+/** Height of the payout zone's strip on the frame's edge while K is off the scale. */
+const ZONE_STRIP = 6;
 
 /** Custom SVG chart: mark vs red dashed LIQ line + hatched Liqback payout zone. */
 export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wick, height: minHeight = 300, fill = false, compact = false, topRoom = 0 }: Props) {
@@ -90,7 +94,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   const liqTag = liqPrice != null ? `LIQ ${fmtPrice(symbol, liqPrice)}` : null;
   const tagW = (label: string | null) => (narrow && label ? textW(label.length, 9.5, 10) : 84);
   /** On a phone: where the tags begin, 4px inside the plot's right edge. */
-  const tagsW = Math.max(strikeTag ? tagW(strikeTag) : 0, liqTag ? tagW(liqTag) : 0, textW(fmtPrice(symbol, liqPrice ?? strike ?? history[history.length - 1]?.mark ?? 0).length, 10, 8));
+  // The axis prices may carry one decimal more than the asset's usual (a fine gridline step): room for it.
+  const tagsW = Math.max(strikeTag ? tagW(strikeTag) : 0, liqTag ? tagW(liqTag) : 0, textW(fmtPrice(symbol, liqPrice ?? strike ?? history[history.length - 1]?.mark ?? 0, 1).length, 10, 8));
 
   const model = useMemo(() => {
     const tMax = history.length ? history[history.length - 1].t : Date.now();
@@ -103,9 +108,15 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
       prices.push(p.mark);
       if (p.oracle != null) prices.push(p.oracle);
     }
-    if (wick) prices.push(wick.lowPx);
-    // Centred on the live price; K and LIQ widen the scale only when they are near (lib/chart.ts).
-    const { lo, hi } = priceDomain({ live: pts[pts.length - 1].mark, prices, lines: [strike, liqPrice] });
+    // A demo wick and the K / LIQ lines it runs through are on the scale while it is shown: the touch is drawn
+    // where it happened. Otherwise only the prices set the scale; K and LIQ off it are pinned to its edge.
+    if (wick) {
+      prices.push(wick.lowPx);
+      if (strike != null) prices.push(strike);
+      if (liqPrice != null) prices.push(liqPrice);
+    }
+    // Fitted to the prices, centred on the live price, with 4 or 5 round gridlines (lib/chart.ts).
+    const { lo, hi, ticks } = priceScale({ live: pts[pts.length - 1].mark, prices });
 
     const plotW = width - pad.l - pad.r;
     const plotH = height - pad.t - pad.b;
@@ -133,10 +144,11 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
     const last = pts[pts.length - 1];
     // The wick belongs to the moment of the touch, not to "now": it stays put as the chart moves on.
     const touch = wick ? markAt(pts, wick.atMs) : null;
-    const ticks = Array.from({ length: 4 }, (_, i) => lo + ((hi - lo) * (i + 0.5)) / 4);
     return {
       x,
       y,
+      lo,
+      hi,
       plotW,
       plotH,
       gutter,
@@ -147,7 +159,8 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
       touchY: touch ? y(touch.mark) : null,
       markPath: path((p) => p.mark),
       oraclePath: path((p) => p.oracle),
-      ticks,
+      ticks: ticks.values,
+      tickDecimals: ticks.decimals,
       right: pad.l + plotW,
       bottom: pad.t + plotH,
     };
@@ -162,12 +175,26 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
   }
 
   const { y, right, bottom, lastX, lastY } = model;
+  const live = model.last.mark;
+  // A K or LIQ line off the zoomed scale is not drawn at the edge as if it were there: its tag is pinned to the
+  // frame's edge with its distance from the price, and the line is drawn only where its price is on the scale.
+  const strikePin: Pin | null = strike != null ? pinOf(strike, model.lo, model.hi, live) : null;
+  const liqPin: Pin | null = liqPrice != null ? pinOf(liqPrice, model.lo, model.hi, live) : null;
+  const liqY = liqPrice != null && !liqPin ? y(liqPrice) : null;
+  const strikeY = strike != null && !strikePin ? y(strike) : null;
+
+  // The payout zone: below K for a long, above it for a short. With K off the scale on the zone's side, the
+  // zone is all beyond the frame: a thin strip on that edge says which way it is, and no more.
   const zoneEdge = strike ?? liqPrice;
-  const edgeY = zoneEdge != null ? y(zoneEdge) : null;
-  // A K far off the scale (lib/chart.ts priceDomain) leaves no zone on the plot: no hatch and no label.
-  const zoneY = edgeY != null && (side === "long" ? edgeY < bottom : edgeY > pad.t) ? edgeY : null;
-  const liqY = liqPrice != null ? y(liqPrice) : null;
-  const strikeY = strike != null ? y(strike) : null;
+  const edgeTrueY = zoneEdge != null ? y(zoneEdge) : null;
+  const zoneBeyond = edgeTrueY != null && (side === "long" ? edgeTrueY >= bottom : edgeTrueY <= pad.t);
+  const zoneY = edgeTrueY == null || zoneBeyond ? null : Math.min(bottom, Math.max(pad.t, edgeTrueY));
+  const zoneRect =
+    edgeTrueY == null
+      ? null
+      : zoneBeyond
+        ? { y: side === "long" ? bottom - ZONE_STRIP : pad.t, h: ZONE_STRIP }
+        : { y: side === "long" ? zoneY! : pad.t, h: Math.max(0, side === "long" ? bottom - zoneY! : zoneY! - pad.t) };
   const { touchX, touchY } = model;
   // On a phone the candle stands on the time of the touch from the start (the line's end while fresh): there
   // is no room beside the live price that is not the tags'.
@@ -189,17 +216,40 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
     </>
   );
 
-  // Keep the two right-hand labels from colliding.
-  // Tags stay inside the plot's height: a line just off the scale keeps its tag on the frame.
-  const inPlot = (v: number | null) => (v == null ? null : Math.min(bottom - 8, Math.max(pad.t + 8, v)));
-  let liqLabelY = inPlot(liqY);
-  let strikeLabelY = inPlot(strikeY);
-  if (liqLabelY != null && strikeLabelY != null && Math.abs(liqLabelY - strikeLabelY) < 15) {
-    const mid = (liqLabelY + strikeLabelY) / 2;
-    const strikeAbove = strikeLabelY <= liqLabelY;
-    strikeLabelY = mid + (strikeAbove ? -8 : 8);
-    liqLabelY = mid + (strikeAbove ? 8 : -8);
-  }
+  // The right-hand tags: on their line, or pinned to the edge (a row taller, for the distance), never on each
+  // other and never outside the plot's height; a pinned LIQ beyond a pinned K stays nearer the edge.
+  const block = (key: string, v: number | null, pin: Pin | null): TagBlock | null => {
+    if (v == null) return null;
+    const h = pin ? 16 + PIN_ROW : 16;
+    const want = pin ? (pin.edge === "top" ? pad.t + 8 : bottom - h + 8) : y(v);
+    return { key, y: want, order: y(v), h };
+  };
+  const blocks = [block("strike", strikeTag != null ? strike : null, strikePin), block("liq", liqTag != null ? liqPrice : null, liqPin)].filter(
+    (b): b is TagBlock => b != null,
+  );
+  const placed = layoutTags(blocks, pad.t, bottom);
+  const liqLabelY: number | null = placed.liq ?? null;
+  const strikeLabelY: number | null = placed.strike ?? null;
+  // The rows a tag takes, for keeping the axis prices off them.
+  const tagRows = [
+    ...(strikeLabelY != null ? [strikeLabelY, ...(strikePin ? [strikeLabelY + PIN_ROW] : [])] : []),
+    ...(liqLabelY != null ? [liqLabelY, ...(liqPin ? [liqLabelY + PIN_ROW] : [])] : []),
+  ];
+  // A pinned tag's second row: how far its line is from the price, and which way ("3.97% ↓"). In the gutter on a
+  // wide screen; on a phone inside the plot, right-aligned with the tag, on a backing.
+  const pinRow = (line: "strike" | "liq", pin: Pin, w: number, color: string) => {
+    const sw = textW(pin.text.length, 9.5, 10);
+    return (
+      <g data-part="pin-distance" data-line={line} data-edge={pin.edge} data-pct={pin.pct.toFixed(4)}>
+        {narrow && <rect x={w - 2 - sw} y={PIN_ROW - 7} width={sw} height="13" className="fill-bone" />}
+        <text x={narrow ? w - 7 : 3} y={PIN_ROW + 3.5} textAnchor={narrow ? "end" : undefined} className={`mono ${color}`} fontSize="9.5" fontWeight="700">
+          {pin.text}
+        </text>
+      </g>
+    );
+  };
+  // The armed mark sits on K, or with K pinned, on its tag's row by the edge (the tag says how far K is).
+  const armedY = strikeY ?? (strikePin && strikeLabelY != null ? Math.min(bottom - 11, Math.max(pad.t + 11, strikeLabelY)) : null);
 
   return (
     <div ref={wrap} className={`${box} ${wick?.phase === 1 ? "shake" : ""}`.trim() || undefined}>
@@ -220,51 +270,68 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
 
         {/* plot frame + grid */}
         <rect x={pad.l} y={pad.t} width={model.plotW} height={model.plotH} className="fill-bone stroke-ink" strokeOpacity="0.18" />
-        {model.ticks.map((v) => (
-          <g key={v}>
-            <line x1={pad.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-chart-grid" strokeWidth="1" />
-            {/* an axis tick that would sit under the K / LIQ tag is dropped */}
-            {[liqLabelY, strikeLabelY].every((ly) => ly == null || Math.abs(ly - y(v)) > TAG_CLEARANCE) &&
-              (narrow ? (
-                // On a phone: inside the plot's right edge, right-aligned, on a backing the gridline stops at.
-                <g data-part="axis-price">
-                  <rect x={right - 4 - textW(fmtPrice(symbol, v).length, 10, 8)} y={y(v) - 7} width={textW(fmtPrice(symbol, v).length, 10, 8)} height="14" className="fill-bone" />
-                  <text x={right - 8} y={y(v) + 3.5} textAnchor="end" className="mono fill-ink-3" fontSize="10">
-                    {fmtPrice(symbol, v)}
+        {model.ticks.map((v) => {
+          const price = fmtTick(symbol, v, model.tickDecimals);
+          return (
+            <g key={v}>
+              <line x1={pad.l} x2={right} y1={y(v)} y2={y(v)} className="stroke-chart-grid" strokeWidth="1" />
+              {/* an axis tick that would sit under a K / LIQ tag (or its distance row) is dropped */}
+              {tagRows.every((ly) => Math.abs(ly - y(v)) > TAG_CLEARANCE) &&
+                (narrow ? (
+                  // On a phone: inside the plot's right edge, right-aligned, on a backing the gridline stops at.
+                  <g data-part="axis-price">
+                    <rect x={right - 4 - textW(price.length, 10, 8)} y={y(v) - 7} width={textW(price.length, 10, 8)} height="14" className="fill-bone" />
+                    <text x={right - 8} y={y(v) + 3.5} textAnchor="end" className="mono fill-ink-3" fontSize="10">
+                      {price}
+                    </text>
+                  </g>
+                ) : (
+                  <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10" data-part="axis-price">
+                    {price}
                   </text>
-                </g>
-              ) : (
-                <text x={labelX} y={y(v) + 3.5} className="mono fill-ink-3" fontSize="10" data-part="axis-price">
-                  {fmtPrice(symbol, v)}
-                </text>
-              ))}
-          </g>
-        ))}
+                ))}
+            </g>
+          );
+        })}
 
         <g clipPath="url(#airbag-plot)">
-          {/* hatched Liqback payout zone: below K for longs, above K for shorts */}
-          {zoneY != null && (
+          {/* hatched Liqback payout zone: below K for longs, above K for shorts; a strip on the edge while K is beyond it */}
+          {zoneRect != null && (
             <rect
               x={pad.l}
-              y={side === "long" ? zoneY : pad.t}
+              y={zoneRect.y}
               width={model.plotW}
-              height={Math.max(0, side === "long" ? bottom - zoneY : zoneY - pad.t)}
+              height={zoneRect.h}
               fill="url(#airbag-hatch)"
               data-part="payout-zone"
               data-side={side}
+              data-pinned={zoneBeyond ? (side === "long" ? "bottom" : "top") : undefined}
             />
           )}
-          {zoneY != null && (
+          {zoneRect != null && (
             <text
               x={pad.l + 10}
               // Beside K, except on a phone while the logo's mark sits on K: then at the zone's far edge, clear of it.
-              y={narrow && cushionOn ? (side === "long" ? bottom - 8 : pad.t + 14) : side === "long" ? Math.min(bottom - 8, zoneY + 18) : Math.max(pad.t + 14, zoneY - 10)}
+              // With K beyond the edge: just inside the strip, with the way to the zone.
+              y={
+                zoneBeyond
+                  ? side === "long"
+                    ? bottom - ZONE_STRIP - 6
+                    : pad.t + ZONE_STRIP + 13
+                  : narrow && cushionOn
+                    ? side === "long"
+                      ? bottom - 8
+                      : pad.t + 14
+                    : side === "long"
+                      ? Math.min(bottom - 8, zoneY! + 18)
+                      : Math.max(pad.t + 14, zoneY! - 10)
+              }
               className="mono fill-orange"
               fontSize="10"
               fontWeight="700"
               letterSpacing="0.08em"
             >
-              LIQBACK PAYOUT ZONE
+              {zoneBeyond ? `LIQBACK PAYOUT ZONE ${side === "long" ? "↓" : "↑"}` : "LIQBACK PAYOUT ZONE"}
             </text>
           )}
 
@@ -306,9 +373,9 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
         {/* live price dot + tag */}
         {!narrow && liveDot}
 
-        {/* armed mark: the logo sitting on K, waiting */}
-        {armed && strikeY != null && !wick && (
-          <g transform={`translate(${markX} ${strikeY})`} data-part="armed-mark">
+        {/* armed mark: the logo sitting on K, waiting (with K off the scale, by its pinned tag) */}
+        {armed && armedY != null && !wick && (
+          <g transform={`translate(${markX} ${armedY})`} data-part="armed-mark">
             <LogoMark size={22} />
           </g>
         )}
@@ -331,6 +398,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <text x="3" y="3.5" className="mono" fontSize="9.5" fontWeight="700" fill="#111111">
               {strikeTag}
             </text>
+            {strikePin && pinRow("strike", strikePin, tagW(strikeTag), "fill-orange")}
           </g>
         )}
         {liqLabelY != null && liqTag != null && (
@@ -339,6 +407,7 @@ export function PriceChart({ symbol, side, history, liqPrice, strike, armed, wic
             <text x="3" y="3.5" className="mono fill-red" fontSize="9.5" fontWeight="700">
               {liqTag}
             </text>
+            {liqPin && pinRow("liq", liqPin, tagW(liqTag), "fill-red")}
           </g>
         )}
 

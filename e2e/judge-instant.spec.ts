@@ -90,8 +90,16 @@ async function chartGeometry(page: Page) {
       return el ? Number(el.getAttribute(attr)) : null;
     };
     const zone = document.querySelector("#instrument [data-part='payout-zone']");
+    // A K or LIQ line off the zoomed scale: its tag pinned to an edge with its distance (lib/chart.ts pinOf).
+    const pins = Array.from(document.querySelectorAll("#instrument [data-part='pin-distance']")).map((p) => ({
+      line: p.getAttribute("data-line"),
+      edge: p.getAttribute("data-edge"),
+      text: p.textContent ?? "",
+    }));
     return {
       zoneSide: zone?.getAttribute("data-side") ?? null,
+      zonePinned: zone?.getAttribute("data-pinned") ?? null,
+      pins,
       zoneTop: num("[data-part='payout-zone']", "y"),
       zoneHeight: num("[data-part='payout-zone']", "height"),
       strikeY: num("[data-part='strike-line']", "y1"),
@@ -166,15 +174,29 @@ test.describe("instant judge path", () => {
       const { payout } = await pickCheapestCover(page);
       mark("quote");
 
-      // The hatch is above the strike, the liquidation line inside it, the price under both.
+      // The hatch is above the strike, the liquidation line inside it, the price under both. The scale is zoomed to the
+      // last 30 minutes of prices, so a strike that far above (a 25x short's, ~3-4%) is usually off it: then no line is
+      // drawn as if it were near; both tags are pinned to the top edge with their distance, the hatch a strip on that edge.
       const g = await chartGeometry(page);
       expect(g.zoneSide).toBe("short");
-      expect(g.strikeY, "the strike is drawn").not.toBeNull();
-      expect(g.liqY, "the liquidation line is drawn").not.toBeNull();
-      expect(g.zoneTop! + g.zoneHeight!, "the hatch ends at the strike").toBeCloseTo(g.strikeY!, 0);
-      expect(g.liqY!, "liquidation sits inside the hatch, above the strike").toBeLessThan(g.strikeY!);
-      expect(g.liqY!).toBeGreaterThanOrEqual(g.zoneTop!);
-      expect(g.liveY!, "the price is under the strike").toBeGreaterThan(g.strikeY!);
+      if (g.strikeY == null) {
+        expect(g.pins.map((p) => [p.line, p.edge]), "K and LIQ pinned to the top").toEqual([
+          ["strike", "top"],
+          ["liq", "top"],
+        ]);
+        for (const p of g.pins) expect(p.text, "each with its distance, upwards").toMatch(/^\d+\.\d{2}% ↑$/);
+        expect(g.liqY, "no liquidation line drawn off the scale").toBeNull();
+        expect(g.zonePinned, "the hatch is a strip on the top edge").toBe("top");
+        expect(g.liveY!, "the price is under the strip").toBeGreaterThan(g.zoneTop! + g.zoneHeight!);
+      } else {
+        expect(g.zoneTop! + g.zoneHeight!, "the hatch ends at the strike").toBeCloseTo(g.strikeY!, 0);
+        expect(g.liveY!, "the price is under the strike").toBeGreaterThan(g.strikeY!);
+        // LIQ is above K: on the scale inside the hatch, or pinned to the top edge with its distance.
+        if (g.liqY != null) {
+          expect(g.liqY, "liquidation sits inside the hatch, above the strike").toBeLessThan(g.strikeY!);
+          expect(g.liqY).toBeGreaterThanOrEqual(g.zoneTop!);
+        } else expect(g.pins.map((p) => [p.line, p.edge])).toEqual([["liq", "top"]]);
+      }
       await expectNoHorizontalOverflow(page);
       await judgeShot(page, info, "short-quote");
 
