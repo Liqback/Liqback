@@ -67,10 +67,9 @@ export const LP_LEVERS = Object.freeze({
     ENABLED: false,
     /** Cover cannot be sold back for this long after it was bought (seconds). */
     MIN_HOLD_SECS: 120,
-    /** The fee on a sell-back, basis points of what the pool pays out, at the start of the window... */
+    /** The fee on a sell-back, basis points of what the pool pays out, right after the hold... */
     FEE_BPS: 300,
-    /** ...falling in a straight line to this by the end of FEE_DECAY_SECS after the purchase... */
-    FEE_MIN_BPS: 50,
+    /** ...falling in a straight line to nothing this many seconds after the purchase. */
     FEE_DECAY_SECS: 900,
   }),
   CORRELATED_CAPS: Object.freeze({

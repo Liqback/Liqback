@@ -5,6 +5,8 @@
  */
 import type { MarketAccount } from "@pm-amm/sdk";
 import { CASHOUT, CASHOUT_COPY } from "@/config/cashout";
+import { LP_LEVERS } from "@/config/lp-levers";
+import { holdLine } from "./exit-fee";
 import { marketState, minOutput, quoteSwap } from "@/lib/pmamm-kit/pm-amm-helpers";
 import type { PolicyStatus } from "@/lib/types";
 
@@ -90,7 +92,7 @@ export function readPoolTrading(m: unknown): PoolTrading {
   return { closed: null };
 }
 
-export type SellGate = { ok: true } | { ok: false; code: "window" | "wallet" | "late" | PoolClosed; reason: string };
+export type SellGate = { ok: true } | { ok: false; code: "window" | "wallet" | "late" | "hold" | PoolClosed; reason: string };
 
 /**
  * Whether the policy's holder may sell its cover back now: an armed (ACTIVE) policy on a pool that is
@@ -104,6 +106,8 @@ export function sellBackGate(p: {
   secondsLeft: number;
   risk?: RiskSignals | null;
   pool?: PoolTrading | null;
+  /** Seconds since the cover was bought: LP lever 4's minimum hold reads it, only while the lever is on. */
+  heldSecs?: number | null;
 }): SellGate {
   if (p.status === "triggered") return { ok: false, code: "touched", reason: CASHOUT_COPY.claimLine };
   if (p.status !== "active") return { ok: false, code: "window", reason: "The cover window has closed." };
@@ -112,6 +116,10 @@ export function sellBackGate(p: {
   if (closed) return { ok: false, code: closed, reason: CASHOUT_COPY.pausedLine };
   if (!p.ownsWallet) return { ok: false, code: "wallet", reason: "Only the wallet that bought this cover can sell it back." };
   if (p.secondsLeft <= SELL_MIN_SECS_LEFT) return { ok: false, code: "late", reason: "Too close to expiry to sell back." };
+  // LP lever 4 (EXIT_FEE, off): no sale back in the first MIN_HOLD_SECS after the purchase.
+  if (LP_LEVERS.EXIT_FEE.ENABLED && p.heldSecs != null && Number.isFinite(p.heldSecs) && p.heldSecs < LP_LEVERS.EXIT_FEE.MIN_HOLD_SECS) {
+    return { ok: false, code: "hold", reason: holdLine(LP_LEVERS.EXIT_FEE.MIN_HOLD_SECS - p.heldSecs) };
+  }
   return { ok: true };
 }
 

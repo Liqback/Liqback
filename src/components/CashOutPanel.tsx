@@ -18,6 +18,8 @@ import { InfoTip } from "./InfoTip";
 import { slowSellLine } from "@/lib/engine/sold-back";
 import { useApp } from "@/lib/app-context";
 import { coverValue, readPoolTrading, readRiskSignals, sellBackGate, type PoolTrading } from "@/lib/engine/cover-value";
+import { exitFeeLine, exitTerms } from "@/lib/engine/exit-fee";
+import { LP_LEVERS } from "@/config/lp-levers";
 import { fmtCountdown, fmtCstClock, fmtPrice, fmtUsd } from "@/lib/format";
 import type { PolicyReceipt } from "@/lib/types";
 import type { PolicyView } from "@/lib/use-policy";
@@ -58,7 +60,7 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
   if (!open) return null;
 
   const risk = readRiskSignals(keeper, policy.symbol);
-  const gate = sellBackGate({ status: v.status, ownsWallet: v.ownsWallet, secondsLeft: v.secondsLeft, risk, pool });
+  const gate = sellBackGate({ status: v.status, ownsWallet: v.ownsWallet, secondsLeft: v.secondsLeft, risk, pool, heldSecs: now - policy.createdAt });
 
   if (!gate.ok && gate.code === "touched") {
     return (
@@ -76,7 +78,12 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
     );
   }
 
-  const value = coverValue(account ?? null, policy.yesRaw, now);
+  const quoted = coverValue(account ?? null, policy.yesRaw, now);
+  // LP lever 4 (EXIT_FEE, off): an early sale back pays a fee to the pool's backers; the figures below are net of it.
+  const fee = LP_LEVERS.EXIT_FEE.ENABLED && quoted ? exitTerms({ boughtAt: policy.createdAt, now, valueRaw: quoted.valueRaw }) : null;
+  const value =
+    quoted && fee ? { ...quoted, valueRaw: fee.netRaw, minOutRaw: exitTerms({ boughtAt: policy.createdAt, now, valueRaw: quoted.minOutRaw }).netRaw } : quoted;
+  const feeLine = fee ? exitFeeLine(fee) : null;
   const reading = account === undefined && !error;
   const slipPct = CASHOUT.SELL_SLIPPAGE_BPS / 100;
 
@@ -99,6 +106,11 @@ export function CashOutPanel({ policy, v }: { policy: PolicyReceipt; v: PolicyVi
             strike: fmtPrice(policy.symbol, policy.strike),
             ends: fmtCstClock(v.market?.endTs ?? policy.endTs),
           })}
+        </p>
+      )}
+      {feeLine && (
+        <p data-part="cashout-exit-fee" className="mono mt-1 text-[11px] leading-snug text-ink-2">
+          {feeLine}
         </p>
       )}
       {!value && !reading && (

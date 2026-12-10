@@ -2,9 +2,11 @@
 
 import { useCallback, useState } from "react";
 import useSWR from "swr";
-import { PublicKey } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { mapAnchorError } from "@pm-amm/sdk";
+import { ComputeBudgetProgram, PublicKey } from "@solana/web3.js";
+import { createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { CU, mapAnchorError, type MarketAccount, type PmAmmClient } from "@pm-amm/sdk";
+import { LP_LEVERS } from "../config/lp-levers";
+import { exitTerms, holdLine } from "./engine/exit-fee";
 import { useApp } from "./app-context";
 import { sellBackErrorCopy } from "./engine/cover-value";
 import { policyStatus } from "./engine/policy";
@@ -33,6 +35,28 @@ export interface PolicyView {
   claim: () => Promise<boolean>;
   exit: () => Promise<boolean>;
   simulateWick: () => Promise<TouchProof | null>;
+}
+
+/**
+ * LP lever 4 (EXIT_FEE): the sale back and its fee in one transaction, so neither lands without the other. The fee
+ * goes to the pool's authority (the keeper's book, the LPs' side) and is taken from the guaranteed minimum the sale
+ * pays, so the transfer never outruns what lands. The holder's YES, NO and mUSDC accounts are created if missing,
+ * as the SDK's own swap does.
+ */
+async function sellWithFee(
+  client: PmAmmClient,
+  a: { market: PublicKey; account: MarketAccount; yesRaw: number; minOutRaw: number; feeRaw: number },
+): Promise<string> {
+  const owner = client.walletPubkey();
+  const mint = a.account.collateralMint;
+  const usdc = getAssociatedTokenAddressSync(mint, owner);
+  const ataIxs = [a.account.yesMint, a.account.noMint, mint].map((m) =>
+    createAssociatedTokenAccountIdempotentInstruction(owner, getAssociatedTokenAddressSync(m, owner), owner, m),
+  );
+  const swap = await client.ix.swap({ signer: owner, market: a.market, direction: "yesToUsdc", amountIn: a.yesRaw, minOutput: a.minOutRaw, creatorAuthority: a.account.authority, collateralMint: mint });
+  const book = getAssociatedTokenAddressSync(mint, a.account.authority, true);
+  const fee = createTransferCheckedInstruction(usdc, mint, book, owner, a.feeRaw, 6);
+  return client.sendIxs([ComputeBudgetProgram.setComputeUnitLimit({ units: CU.HEAVY }), ...ataIxs, swap, fee]);
 }
 
 export function usePolicy(policy: PolicyReceipt | null): PolicyView {
@@ -117,7 +141,13 @@ export function usePolicy(policy: PolicyReceipt | null): PolicyView {
             .then((b) => Number(b.value.amount))
             .catch(() => null);
         const beforeRaw = await readUsdc();
-        const sig = await client.send.swap(key, "yesToUsdc", policy.yesRaw, q.minOutRaw);
+        // LP lever 4 (EXIT_FEE, off): the hold, and the early-exit fee to the pool's backers in the same transaction.
+        const fee = LP_LEVERS.EXIT_FEE.ENABLED ? exitTerms({ boughtAt: policy.createdAt, now: Math.floor(Date.now() / 1000), valueRaw: q.minOutRaw }) : null;
+        if (fee && fee.holdLeftSecs > 0) throw new Error(holdLine(fee.holdLeftSecs));
+        const sig =
+          fee && fee.feeRaw > 0
+            ? await sellWithFee(client, { market: key, account, yesRaw: policy.yesRaw, minOutRaw: q.minOutRaw, feeRaw: fee.feeRaw })
+            : await client.send.swap(key, "yesToUsdc", policy.yesRaw, q.minOutRaw);
         const afterRaw = await readUsdc();
         updatePolicy(policy.id, { exitSig: sig, proceedsRaw: soldFor({ beforeRaw, afterRaw, quoteRaw: q.outRaw, minOutRaw: q.minOutRaw }) });
       });

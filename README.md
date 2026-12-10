@@ -43,6 +43,10 @@ Next: **Paste Phoenix wallet** reads your own Phoenix position, read-only, and [
 
 ## What's new
 
+**Dec 10, an early sell-back fee (behind a flag, off)**
+
+- **Selling cover back in its first minutes can carry a fee to the pool's backers.** With the switch on (`EXIT_FEE` in `src/config/lp-levers.ts`), cover cannot be sold back for 2 minutes after it was bought, and a sale back then pays a fee that starts at 3% of what the pool pays and falls in a straight line to nothing 15 minutes after the purchase. The fee goes to the keeper's book in the same transaction as the sale. The cash-out panel shows the value after the fee and a line saying the fee. The switch is off, so the site is unchanged.
+
 **Dec 9, a zoomed price chart (not deployed yet)**
 
 - **The chart's scale fits the price, so its moves show.** The scale is now set by the last 30 minutes of mark and oracle prices, centred on the live price, which fill about the middle 60% of the height (45% to 60%, so the gridlines land on round steps), and it is never narrower than 0.15% of the price. It has 4 or 5 gridlines on a round step (such as $0.25 on SOL or $100 on BTC). A trigger or liquidation line off the scale is not drawn; its tag is pinned to the chart's edge with its distance from the price, as the position card works it out ("3.97% ↓"), and the payout zone shows as a thin strip on that edge. When the price comes near, the lines and the zone are drawn where they are. During a simulated wick the scale takes in the wick, the trigger and the liquidation line, so the touch is drawn where it happened. Before, a 25x position's liquidation line, about 4% away, set the scale, and half an hour of SOL looked like a flat line.
